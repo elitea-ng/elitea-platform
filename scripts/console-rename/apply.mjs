@@ -43,7 +43,8 @@ const NEVER = [
   /^legacy\//,
   /^frontends\//,
   /^elitea-sdk\//,
-  /(^|\/)migrations\//,
+  /migrations\/old_console_mcp_address_postgres_integration_test\.go$/, // names the old address on purpose
+  /(^|\/)migrations\/.*\.sql$/, // applied migrations are never edited; the Go tests beside them are
   /client-contract\/v[12]\.lock\.json$/, // a lock is made by its own update, never by a rewrite
   /scripts\/guid-switch\/contract-2[^/]*\.rules\.json$/, // pointers of the id conversion: changed by hand with it
   /^docs\/console-rename/, // the inventory and the table name the old paths on purpose
@@ -124,7 +125,7 @@ export function applyDocPaths(text) {
 // The prefix of the console API as a whole, wherever a test or a text names it without a route of the table
 // (`/api/v2/admin`, `/api/v2/admin/gated`). Not the folder `internal/api/v2/admin`, not `/api/v2/adminaccess`.
 export function applyPrefix(text) {
-  return text.replace(/(?<![A-Za-z0-9_])\/api\/v2\/admin(?![A-Za-z0-9_-])/g, '/api/v2/console');
+  return text.replace(/(?<![A-Za-z0-9_.])\/api\/v2\/admin(?![A-Za-z0-9_-])/g, '/api/v2/console');
 }
 
 // A route pattern that names the mode as a literal segment (`/native_devices/administration/{deviceID}`), written

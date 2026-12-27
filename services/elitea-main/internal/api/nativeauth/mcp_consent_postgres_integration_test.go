@@ -217,7 +217,7 @@ func TestAnAgentClientSignsInThroughTheConsentPage(t *testing.T) {
 func TestTheAuthorizationEndpointStoresTheCanonicalResource(t *testing.T) {
 	f := newConsentFixture(t)
 	read := adminaccess.AgentScopeName(adminaccess.AreaPeopleAccess, adminaccess.ScopeRead)
-	for _, spelling := range []string{agentResource + "/", "HTTPS://ELITEA.example.test/mcp/admin", "https://elitea.example.test:443/mcp/console/"} {
+	for _, spelling := range []string{agentResource + "/", "HTTPS://ELITEA.example.test/mcp/console", "https://elitea.example.test:443/mcp/console/"} {
 		c := f.open(map[string]string{"resource": spelling})
 		if c.page.Code != http.StatusOK || !strings.Contains(c.page.Body.String(), agentResource) {
 			t.Fatalf("%q: the page = %d %s", spelling, c.page.Code, c.page.Body.String())

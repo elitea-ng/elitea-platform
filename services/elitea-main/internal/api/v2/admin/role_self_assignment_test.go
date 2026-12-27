@@ -29,7 +29,7 @@ import (
 )
 
 const (
-	usersAction = "/u/admin/auth_users/console"
+	usersAction = "/u/console/auth_users/console"
 	modesAssign = "/o/admin/modes/console"
 )
 

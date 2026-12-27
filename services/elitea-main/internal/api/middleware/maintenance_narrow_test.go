@@ -119,7 +119,7 @@ func TestMaintenanceManageReadsAndClearsTheWindowAndUsesTheApplication(t *testin
 	t.Parallel()
 	read := maintenanceRead.send(t, true, adminaccess.PlatformMaintenanceManage)
 	if read.Status != http.StatusOK || !strings.Contains(read.Body, `"enabled":true`) {
-		t.Errorf("GET /admin/maintenance during a window, holder of %s: got %d %s, want 200 with enabled true",
+		t.Errorf("GET /console/maintenance during a window, holder of %s: got %d %s, want 200 with enabled true",
 			adminaccess.PlatformMaintenanceManage, read.Status, read.Body)
 	}
 	// The Maintenance section's save. The composed router's pool reaches no

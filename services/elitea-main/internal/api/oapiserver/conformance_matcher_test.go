@@ -17,7 +17,7 @@ package oapiserver_test
 //     internal/api/gateway/budget_alerts.go:93-94) as the pattern
 //     /api/v2/console/gateway/*/budget-alerts. Before the fix the mid-pattern
 //     "*" was treated as a tail-swallow, so a bogus `GET
-//     /admin/gateway/zz_bogus` matched by discarding "budget-alerts".
+//     /console/gateway/zz_bogus` matched by discarding "budget-alerts".
 //     normalizeSegments now collapses non-trailing "*" (the runtime path has
 //     zero segments at that position); only a TRAILING "*" may swallow.
 
@@ -70,7 +70,7 @@ func TestMatcherProbeD_CompatShimDoesNotResolveBogusOps(t *testing.T) {
 
 // TestMatcherProbeE_MidPatternWildcardDoesNotSwallow encodes verifier probe
 // (e): the walked mount artifact /api/v2/console/gateway/*/budget-alerts must
-// not let arbitrary /admin/gateway/... paths resolve, while the real
+// not let arbitrary /console/gateway/... paths resolve, while the real
 // runtime shape (zero segments at the "*") must still resolve.
 func TestMatcherProbeE_MidPatternWildcardDoesNotSwallow(t *testing.T) {
 	routes := collectFullSurface(t)

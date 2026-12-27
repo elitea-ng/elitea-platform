@@ -7,6 +7,7 @@ package adminaccess_test
 // admin.auth.users.
 
 import (
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"net/http"
 	"testing"
 

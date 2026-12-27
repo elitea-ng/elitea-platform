@@ -94,7 +94,7 @@ func TestAnAgentGovernanceManagerSavesItsSection(t *testing.T) {
 	router.With(handler.RequireConfigurationAccess).
 		Put("/console/plugin_config_values/console/{plugin}", handler.AdministrationPluginConfigValuesSave)
 
-	const remoteAgents = "/admin/plugin_config_values/console/" + platformconfig.SectionRemoteAgents
+	const remoteAgents = "/console/plugin_config_values/console/" + platformconfig.SectionRemoteAgents
 	saved := configDo(t, router, http.MethodPut, remoteAgents, map[string]any{"values": map[string]any{
 		platformconfig.KeyRemoteAgentsOutboundAssertions: string(platformconfig.OutboundAssertionsOn),
 	}})

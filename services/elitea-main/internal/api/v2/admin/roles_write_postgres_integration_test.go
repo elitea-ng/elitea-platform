@@ -125,7 +125,7 @@ func rolesRouter(handler *admin.Handler, gate func(http.Handler) http.Handler, p
 // is the assertion an unwired or no-op write cannot pass.
 func readMatrix(t *testing.T, router chi.Router, scope, mode string) permissionMatrixBody {
 	t.Helper()
-	recorder := adminDo(t, router, http.MethodGet, "/admin/permissions/"+scope+"/"+mode, nil)
+	recorder := adminDo(t, router, http.MethodGet, "/console/permissions/"+scope+"/"+mode, nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("GET %s/%s status = %d, want 200 (body %s)", scope, mode, recorder.Code, recorder.Body.String())
 	}

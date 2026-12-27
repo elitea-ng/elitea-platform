@@ -280,7 +280,7 @@ func (h *harness) serviceKeyed(pool *pgxpool.Pool, key []byte) *plans.Service {
 		Pool: pool, Resolver: legacyrbac.NewPostgresResolver(pool), Grants: plans.PostgresGrants{Pool: pool},
 		Runner: runner, Kinds: kinds, Settings: h.state, Signal: h.signals.emit,
 		Log:        slog.New(slog.NewTextHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
-		ConsoleURL: func(id string) string { return "https://console.test/admin/plans/" + id },
+		ConsoleURL: func(id string) string { return "https://console.test/console/plans/" + id },
 		LeaseTTL:   2 * time.Second, FingerprintKey: key, Slots: h.slots,
 	})
 	if err != nil {

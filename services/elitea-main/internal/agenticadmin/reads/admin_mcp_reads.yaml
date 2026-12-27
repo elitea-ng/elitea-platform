@@ -33,7 +33,7 @@ tools:
         operation: listAdminAuthUsers
         permission: admin.auth.users
         personal_data: true
-        path: { mode: administration }
+        path: { mode: console }
         arguments:
           - { name: search, in: query, type: string, max_length: 100, summary: Part of a name. }
         paging: { style: offset, limit: limit, offset: offset, max: 100, items: rows, total: total }
@@ -146,7 +146,7 @@ tools:
         operation: listAuditSpans
         permission: models.admin.audit_trail.view
         personal_data: true
-        path: { mode: administration }
+        path: { mode: console }
         arguments:
           - { name: user_id, in: query, type: string, max_length: 36, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', summary: One person's GUID. }
           - { name: project_id, in: query, type: string, max_length: 36, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', summary: One project's GUID. }

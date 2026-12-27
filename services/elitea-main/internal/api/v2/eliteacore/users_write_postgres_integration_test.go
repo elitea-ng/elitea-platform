@@ -348,7 +348,7 @@ func TestUsersWriteVerbsPersistProjectMembership(t *testing.T) {
 	t.Run("administration mode still requires a real project id", func(t *testing.T) {
 		for _, badID := range []string{"0", "-1", "abc", "1", objectids.ProjectID{}.String()} {
 			recorder := usersWriteDo(t, router, http.MethodPost,
-				"/admin/users/console/"+badID,
+				"/console/users/console/"+badID,
 				map[string]any{"emails": []string{"e2e-nowhere@autotest.local"}, "roles": []string{"admin"}})
 			// An id that is no project GUID (the nil GUID too) names no project: 404
 			// and nothing written (guide 14.4).

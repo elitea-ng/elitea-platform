@@ -92,7 +92,7 @@ func TestAssigningAHeldRoleWritesNoHistoryAndKeepsTheRow(t *testing.T) {
 	target := env.ids[escalationTarget] // holds admin
 	before := assignmentIdentity(t, env.pool, target, "admin")
 
-	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/admin/auth_users/console",
+	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/console/auth_users/console",
 		map[string]any{"action": "set_admin_role", "user_id": target, "role_name": "admin"}), http.StatusOK)
 	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/o/admin/modes/console",
 		map[string]any{"user_id": target, "mode": "administration", "role": "admin"}), http.StatusOK)
@@ -110,9 +110,9 @@ func TestTheUsersRouteRecordsAGrantAndARevocation(t *testing.T) {
 	plain := env.ids[escalationPlainTarget]
 	actor := env.ids[escalationSuper]
 
-	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/admin/auth_users/console",
+	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/console/auth_users/console",
 		map[string]any{"action": "set_admin_role", "user_id": plain, "role_name": "editor"}), http.StatusOK)
-	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/admin/auth_users/console",
+	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/console/auth_users/console",
 		map[string]any{"action": "set_admin_role", "user_id": plain, "role_name": nil}), http.StatusOK)
 
 	// env.as is a browser session with no server-side row (the credential
@@ -131,7 +131,7 @@ func TestTheUsersRouteRecordsAReplacementAsTwoChanges(t *testing.T) {
 	target := env.ids[escalationTarget] // holds admin
 	actor := env.ids[escalationSuper]
 
-	expectStatus(t, adminDo(t, env.asBrowser(escalationSuper), http.MethodPost, "/u/admin/auth_users/console",
+	expectStatus(t, adminDo(t, env.asBrowser(escalationSuper), http.MethodPost, "/u/console/auth_users/console",
 		map[string]any{"action": "set_admin_role", "user_id": target, "role_name": "editor"}), http.StatusOK)
 
 	want := []grantRow{
@@ -209,7 +209,7 @@ RETURNING id::text`, env.ids[escalationSuper]).Scan(&tokenID); err != nil {
 			}
 			shape := func(p *auth.User) { tc.shape(p, tokenID) }
 			expectStatus(t, adminDo(t, env.asPrincipal(escalationSuper, shape), http.MethodPost,
-				"/u/admin/auth_users/console",
+				"/u/console/auth_users/console",
 				map[string]any{"action": "set_admin_role", "user_id": plain, "role_name": "editor"}), http.StatusOK)
 			history := grantHistory(t, env.pool, plain)
 			if len(history) != 1 || history[0].source != tc.source {

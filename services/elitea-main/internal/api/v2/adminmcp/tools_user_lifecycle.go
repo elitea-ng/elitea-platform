@@ -40,6 +40,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"net/http"
 	"net/mail"
 	"slices"
@@ -562,7 +563,7 @@ func (d UserDeps) runSuspend(ctx context.Context, facts steprunner.Facts, raw js
 	}
 	if _, err := callRoute(ctx, d.Routes, RouteCall{
 		User: facts.User, Method: http.MethodPut, Route: userSuspendRoute,
-		Path: map[string]string{"mode": auth.PermissionModeAdministration, "userID": params.UserID.String()},
+		Path: map[string]string{"mode": consolemode.URLModeAdministration, "userID": params.UserID.String()},
 		Body: jsonOf(map[string]bool{"suspended": params.Suspended}), Reason: facts.Reason, SignedInRecently: facts.SignedInRecently,
 	}); err != nil {
 		return plans.StepResult{}, err
@@ -591,7 +592,7 @@ func (d UserDeps) runRemove(ctx context.Context, facts steprunner.Facts, raw jso
 	}
 	if _, err := callRoute(ctx, d.Routes, RouteCall{
 		User: facts.User, Method: http.MethodPost, Route: authUsersRoute,
-		Path: map[string]string{"mode": auth.PermissionModeAdministration},
+		Path: map[string]string{"mode": consolemode.URLModeAdministration},
 		Body: jsonOf(map[string]any{"action": userDeleteAction, "users": users}), Reason: facts.Reason, SignedInRecently: facts.SignedInRecently,
 	}); err != nil {
 		return plans.StepResult{}, err

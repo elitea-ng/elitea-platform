@@ -22,7 +22,7 @@ import (
 )
 
 func userSuspend(userID objectids.UserID) string {
-	return fmt.Sprintf("/u/admin/user_suspend/console/%s", userID)
+	return fmt.Sprintf("/u/console/user_suspend/console/%s", userID)
 }
 
 // expectLastAdministrator asserts the 409 and its reason.

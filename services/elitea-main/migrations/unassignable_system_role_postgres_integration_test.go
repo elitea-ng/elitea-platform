@@ -49,7 +49,7 @@ func TestTheUnassignableSystemRoleIsAssignedToNobody(t *testing.T) {
 		router := assignmentAPI(t, pool, email)
 		// The modes route accepts any role name of the mode; the seed row
 		// refuses this one.
-		status, body := postJSON(t, router, "/admin/modes/administration",
+		status, body := postJSON(t, router, "/console/modes/console",
 			map[string]any{"user_id": target, "mode": "administration", "role": adminaccess.RoleSystem})
 		if status != http.StatusForbidden || body["code"] != adminaccess.CodeSetLocked {
 			t.Errorf("%s assigning system on the modes route: %d %v, want 403 %s",
@@ -62,7 +62,7 @@ func TestTheUnassignableSystemRoleIsAssignedToNobody(t *testing.T) {
 			{"action": "set_admin_role", "user_id": target, "role_name": adminaccess.RoleSystem},
 			{"action": "set_admin_role", "user_id": target, "role_names": []string{adminaccess.RoleViewer, adminaccess.RoleSystem}},
 		} {
-			status, body = postJSON(t, router, "/admin/auth_users/administration", request)
+			status, body = postJSON(t, router, "/console/auth_users/console", request)
 			if status != http.StatusForbidden || body["code"] != adminaccess.CodeSetLocked {
 				t.Errorf("%s assigning system on the users route (%v): %d %v, want 403 %s",
 					role, request, status, body, adminaccess.CodeSetLocked)
@@ -90,8 +90,8 @@ func assignmentAPI(t *testing.T, pool *pgxpool.Pool, email string) http.Handler 
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), principal)))
 		})
 	})
-	router.Post("/admin/modes/administration", handler.ModesAssign)
-	router.Post("/admin/auth_users/{mode}", handler.AuthUsersAction)
+	router.Post("/console/modes/console", handler.ModesAssign)
+	router.Post("/console/auth_users/{mode}", handler.AuthUsersAction)
 	return router
 }
 

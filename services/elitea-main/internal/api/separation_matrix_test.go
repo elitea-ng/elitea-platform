@@ -794,8 +794,8 @@ func TestSeparationMatrixLLMManagerIsRefusedOutsideModelsAndSpend(t *testing.T) 
 	for category, markers := range map[string][]string{
 		"identity": {"/identity_providers/", "/scim_clients/", "/native_clients/", "/native_devices/",
 			"/microsoft_oauth_apps", "section auth"},
-		"role":              {"/admin/roles/", "/admin/permissions/", "/admin/modes/", "/user_project_permissions/"},
-		"user":              {"/auth_users/", "/user_suspend/", "/user_invite/", "/invites_bulk/", "/admin/users/"},
+		"role":              {"/console/roles/", "/console/permissions/", "/console/modes/", "/user_project_permissions/"},
+		"user":              {"/auth_users/", "/user_suspend/", "/user_invite/", "/invites_bulk/", "/console/users/"},
 		"agent registry":    {"/agent_identities", "/external_agent_identities", "/console/mandates", "/mandate_attachments/"},
 		"delegation review": {"/delegation_review", "section delegation"},
 		"worker egress":     {"/worker_egress", "section worker_egress"},
@@ -816,9 +816,9 @@ func TestSeparationMatrixLLMManagerIsRefusedOutsideModelsAndSpend(t *testing.T) 
 func TestSeparationMatrixProjectAdministratorIsRefusedOnPlatformAndLLMWrites(t *testing.T) {
 	a := newRoleAssertion(t)
 	platform := rowsMatching(a.file, false, "/plugin_config_values/", "/plugin_config_schemas/",
-		"/plugin_config_suggestions/", "/admin/branding/", "/admin/email/", "/admin/maintenance/",
-		"/admin/platform_routines/", "/admin/native_clients/", "/admin/toolkit_types/", "/admin/mcp_prebuilt_servers/")
-	llm := rowsMatching(a.file, true, "/admin/gateway/", "/project_budget/", "/user_budget/")
+		"/plugin_config_suggestions/", "/console/branding/", "/console/email/", "/console/maintenance/",
+		"/console/platform_routines/", "/console/native_clients/", "/console/toolkit_types/", "/console/mcp_prebuilt_servers/")
+	llm := rowsMatching(a.file, true, "/console/gateway/", "/project_budget/", "/user_budget/")
 	for _, row := range a.file {
 		switch actionArea(row) {
 		case adminaccess.AreaPlatform:

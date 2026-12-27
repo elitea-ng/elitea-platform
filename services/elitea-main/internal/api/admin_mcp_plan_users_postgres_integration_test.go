@@ -8,6 +8,7 @@ package api
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"net/http"
 	"strings"
 	"testing"

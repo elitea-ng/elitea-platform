@@ -1,6 +1,6 @@
 package api
 
-// The /admin/gateway routes of ADR-0059 R0.3: one group-wide
+// The /console/gateway routes of ADR-0059 R0.3: one group-wide
 // configuration.governance gate became one gate per sub-surface, each
 // accepting a narrow permission; the retired name is refused.
 //
@@ -40,7 +40,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 )
 
-// gatewayGateRoute is one route under /admin/gateway. class is the class of
+// gatewayGateRoute is one route under /console/gateway. class is the class of
 // the permission its gate takes (read or write); narrow are the narrow names
 // its gate accepts.
 type gatewayGateRoute struct {
@@ -67,7 +67,7 @@ var (
 	alertsManage = []string{adminaccess.LLMAlertsManage}
 )
 
-// gatewayGateRoutes are every route under /admin/gateway, in the order of the
+// gatewayGateRoutes are every route under /console/gateway, in the order of the
 // golden file. The bodies are the smallest a handler decodes; a gate never
 // reads them. The ids name rows that do not exist.
 var gatewayGateRoutes = []gatewayGateRoute{
@@ -131,7 +131,7 @@ func gatewayAnswers(t *testing.T, router http.Handler) string {
 }
 
 // TestGatewayRoutesRefuseTheRetiredName: a holder of the retired
-// configuration.governance alone is refused on every /admin/gateway route.
+// configuration.governance alone is refused on every /console/gateway route.
 func TestGatewayRoutesRefuseTheRetiredName(t *testing.T) {
 	got := gatewayAnswers(t, newPlatformGateRouter(t, "configuration.governance"))
 	for _, line := range strings.Split(strings.TrimSpace(got), "\n") {

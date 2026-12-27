@@ -100,7 +100,7 @@ const tokenRuleUsersPath = "/api/v2/console/auth_users/console"
 
 // A scoped token is refused set_admin_role, and reaches the same route's
 // non-critical action (delete: the route carries no other; a user suspend is
-// PUT /admin/user_suspend, not on this route); the body the rule read still
+// PUT /console/user_suspend, not on this route); the body the rule read still
 // reaches the handler.
 func TestAScopedTokenIsRefusedSetAdminRoleOnly(t *testing.T) {
 	router := newTokenRuleRouter(t, auth.CredentialKindToken, adminaccess.TokenAccessScoped, tokenRuleSuperAdmin)

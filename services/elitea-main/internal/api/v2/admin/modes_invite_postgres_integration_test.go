@@ -349,7 +349,7 @@ func TestModesRemoveRejectsAMalformedID(t *testing.T) {
 }
 
 // TestModesRefusesSuperAdminEscalation pins the guard that makes this endpoint
-// safe to expose at all: it writes the same table `/admin/auth_users`'s
+// safe to expose at all: it writes the same table `/console/auth_users`'s
 // set_admin_role writes, so without the guard it would be a second, unguarded
 // route to the platform's highest role.
 func TestModesRefusesSuperAdminEscalation(t *testing.T) {

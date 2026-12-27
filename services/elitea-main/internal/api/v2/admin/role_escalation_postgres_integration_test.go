@@ -337,24 +337,24 @@ func TestSetAdminRoleAppliesTheSubsetRule(t *testing.T) {
 	env := newEscalationEnvironment(t)
 	plain := env.ids[escalationPlainTarget]
 
-	expectRefusal(t, adminDo(t, env.as(escalationUsersAdmin), http.MethodPost, "/u/admin/auth_users/console",
+	expectRefusal(t, adminDo(t, env.as(escalationUsersAdmin), http.MethodPost, "/u/console/auth_users/console",
 		map[string]any{"action": "set_admin_role", "user_id": plain, "role_name": "admin"}),
 		adminaccess.CodePermissionNotHeld)
 	// Demoting an admin takes `admin` away, so it needs all of `admin` too.
-	expectRefusal(t, adminDo(t, env.as(escalationUsersAdmin), http.MethodPost, "/u/admin/auth_users/console",
+	expectRefusal(t, adminDo(t, env.as(escalationUsersAdmin), http.MethodPost, "/u/console/auth_users/console",
 		map[string]any{"action": "set_admin_role", "user_id": env.ids[escalationTarget], "role_name": nil}),
 		adminaccess.CodePermissionNotHeld)
 	if names := adminRoleNamesSQL(t, env.pool, env.ids[escalationTarget]); fmt.Sprint(names) != "[admin]" {
 		t.Fatalf("roles after the refused demotion = %v, want [admin]", names)
 	}
 	// The admin assigns what it holds.
-	expectStatus(t, adminDo(t, env.as(escalationAdmin), http.MethodPost, "/u/admin/auth_users/console",
+	expectStatus(t, adminDo(t, env.as(escalationAdmin), http.MethodPost, "/u/console/auth_users/console",
 		map[string]any{"action": "set_admin_role", "user_id": plain, "role_name": "editor"}), http.StatusOK)
 	// And super_admin stays guarded by its own rule.
-	expectRefusal(t, adminDo(t, env.as(escalationAdmin), http.MethodPost, "/u/admin/auth_users/console",
+	expectRefusal(t, adminDo(t, env.as(escalationAdmin), http.MethodPost, "/u/console/auth_users/console",
 		map[string]any{"action": "set_admin_role", "user_id": plain, "role_name": "super_admin"}),
 		adminaccess.CodeSuperAdminRequired)
-	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/admin/auth_users/console",
+	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/console/auth_users/console",
 		map[string]any{"action": "set_admin_role", "user_id": plain, "role_name": "super_admin"}), http.StatusOK)
 }
 

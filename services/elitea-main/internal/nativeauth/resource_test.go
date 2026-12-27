@@ -49,11 +49,11 @@ func TestEveryWritingOfOneResourceIsTheSameResource(t *testing.T) {
 			// trailing slash
 			tableOrigin + "/mcp/console/",
 			// case of scheme and host
-			"HTTPS://Elitea.Example.TEST/mcp/admin", "https://ELITEA.example.test/mcp/console",
+			"HTTPS://Elitea.Example.TEST/mcp/console", "https://ELITEA.example.test/mcp/console",
 			// default port
 			"https://elitea.example.test:443/mcp/console",
 			// percent-encoding of unreserved characters, in either case of the digits
-			tableOrigin + "/%6dcp/admin", tableOrigin + "/mcp/%61dmin", tableOrigin + "/m%63p/admin",
+			tableOrigin + "/%6dcp/console", tableOrigin + "/mcp/%63onsole", tableOrigin + "/m%63p/console",
 		},
 		tableOrigin + "/app/" + project7.String() + "/mcp": {
 			// trailing slash, the first digit of the GUID encoded, the first letter of the path encoded

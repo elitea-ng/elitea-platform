@@ -82,7 +82,7 @@ func TestOnlySuperAdminHoldsTheSuperAdminPermission(t *testing.T) {
 			var target string
 			queryRow(t, pool, `SELECT id::text FROM public.auth_core__user WHERE email = 'r013-target@autotest.local'`, &target)
 			status, body = postJSON(t, assignmentAPI(t, pool, "r013-admin@autotest.local"),
-				"/admin/auth_users/administration",
+				"/console/auth_users/console",
 				map[string]any{"action": "set_admin_role", "user_id": target, "role_names": []string{}})
 			if status != http.StatusForbidden || body["code"] != adminaccess.CodeSuperAdminRequired {
 				t.Fatalf("admin demoting a super_admin: %d %v, want 403 %s",
@@ -95,7 +95,7 @@ func TestOnlySuperAdminHoldsTheSuperAdminPermission(t *testing.T) {
 				SELECT id, 'admin.auth.users.super_admin' FROM public.auth_core__role
 				WHERE mode = 'administration' AND name = 'r013_owner'`)
 			status, body = postJSON(t, assignmentAPI(t, pool, "r013-owner@autotest.local"),
-				"/admin/auth_users/administration",
+				"/console/auth_users/console",
 				map[string]any{"action": "set_admin_role", "user_id": target, "role_names": []string{}})
 			if status != http.StatusOK {
 				t.Fatalf("a holder of the permission under another role name demoting a super_admin: %d %v, want 200",
@@ -161,7 +161,7 @@ func seedSuperAdminCallers(t *testing.T, pool *pgxpool.Pool) {
 		JOIN public.auth_core__role role ON role.name = pair.role_name AND role.mode = 'administration'`)
 }
 
-const centralMatrixPath = "/admin/permissions/administration/administration"
+const centralMatrixPath = "/console/permissions/console/console"
 
 func matrixRouter(t *testing.T, pool *pgxpool.Pool, email string) http.Handler {
 	t.Helper()
@@ -175,8 +175,8 @@ func matrixRouter(t *testing.T, pool *pgxpool.Pool, email string) http.Handler {
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), principal)))
 		})
 	})
-	router.Get("/admin/permissions/{scope}/{mode}", handler.AdminPermissions)
-	router.Put("/admin/permissions/{scope}/{mode}", handler.AdminPermissionsSave)
+	router.Get("/console/permissions/{scope}/{mode}", handler.AdminPermissions)
+	router.Put("/console/permissions/{scope}/{mode}", handler.AdminPermissionsSave)
 	return router
 }
 

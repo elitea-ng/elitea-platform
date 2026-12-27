@@ -1,6 +1,6 @@
 package api
 
-// The three role-definition writes under /admin/roles (gap G9).
+// The three role-definition writes under /console/roles (gap G9).
 //
 // WHY THIS FILE EXISTS AT ALL. The writes take `/console/roles/{scope}/{mode}`
 // while the two listings beside them take `/console/roles/{mode}/{projectID}`,

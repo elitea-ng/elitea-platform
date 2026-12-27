@@ -43,8 +43,8 @@ import (
 
 // The routes, relative to the /api/v2/console group.
 const (
-	ConsolePath = "/console"
-	ItemPath    = "/console/items/{item_id}"
+	ConsolePath = "/capabilities"
+	ItemPath    = "/capabilities/items/{item_id}"
 )
 
 // Role is an administration role, by name.

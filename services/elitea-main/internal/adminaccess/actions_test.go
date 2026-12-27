@@ -216,7 +216,7 @@ var multiplexed = []struct {
 }{
 	{
 		method: http.MethodPost, pattern: adminaccess.AuthUsersActionPattern,
-		file: "../api/v2/console/users.go", function: "AuthUsersAction", field: "Action",
+		file: "../api/v2/admin/users.go", function: "AuthUsersAction", field: "Action",
 	},
 }
 

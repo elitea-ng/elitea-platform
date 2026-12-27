@@ -129,7 +129,7 @@ func TestARoleAssignmentAppendsOneAccessChangedEvent(t *testing.T) {
 	env := newEscalationEnvironment(t)
 	plain, actor := env.ids[escalationPlainTarget], env.ids[escalationSuper]
 
-	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/admin/auth_users/console",
+	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/console/auth_users/console",
 		map[string]any{"action": "set_admin_role", "user_id": plain, "role_name": "editor"}), http.StatusOK)
 
 	event := requireOneAccessEvent(t, env.pool)
@@ -195,7 +195,7 @@ func TestARoleAssignmentNamesTheLockedRolesItTouched(t *testing.T) {
 	plain, other := env.ids[escalationPlainTarget], env.ids[escalationMatrix]
 	setRole := func(userID objectids.UserID, role string) {
 		t.Helper()
-		expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/admin/auth_users/console",
+		expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/console/auth_users/console",
 			map[string]any{"action": "set_admin_role", "user_id": userID, "role_name": role}), http.StatusOK)
 	}
 
@@ -358,7 +358,7 @@ func TestAFailedAppendRollsTheRoleChangeBack(t *testing.T) {
 	router.Mount("/r", roleWriteRouter(handler, nil, principal))
 	router.Mount("/m", rolesRouter(handler, nil, principal))
 
-	expectStatus(t, adminDo(t, router, http.MethodPost, "/u/admin/auth_users/console",
+	expectStatus(t, adminDo(t, router, http.MethodPost, "/u/console/auth_users/console",
 		map[string]any{"action": "set_admin_role", "user_id": plain, "role_name": "editor"}),
 		http.StatusInternalServerError)
 	expectStatus(t, adminDo(t, router, http.MethodPost, "/o/admin/modes/console",

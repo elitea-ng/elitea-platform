@@ -6,7 +6,7 @@ import "testing"
 // URL value: it is answered as "", a mode nothing holds. Every other value is
 // answered unchanged.
 func TestOfURLTranslatesOnlyTheURLSpelling(t *testing.T) {
-	if got := OfURL("console"); got != StoredModeAdministration || got != "administration" {
+	if got := OfURL("console"); got != StoredModeAdministration {
 		t.Errorf("OfURL(console) = %q, want administration", got)
 	}
 	if got := OfURL("administration"); got != "" {

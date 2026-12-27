@@ -562,8 +562,8 @@ func TestAnOIDCSignInStartedWithALimitSendsMaxAge(t *testing.T) {
 		}
 	}
 	state, ok := handler.consumeState(stateCookie, authorizeURL.Query().Get("state"))
-	if !ok || !state.limited || state.limit != 10*time.Minute || state.targetTo != "/admin/access" {
-		t.Fatalf("state = %+v (ok %v), want a 10m limit and target /admin/access", state, ok)
+	if !ok || !state.limited || state.limit != 10*time.Minute || state.targetTo != "/console/access" {
+		t.Fatalf("state = %+v (ok %v), want a 10m limit and target /console/access", state, ok)
 	}
 
 	// An ordinary sign-in sends no max_age and binds no limit.

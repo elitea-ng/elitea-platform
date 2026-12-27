@@ -59,7 +59,7 @@ import (
 //
 // At R0.14a: 17 route gates in router.go (seven runtime.plugins gates of the
 // platform routes, three configuration.governance gates of the governance
-// routes, six of the /admin/gateway block and one of the operations status
+// routes, six of the /console/gateway block and one of the operations status
 // read), the kind check of the gateway governance handler, 20
 // `required_permission` declarations of Configuration sections, the four
 // runtime.plugins checks of the section legacy path, the worker egress

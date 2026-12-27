@@ -77,7 +77,7 @@ func newRoleWriteEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router, chi.Route
 		rolesRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), nil, principal)
 }
 
-func rolesURL(scope, mode string) string { return "/admin/roles/" + scope + "/" + mode }
+func rolesURL(scope, mode string) string { return "/console/roles/" + scope + "/" + mode }
 
 // centralRoleExists and projectRoleExists read the tables directly. The matrix
 // re-read is the primary assertion; these two are what distinguish "the role is

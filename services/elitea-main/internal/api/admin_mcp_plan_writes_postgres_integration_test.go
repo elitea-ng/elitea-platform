@@ -10,6 +10,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"net/http"
 	"slices"
 	"strings"

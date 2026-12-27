@@ -714,6 +714,8 @@ var tenantScopeSurfaces = []tsSurface{
 	// web's Settings > Security) reads the project surface's routes.
 	{route: adminRoute(v2security.AdminListPath), central: true, queries: tsListQueries, expect: tsExpectList},
 	{route: adminRoute(v2security.AdminDetailPath), central: true, expect: tsExpectDetail},
+	// The same detail read at the neutral address native apps use.
+	{route: "/api/v2" + v2security.ClientDetailPath, central: true, expect: tsExpectDetail},
 	{route: adminRoute(v2security.AdminAggregatePath), central: true, queries: tsAggregateQueries, expect: tsExpectAggregate},
 	{route: adminRoute(v2security.AdminReferencePath), central: true, expect: tsExpectReference},
 	{route: coreRoute(v2security.ProjectListPath), queries: tsListQueries, expect: tsExpectList},
