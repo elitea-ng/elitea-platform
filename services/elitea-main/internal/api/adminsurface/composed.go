@@ -42,6 +42,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialchange"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/natsbus"
@@ -547,7 +548,7 @@ func (s Section) Variant() Variant {
 // schema route lists, read with every registered name granted.
 func (c Composed) ConfigurationSections() ([]Section, error) {
 	rec := &recorder{grant: func(int) []string { return adminaccess.Names() }}
-	path := strings.ReplaceAll(ConfigurationSchemas, "{mode}", auth.PermissionModeAdministration)
+	path := strings.ReplaceAll(ConfigurationSchemas, "{mode}", consoleaddr.URLModeAdministration)
 	req := httptest.NewRequestWithContext(
 		context.WithValue(context.Background(), recorderKey{}, rec), http.MethodGet, path, nil)
 	authenticate(req)

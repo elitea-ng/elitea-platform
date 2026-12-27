@@ -91,6 +91,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/go-chi/chi/v5"
@@ -908,7 +909,7 @@ func (h *Handler) beginRoleWrite(
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "database unavailable")
 		return roleTarget{}, roleWriteRequest{}, false
 	}
-	target, err := h.resolveRoleTarget(r.Context(), chi.URLParam(r, "scope"), chi.URLParam(r, "mode"), use)
+	target, err := h.resolveRoleTarget(r.Context(), consoleaddr.ModeOfURL(chi.URLParam(r, "scope")), consoleaddr.ModeOfURL(chi.URLParam(r, "mode")), use)
 	if err != nil {
 		writeMatrixError(w, err)
 		return roleTarget{}, roleWriteRequest{}, false

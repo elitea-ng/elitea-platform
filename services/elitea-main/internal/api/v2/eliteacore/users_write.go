@@ -59,6 +59,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -130,7 +131,7 @@ const (
 //
 // requestWriteMode is therefore used ONLY by the `{mode}` entry points.
 func requestWriteMode(r *http.Request) string {
-	return chi.URLParam(r, "mode")
+	return consoleaddr.ModeOfURL(chi.URLParam(r, "mode"))
 }
 
 // userWriteContext performs the three checks every write verb shares and
