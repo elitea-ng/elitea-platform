@@ -2079,7 +2079,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// assistant and the 15-minute execution grant of one of its turns, revoked by
 	// triggers in the transaction of the event that ends it (ADR-0064 section 4,
 	// issue 3829). No permission.
-	require.EqualValues(t, 448, Head(shared))
+	//
+	// 449: shared/0449_end_sessions_of_the_old_console_mcp_address.sql, ends the
+	// sign-in requests and sessions issued for the console's MCP endpoint at its
+	// previous path, with the reason of the setting that switches it off. No
+	// permission.
+	require.EqualValues(t, 449, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

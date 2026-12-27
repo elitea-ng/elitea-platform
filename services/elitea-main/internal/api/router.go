@@ -6997,7 +6997,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// runs before the refusal: which subsystems a deployment runs
 				// is itself information about it.
 				r.With(central(v2core.ServiceDescriptorListPermission)).
-					Get("/admin/console", coreHandler.ServiceDescriptors)
+					Get("/console/console", coreHandler.ServiceDescriptors)
 				// The admin dashboard's published-agents adoption listing
 				// (#255), registered next to the other `/…/administration`
 				// admin routes. `administration` is the only mode the legacy
@@ -7010,7 +7010,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// package and was mounted on NO route — see the note where it
 				// used to be, in handler.go.
 				r.With(central(v2core.PublishedAgentsListPermission)).
-					Get("/admin_published_agents/console", coreHandler.AdminPublishedAgents)
+					Get("/published_agents/console", coreHandler.AdminPublishedAgents)
 				requireDescriptorRegister := central(v2core.ServiceDescriptorRegisterPermission)
 				r.With(requireDescriptorRegister).
 					Post("/register_descriptor/{projectID}", coreHandler.RegisterDescriptor)
