@@ -63,11 +63,15 @@ func TestAdminMCPConformance(t *testing.T) {
 	t.Logf("origin %s, client %s, %d personas", cfg.Origin, cfg.ClientID, len(personas))
 
 	// The persona table and the goldens must agree: every built-in role has a
-	// golden or is the one role with nothing an agent could use.
+	// golden, and only emergency_access has one with no scope and no tool (its
+	// set holds nothing an agent could use).
 	for _, who := range personas {
-		_, has := cfg.loadGolden(t, "role_"+who.Role)
-		if has == (who.Role == "emergency_access") {
-			t.Fatalf("role %s: a golden exists = %v; only emergency_access has none", who.Role, has)
+		held, has := cfg.loadGolden(t, "role_"+who.Role)
+		if !has {
+			t.Fatalf("role %s has no tools/list golden", who.Role)
+		}
+		if empty := len(held.GrantedScopes) == 0; empty != (who.Role == "emergency_access") || (empty && len(held.ToolsList.Tools) != 0) {
+			t.Fatalf("role %s: granted scopes %v and %d tools; only emergency_access holds none", who.Role, held.GrantedScopes, len(held.ToolsList.Tools))
 		}
 	}
 	// The person who reads the Audit Trail signs in first.
@@ -139,7 +143,7 @@ func (s *suite) persona(t *testing.T, who persona) {
 	if s.finished == nil {
 		s.finished = map[string]bool{}
 	}
-	want, hasGolden := s.cfg.loadGolden(t, "role_"+who.Role)
+	want, _ := s.cfg.loadGolden(t, "role_"+who.Role)
 	ctx := within(t, 6*time.Minute)
 	person := signInConsole(ctx, t, s.cfg, s.agent.Secrets, who)
 	if who.Role == "super_admin" {
@@ -150,7 +154,7 @@ func (s *suite) persona(t *testing.T, who persona) {
 	}
 	record := personaEvidence{Role: who.Role, Email: who.Email}
 
-	if !hasGolden {
+	if len(want.GrantedScopes) == 0 {
 		s.nothingToGrant(ctx, t, person, who)
 		s.finished[who.Role] = true
 		s.evidence = append(s.evidence, record)
