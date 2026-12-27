@@ -389,8 +389,12 @@ const SAML_JOURNEYS = /journeys\/admin\/saml\/.+\.spec\.ts/;
  * administrator's drawer and the agent rows in the Audit Trail. Without the
  * evidence there is nothing to show, so no engine project runs it: ci-web-e2e.yml
  * runs the Go client, then this project, on the smoke leg.
+ *
+ * The writes journey (issue 3828) is in the same project: the person confirms a
+ * plan, enters a key and applies a plan on the pages of the console, and the
+ * Go client's own write journeys, which run before it, drive the same routes.
  */
-const ADMIN_MCP_READS_JOURNEY = /journeys\/admin\/admin\.agent-mcp-reads\.spec\.ts/;
+const ADMIN_MCP_READS_JOURNEY = /journeys\/admin\/admin\.agent-mcp-(reads|writes)\.spec\.ts/;
 
 const PLATFORM_FLAG_JOURNEYS = [
   /journeys\/admin\/admin\.agent-publishing-guardrails\.spec\.ts/,

@@ -137,7 +137,7 @@ SANDBOX='^('\
 IMAGES='(^|/)(Containerfile|Dockerfile)(\.[^/]+)?$|(^|/)\.dockerignore$|'\
 '^apps/elitea-web/e2e/journeys/admin/break-glass\.sealed\.spec\.ts$|'\
 '^apps/elitea-web/e2e/(journeys/admin/saml/|fixtures/samlProvider\.ts$)|^conformance/nativeclient/samlidp/|'\
-'^apps/elitea-web/e2e/journeys/admin/admin\.agent-mcp-reads\.spec\.ts$|^conformance/adminmcp/|'\
+'^apps/elitea-web/e2e/journeys/admin/admin\.agent-mcp-(reads|writes)\.spec\.ts$|^conformance/adminmcp/|'\
 '^services/elitea-main/internal/api/v2/adminmcp/testdata/tools/|'\
 '^apps/elitea-web/e2e/journeys/admin/admin\.agent-plan-approval\.real\.spec\.ts$|'\
 '^services/elitea-main/internal/(api/v2/auth/saml(_hop|_providers)?\.go|auth/browsersession/stepup\.go)$|'\
