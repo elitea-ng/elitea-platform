@@ -11484,5 +11484,6 @@
   "pages.admin.toolkitTypes.category.other": "Другое",
   "pages.admin.toolkitTypes.category.productivity": "Продуктивность",
   "pages.admin.toolkitTypes.category.project_management": "Управление проектами",
-  "pages.admin.toolkitTypes.category.testing": "Тестирование"
+  "pages.admin.toolkitTypes.category.testing": "Тестирование",
+  "pages.admin.projectActivity.scroll": "Участники проекта"
 }

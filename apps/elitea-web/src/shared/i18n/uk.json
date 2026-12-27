@@ -11484,5 +11484,6 @@
   "pages.admin.toolkitTypes.category.other": "Інше",
   "pages.admin.toolkitTypes.category.productivity": "Продуктивність",
   "pages.admin.toolkitTypes.category.project_management": "Управління проєктами",
-  "pages.admin.toolkitTypes.category.testing": "Тестування"
+  "pages.admin.toolkitTypes.category.testing": "Тестування",
+  "pages.admin.projectActivity.scroll": "Учасники проєкту"
 }

@@ -11484,5 +11484,6 @@
   "pages.admin.toolkitTypes.category.other": "Overig",
   "pages.admin.toolkitTypes.category.productivity": "Productiviteit",
   "pages.admin.toolkitTypes.category.project_management": "Projectbeheer",
-  "pages.admin.toolkitTypes.category.testing": "Testen"
+  "pages.admin.toolkitTypes.category.testing": "Testen",
+  "pages.admin.projectActivity.scroll": "Projectleden"
 }

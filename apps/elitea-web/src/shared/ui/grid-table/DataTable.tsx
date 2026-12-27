@@ -195,7 +195,7 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
             }
             testIdPrefix={testId}
           />
-          <GridTableBody>
+          <GridTableBody label={label}>
             {rows.map((row) => {
               const key = getRowKey(row);
               const canSelect = selection?.isSelectable?.(row) ?? true;

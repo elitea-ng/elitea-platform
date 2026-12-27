@@ -11484,5 +11484,6 @@
   "pages.admin.toolkitTypes.category.other": "אחר",
   "pages.admin.toolkitTypes.category.productivity": "פרודוקטיביות",
   "pages.admin.toolkitTypes.category.project_management": "ניהול פרויקטים",
-  "pages.admin.toolkitTypes.category.testing": "בדיקות"
+  "pages.admin.toolkitTypes.category.testing": "בדיקות",
+  "pages.admin.projectActivity.scroll": "חברי הפרויקט"
 }

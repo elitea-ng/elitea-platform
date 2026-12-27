@@ -11484,5 +11484,6 @@
   "pages.admin.toolkitTypes.category.other": "其他",
   "pages.admin.toolkitTypes.category.productivity": "生產力",
   "pages.admin.toolkitTypes.category.project_management": "專案管理",
-  "pages.admin.toolkitTypes.category.testing": "測試"
+  "pages.admin.toolkitTypes.category.testing": "測試",
+  "pages.admin.projectActivity.scroll": "專案成員"
 }

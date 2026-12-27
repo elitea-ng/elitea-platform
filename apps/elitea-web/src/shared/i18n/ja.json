@@ -11484,5 +11484,6 @@
   "pages.admin.toolkitTypes.category.other": "その他",
   "pages.admin.toolkitTypes.category.productivity": "生産性",
   "pages.admin.toolkitTypes.category.project_management": "プロジェクト管理",
-  "pages.admin.toolkitTypes.category.testing": "テスト"
+  "pages.admin.toolkitTypes.category.testing": "テスト",
+  "pages.admin.projectActivity.scroll": "プロジェクトのメンバー"
 }

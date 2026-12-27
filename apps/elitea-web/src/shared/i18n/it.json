@@ -11484,5 +11484,6 @@
   "pages.admin.toolkitTypes.category.other": "Altro",
   "pages.admin.toolkitTypes.category.productivity": "Produttività",
   "pages.admin.toolkitTypes.category.project_management": "Gestione progetti",
-  "pages.admin.toolkitTypes.category.testing": "Test"
+  "pages.admin.toolkitTypes.category.testing": "Test",
+  "pages.admin.projectActivity.scroll": "Membri del progetto"
 }

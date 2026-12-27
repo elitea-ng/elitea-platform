@@ -11484,5 +11484,6 @@
   "pages.admin.toolkitTypes.category.other": "دیگر",
   "pages.admin.toolkitTypes.category.productivity": "پیداواریت",
   "pages.admin.toolkitTypes.category.project_management": "پراجیکٹ مینجمنٹ",
-  "pages.admin.toolkitTypes.category.testing": "ٹیسٹنگ"
+  "pages.admin.toolkitTypes.category.testing": "ٹیسٹنگ",
+  "pages.admin.projectActivity.scroll": "پراجیکٹ کے اراکین"
 }

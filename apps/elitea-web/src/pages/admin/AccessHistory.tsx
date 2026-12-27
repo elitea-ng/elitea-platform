@@ -22,6 +22,7 @@ import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { AccessHistoryFilterBar, accessHistoryFiltered } from './AccessHistoryFilters';
+import { useItemTabs } from './AdminItemTabs';
 import { AccessHistoryTable } from './AccessHistoryTable';
 import { accessHistoryPeople, accessHistoryRow, type AccessHistoryRow } from './accessHistoryRows';
 import {
@@ -105,6 +106,7 @@ function Results({ history, rows, filtered, onPick }: ResultsProps): ReactNode {
 }
 
 export function AdminAccessHistory(): ReactNode {
+  const itemTabs = useItemTabs();
   const [filters, setFilters] = useState<AccessHistoryFilters>(NO_ACCESS_HISTORY_FILTERS);
   // The person picked stays a choice while their entries load, or when they have none.
   const [picked, setPicked] = useState<AccessHistoryPerson | null>(null);
@@ -133,6 +135,8 @@ export function AdminAccessHistory(): ReactNode {
           'Changes of administration roles, break-glass elevations and writes by a central permission into projects, newest first.',
         )}
       </Typography>
+
+      {itemTabs}
       <AccessHistoryFilterBar filters={filters} people={people} onChange={change} />
       {reversedPeriod(filters) ? (
         <Alert severity="warning" data-testid="access-history-reversed">

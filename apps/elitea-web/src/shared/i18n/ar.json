@@ -11484,5 +11484,6 @@
   "pages.admin.toolkitTypes.category.other": "أخرى",
   "pages.admin.toolkitTypes.category.productivity": "الإنتاجية",
   "pages.admin.toolkitTypes.category.project_management": "إدارة المشاريع",
-  "pages.admin.toolkitTypes.category.testing": "الاختبار"
+  "pages.admin.toolkitTypes.category.testing": "الاختبار",
+  "pages.admin.projectActivity.scroll": "أعضاء المشروع"
 }

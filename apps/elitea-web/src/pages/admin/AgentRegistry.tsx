@@ -19,6 +19,7 @@ import { ShortIds } from '@/shared/ui/IdText';
 import { formatDate, type GridTableColumn } from '@/shared/ui/grid-table';
 
 import { AdminTable } from './AdminTable';
+import { useItemTabs } from './AdminItemTabs';
 import { AGENT_CERTIFICATION_STATES, AGENT_RISK_TIERS, AgentRegistryFiltersBar } from './AgentRegistryFiltersBar';
 import {
   EMPTY_REGISTRY_FILTERS,
@@ -99,6 +100,7 @@ function registryColumns(): GridTableColumn<AgentRegistryRecord>[] {
 }
 
 export function AdminAgentRegistry(): ReactNode {
+  const itemTabs = useItemTabs();
   const { filters, setFilters, offset, setOffset, pageSize, setPageSize } = useAdminListUrlState(
     EMPTY_REGISTRY_FILTERS,
     DEFAULT_PAGE_SIZE,
@@ -130,6 +132,8 @@ export function AdminAgentRegistry(): ReactNode {
           'Every agent across projects with its owners, risk tier and certification. Edit a record from the agent’s ⋮ › Governance.',
         )}
       </Typography>
+
+      {itemTabs}
 
       {exportError !== undefined && (
         <Alert severity="error" onClose={() => setExportError(undefined)}>

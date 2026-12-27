@@ -11484,5 +11484,6 @@
   "pages.admin.toolkitTypes.category.other": "기타",
   "pages.admin.toolkitTypes.category.productivity": "생산성",
   "pages.admin.toolkitTypes.category.project_management": "프로젝트 관리",
-  "pages.admin.toolkitTypes.category.testing": "테스트"
+  "pages.admin.toolkitTypes.category.testing": "테스트",
+  "pages.admin.projectActivity.scroll": "프로젝트 구성원"
 }

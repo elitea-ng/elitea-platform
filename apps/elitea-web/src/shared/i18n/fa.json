@@ -11484,5 +11484,6 @@
   "pages.admin.toolkitTypes.category.other": "سایر",
   "pages.admin.toolkitTypes.category.productivity": "بهره‌وری",
   "pages.admin.toolkitTypes.category.project_management": "مدیریت پروژه",
-  "pages.admin.toolkitTypes.category.testing": "آزمون"
+  "pages.admin.toolkitTypes.category.testing": "آزمون",
+  "pages.admin.projectActivity.scroll": "اعضای پروژه"
 }

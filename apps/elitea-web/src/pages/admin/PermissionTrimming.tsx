@@ -25,6 +25,7 @@ import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
+import { useItemTabs } from './AdminItemTabs';
 import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminWritable } from './adminWriteAccess';
 import {
@@ -49,6 +50,7 @@ export function AdminPermissionTrimming(): ReactNode {
 }
 
 function PermissionTrimmingPage(): ReactNode {
+  const itemTabs = useItemTabs();
   const [filters, setFilters] = useState<AdminTrimmingFilters>(EMPTY_TRIMMING_FILTERS);
   const [removingKey, setRemovingKey] = useState<string>();
   const report = useAdminPermissionTrimming(filters);
@@ -81,6 +83,8 @@ function PermissionTrimmingPage(): ReactNode {
       </Typography>
 
       <AdminViewOnlyNotice />
+
+      {itemTabs}
 
       <Box sx={toolbarSx} data-testid="permission-trimming-filters">
         <TextField

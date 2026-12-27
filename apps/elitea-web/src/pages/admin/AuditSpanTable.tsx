@@ -19,6 +19,7 @@ import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { useScrollAccess } from '@/shared/ui/lib/useScrollAccess';
 import { plainTableSx } from '@/shared/ui/grid-table';
 
 import { AuditAgentDetails } from './AuditAgentDetails';
@@ -41,6 +42,7 @@ export const AuditSpanTable = memo(function AuditSpanTable({
   onSort,
   onTraceSelect,
 }: AuditSpanTableProps) {
+  const scroll = useScrollAccess(t('pages.admin.audit.table.spans', 'Audit events'), true);
   if (rows.length === 0) {
     return (
       <Box sx={{ padding: '2rem', textAlign: 'center' }}>
@@ -54,7 +56,7 @@ export const AuditSpanTable = memo(function AuditSpanTable({
   const sortProps = { sortField, sortDirection, onSort };
 
   return (
-    <TableContainer>
+    <TableContainer ref={scroll.ref} {...scroll.props}>
       <Table sx={plainTableSx} size="small" aria-label={t('pages.admin.audit.table.spans', 'Audit events')}>
         <TableHead>
           <TableRow>

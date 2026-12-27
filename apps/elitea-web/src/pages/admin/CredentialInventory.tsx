@@ -22,6 +22,7 @@ import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { EMPTY_INVENTORY_FILTERS, useCredentialInventory, type InventoryFilters } from './api/adminCredentialReviewApi';
+import { useItemTabs } from './AdminItemTabs';
 import { AdminTable } from './AdminTable';
 import { credentialKindLabel, inventoryColumns } from './CredentialInventoryColumns';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
@@ -53,6 +54,7 @@ export function AdminCredentialInventory(): ReactNode {
 }
 
 function CredentialInventoryPage(): ReactNode {
+  const itemTabs = useItemTabs();
   const { filters, setFilter, offset, setOffset, pageSize, setPageSize } = useAdminListUrlState(
     EMPTY_INVENTORY_FILTERS,
     DEFAULT_PAGE_SIZE,
@@ -88,6 +90,8 @@ function CredentialInventoryPage(): ReactNode {
       </Typography>
 
       <AdminViewOnlyNotice />
+
+      {itemTabs}
 
       <AdminTable
         label={t('pages.admin.credentialInventory.tableLabel', 'Credential inventory')}

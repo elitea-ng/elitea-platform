@@ -28,6 +28,7 @@ import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { useScrollAccess } from '@/shared/ui/lib/useScrollAccess';
 import { plainTableSx } from '@/shared/ui/grid-table';
 
 import { useAuditSpans, type AuditTraceRow } from './api/adminAuditApi';
@@ -71,6 +72,7 @@ export const AuditTraceTable = memo(function AuditTraceTable({
   onSort,
   onTraceSelect,
 }: AuditTraceTableProps) {
+  const scroll = useScrollAccess(t('pages.admin.audit.table.traces', 'Audit traces'), true);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
 
   if (rows.length === 0) {
@@ -94,7 +96,7 @@ export const AuditTraceTable = memo(function AuditTraceTable({
   const sortProps = { sortField, sortDirection, onSort };
 
   return (
-    <TableContainer>
+    <TableContainer ref={scroll.ref} {...scroll.props}>
       <Table sx={plainTableSx} size="small" aria-label={t('pages.admin.audit.table.traces', 'Audit traces')}>
         <TableHead>
           <TableRow>

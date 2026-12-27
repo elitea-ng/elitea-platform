@@ -33,6 +33,7 @@ import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { useScrollAccess } from '@/shared/ui/lib/useScrollAccess';
 import { plainTableSx } from '@/shared/ui/grid-table';
 
 import type { PermissionMatrixRow } from './api/adminRolesApi';
@@ -113,6 +114,7 @@ export const PermissionMatrix = memo(function PermissionMatrix({
   renameHandlerFor,
   deleteHandlerFor,
 }: PermissionMatrixProps) {
+  const scroll = useScrollAccess(t('pages.admin.roles.table', 'Permission matrix'), true);
   const [expansion, setExpansion] = useState<ExpansionState>({ search: '', groups: new Set() });
   const renameControl = useAdminActionControl(ADMIN_ACTION.roleRename);
   const deleteControl = useAdminActionControl(ADMIN_ACTION.roleDelete);
@@ -169,7 +171,7 @@ export const PermissionMatrix = memo(function PermissionMatrix({
   }
 
   return (
-    <TableContainer sx={{ flex: 1, minHeight: 0, overflowX: 'auto' }}>
+    <TableContainer ref={scroll.ref} {...scroll.props} sx={{ flex: 1, minHeight: 0, overflowX: 'auto' }}>
       <Table sx={plainTableSx} size="small" stickyHeader aria-label={t('pages.admin.roles.table', 'Permission matrix')}>
         <TableHead>
           <TableRow>
