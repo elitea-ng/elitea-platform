@@ -5,7 +5,7 @@
 // cannot reach (a second token, and the rows of the rename tests). `sql(db, text)` and `api(path, init)` are given by
 // the leg, so that this file never talks to a cluster by itself.
 
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 
 import { columnsSql, parseColumns, patBearer, prepRowSql, RENAME_PREP } from "./upgrade-from-guid-lib.mjs";
 import { retry, waitUntil } from "./guid-upgrade-lib.mjs";
@@ -80,17 +80,22 @@ export function counts(sql, { schema }) {
   return out;
 }
 
-/** A second personal token, with an expiry, made as the first one is (SQL: a token cannot mint a token). */
+/**
+ * A second personal token, with an expiry, made as the server makes one (authsvc/pat_v2.go): the secret is exactly 32 random
+ * bytes, the row holds SHA-256 of those bytes, and the bearer holds them as unpadded base64url. (A token cannot mint a
+ * token, so the row is written by SQL.) A secret of another length is refused as malformed, so the first try with a longer one
+ * read 401.
+ */
 export function secondToken(sql) {
-  const secret = `upgrade-probe-secret-${randomUUID()}`;
+  const raw = randomBytes(32);
   sql(
     "elitea",
     `INSERT INTO public.auth_core__token (id, uuid, expires, user_id, name, secret_hash)
-     SELECT '4b1d0000-0000-4000-8000-00000000d0c6', '4b1d0000-0000-4000-8000-00000000d0c6', now() + interval '1 year', user_id, 'upgrade-probe', sha256('${secret}'::bytea)
+     SELECT '4b1d0000-0000-4000-8000-00000000d0c6', '4b1d0000-0000-4000-8000-00000000d0c6', now() + interval '1 year', user_id, 'upgrade-probe', sha256(decode('${raw.toString("hex")}', 'hex'))
      FROM public.auth_core__token WHERE uuid = '${PAT_UUID}'`,
   );
   const lookup = sql("elitea", "SELECT lookup_no FROM public.auth_core__token WHERE uuid = '4b1d0000-0000-4000-8000-00000000d0c6'");
-  return patBearer(lookup, secret);
+  return patBearer(lookup, raw);
 }
 
 async function createVersioned(api, project, name, version) {
@@ -144,8 +149,15 @@ export async function deliver(base, webhook, payload = { event: "upgrade-probe" 
   return { status: res.status, body: await res.text() };
 }
 
-/** 202 and 204: accepted. 503 with the sentence of a deployment without a runtime: the credential was accepted too. 401 is the refusal. */
-export const accepted = (r) => [202, 204].includes(r.status) || (r.status === 503 && r.body.includes(NO_RUNTIME));
+export const NOT_STARTED = "the run could not be started";
+
+/**
+ * Whether the secret was accepted. 202 and 204: yes, and a run started. 503 with "the run could not be started" (or the sentence of a
+ * deployment without a runtime): the secret was accepted and no worker is there to run it, which is the kind stack. 401 is the refusal.
+ * `ran` says which of the two it was, so that a report never calls a 503 a run.
+ */
+export const accepted = (r) => [202, 204].includes(r.status) || (r.status === 503 && (r.body.includes(NOT_STARTED) || r.body.includes(NO_RUNTIME)));
+export const ran = (r) => [202, 204].includes(r.status);
 
 /** The rows that the rename tests need (T3, T4, T1), written into the 9.0.1 database. Returns what was made and the errors. */
 export function prepareRenameRows(sql, { project, user, origin }) {

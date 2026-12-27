@@ -19,7 +19,7 @@ export const PAT_UUID = "4b1d0000-0000-4000-8000-00000000d0c5";
 export const PAT_SECRET = "kind-verify-fixture-secret-00001";
 
 /** The bearer of the seeded token: `elitea_pat_<lookup_no>_<secret, base64url>` (issue 3523). */
-export const patBearer = (lookupNo, secret = PAT_SECRET) => `elitea_pat_${lookupNo}_${Buffer.from(secret).toString("base64url")}`;
+export const patBearer = (lookupNo, secret = PAT_SECRET) => `elitea_pat_${lookupNo}_${Buffer.from(secret).toString("base64url")}`; // a string or the 32 bytes
 
 /** The highest migration number among file names `0447_name.sql`. */
 export function headOf(names) {

@@ -165,3 +165,19 @@ test("every prep row names its test, a table, a marker and a reason; what is not
   assert.deepEqual([...new Set(RENAME_PREP.map((g) => g.test))].sort(), ["T1", "T3", "T4"]);
   for (const row of NOT_PREPARED) assert.ok(row.why.length > 20, row.what);
 });
+
+test("a bearer made from 32 bytes has the secret length that the server parses (43 characters), and a longer secret does not", () => {
+  const secret = (b) => b.split("_").pop();
+  assert.equal(secret(patBearer("7", Buffer.alloc(32, 1))).length, 43);
+  assert.notEqual(secret(patBearer("7", "upgrade-probe-secret-00000000-0000-4000-8000-000000000000")).length, 43, "the first try with this secret read 401");
+  assert.equal(secret(patBearer("7")).length, 43, "the seeded fixture secret is 32 bytes");
+});
+
+test("a webhook answer: 202 and 204 ran, 503 'could not be started' is accepted but ran nothing, 401 is a refusal", async () => {
+  const { accepted, ran } = await import("./upgrade-from-guid-seed.mjs");
+  assert.ok(accepted({ status: 202, body: "" }) && ran({ status: 202, body: "" }));
+  const stopped = { status: 503, body: '{"error":"the run could not be started"}' };
+  assert.ok(accepted(stopped) && !ran(stopped));
+  assert.ok(!accepted({ status: 401, body: '{"error":"this webhook cannot be used"}' }));
+  assert.ok(!accepted({ status: 503, body: "something else broke" }));
+});

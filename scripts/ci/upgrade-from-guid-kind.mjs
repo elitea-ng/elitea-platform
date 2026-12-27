@@ -23,7 +23,7 @@ import {
   CONVERSION_DATABASES, GUID_RELEASES, HEADS_SQL, ID_TABLES_SQL, NOT_PREPARED, convertedPathProblems, headProblems, idProblems, idsSql, isGuidRelease, outages, parseHeads, parseIds, patBearer, PAT_SECRET,
   restartCounts, restartsSince, treeHeads,
 } from "./upgrade-from-guid-lib.mjs";
-import { accepted, counts, deliver, preparedCounts, seedGuidRelease, wikiKeys } from "./upgrade-from-guid-seed.mjs";
+import { accepted, counts, ran, deliver, preparedCounts, seedGuidRelease, wikiKeys } from "./upgrade-from-guid-seed.mjs";
 
 const args = parseArgs(process.argv.slice(2));
 const FROM = args.from ?? "9.0.1";
@@ -203,13 +203,19 @@ async function leg(report, collector) {
   const bearer = patBearer(lookup, PAT_SECRET);
 
   const seeded = await withApi(bearer, (api) => seedGuidRelease({ sql, api, origin: ORIGIN, report }));
-  // The schedule fires once on the old release (a schedule that never ran is due on the next tick), and the webhook takes a call.
+  // On the old release: the webhook takes its secret, the second token works, and the schedule has fired (a schedule that never ran is
+  // due on the next tick). The kind stack has no worker, so a delivery answers 503 "could not be started": the secret was accepted, nothing ran.
   const baseline = await withApi(bearer, async (api, base) => {
     const hook = await deliver(base, seeded.webhook);
-    report.check("old release: the webhook takes a call with its secret", accepted(hook), `${hook.status} ${hook.body.slice(0, 120)}`);
+    report.check(`old release: the webhook accepts its secret (${ran(hook) ? "a run started" : "503: no worker to run it"})`, accepted(hook), `${hook.status} ${hook.body.slice(0, 120)}`);
+    const wrong = await deliver(base, { id: seeded.webhook.id, secret: "wrong" });
+    report.check("old release: the webhook refuses a wrong secret", wrong.status === 401, `${wrong.status}`);
+    const probe = await fetch(`${base}/api/v2/auth/token/`, { headers: { Authorization: `Bearer ${seeded.probeBearer}` } });
+    report.check("old release: the second token, with an expiry, works", probe.status === 200, `${probe.status}`);
     const fired = await waitUntil(async () => Boolean((await scheduleLastRun(api, seeded)).last_run), { timeoutMs: 150_000, everyMs: 5_000, what: "the schedule to fire on the old release" }).then(() => true, () => false);
     const now = await scheduleLastRun(api, seeded);
-    report.check("old release: the schedule fired once", fired, `last_run ${now.last_run ?? "none"}, last_result ${now.last_result ?? "none"}`);
+    if (fired) report.pass("old release: the schedule fired once", `last_run ${now.last_run}`);
+    else report.skip("the schedule fires on the old release and again on this build", `it did not fire on the old release (last_result ${now.last_result ?? "none"}): the kind stack has no worker, so there is nothing to compare`);
     return now.last_run ?? null;
   });
 
@@ -270,7 +276,7 @@ async function leg(report, collector) {
     const probe = await fetch(`${base}/api/v2/auth/token/`, { headers: { Authorization: `Bearer ${seeded.probeBearer}` } });
     report.check("the second token, with an expiry, still works", probe.status === 200, `${probe.status}`);
     const hook = await deliver(base, seeded.webhook);
-    report.check("the webhook still takes a call with its old secret", accepted(hook), `${hook.status} ${hook.body.slice(0, 120)}`);
+    report.check(`the webhook still accepts its old secret (${ran(hook) ? "a run started" : "503: no worker to run it"})`, accepted(hook), `${hook.status} ${hook.body.slice(0, 120)}`);
     const wrong = await deliver(base, { id: seeded.webhook.id, secret: "wrong" });
     report.check("the webhook still refuses a wrong secret", wrong.status === 401, `${wrong.status}`);
     const files = await wikiKeys(api, seeded.project);
@@ -281,7 +287,7 @@ async function leg(report, collector) {
     report.check("the webhook is listed on its version", hooks.status === 200 && hooks.body.includes(seeded.webhook.id), `${hooks.status}`);
     const sched = await scheduleLastRun(api, seeded);
     report.check("the schedule is kept and active", sched.status === 200 && sched.configured === true && sched.active === true && sched.cron === "*/5 * * * *", JSON.stringify({ status: sched.status, cron: sched.cron, active: sched.active }));
-    if (!baseline) return report.skip("the schedule fires again on this build", "it did not fire on the old release, so there is nothing to advance from");
+    if (!baseline) return; // named as not run above, with its reason
     const advanced = await waitUntil(async () => {
       const now = await scheduleLastRun(api, seeded);
       return now.last_run && Date.parse(now.last_run) > Date.parse(baseline);
