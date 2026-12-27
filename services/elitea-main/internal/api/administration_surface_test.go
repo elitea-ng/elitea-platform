@@ -100,6 +100,7 @@ func init() {
 	// the step runner asks each step's own.
 	for _, route := range []adminsurface.Route{
 		{Method: http.MethodPost, Pattern: adminaccess.PlanConfirmPattern}, {Method: http.MethodPost, Pattern: adminaccess.PlanApplyPattern},
+		{Method: http.MethodPost, Pattern: adminaccess.PlanApprovalPattern}, {Method: http.MethodPost, Pattern: adminaccess.PlanApprovalCompletePattern},
 		{Method: http.MethodPut, Pattern: adminaccess.PlanSlotPattern},
 	} {
 		invisibleChecks[adminsurface.InvisibleKey(

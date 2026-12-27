@@ -235,6 +235,9 @@ type Plan struct {
 	// Confirmation is the person's confirmation of this content for the plan's
 	// grant, nil for none.
 	Confirmation *Confirmation
+	// Approval is where the approval of a critical plan is, for a ready plan
+	// that a client made; nil for any other.
+	Approval *ApprovalState
 
 	leaseID       string
 	leaseLive     bool

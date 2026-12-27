@@ -129,6 +129,13 @@ func (s *Service) Show(ctx context.Context, person steprunner.Person, id string)
 		if err := loadOpen(ctx, s.cfg.Pool, &plan); err != nil {
 			return Plan{}, err
 		}
+		if plan.State == StateReady && plan.Level == LevelCritical && auth.CredentialKind(plan.CredentialKind) == auth.CredentialKindMCP {
+			state, err := s.approvalState(ctx, plan)
+			if err != nil {
+				return Plan{}, err
+			}
+			plan.Approval = state
+		}
 	}
 	return s.finish(plan), nil
 }

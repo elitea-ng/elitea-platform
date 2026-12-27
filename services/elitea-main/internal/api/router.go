@@ -150,6 +150,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
 	entitlementsdomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/entitlements"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/events"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/freshauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/governedmcp"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/identityproviders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
@@ -281,6 +282,11 @@ type RouterConfig struct {
 	// /api/v2/branding/pack.json make their URLs absolute against it. Empty
 	// derives the origin from each request and marks the response Vary.
 	PublicOrigin string
+	// FreshSignIn and FreshSessions let the person of a critical plan sign in again
+	// on its page and approve it (ADR-0064 section 5, issue 3836). Without them
+	// the approval routes answer 503.
+	FreshSignIn   *freshauth.Service
+	FreshSessions func(*http.Request) []string
 	// NativeAuth and ClientPolicy feed the discovery document (ADR-0025
 	// WP2/WP4). Nil means `native_auth: null` and the default public policy.
 	// Keep them nil INTERFACES: a typed nil pointer here would be called.
@@ -3621,7 +3627,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				}
 				// The page of a plan an agent made (ADR-0064 section 5): a browser
 				// session only, the caller's own plans only.
-				adminPlanPages(adminPlans, permissionResolver).Register(r)
+				adminPlanPages(adminPlans, permissionResolver, cfg.FreshSignIn, cfg.FreshSessions).Register(r)
 				elevationsHandler.Register(r, v2adminconsole.ElevationGates{
 					Request: central(adminaccess.AccessBreakglassRequest),
 					Approve: central(adminaccess.AccessBreakglassApprove),

@@ -76,6 +76,8 @@ import type {
   AgentIdentityBindingListResponse,
   AgentLifecycleRefusal,
   AgentPlan,
+  AgentPlanApprovalComplete,
+  AgentPlanApprovalStart,
   AgentPlanDecisionRequest,
   AgentPlanRefusal,
   AgentPlanSlotPage,
@@ -8243,6 +8245,565 @@ export function useConfirmAgentPlan<
   const queryOptions = getConfirmAgentPlanQueryOptions(
     planID,
     agentPlanDecisionRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type startAgentPlanApprovalResponse200 = {
+  data: AgentPlanApprovalStart;
+  status: 200;
+};
+
+export type startAgentPlanApprovalResponse400 = {
+  data: AgentPlanRefusal;
+  status: 400;
+};
+
+export type startAgentPlanApprovalResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type startAgentPlanApprovalResponse403 = {
+  data: AgentPlanRefusal;
+  status: 403;
+};
+
+export type startAgentPlanApprovalResponse404 = {
+  data: AgentPlanRefusal;
+  status: 404;
+};
+
+export type startAgentPlanApprovalResponse409 = {
+  data: AgentPlanRefusal;
+  status: 409;
+};
+
+export type startAgentPlanApprovalResponse422 = {
+  data: AgentPlanRefusal;
+  status: 422;
+};
+
+export type startAgentPlanApprovalResponseSuccess =
+  startAgentPlanApprovalResponse200 & {
+    headers: Headers;
+  };
+export type startAgentPlanApprovalResponseError = (
+  | startAgentPlanApprovalResponse400
+  | startAgentPlanApprovalResponse401
+  | startAgentPlanApprovalResponse403
+  | startAgentPlanApprovalResponse404
+  | startAgentPlanApprovalResponse409
+  | startAgentPlanApprovalResponse422
+) & {
+  headers: Headers;
+};
+
+export type startAgentPlanApprovalResponse =
+  startAgentPlanApprovalResponseSuccess | startAgentPlanApprovalResponseError;
+
+export const getStartAgentPlanApprovalUrl = (planID: string) => {
+  return `/admin/plans/${planID}/approval`;
+};
+
+/**
+ * Starts the approval of a critical plan that a client made, for the content in
+ * `digest`. The server checks that the plan is the caller's, ready, critical and
+ * without a console-only step, that applying critical plans from a client is
+ * switched on, that the grant of the client is live, the typed name and the
+ * reason. The answer is the address of the fresh sign-in of Main: the person
+ * signs in again there (a password, or the identity provider with a new
+ * authentication), which neither creates nor extends a browser session, and the
+ * browser returns to the plan page. Nothing is approved yet. Refused under an
+ * active break-glass elevation.
+ * @summary Ask to approve a critical plan, and sign in again
+ */
+export const startAgentPlanApproval = async (
+  planID: string,
+  agentPlanDecisionRequest: AgentPlanDecisionRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<startAgentPlanApprovalResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<startAgentPlanApprovalResponse>(
+    getStartAgentPlanApprovalUrl(planID),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(agentPlanDecisionRequest),
+    },
+  );
+};
+
+export const getStartAgentPlanApprovalQueryKey = (
+  planID: string,
+  agentPlanDecisionRequest?: AgentPlanDecisionRequest,
+) => {
+  return [
+    "POST",
+    `/admin/plans/${planID}/approval`,
+    agentPlanDecisionRequest,
+  ] as const;
+};
+
+export const getStartAgentPlanApprovalQueryOptions = <
+  TData = Awaited<ReturnType<typeof startAgentPlanApproval>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanDecisionRequest: AgentPlanDecisionRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof startAgentPlanApproval>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getStartAgentPlanApprovalQueryKey(planID, agentPlanDecisionRequest);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof startAgentPlanApproval>>
+  > = ({ signal }) =>
+    startAgentPlanApproval(planID, agentPlanDecisionRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: planID !== null && planID !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof startAgentPlanApproval>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type StartAgentPlanApprovalQueryResult = NonNullable<
+  Awaited<ReturnType<typeof startAgentPlanApproval>>
+>;
+export type StartAgentPlanApprovalQueryError = AgentPlanRefusal | ErrorResponse;
+
+export function useStartAgentPlanApproval<
+  TData = Awaited<ReturnType<typeof startAgentPlanApproval>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanDecisionRequest: AgentPlanDecisionRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof startAgentPlanApproval>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof startAgentPlanApproval>>,
+          TError,
+          Awaited<ReturnType<typeof startAgentPlanApproval>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useStartAgentPlanApproval<
+  TData = Awaited<ReturnType<typeof startAgentPlanApproval>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanDecisionRequest: AgentPlanDecisionRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof startAgentPlanApproval>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof startAgentPlanApproval>>,
+          TError,
+          Awaited<ReturnType<typeof startAgentPlanApproval>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useStartAgentPlanApproval<
+  TData = Awaited<ReturnType<typeof startAgentPlanApproval>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanDecisionRequest: AgentPlanDecisionRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof startAgentPlanApproval>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Ask to approve a critical plan, and sign in again
+ */
+
+export function useStartAgentPlanApproval<
+  TData = Awaited<ReturnType<typeof startAgentPlanApproval>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanDecisionRequest: AgentPlanDecisionRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof startAgentPlanApproval>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getStartAgentPlanApprovalQueryOptions(
+    planID,
+    agentPlanDecisionRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type completeAgentPlanApprovalResponse200 = {
+  data: AgentPlan;
+  status: 200;
+};
+
+export type completeAgentPlanApprovalResponse400 = {
+  data: AgentPlanRefusal;
+  status: 400;
+};
+
+export type completeAgentPlanApprovalResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type completeAgentPlanApprovalResponse403 = {
+  data: AgentPlanRefusal;
+  status: 403;
+};
+
+export type completeAgentPlanApprovalResponse404 = {
+  data: AgentPlanRefusal;
+  status: 404;
+};
+
+export type completeAgentPlanApprovalResponse409 = {
+  data: AgentPlanRefusal;
+  status: 409;
+};
+
+export type completeAgentPlanApprovalResponseSuccess =
+  completeAgentPlanApprovalResponse200 & {
+    headers: Headers;
+  };
+export type completeAgentPlanApprovalResponseError = (
+  | completeAgentPlanApprovalResponse400
+  | completeAgentPlanApprovalResponse401
+  | completeAgentPlanApprovalResponse403
+  | completeAgentPlanApprovalResponse404
+  | completeAgentPlanApprovalResponse409
+) & {
+  headers: Headers;
+};
+
+export type completeAgentPlanApprovalResponse =
+  | completeAgentPlanApprovalResponseSuccess
+  | completeAgentPlanApprovalResponseError;
+
+export const getCompleteAgentPlanApprovalUrl = (planID: string) => {
+  return `/admin/plans/${planID}/approval/complete`;
+};
+
+/**
+ * Records the approval of the person who came back from the fresh sign-in. It
+ * takes the result of the sign-in once and checks that the person who signed in
+ * is the person of the plan and of the client, that the authentication instant is
+ * not earlier than the request less sixty seconds, that one instant approves one
+ * plan only, and that the plan has the content that was requested. The approval
+ * holds five minutes from the instant, for this plan, person, client, grant and
+ * content; the client then applies the plan once. Opening the page, or the address
+ * the browser returned to, approves nothing: this operation does.
+ * @summary Approve a critical plan after the new sign-in
+ */
+export const completeAgentPlanApproval = async (
+  planID: string,
+  agentPlanApprovalComplete: AgentPlanApprovalComplete,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<completeAgentPlanApprovalResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<completeAgentPlanApprovalResponse>(
+    getCompleteAgentPlanApprovalUrl(planID),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(agentPlanApprovalComplete),
+    },
+  );
+};
+
+export const getCompleteAgentPlanApprovalQueryKey = (
+  planID: string,
+  agentPlanApprovalComplete?: AgentPlanApprovalComplete,
+) => {
+  return [
+    "POST",
+    `/admin/plans/${planID}/approval/complete`,
+    agentPlanApprovalComplete,
+  ] as const;
+};
+
+export const getCompleteAgentPlanApprovalQueryOptions = <
+  TData = Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanApprovalComplete: AgentPlanApprovalComplete,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getCompleteAgentPlanApprovalQueryKey(planID, agentPlanApprovalComplete);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof completeAgentPlanApproval>>
+  > = ({ signal }) =>
+    completeAgentPlanApproval(planID, agentPlanApprovalComplete, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: planID !== null && planID !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type CompleteAgentPlanApprovalQueryResult = NonNullable<
+  Awaited<ReturnType<typeof completeAgentPlanApproval>>
+>;
+export type CompleteAgentPlanApprovalQueryError =
+  AgentPlanRefusal | ErrorResponse;
+
+export function useCompleteAgentPlanApproval<
+  TData = Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanApprovalComplete: AgentPlanApprovalComplete,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+          TError,
+          Awaited<ReturnType<typeof completeAgentPlanApproval>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCompleteAgentPlanApproval<
+  TData = Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanApprovalComplete: AgentPlanApprovalComplete,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+          TError,
+          Awaited<ReturnType<typeof completeAgentPlanApproval>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCompleteAgentPlanApproval<
+  TData = Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanApprovalComplete: AgentPlanApprovalComplete,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Approve a critical plan after the new sign-in
+ */
+
+export function useCompleteAgentPlanApproval<
+  TData = Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanApprovalComplete: AgentPlanApprovalComplete,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getCompleteAgentPlanApprovalQueryOptions(
+    planID,
+    agentPlanApprovalComplete,
     options,
   );
 

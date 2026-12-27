@@ -1842,6 +1842,94 @@
       "owner": "elitea-main"
     },
     {
+      "code": "admin_mcp.plan_approval_required",
+      "sentence": "This critical plan needs your approval, given on its page in the console after a new sign-in.",
+      "action": "Open the plan page in the console, sign in again and approve the plan, then call the tool again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_approval_expired",
+      "sentence": "The approval of this plan is older than five minutes.",
+      "action": "Open the plan page in the console, sign in again and approve the plan again, then call the tool again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_approval_used",
+      "sentence": "The approval of this plan was used already; an approval counts once.",
+      "action": "Open the plan page in the console and approve the plan again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_approval_changed",
+      "sentence": "The plan changed after it was approved, so the approval does not count.",
+      "action": "Open the plan page in the console, read it again and approve it again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_approval_other_grant",
+      "sentence": "This approval was given for another client, another sign-in of the client or another person.",
+      "action": "Apply the plan from the client that made it, or apply it in the console.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_approval_off",
+      "sentence": "Applying critical plans from a client is switched off on this platform.",
+      "action": "Apply the plan in the console.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_console_only",
+      "sentence": "This plan has a step that only the console applies.",
+      "action": "Apply the plan in the console.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_approval_sign_in_reused",
+      "sentence": "This sign-in already approved another plan.",
+      "action": "Sign in again and approve this plan.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_approval_sign_in_refused",
+      "sentence": "The new sign-in did not prove that you are here now.",
+      "action": "Sign in again from the plan page.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_approval_other_person",
+      "sentence": "This plan belongs to another person.",
+      "action": "Ask the person who made the plan to approve it.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_approval_unavailable",
+      "sentence": "The approval of critical plans cannot be given now.",
+      "action": "Try again later, or apply the plan in the console.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
       "code": "native_auth.invalid_target",
       "sentence": "The sign-in names a resource that is missing, unknown or not the one that was approved.",
       "action": "Connect the client again with the address this deployment publishes.",

@@ -10,6 +10,7 @@ import (
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/freshauth"
 )
 
 // FormSessionAuthorizer reads one Form browser session back. The Form
@@ -37,6 +38,12 @@ func NewFormSessions(cookies *CookiePolicy, sessions FormSessionAuthorizer) (*Fo
 		return nil, ErrInvalidHandlerConfiguration
 	}
 	return &FormSessions{cookies: cookies, sessions: sessions}, nil
+}
+
+// PresentedSessions are the digests of the session cookie that the request
+// carries, for the fresh sign-in (freshauth.PresentedSessions).
+func (f *FormSessions) PresentedSessions(request *http.Request) []string {
+	return freshauth.PresentedSessions(request, f.cookies.name)
 }
 
 // AuthenticateFormSession implements apimw.FormSessionAuthenticator.

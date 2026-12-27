@@ -2066,10 +2066,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// primitive: one row per request to sign in again now, completed once and
 	// consumed once, never a browser session (ADR-0064, issue 3835). No permission.
 	//
-	// 446: shared/0446_widen_depth6_and_member_path_1024.sql, widen
+	// 446: shared/0446_plan_approvals.sql, the approval of a critical plan from a
+	// client: the person signed in again and approved this content, consumed once
+	// by the apply that takes the lease (ADR-0064, issues 3836 and 3837). No
+	// permission.
+	//
+	// 447: shared/0447_widen_depth6_and_member_path_1024.sql, widen
 	// execution_saved_child_definitions.member_path CHECK to 1024 bytes and
 	// ephemeral_agents_depth CHECK to depths 1 through 6. No permission.
-	require.EqualValues(t, 446, Head(shared))
+	require.EqualValues(t, 447, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

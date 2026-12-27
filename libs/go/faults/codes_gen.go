@@ -38,6 +38,26 @@ const (
 	AdminMcpPersonalDataScopeMissing Code = "admin_mcp.personal_data_scope_missing"
 	// Another apply of this plan is still running.
 	AdminMcpPlanApplying Code = "admin_mcp.plan_applying"
+	// The plan changed after it was approved, so the approval does not count.
+	AdminMcpPlanApprovalChanged Code = "admin_mcp.plan_approval_changed"
+	// The approval of this plan is older than five minutes.
+	AdminMcpPlanApprovalExpired Code = "admin_mcp.plan_approval_expired"
+	// Applying critical plans from a client is switched off on this platform.
+	AdminMcpPlanApprovalOff Code = "admin_mcp.plan_approval_off"
+	// This approval was given for another client, another sign-in of the client or another person.
+	AdminMcpPlanApprovalOtherGrant Code = "admin_mcp.plan_approval_other_grant"
+	// This plan belongs to another person.
+	AdminMcpPlanApprovalOtherPerson Code = "admin_mcp.plan_approval_other_person"
+	// This critical plan needs your approval, given on its page in the console after a new sign-in.
+	AdminMcpPlanApprovalRequired Code = "admin_mcp.plan_approval_required"
+	// The new sign-in did not prove that you are here now.
+	AdminMcpPlanApprovalSignInRefused Code = "admin_mcp.plan_approval_sign_in_refused"
+	// This sign-in already approved another plan.
+	AdminMcpPlanApprovalSignInReused Code = "admin_mcp.plan_approval_sign_in_reused"
+	// The approval of critical plans cannot be given now.
+	AdminMcpPlanApprovalUnavailable Code = "admin_mcp.plan_approval_unavailable"
+	// The approval of this plan was used already; an approval counts once.
+	AdminMcpPlanApprovalUsed Code = "admin_mcp.plan_approval_used"
 	// The page of a plan takes a signed-in browser session only.
 	AdminMcpPlanBrowserOnly Code = "admin_mcp.plan_browser_only"
 	// There are too many open plans, so no new plan was made.
@@ -46,6 +66,8 @@ const (
 	AdminMcpPlanChanged Code = "admin_mcp.plan_changed"
 	// This plan needs a confirmation that only you can give in the console.
 	AdminMcpPlanConfirmationRequired Code = "admin_mcp.plan_confirmation_required"
+	// This plan has a step that only the console applies.
+	AdminMcpPlanConsoleOnly Code = "admin_mcp.plan_console_only"
 	// The confirmation of the plan could not be read, so nothing was confirmed or applied.
 	AdminMcpPlanDecisionInvalid Code = "admin_mcp.plan_decision_invalid"
 	// The name you typed is not the name of what this plan changes, so nothing was confirmed or applied.

@@ -274,7 +274,7 @@ export function McpAuthModal(props: McpAuthModalProps): ReactNode {
           <Typography
             variant="bodyMedium"
             component="div"
-            sx={{ marginBottom: '1rem' }}
+            sx={{ marginBottom: 2 }}
           >
             {t('mcps.authModal.description', 'This MCP server requires OAuth authorization to access its tools. {{detail}}', {
               detail: resolveAuthModalDetailCopy(serverMetadata.requiresClientSecret, authFlow),
@@ -283,7 +283,7 @@ export function McpAuthModal(props: McpAuthModalProps): ReactNode {
           <Typography
             variant="headingSmall"
             component="div"
-            sx={{ color: 'text.secondary' }}
+            sx={{ color: 'role.text' }}
           >
             {t('mcps.authModal.serverLabel', 'Server: ')}
             <Typography
@@ -317,7 +317,7 @@ export function McpAuthModal(props: McpAuthModalProps): ReactNode {
             <Typography
               component="div"
               variant="bodyMedium"
-              sx={{ color: 'status.rejected', marginTop: '1rem' }}
+              sx={{ color: 'status.rejected', marginTop: 2 }}
             >
               {authError}
             </Typography>
@@ -326,7 +326,7 @@ export function McpAuthModal(props: McpAuthModalProps): ReactNode {
             <Typography
               variant="bodyMedium"
               component="div"
-              sx={{ color: 'status.published', marginTop: '1rem' }}
+              sx={{ color: 'status.published', marginTop: 2 }}
             >
               {t('mcps.authModal.success', 'Authorization successful! Your credentials and session have been saved. Please send your message again to use the authorized MCP server.')}
             </Typography>

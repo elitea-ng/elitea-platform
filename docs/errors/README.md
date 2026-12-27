@@ -50,10 +50,21 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `admin_mcp.personal_data_external_off` | This view returns personal data, and this deployment does not allow personal data reads for external clients. | Ask a global administrator to allow personal data reads for external clients in Configuration, or read a view without personal data. | both | no | elitea-main |
 | `admin_mcp.personal_data_scope_missing` | This view returns personal data, and this client was not granted the personal data scope. | Connect the client again and allow personal data on the consent page. | both | no | elitea-main |
 | `admin_mcp.plan_applying` | Another apply of this plan is still running. | Wait a minute, then call the tool again. | both | yes | elitea-main |
+| `admin_mcp.plan_approval_changed` | The plan changed after it was approved, so the approval does not count. | Open the plan page in the console, read it again and approve it again. | both | no | elitea-main |
+| `admin_mcp.plan_approval_expired` | The approval of this plan is older than five minutes. | Open the plan page in the console, sign in again and approve the plan again, then call the tool again. | both | no | elitea-main |
+| `admin_mcp.plan_approval_off` | Applying critical plans from a client is switched off on this platform. | Apply the plan in the console. | both | no | elitea-main |
+| `admin_mcp.plan_approval_other_grant` | This approval was given for another client, another sign-in of the client or another person. | Apply the plan from the client that made it, or apply it in the console. | both | no | elitea-main |
+| `admin_mcp.plan_approval_other_person` | This plan belongs to another person. | Ask the person who made the plan to approve it. | both | no | elitea-main |
+| `admin_mcp.plan_approval_required` | This critical plan needs your approval, given on its page in the console after a new sign-in. | Open the plan page in the console, sign in again and approve the plan, then call the tool again. | both | no | elitea-main |
+| `admin_mcp.plan_approval_sign_in_refused` | The new sign-in did not prove that you are here now. | Sign in again from the plan page. | both | no | elitea-main |
+| `admin_mcp.plan_approval_sign_in_reused` | This sign-in already approved another plan. | Sign in again and approve this plan. | both | no | elitea-main |
+| `admin_mcp.plan_approval_unavailable` | The approval of critical plans cannot be given now. | Try again later, or apply the plan in the console. | both | yes | elitea-main |
+| `admin_mcp.plan_approval_used` | The approval of this plan was used already; an approval counts once. | Open the plan page in the console and approve the plan again. | both | no | elitea-main |
 | `admin_mcp.plan_browser_only` | The page of a plan takes a signed-in browser session only. | Sign in to the console in a browser and open the plan again. | both | no | elitea-main |
 | `admin_mcp.plan_cap_reached` | There are too many open plans, so no new plan was made. | Discard plans you no longer need, or wait for them to expire. | both | no | elitea-main |
 | `admin_mcp.plan_changed` | This plan is not as it was when the page was opened, so nothing was confirmed or applied. | Read the plan again, then decide. | both | no | elitea-main |
 | `admin_mcp.plan_confirmation_required` | This plan needs a confirmation that only you can give in the console. | Open the plan page in the console, confirm it there, then call the tool again. | both | no | elitea-main |
+| `admin_mcp.plan_console_only` | This plan has a step that only the console applies. | Apply the plan in the console. | both | no | elitea-main |
 | `admin_mcp.plan_decision_invalid` | The confirmation of the plan could not be read, so nothing was confirmed or applied. | Reload the plan page and try again. | both | no | elitea-main |
 | `admin_mcp.plan_name_mismatch` | The name you typed is not the name of what this plan changes, so nothing was confirmed or applied. | Type the name as the plan page shows it. | both | no | elitea-main |
 | `admin_mcp.plan_not_confirmable` | This plan is not confirmed or applied this way. | Open the plan page in the console and use the action it offers. | both | no | elitea-main |
