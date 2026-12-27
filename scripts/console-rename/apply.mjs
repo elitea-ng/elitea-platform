@@ -126,6 +126,16 @@ export function applyPrefix(text) {
   return text.replace(/(?<![A-Za-z0-9_])\/api\/v2\/admin(?![A-Za-z0-9_-])/g, '/api/v2/console');
 }
 
+// A route pattern that names the mode as a literal segment (`/native_devices/administration/{deviceID}`), written
+// without its group in front of it: the router registers it under the group, and a table of actions lists it
+// behind a function. The segment after any other segment of a path is the mode; the docs folder
+// `how-tos/administration` is a page, not a mode.
+export function applyModeSegment(text) {
+  return text.replace(/(?<=\/[A-Za-z0-9_{}-]+|\+\s*["`])\/administration(?![A-Za-z0-9_-])/g, (match, offset, whole) => {
+    return /how-tos$/.test(whole.slice(Math.max(0, offset - 8), offset)) ? match : '/console';
+  });
+}
+
 export function applyGoMounts(text) {
   let out = text;
   for (const [re, to] of GO_MOUNTS) out = out.replace(re, to);
@@ -211,6 +221,7 @@ export function run({ root, dryRun = false, routes = '', releasedRef = '', table
     const before = readFileSync(path, 'utf8');
     let after = linksOnly.has(file) ? before : applyText(before, rules);
     if (!linksOnly.has(file)) after = applyPrefix(applyDocPaths(after));
+    if (!linksOnly.has(file) && file.endsWith('.go')) after = applyModeSegment(after);
     if (file.endsWith('.go') && !linksOnly.has(file)) after = applyGoMounts(after);
     if (file.startsWith('apps/elitea-docs/') || file.startsWith('docs/') || file.endsWith('.mdx')) after = rewriteDocLinks(after);
     if (after !== before) {

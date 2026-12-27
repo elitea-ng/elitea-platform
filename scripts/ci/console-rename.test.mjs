@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
 import { OVERRIDES, classify, plan, rename, shape, specPaths, surfaceRoutes } from "../console-rename/api-paths.mjs";
-import { USAGE, applyDocPaths, applyGoMounts, applyPrefix, applyText, buildRules, parseOptions, releasedNotes, rewriteDocLinks, run } from "../console-rename/apply.mjs";
+import { USAGE, applyDocPaths, applyGoMounts, applyModeSegment, applyPrefix, applyText, buildRules, parseOptions, releasedNotes, rewriteDocLinks, run } from "../console-rename/apply.mjs";
 
 const SPEC = `openapi: 3.0.3
 paths:
@@ -259,4 +259,11 @@ test("a path into the moved docs folder follows, and the old folder name stays e
 
 test("the prefix of the API follows as a whole segment, not as a folder or a longer word", () => {
   assert.equal(applyPrefix('"/api/v2/admin" "/api/v2/admin/gated" internal/api/v2/admin/roles.go /api/v2/adminaccess/x /api/v2/admin-x'), '"/api/v2/console" "/api/v2/console/gated" internal/api/v2/admin/roles.go /api/v2/adminaccess/x /api/v2/admin-x');
+});
+
+test("the mode as a literal segment of a pattern follows, and a docs folder of the same name does not", () => {
+  assert.equal(
+    applyModeSegment('admin("/native_devices/administration/{deviceID}") r.Get("/status/administration", h) "/elitea_core/"+path+"/administration?x" Page: "how-tos/administration/set-up/" mode := "administration"'),
+    'admin("/native_devices/console/{deviceID}") r.Get("/status/console", h) "/elitea_core/"+path+"/console?x" Page: "how-tos/administration/set-up/" mode := "administration"',
+  );
 });
