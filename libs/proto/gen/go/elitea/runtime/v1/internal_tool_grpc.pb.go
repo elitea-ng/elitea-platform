@@ -605,6 +605,17 @@ func _InternalToolService_ListProviderTools_Handler(srv interface{}, ctx context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _InternalToolService_InvokeProviderTool_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(ProviderToolInvokeRequestV1)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(InternalToolServiceServer).InvokeProviderTool(m, &grpc.GenericServerStream[ProviderToolInvokeRequestV1, ProviderToolInvokeFrameV1]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type InternalToolService_InvokeProviderToolServer = grpc.ServerStreamingServer[ProviderToolInvokeFrameV1]
+
 func _InternalToolService_ListAdminTools_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(AdminToolListRequestV1)
 	if err := dec(in); err != nil {
@@ -640,17 +651,6 @@ func _InternalToolService_CallAdminTool_Handler(srv interface{}, ctx context.Con
 	}
 	return interceptor(ctx, in, info, handler)
 }
-
-func _InternalToolService_InvokeProviderTool_Handler(srv interface{}, stream grpc.ServerStream) error {
-	m := new(ProviderToolInvokeRequestV1)
-	if err := stream.RecvMsg(m); err != nil {
-		return err
-	}
-	return srv.(InternalToolServiceServer).InvokeProviderTool(m, &grpc.GenericServerStream[ProviderToolInvokeRequestV1, ProviderToolInvokeFrameV1]{ServerStream: stream})
-}
-
-// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
-type InternalToolService_InvokeProviderToolServer = grpc.ServerStreamingServer[ProviderToolInvokeFrameV1]
 
 // InternalToolService_ServiceDesc is the grpc.ServiceDesc for InternalToolService service.
 // It's only intended for direct use with grpc.RegisterService,
