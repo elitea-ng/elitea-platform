@@ -5,7 +5,7 @@
  * here, failed, loading) are one line each. Read-only mode, the dangerous
  * action dialogs, the elevation and the unsaved-changes guard come with it.
  */
-import type { ComponentType, ReactNode } from 'react';
+import { useEffect, useRef, type ComponentType, type ReactNode } from 'react';
 
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -73,18 +73,27 @@ function SectionBody({ state, section }: { readonly state: FormState; readonly s
   );
 }
 
+/** An alert that takes the focus when it appears: the Save bar has just gone, so the focus would be lost. */
+function FocusedAlert({ at, ...props }: { readonly at: unknown } & Parameters<typeof Alert>[0]): ReactNode {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+  }, [at]);
+  return <Alert ref={ref} tabIndex={-1} {...props} />;
+}
+
 function Messages({ state }: { readonly state: FormState }): ReactNode {
   return (
     <>
       {state.saveError === undefined ? null : (
-        <Alert severity="error" onClose={state.onDismissError} data-testid="admin-configuration-error">
+        <FocusedAlert at={state.saveError} severity="error" onClose={state.onDismissError} data-testid="admin-configuration-error">
           {state.saveError === 'save' ? t('pages.admin.configuration.error.save', 'Failed to save this section.') : state.saveError}
-        </Alert>
+        </FocusedAlert>
       )}
       {state.savedAt === undefined ? null : (
-        <Alert severity="success" onClose={state.onDismissSaved} data-testid="admin-configuration-saved">
+        <FocusedAlert at={state.savedAt} severity="success" onClose={state.onDismissSaved} data-testid="admin-configuration-saved">
           {t('pages.admin.configuration.saved', 'Configuration saved.')}
-        </Alert>
+        </FocusedAlert>
       )}
     </>
   );

@@ -30,6 +30,7 @@ export function ConfigurationSectionNav({ sections, activeId, onSelect }: Config
           <ListItemButton
             key={section.id}
             selected={section.id === activeId}
+            aria-current={section.id === activeId ? 'true' : undefined}
             onClick={() => {
               onSelect(section.id);
             }}

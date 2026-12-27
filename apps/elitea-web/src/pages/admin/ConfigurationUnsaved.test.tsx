@@ -54,6 +54,8 @@ describe('another section with edits that are not saved', () => {
     await userEvent.click(screen.getByRole('button', { name: /Voice/ }));
     expect(ask).toHaveBeenCalledTimes(1);
     expect(await screen.findByRole('switch', { name: 'Turned on' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Voice/ })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('button', { name: /Banner/ })).not.toHaveAttribute('aria-current');
   });
 
   it('does not ask when nothing was changed', async () => {

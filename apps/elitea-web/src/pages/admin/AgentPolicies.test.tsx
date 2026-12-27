@@ -215,6 +215,8 @@ describe('the Agent rules page', () => {
     // The other section's edit stays a draft: it has its own Save.
     expect(puts).toEqual([{ section: 'run_caps', values: { run_caps_value: 7 } }]);
     expect(await within(runCapsSection).findByTestId('admin-configuration-saved')).toBeInTheDocument();
+    // The Save bar is gone: the focus moves to the message, not to nothing.
+    await waitFor(() => expect(within(runCapsSection).getByTestId('admin-configuration-saved')).toHaveFocus());
     expect(within(delegationSection).getByRole('button', { name: 'Save — Delegation' })).toBeEnabled();
   });
 
