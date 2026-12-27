@@ -1697,3 +1697,67 @@ async fn two_concurrent_runners_behind_decision_hub_never_false_stale_and_ack_or
         vec!["ik-orphan".to_owned()]
     );
 }
+
+/// A runner registered with the hub before it is built (the host registers it
+/// before its children are prepared) keeps its decision from a stale ACK while
+/// a sibling runner of the same run settles first.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn runner_registered_early_keeps_its_decision_from_a_stale_ack() {
+    let ledger = SharedLedger::with_keys(&["ik-first-0", "ik-late-0"]);
+    let hub = Arc::new(DecisionHub::new(ledger.clone()));
+    let permits = ChildPermits::with_capacity(4);
+    let late_handle = hub
+        .register_runner()
+        .expect("the late runner registers before it prepares");
+
+    let first = FanoutRunner::new(
+        MultiCardChildren::paused_with("first", 1),
+        Arc::new(NoDecisions),
+        Arc::new(NoEvents),
+        permits.clone(),
+        Arc::new(FanoutStop::default()),
+        FanoutRunnerConfig {
+            max_concurrency: 1,
+            on_error: OnError::Continue,
+            deadline: None,
+        },
+    )
+    .expect("first")
+    .with_decision_hub(&hub)
+    .expect("first hub registration");
+    assert!(matches!(
+        first.run().await.expect("first settled"),
+        RunnerOutcome::Settled(_)
+    ));
+    assert!(
+        ledger.stale_acks.lock().expect("stale").is_empty(),
+        "the decision of the runner that has not started yet must not be acknowledged stale"
+    );
+
+    let late = FanoutRunner::new(
+        MultiCardChildren::paused_with("late", 1),
+        Arc::new(NoDecisions),
+        Arc::new(NoEvents),
+        permits,
+        Arc::new(FanoutStop::default()),
+        FanoutRunnerConfig {
+            max_concurrency: 1,
+            on_error: OnError::Continue,
+            deadline: None,
+        },
+    )
+    .expect("late")
+    .with_decision_handle(late_handle);
+    assert!(matches!(
+        late.run().await.expect("late settled"),
+        RunnerOutcome::Settled(_)
+    ));
+
+    let mut applied = ledger.applied_acks.lock().expect("applied").clone();
+    applied.sort();
+    assert_eq!(
+        applied,
+        vec!["ik-first-0".to_owned(), "ik-late-0".to_owned()]
+    );
+    assert!(ledger.stale_acks.lock().expect("stale").is_empty());
+}

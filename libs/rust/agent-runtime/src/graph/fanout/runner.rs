@@ -434,6 +434,19 @@ impl FanoutRunner {
         Ok(self)
     }
 
+    /// Route all fetches and ACKs through an already registered hub handle.
+    ///
+    /// A host registers the handle (`DecisionHub::register_runner`) as soon as
+    /// the activation starts, before its children are prepared, so a sibling
+    /// runner that is already fetching never acknowledges a decision of this
+    /// not yet built runner as `Stale`. The handle stays `initializing` until
+    /// [`Self::run`] has registered the restored cards.
+    #[must_use]
+    pub fn with_decision_handle(mut self, handle: RunnerDecisionHandle) -> Self {
+        self.decision_handle = Some(handle);
+        self
+    }
+
     /// Run the activation to a join or a park. If called inside an outer
     /// runner's child future on the same task, yields the outer permit while
     /// this runner executes and re-acquires it on return.

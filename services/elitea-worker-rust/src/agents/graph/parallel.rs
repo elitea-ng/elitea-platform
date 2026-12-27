@@ -20,7 +20,7 @@ use adk_rust::graph::{
 use async_trait::async_trait;
 use elitea_agent_runtime::graph::fanout::admission::ChildPermits;
 use elitea_agent_runtime::graph::fanout::apply::{CardIdentity, ChildCheckpointView};
-use elitea_agent_runtime::graph::fanout::decision_hub::DecisionHub;
+use elitea_agent_runtime::graph::fanout::decision_hub::{DecisionHub, RunnerDecisionHandle};
 use elitea_agent_runtime::graph::fanout::identity::{InterruptKeyInput, interrupt_key};
 use elitea_agent_runtime::graph::fanout::plan::{self, ChildFailure, ChildTerminal, JoinOutcome};
 use elitea_agent_runtime::graph::fanout::run_budget::{CodeFanoutDemandGuard, RunFanoutBudget};
@@ -2122,13 +2122,29 @@ impl DurableParallelNode {
             ),
             None => None,
         };
+        // Register with the run's decision hub before the children are
+        // prepared: preparing awaits the database, and a sibling fan-out of
+        // the same step that is already fetching must see this runner (still
+        // initializing) and never acknowledge its restored cards as stale.
+        let decision_handle = self
+            .decision_hub
+            .as_ref()
+            .map(|hub| hub.register_runner())
+            .transpose()
+            .map_err(|_| runner_error(FanoutRunError::InvalidConfiguration, None))?;
         let mut activation = ParallelActivation::from_context(&self.source, context)?;
         let (prepared, _code_demand) = self.prepare_reporting(&mut activation, context).await?;
         self.check_running(context)?;
         let stop = Arc::new(FanoutStop::default());
         let cancel_signal = Arc::new(AtomicBool::new(false));
-        let (children, runner) =
-            self.build_runner(activation, prepared, context, &stop, &cancel_signal)?;
+        let (children, runner) = self.build_runner(
+            activation,
+            prepared,
+            context,
+            &stop,
+            &cancel_signal,
+            decision_handle,
+        )?;
         let outcome = self.drive(runner, &stop, &cancel_signal).await;
         let outcome = outcome.map_err(|error| runner_error(error, children.take_fault()))?;
         // A stop that raced the last child still wins over its result.
@@ -2171,6 +2187,7 @@ impl DurableParallelNode {
         context: &NodeContext,
         stop: &Arc<FanoutStop>,
         cancel_signal: &Arc<AtomicBool>,
+        decision_handle: Option<RunnerDecisionHandle>,
     ) -> Result<(Arc<ParallelChildren>, FanoutRunner), GraphError> {
         let mut run_context =
             NodeContext::new(context.state.clone(), context.config.clone(), context.step);
@@ -2218,10 +2235,8 @@ impl DurableParallelNode {
             },
         )
         .map_err(|error| runner_error(error, None))?;
-        if let Some(hub) = &self.decision_hub {
-            runner = runner
-                .with_decision_hub(hub)
-                .map_err(|error| runner_error(error, None))?;
+        if let Some(handle) = decision_handle {
+            runner = runner.with_decision_handle(handle);
         }
         if let Some(budget) = &self.run_budget {
             runner = runner.with_run_budget(Arc::clone(budget));
