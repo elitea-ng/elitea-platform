@@ -194,6 +194,7 @@ expect_images true "the sealed composition" "services/elitea-main/cmd/elitea-mai
 expect_images true "the sealed consume" "services/elitea-main/internal/adminaccess/sealed_consume.go"
 expect_images true "the administration surface" "services/elitea-main/internal/adminaccess/administration_surface.txt"
 expect_images true "the administration MCP journey" "apps/elitea-web/e2e/journeys/admin/admin.agent-mcp-reads.spec.ts"
+expect_images true "the administration MCP write journey" "apps/elitea-web/e2e/journeys/admin/admin.agent-mcp-writes.spec.ts"
 expect_images true "the administration MCP client" "conformance/adminmcp/mcpclient/rpc.go"
 expect_images true "a tools/list golden the client holds" "services/elitea-main/internal/api/v2/adminmcp/testdata/tools/role_admin.golden.json"
 expect_images false "another admin journey" "apps/elitea-web/e2e/journeys/admin/break-glass.spec.ts"

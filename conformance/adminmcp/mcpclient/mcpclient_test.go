@@ -24,6 +24,7 @@ const (
 // breaks one rule by setting a field.
 type fake struct {
 	refuse      bool
+	ask         bool
 	leak        bool
 	server      *httptest.Server
 	badIssuer   bool
@@ -115,6 +116,12 @@ func newFake(t *testing.T) *fake {
 		case "tools/list":
 			result = map[string]any{"cacheScope": "private", "tools": []any{map[string]any{"name": "whoami"}}}
 		case "tools/call":
+			if f.ask {
+				result = map[string]any{"resultType": "input_required", "requestState": "state-1", "inputRequests": map[string]any{
+					"pl_1": map[string]any{"method": "elicitation/create", "params": map[string]any{"mode": "url", "url": origin + "/page"}},
+				}}
+				break
+			}
 			shown := "x"
 			if f.leak {
 				shown = accessToken
@@ -291,5 +298,34 @@ func TestARefusalOfTheAPIIsAReplyWithItsCode(t *testing.T) {
 	}
 	if reply.Status != http.StatusUnauthorized || reply.Fault() != "admin_mcp.session_ended" {
 		t.Fatalf("reply %d %q", reply.Status, reply.Fault())
+	}
+}
+
+func TestAnInputRequiredAnswerIsReadAndItsRetryCarriesTheState(t *testing.T) {
+	f := newFake(t)
+	f.ask = true
+	_, session := signedIn(t, f, mcpclient.Version20260728)
+	session.Capabilities = map[string]any{"elicitation": map[string]any{"url": map[string]any{}}}
+	result, err := session.CallTool(ctx(t), "apply_plan", map[string]any{"plan_id": "pl_1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	question, has := result.Input.Requests["pl_1"]
+	if result.Input.State != "state-1" || !has || question.Mode() != "url" || question.URL() != f.server.URL+"/page" {
+		t.Fatalf("the question was read as %+v", result.Input)
+	}
+	if _, err := session.CallToolAfter(ctx(t), "apply_plan", map[string]any{"plan_id": "pl_1"}, mcpclient.Retry{
+		State: result.Input.State, Answers: map[string]map[string]any{"pl_1": {"action": "accept"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	last := f.seen[len(f.seen)-1]
+	if last.body["requestState"] != "state-1" || last.body["inputResponses"] == nil {
+		t.Fatalf("the retry carried %v", last.body)
+	}
+	meta, _ := last.body["_meta"].(map[string]any)
+	declared, _ := meta["io.modelcontextprotocol/clientCapabilities"].(map[string]any)
+	if declared["elicitation"] == nil {
+		t.Fatalf("the request declared %v, want the elicitation capability", declared)
 	}
 }

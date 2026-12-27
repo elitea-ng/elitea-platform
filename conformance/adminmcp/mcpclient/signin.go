@@ -30,6 +30,9 @@ type SignIn struct {
 	// Grant is what the person leaves ticked. Nil ticks what the page offers
 	// by default.
 	Grant []string
+	// GrantAll ticks every box the page offers, the write scopes included. It
+	// takes the place of Grant.
+	GrantAll bool
 	// SessionName is the name the person gives the session.
 	SessionName string
 }
@@ -184,6 +187,9 @@ func (a *Agent) answerConsent(done *Authorization, form browser.Form, in SignIn)
 	grant := in.Grant
 	if grant == nil {
 		grant = defaults
+	}
+	if in.GrantAll {
+		grant = offered
 	}
 	values := url.Values{"scope": slices.Clone(grant)}
 	if in.SessionName != "" {
