@@ -31,7 +31,7 @@ const ID = EXAMPLE.signal_id as string;
 const CENTRAL = `/security_signals/${ID}`;
 const PROJECT = `/elitea_core/security_signals/prompt_lib/${gid(7)}/${ID}`;
 
-function install(contract = '1.87'): FakeServer {
+function install(contract = '2.1'): FakeServer {
   const server = fakeServer();
   globalThis.fetch = ((input: RequestInfo, init?: RequestInit) => server.fetch(new Request(input, init))) as typeof fetch;
   setWorkspaceInfo({ origin: FAKE_ORIGIN, discovery: DiscoveryDocumentSchema.parse(discoveryDocument13({ client_contract: contract })) });
@@ -97,8 +97,8 @@ it.each([403, 404])('a %i renders one "not available" state and is not retried',
   expect(screen.queryByRole('button')).toBeNull();
 });
 
-it('calls no route for a link without a scope it reads, or a workspace before contract 1.87', async () => {
-  const server = install('1.86');
+it('calls no route for a link without a scope it reads, or a workspace before contract 2.1', async () => {
+  const server = install('2.0');
   mockParams = { id: ID, scope: 'central' };
   await render(withQueries(<SecuritySignalScreen />));
   expect(screen.getByText(SECURITY_SIGNAL_COPY.unsupported)).toBeTruthy();

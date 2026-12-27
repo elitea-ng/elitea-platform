@@ -15,7 +15,7 @@ import { type ObjectId, projectOrPlatformIdSchema, shortId } from '@/api/ids';
  * reads only.
  */
 
-export const SECURITY_SIGNAL_CONTRACT = { major: 1, minor: 87 } as const;
+export const SECURITY_SIGNAL_CONTRACT = { major: 2, minor: 1 } as const;
 
 /** Every string of the signal screen (the app has no translation library: source strings). */
 export const SECURITY_SIGNAL_COPY = {
