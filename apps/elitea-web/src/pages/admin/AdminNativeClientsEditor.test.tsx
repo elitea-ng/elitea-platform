@@ -364,7 +364,7 @@ describe('AdminNativeClientsEditor', { timeout: testTimeout(20_000) }, () => {
     expect(recorded[0]!.url).toMatch(/\/console\/com\.example\.mobile$/);
   });
 
-  // Regression: a blank id PUT `/administration/`, which no route matches —
+  // Regression: a blank id PUT `/console/`, which no route matches —
   // the operator got "Failed to save" and no hint which field was wrong.
   it('refuses a blank client id beside the field, without a PUT', async () => {
     useHandlers();

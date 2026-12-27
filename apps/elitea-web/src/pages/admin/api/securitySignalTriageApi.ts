@@ -203,7 +203,7 @@ export interface ReidentifyInput {
 }
 
 /**
- * `POST .../administration/reidentify`: the person behind one pseudonym of
+ * `POST .../console/reidentify`: the person behind one pseudonym of
  * the signal, with a stated reason. The answer is the caller's only: a
  * mutation result, never put in the query cache, and dropped from the
  * mutation cache as soon as no component observes it (`gcTime: 0`).

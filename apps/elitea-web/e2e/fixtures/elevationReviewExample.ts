@@ -53,7 +53,7 @@ export const ELEVATION_REVIEW_EXAMPLE = {
         user_id: '00000000-0000-4000-8000-001000000012',
         action: 'gateway.provider.update',
         method: 'PUT',
-        route: '/api/v2/console/gateway/providers/administration/{providerID}',
+        route: '/api/v2/console/gateway/providers/{configID}',
         status: 200,
         entity_type: 'provider',
         entity_id: '00000000-0000-4000-8000-010000000007',
