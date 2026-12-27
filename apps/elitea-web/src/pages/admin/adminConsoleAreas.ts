@@ -139,6 +139,8 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
     item('users', 'people_access', '/users', t('pages.admin.nav.users', 'Users'), PeopleOutlineIcon),
     item('access', 'people_access', '/access', t('pages.admin.nav.access', 'Access'), SecurityOutlinedIcon, {
       alsoOn: ['/roles'],
+      // The session policy and the entitlement export are settings of Access (issue 4788).
+      standsFor: ['home:access'],
     }),
     item(
       'identity-providers',
@@ -160,7 +162,16 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       t('pages.admin.console.item.providers-models', 'Providers and models'),
       CloudOutlinedIcon,
       // The second tab is the web search provider keys (issue 4199).
-      { alsoOn: ['/models/web-providers'] },
+      {
+        alsoOn: ['/models/web-providers', '/models/circuit-breaker'],
+        // The web search policy and the circuit breaker are settings of this page (issue 4788).
+        standsFor: ['home:providers-web', 'home:providers-breaker'],
+        tabItems: {
+          '/models/providers': 'providers-models',
+          '/models/web-providers': 'any:providers-models+home:providers-web',
+          '/models/circuit-breaker': 'home:providers-breaker',
+        },
+      },
     ),
     item(
       'models-pricing',
@@ -202,7 +213,12 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       t('pages.admin.nav.delegationReview', 'Delegations awaiting review'),
       AccountTreeOutlinedIcon,
     ),
-    item('toolkits', 'agents_governance', '/toolkits', t('pages.admin.nav.toolkitTypes', 'Toolkits'), BuildOutlinedIcon),
+    item('toolkits', 'agents_governance', '/toolkits', t('pages.admin.nav.toolkitTypes', 'Toolkits'), BuildOutlinedIcon, {
+      alsoOn: ['/toolkits/settings'],
+      // The MCP settings are settings of Toolkits (issue 4788).
+      standsFor: ['home:toolkits'],
+      tabItems: { '/toolkits': 'toolkits', '/toolkits/settings': 'home:toolkits' },
+    }),
     // Credential inventory and Permission trimming are two tabs of one item
     // (issue 4200, `./AdminItemTabs.tsx`). Each keeps its own document item, and
     // so its own gate: a tab shows, and its route opens, for that item alone.
@@ -226,6 +242,8 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       '/agent-policies',
       t('pages.admin.nav.agentPolicies', 'Agent rules'),
       RuleOutlinedIcon,
+      // Guardrails and the publishing rules are agent rules; their own permissions open them (issue 4788).
+      { standsFor: ['home:agent-rules'] },
     ),
     // Security, the auditor's home (R3.12, issue 2543). The Overview, Signals,
     // Rules, Responses and Export pages of ADR-0058 are tabs of the one signals item: its
@@ -250,7 +268,18 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
           `${SECURITY_SIGNALS_CONSOLE.path}/responses`,
           `${SECURITY_SIGNALS_CONSOLE.path}/export`,
           `${SECURITY_SIGNALS_CONSOLE.path}/$signalId`,
+          `${SECURITY_SIGNALS_CONSOLE.path}/settings`,
         ],
+        // The settings of the signals are a tab of their own (issue 4788).
+        standsFor: ['home:security-signals'],
+        tabItems: {
+          [`${SECURITY_SIGNALS_CONSOLE.path}/`]: 'security-signals',
+          [`${SECURITY_SIGNALS_CONSOLE.path}/list`]: 'security-signals',
+          [`${SECURITY_SIGNALS_CONSOLE.path}/rules`]: 'security-signals',
+          [`${SECURITY_SIGNALS_CONSOLE.path}/responses`]: 'security-signals',
+          [`${SECURITY_SIGNALS_CONSOLE.path}/export`]: 'security-signals',
+          [`${SECURITY_SIGNALS_CONSOLE.path}/settings`]: 'home:security-signals',
+        },
       },
     ),
     // Audit trail and Access history are two tabs of one item (issue 4200); the
@@ -292,13 +321,16 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       t('pages.admin.nav.serviceDescriptors', 'Service Descriptors'),
       HubOutlinedIcon,
     ),
-    item('secrets', 'platform', '/secrets', t('pages.admin.nav.platformSecrets', 'Platform secrets'), VpnKeyOutlinedIcon),
+    item('secrets', 'platform', '/secrets', t('pages.admin.nav.platformSecrets', 'Platform secrets'), VpnKeyOutlinedIcon, {
+      standsFor: ['home:secrets'],
+    }),
     item(
       'client-applications',
       'platform',
       '/client-applications',
       t('pages.admin.nav.clientApplications', 'Client applications'),
       DevicesOutlinedIcon,
+      { standsFor: ['home:client-applications'] },
     ),
   ];
 }

@@ -76,6 +76,8 @@ const AdminSecrets = lazyRouteComponent(() => import('./Secrets'), 'AdminSecrets
 const AdminConfiguration = lazyRouteComponent(() => import('./Configuration'), 'AdminConfiguration');
 const AdminFeaturesRedirect = lazyRouteComponent(() => import('./AdminFeaturesRedirect'), 'AdminFeaturesRedirect');
 const AdminAgentPolicies = lazyRouteComponent(() => import('./AgentPolicies'), 'AdminAgentPolicies');
+const AdminToolkitSettings = lazyRouteComponent(() => import('./ConfigHomePages'), 'AdminToolkitSettings');
+const AdminCircuitBreaker = lazyRouteComponent(() => import('./ConfigHomePages'), 'AdminCircuitBreaker');
 const AdminSchedulesTasks = lazyRouteComponent(
   () => import('./SchedulesTasks'),
   'AdminSchedulesTasks',
@@ -166,14 +168,10 @@ const retentionRoute = createRoute({
 const rolesRoute = pageRoute('/roles', AdminRolesRedirect);
 
 const projectsRoute = pageRoute('/projects', AdminProjects);
-
 const secretsRoute = pageRoute('/secrets', AdminSecrets);
-
 const configurationRoute = pageRoute('/configuration', AdminConfiguration);
-
 const agentPoliciesRoute = pageRoute('/agent-policies', AdminAgentPolicies);
-
-/** `/features` redirects to Configuration, which holds the Features sections (#4201). */
+/** `/features` redirects to Configuration (#4201). */
 const featuresRoute = pageRoute('/features', AdminFeaturesRedirect);
 
 const schedulesRoute = createRoute({
@@ -370,6 +368,8 @@ const adminRouteTree = rootRoute.addChildren([
   scimRoute,
   clientApplicationsRoute,
   llmProvidersRoute,
+  pageRoute('/toolkits/settings', AdminToolkitSettings),
+  pageRoute('/models/circuit-breaker', AdminCircuitBreaker),
   pageRoute('/models/web-providers', lazyRouteComponent(() => import('./ModelsSpendPages'), 'AdminWebProviders')),
   llmModelsPricingRoute,
   llmToolPricesRoute,

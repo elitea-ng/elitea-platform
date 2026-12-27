@@ -22,7 +22,8 @@ import { HttpResponse, http } from 'msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
-import { AdminConfiguration } from './Configuration';
+import { AdminConfigurationOf } from './Configuration';
+import { ALL_HOMES } from './configurationPlacement';
 import {
   fromConfigListRows,
   listRowError,
@@ -291,13 +292,13 @@ afterEach(() => {
 
 describe('AdminConfiguration (the sections of the retired Features page) — which section opens', () => {
   it('opens on the first AVAILABLE section rather than the first in order', async () => {
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
     await waitForMcpSection();
     expect(screen.queryByTestId('admin-configuration-unavailable')).not.toBeInTheDocument();
   });
 
   it('never fetches values for a section the server declared unavailable', async () => {
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
     await waitForMcpSection();
     await openSection('Withheld Example');
 
@@ -309,7 +310,7 @@ describe('AdminConfiguration (the sections of the retired Features page) — whi
   });
 
   it('marks the unavailable sections in the sidebar before they are opened', async () => {
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
     await waitForMcpSection();
     // Guardrails (a Configuration section) and the stand-in. Skill Publishing
     // and Support Assistant were the two real ones and both became live; see
@@ -318,7 +319,7 @@ describe('AdminConfiguration (the sections of the retired Features page) — whi
   });
 
   it('renders the live Skill Publishing form, with its one unavailable field disclosed', async () => {
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
     await waitForMcpSection();
     await openSection('Skill Publishing');
 
@@ -333,7 +334,7 @@ describe('AdminConfiguration (the sections of the retired Features page) — whi
   });
 
   it('renders the live Support Assistant form', async () => {
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
     await waitForMcpSection();
     await openSection('Support Assistant');
 
@@ -348,7 +349,7 @@ describe('AdminConfiguration (the sections of the retired Features page) — whi
 
 describe('AdminConfiguration (the sections of the retired Features page) — a section with no consumer', () => {
   it("shows the SERVER's reason and no control at all", async () => {
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
     await waitForMcpSection();
     await openSection('Withheld Example');
 
@@ -365,7 +366,7 @@ describe('AdminConfiguration (the sections of the retired Features page) — a s
 
 describe('AdminConfiguration (the sections of the retired Features page) — a field the server says cannot be set', () => {
   it('renders it read-only with the server’s reason, alongside working controls', async () => {
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
     await waitForMcpSection();
     await openSection('Agent Publishing');
 
@@ -399,7 +400,7 @@ describe('AdminConfiguration (the sections of the retired Features page) — a f
 
 describe('AdminConfiguration (the sections of the retired Features page) — the save', () => {
   it('sends ONLY the field the operator changed, to the section they are on', async () => {
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
     await waitForMcpSection();
 
     await userEvent.click(screen.getByRole('switch', { name: 'Enable MCP' }));
@@ -413,7 +414,7 @@ describe('AdminConfiguration (the sections of the retired Features page) — the
   });
 
   it('does not carry a draft across a section change', async () => {
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
     await waitForMcpSection();
 
     await userEvent.click(screen.getByRole('switch', { name: 'Enable MCP' }));
@@ -431,7 +432,7 @@ describe('AdminConfiguration (the sections of the retired Features page) — the
         { error: '"agent_categories"[0] must be a string' },
         { status: 400 },
       );
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
     await waitForMcpSection();
 
     await userEvent.click(screen.getByRole('switch', { name: 'Enable MCP' }));
@@ -446,7 +447,7 @@ describe('AdminConfiguration (the sections of the retired Features page) — the
 
 describe('AdminConfiguration (the sections of the retired Features page) — the array fields', () => {
   it('adds, edits and saves a string list without the blank row reaching the wire', async () => {
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
     await waitForMcpSection();
     await openSection('Agent Publishing');
 
@@ -465,7 +466,7 @@ describe('AdminConfiguration (the sections of the retired Features page) — the
   });
 
   it('drops a row the operator left blank, rather than sending an empty category', async () => {
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
     await waitForMcpSection();
     await openSection('Agent Publishing');
 
@@ -481,7 +482,7 @@ describe('AdminConfiguration (the sections of the retired Features page) — the
       { id: PROJECT_MARKETING, name: 'Marketing Team' },
       { id: PROJECT_FINANCE, name: 'Finance Team' },
     ]);
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
     await waitForMcpSection();
     await openSection('Agent Publishing');
 
@@ -507,7 +508,7 @@ describe('AdminConfiguration (the sections of the retired Features page) — the
       { id: PROJECT_MARKETING, name: 'Marketing Team', is_personal: false },
       { id: PROJECT_PERSONAL, name: 'project_user_00000007-0000-4000-8001-000000000000', is_personal: true },
     ]);
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
     await waitForMcpSection();
     await openSection('Agent Publishing');
     await userEvent.click(screen.getByRole('switch', { name: 'Block Agent Publishing' }));
@@ -528,7 +529,7 @@ describe('AdminConfiguration (the sections of the retired Features page) — the
   });
 
   it('removes a row', async () => {
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
     await waitForMcpSection();
     await openSection('Agent Publishing');
 
@@ -540,7 +541,7 @@ describe('AdminConfiguration (the sections of the retired Features page) — the
   });
 
   it('hides a field whose visible_when is unmet', async () => {
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
     await waitForMcpSection();
     await openSection('Agent Publishing');
     await screen.findByTestId('admin-config-list-agent_categories');
@@ -597,7 +598,7 @@ describe('the list editor helpers', () => {
 describe('AdminConfiguration (the sections of the retired Features page) — view only', () => {
   it('disables the form and Save at the read level', async () => {
     serveConsoleLevel('read', 'configuration');
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
     await waitForMcpSection();
     await findViewOnlyNotice();
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Enable MCP' })).toBeDisabled());

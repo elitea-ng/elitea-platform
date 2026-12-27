@@ -39,7 +39,7 @@ import {
 } from './adminConsoleAreas';
 import { homeIsTheRequest } from './adminHomeRequest';
 import { useConsoleActionAccess } from './breakGlassPermissions';
-import { gatewayAnchorRoute } from './configurationAnchors';
+import { movedAnchor } from './configurationAnchors';
 import { visibleWorkViews } from './adminWorkViews';
 
 const AdminHome = lazy(() => import('./Home').then((module) => ({ default: module.AdminHome })));
@@ -90,6 +90,11 @@ function ConsoleIndex({ itemLevel, areas }: AdminConsoleOutletProps): ReactNode 
   );
 }
 
+/** The item the access-denied page names: the table's, never one of the setting levels (`home:`, `any:`). */
+function deniedItem(entryId: string, tabItem: string | undefined): string {
+  return tabItem === undefined || tabItem.includes(':') ? entryId : tabItem;
+}
+
 export function AdminConsoleOutlet({ itemLevel, areas }: AdminConsoleOutletProps): ReactNode {
   const route = useRouterState({
     select: (state) => {
@@ -99,16 +104,17 @@ export function AdminConsoleOutlet({ itemLevel, areas }: AdminConsoleOutletProps
         index: ids.includes('/'),
         leaf: ids.at(-1),
         hash: state.location.hash,
+        searchStr: state.location.searchStr,
       };
     },
     structuralSharing: true,
   });
-  const moved = route.leaf === '/configuration' ? gatewayAnchorRoute(route.hash) : undefined;
-  if (moved !== undefined) return <Navigate to={moved} hash="" replace />;
+  const moved = route.leaf === '/configuration' ? movedAnchor(route.hash, route.searchStr) : undefined;
+  if (moved !== undefined) return <Navigate to={moved.to} search={moved.search as never} hash={moved.hash ?? ''} replace />;
   if (route.index) return <ConsoleIndex itemLevel={itemLevel} areas={areas} />;
   const entry = adminConsoleNavItems().find((candidate) => candidate.id === route.itemId);
   if (entry === undefined || consoleRouteOpen(entry, route.leaf, itemLevel) !== false) {
     return <RoutedPage leaf={route.leaf} itemLevel={itemLevel} />;
   }
-  return <AdminItemAccessDenied itemId={route.leaf === undefined ? entry.id : (entry.tabItems?.[route.leaf] ?? entry.id)} label={entry.label} />;
+  return <AdminItemAccessDenied itemId={deniedItem(entry.id, route.leaf === undefined ? undefined : entry.tabItems?.[route.leaf])} label={entry.label} />;
 }

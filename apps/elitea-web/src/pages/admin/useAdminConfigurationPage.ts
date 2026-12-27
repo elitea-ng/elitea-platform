@@ -24,9 +24,10 @@ import { useCallback, useMemo, useState } from 'react';
 
 import type { AdminReason } from './adminDangerousAction';
 import { useAdminDeepLink } from './adminDeepLink';
+import { homeOf, isOwnPage, type SectionHome } from './configurationPlacement';
 import { codingClientsWidens } from './codingClientsSave';
 import { ADMIN_ITEM } from './adminItemIds';
-import { useAdminWritable } from './adminWriteAccess';
+import { useAdminWritable, type AdminWriteAccess } from './adminWriteAccess';
 import { withoutBlankLinks, type ConfigLink } from './ConfigurationLinksEditor';
 import { withoutBlankListEntries } from './ConfigurationListEditor';
 import { listItemTypeFor } from './ConfigurationSectionForm';
@@ -212,28 +213,17 @@ function useAdminConfigSectionsPage(
     () => (sectionsQuery.data ?? []).filter(belongs),
     [sectionsQuery.data, belongs],
   );
-
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
-  const [draft, setDraft] = useState<Record<string, unknown>>({});
-  const [saveError, setSaveError] = useState<string | undefined>(undefined);
-  const [savedAt, setSavedAt] = useState<number | undefined>(undefined);
 
   // The FIRST AVAILABLE section is the default, not simply the first. Opening on
-  // a pane that can only display a refusal reads as a broken page, and on this
-  // deployment the first section in schema order is one of the unavailable ones.
+  // a pane that can only display a refusal reads as a broken page. A section
+  // with a dedicated surface counts as available for this purpose (the test is
+  // the SERVER-declared `managed_surface`, not this build's editor registry).
   const activeSection = useMemo((): AdminConfigSection | undefined => {
     if (selectedId !== undefined) {
       const chosen = sections.find((section) => section.id === selectedId);
       if (chosen !== undefined) return chosen;
     }
-    // A section with a dedicated surface counts as available for this purpose,
-    // even though it keeps its `unavailable_reason` for the plugin-config value
-    // endpoints. Otherwise the page would open on a refusal while a fully
-    // working editor sat one click away.
-    //
-    // The test is the SERVER-declared `managed_surface`, not the view's editor
-    // registry: this file is behaviour and must not acquire a second copy of
-    // which surfaces this build can render.
     return (
       sections.find((section) => section.unavailable_reason === undefined) ??
       sections.find((section) => (section.managed_surface ?? '') !== '') ??
@@ -241,9 +231,59 @@ function useAdminConfigSectionsPage(
     );
   }, [sections, selectedId]);
 
-  const isAvailable =
-    activeSection !== undefined && (activeSection.unavailable_reason ?? '') === '';
+  const one = useConfigSectionState(activeSection, access);
 
+  // Edits belong to the section they were made in. Carrying them across would
+  // send another section's keys, which the server refuses as unknown.
+  const { reset } = one;
+  const onSelectSection = useCallback(
+    (sectionId: string) => {
+      setSelectedId(sectionId);
+      reset();
+    },
+    [reset],
+  );
+
+  // A deep link (`#<section id>`) selects the section.
+  useAdminDeepLink(({ hash }) => {
+    if (hash !== '') onSelectSection(hash);
+  });
+
+  return {
+    ...one,
+    sections,
+    isLoadingSections: sectionsQuery.isLoading,
+    sectionsError:
+      sectionsQuery.error == null
+        ? undefined
+        : (configFailureReason(sectionsQuery.error) ?? 'load'),
+    activeSection,
+    onSelectSection,
+  };
+}
+
+/** The state of one section's form: its values, its draft, its save and its guards. */
+export type ConfigSectionState = Omit<
+  AdminConfigurationPageState,
+  'sections' | 'isLoadingSections' | 'sectionsError' | 'activeSection' | 'onSelectSection'
+> & { readonly activeSection: AdminConfigSection | undefined; readonly reset: () => void };
+
+/**
+ * One section's form state. Every page that shows a section uses this: the
+ * Configuration page (one section at a time) and the pages that host the
+ * settings of their subject. `access.writable` is the page's own write level;
+ * the section's `level` (the server's answer for its own permission pair) is
+ * applied on top of it.
+ */
+export function useConfigSectionState(
+  activeSection: AdminConfigSection | undefined,
+  access: Pick<AdminWriteAccess, 'writable' | 'guard'>,
+): ConfigSectionState {
+  const [draft, setDraft] = useState<Record<string, unknown>>({});
+  const [saveError, setSaveError] = useState<string | undefined>(undefined);
+  const [savedAt, setSavedAt] = useState<number | undefined>(undefined);
+
+  const isAvailable = activeSection !== undefined && (activeSection.unavailable_reason ?? '') === '';
   const valuesQuery = useAdminConfigValues(activeSection?.id, isAvailable);
   const serverValues = valuesQuery.data?.values;
 
@@ -254,21 +294,11 @@ function useAdminConfigSectionsPage(
 
   const saveMutation = access.guard(useSaveAdminConfigValues());
 
-  const onSelectSection = useCallback((sectionId: string) => {
-    setSelectedId(sectionId);
-    // Edits belong to the section they were made in. Carrying them across would
-    // send another section's keys, which the server refuses as unknown — an
-    // accurate refusal for a request the operator never meant to make.
+  const reset = useCallback(() => {
     setDraft({});
     setSaveError(undefined);
     setSavedAt(undefined);
   }, []);
-
-  // A hit of the command palette opens its section (issue 4202); an id the page
-  // does not list falls back to the default section, as a stale selection does.
-  useAdminDeepLink(({ hash }) => {
-    if (hash !== '') onSelectSection(hash);
-  });
 
   const onFieldChange = useCallback((key: string, next: unknown) => {
     setDraft((previous) => ({ ...previous, [key]: next }));
@@ -300,11 +330,6 @@ function useAdminConfigSectionsPage(
     );
   }, [activeSection, draft, saveMutation]);
 
-  // A 501 on the VALUES read is the server saying the section is unavailable, so
-  // it is reported as the reason rather than as a load failure. It should not
-  // normally be reachable — the query is disabled for a section that declared
-  // one — and reaching it means the schema and the value endpoint disagree,
-  // which the operator is better told than shown as a spinner.
   const valuesError = useMemo((): string | undefined => {
     const error = valuesQuery.error;
     if (error == null) return undefined;
@@ -312,14 +337,8 @@ function useAdminConfigSectionsPage(
   }, [valuesQuery.error]);
 
   return {
-    sections,
-    isLoadingSections: sectionsQuery.isLoading,
-    sectionsError:
-      sectionsQuery.error == null
-        ? undefined
-        : (configFailureReason(sectionsQuery.error) ?? 'load'),
     activeSection,
-    onSelectSection,
+    reset,
     unavailableReason:
       activeSection?.unavailable_reason ??
       (configFailureStatus(valuesQuery.error) === 501
@@ -357,13 +376,18 @@ function useAdminConfigSectionsPage(
  * placement lands on the general page, not on the one that is about product
  * feature switches.
  */
-export function useAdminConfigurationPage(): AdminConfigurationPageState {
-  return useAdminConfigSectionsPage(onConfigurationPage, ADMIN_ITEM.configuration);
+export function useAdminConfigurationPage(homes: readonly SectionHome[] = ON_CONFIGURATION): AdminConfigurationPageState {
+  const belongs = useCallback(
+    (section: AdminConfigSection): boolean => {
+      const place = homeOf(section);
+      return !isOwnPage(place) && homes.includes(place);
+    },
+    [homes],
+  );
+  return useAdminConfigSectionsPage(belongs, ADMIN_ITEM.configuration);
 }
 
-function onConfigurationPage(section: AdminConfigSection): boolean {
-  return (section.page ?? '') === '';
-}
+const ON_CONFIGURATION: readonly SectionHome[] = ['configuration'];
 
 /** The one `break_glass` section: its policy editor is on Security > Break-glass (issue 4200). */
 function isBreakGlassPolicy(section: AdminConfigSection): boolean {

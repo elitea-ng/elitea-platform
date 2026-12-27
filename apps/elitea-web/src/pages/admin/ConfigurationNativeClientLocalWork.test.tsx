@@ -17,7 +17,8 @@ import { HttpResponse, http } from 'msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
-import { AdminConfiguration } from './Configuration';
+import { AdminConfigurationOf } from './Configuration';
+import { ALL_HOMES } from './configurationPlacement';
 import { renderAdminRoute } from './__tests__/testRouter';
 
 const SECTION = 'native_client_policy';
@@ -89,7 +90,7 @@ afterEach(() => {
 describe('AdminConfiguration — native client local work (client contract 1.5)', () => {
   it('hides the local work fields until local work is allowed', async () => {
     const user = userEvent.setup();
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
 
     const allowed = await screen.findByRole('switch', { name: 'Allow Local Work' });
     expect(allowed).not.toBeChecked();
@@ -104,7 +105,7 @@ describe('AdminConfiguration — native client local work (client contract 1.5)'
 
   it('offers exactly the three sandbox modes and saves a deny list as strings', async () => {
     const user = userEvent.setup();
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
 
     await user.click(await screen.findByRole('switch', { name: 'Allow Local Work' }));
     await user.click(await screen.findByRole('combobox', { name: 'Widest Sandbox Mode' }));

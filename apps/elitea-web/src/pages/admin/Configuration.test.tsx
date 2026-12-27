@@ -39,8 +39,8 @@ const WITHHELD_REASON =
 
 const SECTIONS = [
   {
-    id: 'guardrails',
-    title: 'Guardrails',
+    id: 'voice_features',
+    title: 'Voice Features',
     unavailable_reason: WITHHELD_REASON,
     fields: [{ key: 'blocked_toolkits', type: 'array', title: 'Blocked Toolkits' }],
   },
@@ -76,10 +76,10 @@ const SECTIONS = [
     // than left saying "not available here" forever. `runtime` followed
     // `advanced` out the door for the same reason — see config_schemas.go's
     // "Observability, Runtime and Admin Panel are GONE too" note — so this
-    // fixture now stands in with `llm_proxy`, a section that genuinely stays
+    // fixture now stands in with `support_assistant`, a section that genuinely stays
     // withheld (its data is three unrelated shapes a flat form cannot express).
-    id: 'llm_proxy',
-    title: 'LLM Proxy',
+    id: 'support_assistant',
+    title: 'Support Assistant',
     unavailable_reason: 'these settings have no equivalent on this platform',
     fields: [],
   },
@@ -140,7 +140,7 @@ describe('AdminConfiguration — which section opens', () => {
     renderAdminRoute(<AdminConfiguration />);
     await waitForResources();
 
-    // `guardrails` is first in the list and unavailable. Opening on it would
+    // `voice_features` is first in the list and unavailable. Opening on it would
     // show a refusal notice as the page's front door.
     expect(screen.queryByTestId('admin-configuration-unavailable')).not.toBeInTheDocument();
     expect(screen.getByText('Configure resource cards displayed on the Help Center.')).toBeInTheDocument();
@@ -149,13 +149,13 @@ describe('AdminConfiguration — which section opens', () => {
   it('never fetches values for a section the server declared unavailable', async () => {
     renderAdminRoute(<AdminConfiguration />);
     await waitForResources();
-    await userEvent.click(screen.getByRole('button', { name: /Guardrails/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Voice Features/ }));
 
     await screen.findByTestId('admin-configuration-unavailable');
     // Asking for values it has already been told it cannot have would put a
     // load error on top of an explanation.
     const guardrailReads = recorded.filter(
-      (entry) => entry.method === 'GET-values' && entry.url.includes('/guardrails'),
+      (entry) => entry.method === 'GET-values' && entry.url.includes('/voice_features'),
     );
     expect(guardrailReads).toHaveLength(0);
   });
@@ -171,7 +171,7 @@ describe('AdminConfiguration — the unavailable sections', () => {
   it("shows the SERVER's reason rather than a form or an empty pane", async () => {
     renderAdminRoute(<AdminConfiguration />);
     await waitForResources();
-    await userEvent.click(screen.getByRole('button', { name: /Guardrails/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Voice Features/ }));
 
     const notice = await screen.findByTestId('admin-configuration-unavailable');
     expect(notice).toHaveTextContent('no equivalent on this platform');
@@ -184,7 +184,7 @@ describe('AdminConfiguration — the unavailable sections', () => {
   it('offers no save control at all on an unavailable section', async () => {
     renderAdminRoute(<AdminConfiguration />);
     await waitForResources();
-    await userEvent.click(screen.getByRole('button', { name: /LLM Proxy/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Support Assistant/ }));
 
     await screen.findByTestId('admin-configuration-unavailable');
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
@@ -299,7 +299,7 @@ describe('AdminConfiguration — the save', () => {
     await waitForResources();
 
     await userEvent.type(screen.getByRole('textbox', { name: 'Documentation Card Title' }), 'XYZ');
-    await userEvent.click(screen.getByRole('button', { name: /Guardrails/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Voice Features/ }));
     await screen.findByTestId('admin-configuration-unavailable');
     await userEvent.click(screen.getByRole('button', { name: /Resources/ }));
     await waitForResources();
@@ -495,62 +495,37 @@ function sectionNav(): HTMLElement {
   return screen.getByRole('navigation', { name: 'Configuration sections' });
 }
 
-/** The area groups of the section list, each with the titles of its rows. */
-function renderedGroups(): Record<string, string[]> {
-  const out: Record<string, string[]> = {};
-  for (const group of within(sectionNav()).queryAllByTestId(/^admin-configuration-area-/)) {
-    const id = group.getAttribute('data-testid')!.replace('admin-configuration-area-', '');
-    out[id] = within(group)
-      .queryAllByRole('button')
-      .map((row) => within(row).getAllByText(/./)[0]!.textContent ?? '');
-  }
-  return out;
-}
-
-describe('AdminConfiguration — sections by area (R3.7)', () => {
-  it('groups the listed sections under their areas, in console order, an unknown area last', async () => {
-    serveSections(AREA_SECTIONS);
-    renderAdminRoute(<AdminConfiguration />);
-    await screen.findByRole('button', { name: /Future section/ });
-    expect(Object.keys(renderedGroups())).toEqual(['models_spend', 'agents_governance', 'platform', 'other']);
-    expect(renderedGroups()).toEqual({
-      models_spend: ['Guardrails'],
-      agents_governance: ['Delegation'],
-      platform: ['Resources'],
-      other: ['Future section'],
-    });
-    const models = within(sectionNav()).getByTestId('admin-configuration-area-models_spend');
-    expect(within(models).getByRole('heading', { name: 'Models and spend' })).toBeInTheDocument();
-  });
-
-  it('shows the LLM manager exactly the sections the server lists for it, and nothing for the rest', async () => {
-    // What the schema list answers a holder of the llm_manager set: the
-    // sections its llm.catalogue.view and llm.policy.* names open (R0.5;
-    // `TestTheSchemaListNamesExactlyTheReadableSections` proves the server's
-    // half). No placeholder stands for a section it cannot read.
+describe('AdminConfiguration — the list of names (#4788)', () => {
+  it('lists only the sections that stay on Configuration, as one plain list with no groups', async () => {
     serveSections([
-      { id: 'guardrails', title: 'Guardrails', access: { area: 'models_spend' }, level: 'read', fields: [] },
-      {
-        id: 'llm_proxy',
-        title: 'LLM Proxy',
-        access: { area: 'models_spend' },
-        level: 'read',
-        unavailable_reason: 'these settings have no equivalent on this platform',
-        fields: [],
-      },
-      {
-        id: 'governance',
-        title: 'Model limits and rules',
-        access: { area: 'models_spend' },
-        level: 'write',
-        unavailable_reason: 'authored on its own page',
-        fields: [],
-      },
+      ...AREA_SECTIONS,
+      { id: 'maintenance', title: 'Maintenance', access: { area: 'platform' }, level: 'write', fields: [] },
     ]);
     renderAdminRoute(<AdminConfiguration />);
-    await screen.findByRole('button', { name: /Model limits and rules/ });
-    expect(renderedGroups()).toEqual({ models_spend: ['Guardrails', 'LLM Proxy', 'Model limits and rules'] });
-    expect(within(sectionNav()).queryByText(/Resources|Maintenance|Banner/)).not.toBeInTheDocument();
+    await screen.findByRole('button', { name: /Maintenance/ });
+    // Guardrails and Delegation are Agent rules, so they are not listed here.
+    expect(within(sectionNav()).getAllByRole('button').map((row) => row.textContent)).toEqual([
+      'Resources',
+      'Future section',
+      'Maintenance',
+    ]);
+    expect(screen.queryByRole('heading', { name: 'Models and spend' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('admin-configuration-search')).not.toBeInTheDocument();
+  });
+
+  it('has no row that opens another page, and no line that links to one', async () => {
+    serveSections([
+      { id: 'email', title: 'E-mail', access: { area: 'platform' }, level: 'write', managed_surface: 'email', fields: [] },
+      { id: 'branding', title: 'Branding', access: { area: 'platform' }, level: 'write', fields: [] },
+      { id: 'auth', title: 'Authentication', access: { area: 'people_access' }, level: 'write', managed_surface: 'identity_providers', fields: [] },
+      { id: 'break_glass', title: 'Break-glass', access: { area: 'security' }, level: 'write', fields: [] },
+      AREA_SECTIONS[1]!,
+    ]);
+    renderAdminRoute(<AdminConfiguration />);
+    await waitForResources();
+    expect(within(sectionNav()).getAllByRole('button')).toHaveLength(1);
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    expect(screen.queryByTestId('admin-configuration-agent-rules-note')).not.toBeInTheDocument();
   });
 
   it('gives a section at read no enabled save, on a page the caller may write', async () => {
@@ -581,33 +556,6 @@ describe('AdminConfiguration — sections by area (R3.7)', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Documentation Card Title' }), ' v2');
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
     expect(screen.queryByTestId('admin-configuration-section-view-only')).not.toBeInTheDocument();
-  });
-
-  it('filters the list by section title and by field label, and says when nothing matches', async () => {
-    serveSections(AREA_SECTIONS);
-    renderAdminRoute(<AdminConfiguration />);
-    await screen.findByRole('button', { name: /Future section/ });
-    const search = screen.getByRole('textbox', { name: 'Search configuration' });
-
-    // By title, ignoring case.
-    await userEvent.type(search, 'deleg');
-    await waitFor(() => expect(renderedGroups()).toEqual({ agents_governance: ['Delegation'] }));
-
-    // By a field label only: no section is titled so.
-    await userEvent.clear(search);
-    await userEvent.type(search, 'blocked toolkits');
-    await waitFor(() => expect(renderedGroups()).toEqual({ models_spend: ['Guardrails'] }));
-
-    await userEvent.clear(search);
-    await userEvent.type(search, 'nothing like this');
-    expect(await screen.findByTestId('admin-configuration-search-empty')).toHaveTextContent(
-      'No section or field matches “nothing like this”.',
-    );
-    expect(renderedGroups()).toEqual({});
-
-    await userEvent.clear(search);
-    await waitFor(() => expect(Object.keys(renderedGroups())).toHaveLength(4));
-    expect(screen.queryByTestId('admin-configuration-search-empty')).not.toBeInTheDocument();
   });
 });
 

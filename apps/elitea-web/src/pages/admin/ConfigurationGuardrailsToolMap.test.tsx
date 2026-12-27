@@ -17,7 +17,8 @@ import { HttpResponse, http } from 'msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
-import { AdminConfiguration } from './Configuration';
+import { AdminConfigurationOf } from './Configuration';
+import { ALL_HOMES } from './configurationPlacement';
 import { renderAdminRoute } from './__tests__/testRouter';
 
 const TOOL_MAP = { type: 'object', additionalProperties: { type: 'array', items: { type: 'string' } } };
@@ -59,7 +60,7 @@ afterEach(() => {
 });
 
 async function openGuardrails(): Promise<void> {
-  renderAdminRoute(<AdminConfiguration />);
+  renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
   await screen.findByRole('button', { name: 'Add toolkit — Sensitive Action Tools' });
 }
 

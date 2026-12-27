@@ -18,7 +18,9 @@ import { t } from '@/shared/i18n';
 import { PageFrame, PageHeader } from '@/shared/ui/page-frame';
 
 import { AdminAccessLink } from './AdminAccessLink';
+import { useAdminConfigSections } from './api/adminConfigurationApi';
 import { useAdminConsole } from './api/adminConsoleApi';
+import { sectionsAt } from './configurationPlacement';
 import { SECURITY_SIGNAL_TABS } from './securitySignalTabs';
 
 const tabSx = { textTransform: 'none', minHeight: '2.5rem' } as const;
@@ -26,7 +28,12 @@ const tabSx = { textTransform: 'none', minHeight: '2.5rem' } as const;
 export function AdminSecuritySignals(): ReactNode {
   const leaf = useRouterState({ select: (state) => state.matches.at(-1)?.routeId });
   const adminConsole = useAdminConsole();
-  const tabs = SECURITY_SIGNAL_TABS.filter((tab) => tab.visible?.(adminConsole) ?? true);
+  const hasSettings = sectionsAt(useAdminConfigSections().data ?? [], 'security-signals').length > 0;
+  // A caller who may read a setting but not the signals gets the settings tab alone (issue 4788).
+  const signalsOpen = adminConsole.itemLevel('security-signals') !== null;
+  const tabs = SECURITY_SIGNAL_TABS.filter((tab) =>
+    tab.settings === true ? hasSettings : signalsOpen && (tab.visible?.(adminConsole) ?? true),
+  );
   const current = tabs.find((tab) => tab.routeId === leaf || (leaf !== undefined && tab.alsoOn?.includes(leaf) === true)) ?? tabs[0];
   return (
     <PageFrame>

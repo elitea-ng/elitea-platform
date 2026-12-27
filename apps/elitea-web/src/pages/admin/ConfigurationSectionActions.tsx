@@ -25,9 +25,9 @@ import {
   MAINTENANCE_ON_ACTION,
 } from './api/adminConfigurationApi';
 import { useAdminDangerousConfirm } from './useAdminDangerousConfirm';
-import type { AdminConfigurationPageState } from './useAdminConfigurationPage';
+import type { ConfigSectionState } from './useAdminConfigurationPage';
 
-export function ConfigurationSectionActions({ state }: { readonly state: AdminConfigurationPageState }): ReactNode {
+export function ConfigurationSectionActions({ state }: { readonly state: Omit<ConfigSectionState, 'reset'> }): ReactNode {
   const dangerous = useAdminDangerousConfirm();
   const save = (): void => {
     if (state.agenticSave !== undefined) {
@@ -98,7 +98,20 @@ export function ConfigurationSectionActions({ state }: { readonly state: AdminCo
   return (
     <>
       {guard.warning}
-      <Box sx={{ display: 'flex', gap: '0.5rem' }}>
+      <Box
+        data-testid="admin-configuration-actions"
+        sx={{
+          display: 'flex',
+          gap: 1,
+          position: 'sticky',
+          bottom: 0,
+          zIndex: 1,
+          paddingY: 1,
+          backgroundColor: 'role.surface',
+          borderTop: '1px solid',
+          borderColor: 'role.border',
+        }}
+      >
         <Button size="small" variant="secondary" disabled={idle} onClick={state.onDiscard} sx={{ textTransform: 'none' }}>
           {t('pages.admin.configuration.discard', 'Discard')}
         </Button>

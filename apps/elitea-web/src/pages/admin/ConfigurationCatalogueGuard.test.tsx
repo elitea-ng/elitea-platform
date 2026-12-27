@@ -12,7 +12,8 @@ import { HttpResponse, http } from 'msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
-import { AdminConfiguration } from './Configuration';
+import { AdminConfigurationOf } from './Configuration';
+import { ALL_HOMES } from './configurationPlacement';
 import { renderAdminRoute } from './__tests__/testRouter';
 
 const SECTION = 'catalogue';
@@ -57,7 +58,7 @@ async function chooseApprovedOnly(user: ReturnType<typeof userEvent.setup>): Pro
 describe('AdminConfiguration — catalogue mode guard', () => {
   it('warns with the count and asks before saving approved_only', async () => {
     const user = userEvent.setup();
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
     await chooseApprovedOnly(user);
 
     expect(await screen.findByTestId('catalogue-guard-warning')).toHaveTextContent('2 connector(s) in use have no approved request');
@@ -71,7 +72,7 @@ describe('AdminConfiguration — catalogue mode guard', () => {
   it('saves at once when every connector in use is approved', async () => {
     unapproved = 0;
     const user = userEvent.setup();
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
     await chooseApprovedOnly(user);
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(writes).toHaveLength(1));

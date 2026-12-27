@@ -606,7 +606,8 @@ describe('the six labelled areas', () => {
     const served = goldenDocument('super_admin').areas.flatMap((area) => area.items.map((entry) => entry.id));
     const placed = adminConsoleNavItems()
       .filter((entry) => entry.available)
-      .flatMap((entry) => [entry.id, ...(entry.standsFor ?? [])]);
+      // `home:<home>` is a level of the setting list, not an item of the table (#4788).
+      .flatMap((entry) => [entry.id, ...(entry.standsFor ?? []).filter((id) => !id.startsWith('home:'))]);
     expect([...placed].sort()).toEqual([...served].sort());
   });
 

@@ -248,6 +248,8 @@ export function useAdminConfigSections(
   return useQuery({
     queryKey: adminConfigKeys.schemas(),
     enabled: options.enabled ?? true,
+    // A caller who holds no section's permission is refused, and asking again does not change the answer.
+    retry: (count, error) => configFailureStatus(error) !== 403 && count < 2,
     queryFn: async (): Promise<readonly AdminConfigSection[]> => {
       // `eliteaFetch` resolves the transport envelope, not the body; peeling it
       // by hand at a call site is what R-A6 exists to prevent, and forgetting to

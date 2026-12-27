@@ -1,6 +1,6 @@
 /**
- * The Agent rules page (#4201): the small agent sections of Configuration,
- * under server-declared groups, one Save per group.
+ * The Agent rules page (#4201, #4788): the small agent sections of Configuration,
+ * under server-declared groups, each one the shared form with its own Save.
  *
  * Each test asserts what a control PRODUCED (the request) or what the SERVER
  * placed, never a client list of section ids: a placement the client decided
@@ -17,7 +17,7 @@ import { server } from '@/test/setup';
 import { groupPolicySections, AdminAgentPolicies } from './AgentPolicies';
 import { AdminConfiguration } from './Configuration';
 import { renderAdminRoute } from './__tests__/testRouter';
-import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
+import { enabledWriteControls, serveConsoleLevel } from './__tests__/viewOnly';
 
 interface Put {
   readonly section: string;
@@ -36,7 +36,7 @@ const policy = (id: string, title: string, group: string | undefined, extra: Rec
   ...extra,
 });
 
-/** The 17 sections `config_schemas.go` tags, in its order, plus two Configuration ones. */
+/** The 17 sections `config_schemas.go` tags, in its order, and the three that joined the page in #4788. */
 const POLICIES = [
   policy('run_caps', 'Run Caps', 'limits'),
   policy('delegation', 'Delegation', 'limits'),
@@ -49,12 +49,15 @@ const POLICIES = [
   policy('platform_preamble', 'Platform Preamble', 'content'),
   policy('agent_lifecycle', 'Agent Lifecycle', 'content'),
   policy('credential_review', 'Credential Review', 'content'),
+  // Placed by the web app's table: the server does not tag these three (#4788).
+  policy('agent_publishing', 'Agent Publishing', undefined, { page: undefined }),
+  policy('skill_publishing', 'Skill Publishing', undefined, { page: undefined }),
   policy('code_packages', 'Code Packages', 'runtime'),
   policy('browser', 'Cloud Browser', 'runtime'),
   policy('remote_agents', 'Remote Agents', 'runtime'),
   policy('catalogue', 'Connector Catalogue', 'runtime', { fields: [{ key: 'mode', type: 'string', title: 'Mode' }] }),
   policy('worker_egress', 'Worker Egress', 'runtime', { unavailable_reason: 'withheld on this deployment' }),
-  policy('circuit_breaker', 'Circuit Breaker', 'runtime'),
+  policy('guardrails', 'Guardrails', undefined, { page: undefined }),
 ];
 
 const CONFIGURATION = [
@@ -102,13 +105,18 @@ describe('the Agent rules page', () => {
     expect(screen.queryByRole('heading', { name: 'Web Search' })).toBeNull();
     expect(within(group('limits')).getAllByRole('heading', { level: 3 })).toHaveLength(4);
     expect(within(group('runtime')).getAllByRole('heading', { level: 3 })).toHaveLength(6);
+    // Guardrails and the publishing rules are drawn here, though the server does not tag them.
+    expect(within(group('runtime')).getByRole('heading', { name: 'Guardrails' })).toBeInTheDocument();
+    expect(within(group('content')).getByRole('heading', { name: 'Skill Publishing' })).toBeInTheDocument();
   });
 
   it('shows the server reason for a withheld section and no control for it', async () => {
     serve(POLICIES);
     renderAdminRoute(<AdminAgentPolicies />);
 
-    expect(await screen.findByTestId('admin-agent-policy-unavailable-worker_egress')).toHaveTextContent(
+    expect(
+      await within(await screen.findByTestId('admin-section-worker_egress')).findByTestId('admin-configuration-unavailable'),
+    ).toHaveTextContent(
       'withheld on this deployment',
     );
     expect(screen.queryByLabelText('Worker Egress value')).toBeNull();
@@ -127,14 +135,13 @@ describe('the Agent rules page', () => {
     expect(await within(other).findByLabelText('Agentic administration value')).toHaveValue(5);
   });
 
-  it('saves one group at a time: one PUT per changed section, with only its changed key', async () => {
+  it('saves one section at a time, with only its changed key', async () => {
     serve(POLICIES);
     renderAdminRoute(<AdminAgentPolicies />);
-    const limits = await screen.findByTestId('admin-agent-policies-group-limits');
-    const runCaps = await within(limits).findByLabelText('Run Caps value');
-    const delegation = await within(limits).findByLabelText('Delegation value');
-    const approvalsSave = within(group('approvals')).getByRole('button', { name: 'Save' });
-    const save = within(limits).getByRole('button', { name: 'Save' });
+    const runCapsSection = await screen.findByTestId('admin-section-run_caps');
+    const runCaps = await within(runCapsSection).findByLabelText('Run Caps value');
+    const delegation = await within(await screen.findByTestId('admin-section-delegation')).findByLabelText('Delegation value');
+    const save = within(runCapsSection).getByRole('button', { name: 'Save' });
     expect(save).toBeDisabled();
 
     await userEvent.clear(runCaps);
@@ -142,33 +149,27 @@ describe('the Agent rules page', () => {
     await userEvent.clear(delegation);
     await userEvent.type(delegation, '9');
     expect(save).toBeEnabled();
-    expect(approvalsSave).toBeDisabled();
     await userEvent.click(save);
 
-    await waitFor(() => expect(puts).toHaveLength(2));
-    expect(puts).toEqual([
-      { section: 'run_caps', values: { run_caps_value: 7 } },
-      { section: 'delegation', values: { delegation_value: 9 } },
-    ]);
-    expect(await within(limits).findByTestId('admin-agent-policies-saved-limits')).toBeInTheDocument();
+    await waitFor(() => expect(puts).toHaveLength(1));
+    // The other section's edit stays a draft: it has its own Save.
+    expect(puts).toEqual([{ section: 'run_caps', values: { run_caps_value: 7 } }]);
+    expect(await within(runCapsSection).findByTestId('admin-configuration-saved')).toBeInTheDocument();
+    expect(within(await screen.findByTestId('admin-section-delegation')).getByRole('button', { name: 'Save' })).toBeEnabled();
   });
 
-  it('stops at the first refusal, names its section and keeps the others unsent', async () => {
+  it("shows a refusal in the section that was refused, and nowhere else", async () => {
     refuse = 'run_caps';
     serve(POLICIES);
     renderAdminRoute(<AdminAgentPolicies />);
-    const limits = await screen.findByTestId('admin-agent-policies-group-limits');
-    const runCaps = await within(limits).findByLabelText('Run Caps value');
-    const delegation = await within(limits).findByLabelText('Delegation value');
+    const runCapsSection = await screen.findByTestId('admin-section-run_caps');
+    const runCaps = await within(runCapsSection).findByLabelText('Run Caps value');
     await userEvent.clear(runCaps);
     await userEvent.type(runCaps, '70');
-    await userEvent.clear(delegation);
-    await userEvent.type(delegation, '9');
-    await userEvent.click(within(limits).getByRole('button', { name: 'Save' }));
+    await userEvent.click(within(runCapsSection).getByRole('button', { name: 'Save' }));
 
-    expect(await within(limits).findByTestId('admin-agent-policies-error-limits')).toHaveTextContent(
-      'Run Caps: must be at most 10',
-    );
+    expect(await within(runCapsSection).findByTestId('admin-configuration-error')).toHaveTextContent('must be at most 10');
+    expect(within(await screen.findByTestId('admin-section-delegation')).queryByTestId('admin-configuration-error')).toBeNull();
     expect(puts.map((put) => put.section)).toEqual(['run_caps']);
   });
 
@@ -179,7 +180,8 @@ describe('the Agent rules page', () => {
 
     expect(await within(approvals).findByLabelText('AI Disclosure value')).toBeDisabled();
     expect(await within(approvals).findByLabelText('Approvals value')).toBeEnabled();
-    expect(within(approvals).getByTestId('admin-configuration-section-view-only')).toBeInTheDocument();
+    expect(within(screen.getByTestId('admin-section-ai_disclosure')).getByTestId('admin-configuration-section-view-only')).toBeInTheDocument();
+    expect(within(screen.getByTestId('admin-section-ai_disclosure')).getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
   it('says so when the caller reads none of the sections', async () => {
@@ -192,11 +194,11 @@ describe('the Agent rules page', () => {
 
 describe('the Agent rules page at the read level', () => {
   it('disables every control and sends nothing', async () => {
-    serveConsoleLevel('read', 'agent-policies');
-    serve(POLICIES);
+    // The level is the section's own: the server answers `read` for each section the caller may not save.
+    serve(POLICIES.map((entry) => ({ ...entry, level: 'read' })));
     renderAdminRoute(<AdminAgentPolicies />);
 
-    await findViewOnlyNotice();
+    expect((await screen.findAllByTestId('admin-configuration-section-view-only')).length).toBeGreaterThan(0);
     await screen.findByLabelText('Run Caps value');
     await waitFor(() => expect(screen.getByLabelText('Run Caps value')).toBeDisabled());
     expect(enabledWriteControls()).toEqual([]);
@@ -209,17 +211,18 @@ describe('Configuration beside the Agent rules page', () => {
     serve([...CONFIGURATION, ...POLICIES]);
     renderAdminRoute(<AdminConfiguration />);
 
-    await screen.findByRole('button', { name: /Web Search/ });
+    await screen.findByRole('button', { name: /Analytics/ });
     const nav = screen.getByRole('navigation', { name: 'Configuration sections' });
     const rows = within(nav).getAllByRole('button').map((row) => row.textContent);
-    expect(rows).toHaveLength(CONFIGURATION.length);
+    // Web Search is a setting of Providers and models now (#4788).
+    expect(rows).toEqual(['Analytics']);
     for (const entry of POLICIES) expect(rows.some((row) => row?.includes(entry.title))).toBe(false);
   });
 });
 
 describe('groupPolicySections', () => {
   it('keeps the server order inside a group and drops the empty groups', () => {
-    const groups = groupPolicySections(POLICIES.filter((entry) => entry.group !== 'content'));
+    const groups = groupPolicySections(POLICIES.filter((entry) => entry.group !== 'content' && !entry.id.endsWith('_publishing')));
     expect(groups.map((entry) => entry.id)).toEqual(['limits', 'approvals', 'runtime']);
     expect(groups[0]?.sections.map((entry) => entry.id)).toEqual(['run_caps', 'delegation', 'agents', 'proactivity']);
   });

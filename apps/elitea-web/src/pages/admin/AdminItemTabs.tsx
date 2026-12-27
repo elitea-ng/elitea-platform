@@ -50,6 +50,19 @@ export interface ItemTabStrip {
 
 const ITEM_TAB_STRIPS: readonly ItemTabStrip[] = [
   {
+    id: 'toolkits',
+    label: () => t('pages.admin.nav.toolkitTypes', 'Toolkits'),
+    tabs: [
+      { path: '/toolkits', key: 'types', itemId: 'toolkits', label: () => t('pages.admin.toolkitSettings.tab.types', 'Toolkits') },
+      {
+        path: '/toolkits/settings',
+        key: 'settings',
+        itemId: 'home:toolkits',
+        label: () => t('pages.admin.toolkitSettings.tab.settings', 'Settings'),
+      },
+    ],
+  },
+  {
     id: 'schedules-tasks',
     label: () => t('pages.admin.console.item.schedules-tasks', 'Schedules and tasks'),
     tabs: [
@@ -61,11 +74,23 @@ const ITEM_TAB_STRIPS: readonly ItemTabStrip[] = [
     id: 'providers-models',
     label: () => t('pages.admin.console.item.providers-models', 'Providers and models'),
     tabs: [
-      { path: '/models/providers', key: 'llm', label: () => t('pages.admin.providersModels.tab.llm', 'LLM providers and models') },
+      {
+        path: '/models/providers',
+        key: 'llm',
+        itemId: 'providers-models',
+        label: () => t('pages.admin.providersModels.tab.llm', 'LLM providers and models'),
+      },
       {
         path: '/models/web-providers',
         key: 'web',
+        itemId: 'any:providers-models+home:providers-web',
         label: () => t('pages.admin.providersModels.tab.web', 'Search and web providers'),
+      },
+      {
+        path: '/models/circuit-breaker',
+        key: 'breaker',
+        itemId: 'home:providers-breaker',
+        label: () => t('pages.admin.nav.circuitBreaker', 'Circuit breaker'),
       },
     ],
   },

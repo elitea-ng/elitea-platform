@@ -48,11 +48,16 @@ import { visibleConsoleNavAreas } from './adminConsoleAreas';
 import { useSealedSessionEnded } from './api/adminBreakGlassApi';
 import { useAdminConsole, useAdminConsoleRefresh } from './api/adminConsoleApi';
 import { SealedSessionEnded } from './SealedSessionEnded';
+import { SETTING_CONSOLE_ITEMS } from './configurationPlacement';
+import { useSectionAwareLevel } from './useSectionAwareLevel';
 import { useAdminPaletteShortcuts } from './useAdminPaletteShortcuts';
 import { useCriticalActionSignIn } from './useCriticalActionSignIn';
 
 export function AdminLayout(): ReactNode {
-  const { status, retry, itemLevel, holdsAction } = useAdminConsole();
+  const { status, retry, itemLevel: consoleLevel, holdsAction } = useAdminConsole();
+  // The page of a setting opens, with the part the caller may see, when only the setting is open (issue 4788).
+  const holdsSettings = SETTING_CONSOLE_ITEMS.some((id) => ['read', 'write'].includes(String(consoleLevel(id))));
+  const itemLevel = useSectionAwareLevel(consoleLevel, status === 'success' && holdsSettings);
   useAdminConsoleRefresh();
   const criticalReplay = useCriticalActionSignIn();
   const areas = status === 'success' ? visibleConsoleNavAreas(itemLevel) : undefined;

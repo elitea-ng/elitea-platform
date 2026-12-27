@@ -55,6 +55,8 @@ import { SimpleSearchBar } from '@/shared/ui/SimpleSearchBar';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
+import { ConfigSectionsOnPage } from './ConfigSectionsOnPage';
+
 import { AdminSecretDialog } from './AdminSecretDialog';
 import { AdminSecretsTable } from './AdminSecretsTable';
 import { ADMIN_ITEM } from './adminItemIds';
@@ -223,6 +225,7 @@ function SecretsPage() {
         copy={{ title: t('pages.admin.secrets.deleteModal.title', 'Delete secret') }}
         data-testid="admin-secrets-delete-modal"
       />
+      <ConfigSectionsOnPage home="secrets" />
     </DrawerPage>
   );
 }

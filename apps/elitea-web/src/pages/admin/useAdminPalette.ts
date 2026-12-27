@@ -7,6 +7,7 @@
  * Agent rules settings (one request, only for a caller whose document
  * opens either page), and the entity lists (`./useAdminPaletteEntities`).
  */
+import { SETTING_CONSOLE_ITEMS } from './configurationPlacement';
 import { useMemo, useState } from 'react';
 
 import { useRouter } from '@tanstack/react-router';
@@ -17,7 +18,6 @@ import { announceAdminDeepLink } from './adminDeepLink';
 import { adminUiUserId } from './adminUiConfig';
 import type { AdminConsoleNavArea, ConsoleItemLevel } from './adminConsoleAreas';
 import { visibleAccessTabs } from './accessTabs';
-import { ADMIN_ITEM } from './adminItemIds';
 import { readRecent, rememberRecent } from './adminPaletteRecent';
 import { buildSections, flatRows, matchedEntries, type PaletteRow, type PaletteSection } from './adminPaletteRows';
 import { closedPageEntries, itemIsOpen, pageEntries, settingEntries, tabEntries } from './adminPaletteStatic';
@@ -99,7 +99,7 @@ export function useAdminPalette({ open, onClose, areas, itemLevel, holds }: Admi
   const navigateTo = useNavigateTo();
   const userId = adminUiUserId();
 
-  const wantsSections = open && (itemIsOpen(itemLevel, ADMIN_ITEM.configuration) || itemIsOpen(itemLevel, ADMIN_ITEM.agentPolicies));
+  const wantsSections = open && SETTING_CONSOLE_ITEMS.some((item) => itemIsOpen(itemLevel, item));
   const sectionsQuery = useAdminConfigSections({ enabled: wantsSections });
   const entities = useAdminPaletteEntities({ open, term, itemLevel, holds });
   // Read again each time the palette opens: another tab may have chosen since.

@@ -30,16 +30,6 @@ function golden(path: string): Record<string, unknown> {
   return JSON.parse(readFileSync(join(GO_TESTDATA, path), 'utf8')) as Record<string, unknown>;
 }
 
-/** The super_admin document with `itemIds` left out, as for a role that does not open them. */
-function withoutItems(...itemIds: readonly string[]): Record<string, unknown> {
-  const document = golden('console/super_admin.golden.json') as { areas: { items: { id: string }[] }[] };
-  const areas = document.areas.map((area) => ({
-    ...area,
-    items: area.items.filter((entry) => !itemIds.includes(entry.id)),
-  }));
-  return { ...document, areas };
-}
-
 interface AdminUiConfigWindow {
   admin_ui_config?: { user_name?: string };
 }
@@ -120,167 +110,93 @@ describe('a holder of identity.sso.settings.manage alone', () => {
   }, testTimeout(30_000));
 
   it('is refused Access by its address', async () => {
+    serveSections();
     await mountAdmin('/access');
     expect(await screen.findByTestId('admin-item-denied')).toHaveAttribute('data-item-id', 'access');
   }, testTimeout(30_000));
 });
 
-describe('the Configuration sections whose editors moved', () => {
-  function serveSections(): void {
-    server.use(
-      http.get('*/admin/plugin_config_schemas/administration', () =>
-        HttpResponse.json({
-          sections: [
-            {
-              id: 'auth',
-              title: 'Authentication',
-              managed_surface: 'identity_providers',
-              unavailable_reason: 'managed elsewhere',
-              fields: [],
-            },
-            {
-              id: 'native_clients',
-              title: 'Native clients',
-              managed_surface: 'native_clients',
-              unavailable_reason: 'managed elsewhere',
-              fields: [],
-            },
-          ],
-        }),
-      ),
-    );
-  }
+function section(id: string, title: string, level: 'read' | 'write' = 'write', extra: Record<string, unknown> = {}) {
+  return { id, title, level, fields: [{ key: `${id}_key`, type: 'string', title: `${title} field` }], ...extra };
+}
 
-  it('points a moved section at its page instead of rendering the editor', async () => {
-    serveSections();
-    await mountAdmin('/configuration');
+function serveSections(...sections: readonly unknown[]): void {
+  server.use(
+    http.get('*/admin/plugin_config_schemas/administration', () => HttpResponse.json({ sections })),
+    http.get('*/admin/plugin_config_values/administration/:section', () => HttpResponse.json({ values: {} })),
+  );
+}
 
-    const moved = await screen.findByTestId('admin-configuration-moved');
-    expect(moved).toHaveTextContent('Identity providers');
-    expect(screen.queryByTestId('admin-identity-providers-add')).toBeNull();
-    expect(screen.queryByText('Not available here')).toBeNull();
-  }, testTimeout(30_000));
+describe('the old Configuration addresses open the new place of the setting (issue 4788)', () => {
+  const OLD = [
+    ['/configuration#llm_proxy', '/admin/app/models/providers', ''],
+    ['/configuration#session_policy', '/admin/app/access', '?tab=settings'],
+    ['/configuration?section=entitlement_export', '/admin/app/access', '?tab=settings'],
+    ['/configuration#guardrails', '/admin/app/agent-policies', ''],
+    ['/configuration#mcp_servers', '/admin/app/toolkits/settings', ''],
+    ['/configuration#web_search', '/admin/app/models/web-providers', ''],
+    ['/configuration#circuit_breaker', '/admin/app/models/circuit-breaker', ''],
+    ['/configuration#security_signals', '/admin/app/security/signals/settings', ''],
+    ['/configuration#email', '/admin/app/email', ''],
+    ['/configuration#auth', '/admin/app/identity-providers', ''],
+  ] as const;
 
-  it('opens the page from the card and from the section row, the old anchors', async () => {
-    const user = userEvent.setup();
-    serveSections();
-    await mountAdmin('/configuration');
-
-    await user.click(await screen.findByTestId('admin-configuration-moved-link'));
-    await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/identity-providers'));
-    expect(await screen.findByTestId('admin-identity-providers-page')).toBeInTheDocument();
-
-    await user.click(screen.getByTestId('admin-nav-view-platform'));
-    await user.click(await screen.findByTestId('admin-nav-item-configuration'));
-    const sections = await screen.findByRole('navigation', { name: 'Configuration sections' });
-    await user.click(await within(sections).findByText('Native clients'));
-    await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/client-applications'));
-  }, testTimeout(30_000));
-
-  // Configuration mounts no editor for a surface that has a page of its own
-  // (R4.9, issue 2623): each one's row and card point to that page.
-  for (const [surface, page] of [
-    ['llm_proxy', 'Providers and models'],
-    ['identity_providers', 'Identity providers'],
-    ['native_clients', 'Client applications'],
-    ['microsoft_apps', 'Client applications'],
-    ['llm_governance', 'Model limits and rules'],
-    ['service_descriptors', 'Service Descriptors'],
-    ['email', 'E-mail'],
-  ] as const) {
-    it(`mounts no editor for ${surface}, only the card to ${page}`, async () => {
-      server.use(
-        http.get('*/admin/plugin_config_schemas/administration', () =>
-          HttpResponse.json({
-            sections: [{ id: surface, title: surface, managed_surface: surface, unavailable_reason: 'elsewhere', fields: [] }],
-          }),
-        ),
-      );
-      await mountAdmin('/configuration');
-
-      expect(await screen.findByTestId('admin-configuration-moved')).toHaveTextContent(page);
-      expect(screen.queryByTestId('llm-proxy-tabs')).toBeNull();
-      expect(screen.queryByTestId('admin-email-loading')).toBeNull();
-      expect(screen.queryByTestId('admin-configuration-unavailable')).toBeNull();
+  for (const [from, pathname, search] of OLD) {
+    it(`sends ${from} to ${pathname}${search}`, async () => {
+      serveSections(section('resources', 'Resources'));
+      await mountAdmin('/features');
+      window.history.replaceState(null, '', `/admin/app${from}`);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      await vi.waitFor(() => expect(window.location.pathname).toBe(pathname));
+      expect(window.location.search).toBe(search);
     }, testTimeout(30_000));
   }
 
-  // Branding declares no managed surface (its section is live), so its row is
-  // keyed on the section id: the same card, no second editor (#4201).
-  it('mounts no editor for branding, only the card to Branding', async () => {
-    server.use(
-      http.get('*/admin/plugin_config_schemas/administration', () =>
-        HttpResponse.json({
-          sections: [{ id: 'branding', title: 'Branding', fields: [{ key: 'brand_hue', type: 'integer', title: 'Hue' }] }],
-        }),
-      ),
+  it('leaves an anchor of a setting that stays on Configuration where it is', async () => {
+    serveSections(section('maintenance', 'Maintenance'));
+    await mountAdmin('/configuration#maintenance');
+    expect(await screen.findByTestId('admin-section-maintenance')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/admin/app/configuration');
+  }, testTimeout(30_000));
+});
+
+describe('Configuration links to no other page', () => {
+  it('lists its few settings as names, with no card and no link', async () => {
+    serveSections(
+      section('auth', 'Authentication', 'write', { managed_surface: 'identity_providers' }),
+      section('email', 'E-mail', 'write', { managed_surface: 'email' }),
+      section('branding', 'Branding'),
+      section('guardrails', 'Guardrails'),
+      section('maintenance', 'Maintenance'),
+      section('analytics', 'Analytics'),
     );
     await mountAdmin('/configuration');
+    const nav = await screen.findByRole('navigation', { name: 'Configuration sections' });
+    expect(within(nav).getAllByRole('button').map((row) => row.textContent)).toEqual(['Maintenance', 'Analytics']);
+    expect(within(nav).queryAllByRole('link')).toHaveLength(0);
+    expect(screen.queryByTestId('admin-configuration-moved')).toBeNull();
+    expect(screen.queryByTestId('admin-configuration-agent-rules-note')).toBeNull();
+  }, testTimeout(30_000));
+});
 
-    expect(await screen.findByTestId('admin-configuration-moved')).toHaveTextContent('Branding');
-    expect(screen.queryByLabelText('Hue')).toBeNull();
+describe('a holder of the permission of one setting alone', () => {
+  beforeEach(() => {
+    server.use(http.get('*/admin/console', () => HttpResponse.json(golden('console/identity_settings.golden.json'))));
+  });
+
+  it('reaches the session policy on Access, with the Settings tab alone', async () => {
+    serveSections(section('session_policy', 'Session Policy'));
+    await mountAdmin('/access?tab=settings');
+    expect(await screen.findByTestId('admin-section-session_policy')).toBeInTheDocument();
+    expect(screen.getByTestId('admin-access-tab-settings')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByTestId('admin-access-tab-roles')).toBeNull();
+    expect(screen.getByTestId('admin-nav-item-access')).toBeInTheDocument();
   }, testTimeout(30_000));
 
-  // Issue 4200: the break-glass policy has one editor, on Security > Break-glass.
-  it('keeps the break-glass row, as a card and a link to the Break-glass page, and mounts no form', async () => {
-    server.use(
-      http.get('*/admin/plugin_config_schemas/administration', () =>
-        HttpResponse.json({
-          sections: [
-            {
-              id: 'break_glass',
-              title: 'Break-glass',
-              fields: [{ key: 'break_glass_approval_required', type: 'boolean', title: 'Approval Required', section: 'break_glass' }],
-            },
-          ],
-        }),
-      ),
-    );
-    await mountAdmin('/configuration');
-
-    expect(await screen.findByTestId('admin-configuration-moved')).toHaveTextContent('Break-glass');
-    expect(screen.queryByRole('switch', { name: /Approval Required/ })).toBeNull();
-    const sections = screen.getByRole('navigation', { name: 'Configuration sections' });
-    await vi.waitFor(() =>
-      expect(within(sections).getByRole('link', { name: /Break-glass/ })).toHaveAttribute('href', '/admin/app/security/break-glass'),
-    );
-  }, testTimeout(30_000));
-
-  // The same for the two page-backed sections: a document without the page's
-  // item leaves the row a plain row and the card says why.
-  for (const [surface, item, page] of [
-    ['llm_governance', 'llm-governance', 'Model limits and rules'],
-    ['service_descriptors', 'service-descriptors', 'Service Descriptors'],
-  ] as const) {
-    it(`does not link a caller to ${page} when its roles do not open it`, async () => {
-      server.use(
-        http.get('*/admin/plugin_config_schemas/administration', () =>
-          HttpResponse.json({
-            sections: [{ id: surface, title: page, managed_surface: surface, unavailable_reason: 'elsewhere', fields: [] }],
-          }),
-        ),
-        http.get('*/admin/console', () => HttpResponse.json(withoutItems(item))),
-      );
-      await mountAdmin('/configuration');
-
-      expect(await screen.findByTestId('admin-configuration-moved-closed')).toHaveTextContent(page);
-      const sections = screen.getByRole('navigation', { name: 'Configuration sections' });
-      expect(within(sections).queryByRole('link', { name: new RegExp(page) })).toBeNull();
-    }, testTimeout(30_000));
-  }
-
-  // A caller whose document opens Configuration but not Identity providers:
-  // the row stays a plain row, and the card says why.
-  it('does not link a caller to a page its roles do not open', async () => {
-    serveSections();
-    server.use(http.get('*/admin/console', () => HttpResponse.json(withoutItems('identity-providers', 'identity-trust'))));
-    await mountAdmin('/configuration');
-
-    expect(await screen.findByTestId('admin-configuration-moved-closed')).toHaveTextContent('Identity providers');
-    expect(screen.getByTestId('admin-configuration-moved-link')).not.toBeVisible();
-    const sections = screen.getByRole('navigation', { name: 'Configuration sections' });
-    expect(within(sections).queryByRole('link', { name: /Authentication/ })).toBeNull();
-    expect(within(sections).getByRole('button', { name: /Authentication/ })).toBeInTheDocument();
+  it('is still refused Access when the server lists no setting of it', async () => {
+    serveSections(section('maintenance', 'Maintenance'));
+    await mountAdmin('/access');
+    expect(await screen.findByTestId('admin-item-denied')).toHaveAttribute('data-item-id', 'access');
   }, testTimeout(30_000));
 });
 
