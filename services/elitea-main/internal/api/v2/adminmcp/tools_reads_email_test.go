@@ -18,7 +18,7 @@ func TestTheEmailSettingsReadNeverHoldsTheLoginSecret(t *testing.T) {
 		`"from":"noreply@example.org","reply_to":"","public_base_url":"https://x.example.org","password":"` + secret + `"},` +
 		`"effective":{"host":"smtp.example.org","port":587,"username":"mailer","tls":"starttls","from":"noreply@example.org",` +
 		`"reply_to":"","public_base_url":"https://x.example.org","smtp_password":"` + secret + `"},` +
-		`"sources":{"host":"database"},"password_set":true,"password_source":"database","configured":true,` +
+		`"sources":{"host":"database"},"password_set":true,"password_source":"database","relay_login_set":true,"relay_login_source":"database","configured":true,` +
 		`"password":"` + secret + `","smtp_login":"` + secret + `"}`)
 	user := userWith(scopesFor(adminaccess.PlatformEmailManage))
 	out, err := r.call(t, "read_platform", user, `{"view":"email_settings"}`)
@@ -29,7 +29,7 @@ func TestTheEmailSettingsReadNeverHoldsTheLoginSecret(t *testing.T) {
 	if strings.Contains(string(raw), secret) {
 		t.Fatalf("the secret is in the answer: %s", raw)
 	}
-	if !strings.Contains(string(raw), `"password_set":true`) || !strings.Contains(string(raw), "smtp.example.org") {
+	if !strings.Contains(string(raw), `"relay_login_set":true`) || !strings.Contains(string(raw), "smtp.example.org") {
 		t.Fatalf("the answer lacks what it should say: %s", raw)
 	}
 	if len(r.getter.routes) != 1 || r.getter.routes[0] != "/api/v2/console/email/console" {

@@ -30044,7 +30044,7 @@ components:
 
     AdminEmailSettings:
       type: object
-      required: [settings, effective, sources, password_set, password_source, configured]
+      required: [settings, effective, sources, password_set, password_source, relay_login_set, relay_login_source, configured]
       description: >
         NOTE(W2): internal/api/v2/admin/email.go:128 - the outbound e-mail
         settings of the console. It never holds the password of the relay.
@@ -30057,6 +30057,8 @@ components:
           additionalProperties: { type: string }
         password_set: { type: boolean, description: 'Whether a password is in force. The password itself is never returned.' }
         password_source: { type: string }
+        relay_login_set: { type: boolean, description: 'The same fact as password_set, under a name the read tool of the console assistant may return.' }
+        relay_login_source: { type: string, description: 'The same fact as password_source.' }
         configured: { type: boolean, description: 'Whether a message can be submitted now.' }
         reason: { type: string, description: 'Why not, when it cannot.' }
         saved: { type: boolean }

@@ -201,9 +201,10 @@ tools:
     summary: Reads how the platform sends e-mail.
     views:
       - name: email_settings
-        summary: The outbound e-mail settings, which layer decided each, and whether a message can be sent; the login password is never in the answer, only whether one is set.
+        summary: The outbound e-mail settings, which layer decided each, and whether a message can be sent; the login password is never in the answer, only whether one is set (relay_login_set).
         route: /api/v2/console/email/console
         operation: getAdminEmailSettings
         permission: platform.email.manage
         personal_data: false
+        omit: [password_set, password_source]
         paging: { style: none }

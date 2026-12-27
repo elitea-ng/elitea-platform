@@ -58,6 +58,14 @@ export const AdminEmailSettings = zod
         "Whether a password is in force. The password itself is never returned.",
       ),
     password_source: zod.string(),
+    relay_login_set: zod
+      .boolean()
+      .describe(
+        "The same fact as password_set, under a name the read tool of the console assistant may return.",
+      ),
+    relay_login_source: zod
+      .string()
+      .describe("The same fact as password_source."),
     configured: zod
       .boolean()
       .describe("Whether a message can be submitted now."),

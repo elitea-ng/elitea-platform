@@ -492,6 +492,8 @@ export const getGetAdminEmailSettingsResponseMock = (
   },
   password_set: faker.datatype.boolean(),
   password_source: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  relay_login_set: faker.datatype.boolean(),
+  relay_login_source: faker.string.alpha({ length: { min: 10, max: 20 } }),
   configured: faker.datatype.boolean(),
   reason: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
