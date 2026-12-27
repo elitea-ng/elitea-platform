@@ -940,7 +940,7 @@
     {
       "code": "run.external_wait.external_waits_disabled",
       "sentence": "Waiting for CI is turned off for this platform, so the run did not wait.",
-      "action": "Ask an administrator to turn on Waits for CI in the approvals settings, or check CI again later yourself.",
+      "action": "Ask an administrator to turn on Allow waiting for CI (Agent rules, Approvals), or check CI again later yourself.",
       "audience": "user",
       "retryable": "no",
       "owner": "elitea-main"
@@ -972,7 +972,7 @@
     {
       "code": "run.external_wait.too_many_waits",
       "sentence": "This project already has as many runs waiting for CI as the administrator allows, so this run did not wait.",
-      "action": "Let a waiting run finish or stop one, or ask an administrator to raise Waits for CI: Open Waits per Project.",
+      "action": "Let a waiting run finish or stop one, or ask an administrator to raise Waits per project (Agent rules, Approvals, Waiting for CI).",
       "audience": "user",
       "retryable": "yes",
       "owner": "elitea-main"
