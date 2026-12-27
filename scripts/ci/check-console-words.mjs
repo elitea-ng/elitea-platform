@@ -48,6 +48,10 @@ export const PAST = [
   /^services\/elitea-main\/internal\/api\/nativeauth\/mcp_(consent|kind)_postgres_integration_test\.go$/,
   /^services\/elitea-main\/internal\/nativeauth\/resource_test\.go$/,
   /^services\/elitea-main\/internal\/consoleaddr\/consoleaddr_test\.go$/,
+  // Recorded inputs and results: a manifest pinned to one revision, and the fixtures of the engines.
+  /^tools\/graph-search-test\/(corpus\.json|questions\.jsonl|review-sample\.md)$/,
+  /^libs\/rust\/inventory-core\/tests\/fixtures\/retrieval\//,
+  /^services\/elitea-deepwiki-engine\/tests\/fixtures\//,
   // A schema text of a third-party toolkit.
   /^services\/elitea-main\/internal\/runtimecomposition\/current_toolkit_schema_snapshot\.json$/,
   /^services\/elitea-worker-rust\/docs\/source-mapping\//,
