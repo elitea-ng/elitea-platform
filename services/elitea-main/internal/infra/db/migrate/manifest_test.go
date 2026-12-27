@@ -2070,7 +2070,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// client: the person signed in again and approved this content, consumed once
 	// by the apply that takes the lease (ADR-0064, issues 3836 and 3837). No
 	// permission.
-	require.EqualValues(t, 446, Head(shared))
+	//
+	// 447: shared/0447_widen_depth6_and_member_path_1024.sql, widen
+	// execution_saved_child_definitions.member_path CHECK to 1024 bytes and
+	// ephemeral_agents_depth CHECK to depths 1 through 6. No permission.
+	require.EqualValues(t, 447, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

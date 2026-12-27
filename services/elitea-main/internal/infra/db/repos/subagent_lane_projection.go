@@ -56,6 +56,7 @@ const (
 	// here as a whole.
 	maxSubAgentLanes      = 24
 	maxSubAgentLaneItems  = 96
+	maxSubAgentDepth      = 6
 	maxSubAgentIDBytes    = 128
 	maxSubAgentNameRunes  = 120
 	maxSubAgentShortRunes = 240
@@ -89,12 +90,12 @@ type subAgentLane struct {
 	AgentID      string `json:"agent_id"`
 	ParentCallID string `json:"parent_call_id"`
 	Ordinal      int    `json:"ordinal"`
-	// Depth is 1 for a child of the run's agent, 2 for a child of a child
-	// (#1824). 0 (a lane written before #1872) reads as 1.
+	// Depth is 1 for a child of the run's agent, 2 through 6 for nested
+	// sub-agents (#1824). 0 (a lane written before #1872) reads as 1.
 	Depth int `json:"depth,omitempty"`
 	// ParentAgentID is the sub-agent that started this one; empty at depth
-	// 1. #1872: `decodeAnswerSubAgentLanes` nests a depth-2 lane under the
-	// lane of the agent_id this names.
+	// 1. #1872: `decodeAnswerSubAgentLanes` nests a depth 2..=6 lane under
+	// the lane of the agent_id this names.
 	ParentAgentID string             `json:"parent_agent_id,omitempty"`
 	Label         string             `json:"label,omitempty"`
 	DisplayName   string             `json:"display_name,omitempty"`
@@ -107,8 +108,8 @@ type subAgentLane struct {
 	OutputTokens  *int64             `json:"output_tokens,omitempty"`
 	Result        string             `json:"result,omitempty"`
 	Error         string             `json:"error,omitempty"`
-	// Children (#1872): the depth-2 lanes `decodeAnswerSubAgentLanes`
-	// nested under this one on read. Never stored: each child is its own
+	// Children (#1872): the nested lanes `decodeAnswerSubAgentLanes`
+	// folded under this one on read. Never stored: each child is its own
 	// row, keyed by its own agent_id; this is folded in only for the wire.
 	Children []subAgentLane `json:"children,omitempty"`
 }
@@ -198,19 +199,16 @@ func mergeSubAgentLanes(lanes []subAgentLane, raw json.RawMessage) ([]subAgentLa
 		if !ok || index != -1 || len(lanes) >= maxSubAgentLanes || entry.Ordinal < 1 || entry.Ordinal > maxSubAgentLanes {
 			return lanes, false
 		}
-		// Depth is 1 or 2 (#1824); 0 (an older worker) reads as 1.
-		// ParentAgentID is the sub-agent that started this one, required at
-		// depth 2, and ignored (never trusted at depth 1) otherwise — #1872
-		// nests only what a depth-2 lane itself names.
+		// Depth is 1 through maxSubAgentDepth (6); 0 (an older worker) or
+		// out-of-range values demote to depth 1 top-level (matching
+		// client-core subAgentLane.ts) rather than clamping and nesting.
+		// ParentAgentID is required at depth >= 2 and ignored at depth 1.
 		depth := entry.Depth
-		if depth < 1 {
+		if depth < 1 || depth > maxSubAgentDepth {
 			depth = 1
 		}
-		if depth > 2 {
-			depth = 2
-		}
 		var parentAgentID string
-		if depth == 2 {
+		if depth >= 2 {
 			id, ok := laneID(entry.ParentAgentID)
 			if !ok {
 				return lanes, false
@@ -337,14 +335,14 @@ func decodeAnswerSubAgentLanes(rows [][]byte) []subAgentLane {
 }
 
 // nestSubAgentLanes folds a flat lane list into the wire's top-level lanes.
-// A depth-2 lane nests only under a depth-1 parent present in the set; any
-// other lane (a depth-2 whose parent is missing, is itself depth 2, or is
-// itself) stays top-level, so a lane that arrived is never lost and nesting
-// is never deeper than one level. The first lane of an agent_id wins.
+// A lane at depth 2..=maxSubAgentDepth nests under its named parent only when
+// the parent chain reaches a depth-1 root with strict parent.Depth == child.Depth-1
+// and no cycles; any orphan, invalid-depth, or cyclic lane stays top-level so
+// no lane that arrived is ever lost. The first lane of an agent_id wins.
 func nestSubAgentLanes(flat []subAgentLane) []subAgentLane {
 	seen := make(map[string]bool, len(flat))
-	lanes := make([]subAgentLane, 0, len(flat))
-	depthOne := map[string]bool{}
+	byID := make(map[string]subAgentLane, len(flat))
+	order := make([]string, 0, len(flat))
 	for _, lane := range flat {
 		if seen[lane.AgentID] {
 			continue
@@ -354,40 +352,80 @@ func nestSubAgentLanes(flat []subAgentLane) []subAgentLane {
 		if lane.Depth < 1 {
 			lane.Depth = 1
 		}
-		if lane.Depth == 1 {
-			depthOne[lane.AgentID] = true
+		byID[lane.AgentID] = lane
+		order = append(order, lane.AgentID)
+	}
+	validParent := func(lane subAgentLane) bool {
+		if lane.Depth < 2 || lane.Depth > maxSubAgentDepth {
+			return false
 		}
-		lanes = append(lanes, lane)
+		visited := map[string]bool{lane.AgentID: true}
+		cur := lane
+		for cur.Depth > 1 {
+			if cur.ParentAgentID == "" || visited[cur.ParentAgentID] {
+				return false
+			}
+			parent, ok := byID[cur.ParentAgentID]
+			if !ok || parent.Depth != cur.Depth-1 {
+				return false
+			}
+			visited[parent.AgentID] = true
+			cur = parent
+		}
+		return true
 	}
 	children := map[string][]subAgentLane{}
-	var out []subAgentLane
-	for _, lane := range lanes {
-		if lane.Depth == 2 && lane.ParentAgentID != lane.AgentID && depthOne[lane.ParentAgentID] {
+	var roots []subAgentLane
+	for _, id := range order {
+		lane := byID[id]
+		if validParent(lane) {
 			children[lane.ParentAgentID] = append(children[lane.ParentAgentID], lane)
 			continue
 		}
-		out = append(out, lane)
+		roots = append(roots, lane)
 	}
-	if out == nil {
-		out = []subAgentLane{}
+	if roots == nil {
+		roots = []subAgentLane{}
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Ordinal < out[j].Ordinal })
-	for i := range out {
-		kids := children[out[i].AgentID]
+	var attachChildren func(node *subAgentLane, active map[string]bool)
+	attachChildren = func(node *subAgentLane, active map[string]bool) {
+		kids := children[node.AgentID]
+		if len(kids) == 0 {
+			return
+		}
 		sort.SliceStable(kids, func(a, b int) bool { return kids[a].Ordinal < kids[b].Ordinal })
-		out[i].Children = kids
+		attached := make([]subAgentLane, 0, len(kids))
+		active[node.AgentID] = true
+		for _, kid := range kids {
+			if active[kid.AgentID] {
+				continue
+			}
+			kidCopy := kid
+			attachChildren(&kidCopy, active)
+			attached = append(attached, kidCopy)
+		}
+		delete(active, node.AgentID)
+		if len(attached) > 0 {
+			node.Children = attached
+		}
 	}
-	return out
+	sort.SliceStable(roots, func(i, j int) bool { return roots[i].Ordinal < roots[j].Ordinal })
+	for i := range roots {
+		attachChildren(&roots[i], map[string]bool{})
+	}
+	return roots
 }
 
-// flattenSubAgentLanes is the inverse of nestSubAgentLanes' nesting.
+// flattenSubAgentLanes is the recursive inverse of nestSubAgentLanes' nesting.
 func flattenSubAgentLanes(lanes []subAgentLane) []subAgentLane {
 	var flat []subAgentLane
 	for _, lane := range lanes {
 		kids := lane.Children
 		lane.Children = nil
 		flat = append(flat, lane)
-		flat = append(flat, kids...)
+		if len(kids) > 0 {
+			flat = append(flat, flattenSubAgentLanes(kids)...)
+		}
 	}
 	return flat
 }

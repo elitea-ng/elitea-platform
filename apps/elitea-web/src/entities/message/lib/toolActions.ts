@@ -246,15 +246,16 @@ function buildToolCallMeta(step: ToolCallStepWire, toolkitName: string, toolkitT
 
 /**
  * Reload carries the same ancestry the live stream had, so both group
- * identically — under the Worker's bounds (`MAX_AGENT_PATH_TIERS`, the
- * 2048-byte name, the 512-byte call id), the same ones the live reader applies
- * (`features/chat-messages/lib/hitlInterrupts.ts`). Tiers that are not objects
- * are dropped; a path past a bound is dropped whole, never cut into a
+ * identically — aligned with Go/Main, Timeline (`1024`), and Worker
+ * `MAX_DESCENDANT_THREAD_BYTES` (`events.rs:97`; Worker checkpoint identity
+ * at `events.rs:7014` remains fail-closed at 512 bytes), matching the live
+ * reader (`features/chat-messages/lib/hitlInterrupts.ts`). Tiers that are not
+ * objects are dropped; a path past a bound is dropped whole, never cut into a
  * different owner.
  */
 const MAX_PERSISTED_PATH_TIERS = 6;
 const MAX_PERSISTED_NAME_CHARS = 2048;
-const MAX_PERSISTED_CALL_ID_CHARS = 512;
+const MAX_PERSISTED_CALL_ID_CHARS = 1024;
 
 function boundedLength(value: unknown, max: number): boolean {
   return value === undefined || value === null || (typeof value === 'string' && value.length <= max);

@@ -330,7 +330,7 @@ type WorkerCommandV1 struct {
 	// (#2950), so such commands are unchanged byte for byte.
 	EgressPolicy *WorkerEgressPolicyV1 `protobuf:"bytes,66,opt,name=egress_policy,json=egressPolicy,proto3" json:"egress_policy,omitempty"`
 	// The delegation policy of an agent run (ADR-0044 decision 3, #1501).
-	// Absent means the defaults: a maximum delegation depth of 4, narrowing
+	// Absent means the defaults: a maximum delegation depth of 6, narrowing
 	// enforced, and no root data classes. Main omits it while every value is
 	// the default, so commands are unchanged byte for byte.
 	DelegationPolicy *WorkerDelegationPolicyV1 `protobuf:"bytes,67,opt,name=delegation_policy,json=delegationPolicy,proto3" json:"delegation_policy,omitempty"`
