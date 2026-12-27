@@ -92,6 +92,8 @@ import type {
   ConnectorInventoryOutcome,
   ConnectorRequest,
   ConnectorRequestList,
+  ConsoleAssistantPanel,
+  ConsoleAssistantTurn,
   CredentialConsentResult,
   CredentialConsentStart,
   CredentialGovernanceChange,
@@ -1910,6 +1912,21 @@ export const getDiscardAgentPlanResponseMock = (): AgentPlan => ({
   expires_at: "2026-12-22T10:30:00Z",
   closed_at: "2026-12-22T10:06:00Z",
 });
+
+export const getOpenConsoleAssistantPanelResponseMock =
+  (): ConsoleAssistantPanel => ({
+    panel_id: "6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b",
+    expires_at: "2026-12-22T10:15:00Z",
+    personal_data: "hidden",
+  });
+
+export const getStartConsoleAssistantTurnResponseMock =
+  (): ConsoleAssistantTurn => ({
+    turn_id: "0b7d4c1e-3f52-4a86-9d10-5e6f7a8b9c0d",
+    execution_id: "5c1f0a2e-9b3d-4e7f-8a6b-1d2c3e4f5a6b",
+    events_url:
+      "/api/v2/console/assistant/turns/7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d/5c1f0a2e-9b3d-4e7f-8a6b-1d2c3e4f5a6b/events",
+  });
 
 export const getGetAgentPlanSlotResponseMock = (): AgentPlanSlotPage => ({
   plan_id: "pl_4f9c1d2e3a4b5c6d7e8f901234567890",
@@ -8931,6 +8948,80 @@ export const getDiscardAgentPlanMockHandler = (
   );
 };
 
+export const getOpenConsoleAssistantPanelMockHandler = (
+  overrideResponse?:
+    | ConsoleAssistantPanel
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<ConsoleAssistantPanel> | ConsoleAssistantPanel),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/console/assistant/panels",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getOpenConsoleAssistantPanelResponseMock(),
+        { status: 201 },
+      );
+    },
+    options,
+  );
+};
+
+export const getCloseConsoleAssistantPanelMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.delete(
+    "*/console/assistant/panels/:panelID",
+    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+      await delay(0);
+      if (typeof overrideResponse === "function") {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
+
+export const getStartConsoleAssistantTurnMockHandler = (
+  overrideResponse?:
+    | ConsoleAssistantTurn
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<ConsoleAssistantTurn> | ConsoleAssistantTurn),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/console/assistant/panels/:panelID/turns",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getStartConsoleAssistantTurnResponseMock(),
+        { status: 202 },
+      );
+    },
+    options,
+  );
+};
+
 export const getGetAgentPlanSlotMockHandler = (
   overrideResponse?:
     | AgentPlanSlotPage
@@ -13409,6 +13500,9 @@ export const getAdminMock = () => [
   getCompleteAgentPlanApprovalMockHandler(),
   getApplyAgentPlanMockHandler(),
   getDiscardAgentPlanMockHandler(),
+  getOpenConsoleAssistantPanelMockHandler(),
+  getCloseConsoleAssistantPanelMockHandler(),
+  getStartConsoleAssistantTurnMockHandler(),
   getGetAgentPlanSlotMockHandler(),
   getFillAgentPlanSlotMockHandler(),
   getEmptyAgentPlanSlotMockHandler(),
