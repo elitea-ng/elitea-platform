@@ -269,7 +269,6 @@ PUT /api/v2/admin/moderation_status/administration | write_console | Changes the
 PUT /api/v2/admin/native_clients/administration/{clientID} | write_console | Changes a registered native or MCP client (enable, disable, redirect addresses); the client list decides who may connect
 PUT /api/v2/admin/permissions/{scope}/{mode} | role_matrix | Replaces the permissions of a role: an edit of the role matrix, critical, console_only and refused under elevation
 PUT /api/v2/admin/platform_routines/administration/{id} | write_console | Switches a recurring routine on or off or changes its schedule; a platform operation with no plan tool
-PUT /api/v2/admin/plugin_config_values/administration/{plugin} | config_sections | Saves one Configuration section: plan_update_configuration_section will reach it for ordinary sections, and must refuse the agentic_administration and break_glass sections, which no tool changes
 PUT /api/v2/admin/project_cloud_executor/administration/{projectID} | write_console | Sets the cloud executor of one project, which decides where its runs execute; flagged for review and no tool owns it
 PUT /api/v2/admin/project_suspend/{mode}/{projectID} | write_console | Suspends or reactivates a whole project; no tool in the first set suspends a project
 PUT /api/v2/admin/retention/policies/{dataClass} | write_console | Sets the retention of a data class; shortening it is critical with token: never, so the route is not reachable by a token for that case

@@ -182,13 +182,19 @@ func (j *journey) pageOf(planID string) (string, string) {
 	return digest, target
 }
 
+// needsThePerson is the answer of apply_plan to a plan the person has not
+// confirmed: the plan stays unapplied and says what the page is for.
+func needsThePerson(body string) bool {
+	return strings.Contains(body, "Open the page of this plan") || strings.Contains(body, "confirmation_required")
+}
+
 // confirmAndApply is the client's apply of an access plan: refused until the
 // person confirms on the page, then applied.
 func (j *journey) confirmAndApply(planID string) map[string]any {
 	j.t.Helper()
 	response := j.do(adminMCPRequest{token: j.token, headers: map[string]string{"MCP-Protocol-Version": "2025-11-25"},
 		body: `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"apply_plan","arguments":{"plan_id":"` + planID + `"}}}`})
-	if !strings.Contains(response.Body.String(), "Open the page of this plan") {
+	if !needsThePerson(response.Body.String()) {
 		j.t.Fatalf("a plan that grants access was applied without the person: http %d %s", response.Code, response.Body.String())
 	}
 	digest, target := j.pageOf(planID)

@@ -400,7 +400,11 @@ func (s *stepRun) execute(ctx context.Context, do Do) (user auth.User, outcome O
 	ctx = audit.ContextWithReasonCode(ctx, s.step.Reason.Code)
 	// The approval travels to the console's own route as a value of this process,
 	// for the method and the route this step was admitted for.
-	ctx = auth.ContextWithInProcessApproval(ctx, s.step.Approval, s.method(), s.step.Route)
+	actions := make([]string, len(s.step.Entries))
+	for i, entry := range s.step.Entries {
+		actions[i] = entry.Name
+	}
+	ctx = auth.ContextWithInProcessApproval(ctx, s.step.Approval, s.method(), s.step.Route, actions...)
 	recent := s.step.SignedInRecently != nil && s.step.SignedInRecently()
 	outcome, err = do(ctx, Facts{
 		User: user, Resolution: *resolved, Elevated: elevated, RequestID: s.requestID,

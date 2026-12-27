@@ -156,6 +156,19 @@ A registry for external provider integrations. This deployment publishes none, s
 
 <Screenshot id="admin-configuration-banner" alt="Configuration page with the Banner section open" />
 
+## Change a section from an AI client
+
+The `plan_update_configuration_section` tool prepares a change of the values of one Configuration section. It is listed only while *Allow plans* is on. You give it the section and the fields to change; the other fields of the section stay as they are. It reads the stored section, runs the checks the page runs, and shows each field with the value now and the value after. It changes nothing and calls nothing outside the platform.
+
+How dangerous the plan is comes from the page, not from the client. A section the page treats as an ordinary save is applied by the client when you ask it to. Turning **Maintenance** on is dangerous: you confirm the plan on its page before the client applies it, and its step says that people without administration access are refused until maintenance is off. Turning it off is an ordinary save. The tool needs the permission of the section itself, the one the page asks for, and asks for it again when the plan is applied; a plan whose section changed in between, or whose permissions changed, is not applied.
+
+The tool never changes these:
+
+- the **Break-glass** policy and the **Agentic administration** switches, which no tool changes, at plan or at apply;
+- the **Coding clients** section, which no client may apply;
+- a section whose editor is a page of its own (authentication, e-mail, native clients, Microsoft apps and the others the page marks), which are planned by their own tools or made in the console;
+- a field that holds a credential. A secret is never an argument, a plan row, a diff or an audit row.
+
 <a id="agent-policies"></a>
 
 ## Agent rules

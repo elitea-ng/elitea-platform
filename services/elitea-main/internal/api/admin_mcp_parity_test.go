@@ -283,7 +283,11 @@ func parityRequest(entry adminaccess.Action) (string, string) {
 // the REST answer run over PostgreSQL in
 // admin_mcp_plan_sso_postgres_integration_test.go instead.
 func decidedAfterTheDatabase(entry adminaccess.Action) bool {
-	return entry.Classifier == adminaccess.ClassifyIdentityProvider
+	// The maintenance section is two entries on one request: the route asks for
+	// the reason of the stricter one, because the request alone cannot tell
+	// whether it turns maintenance on. The plan tool tells them apart from the
+	// stored value and the new one, in the unit tests of the tool.
+	return entry.Classifier == adminaccess.ClassifyIdentityProvider || entry.Classifier == adminaccess.ClassifyMaintenance
 }
 
 func writeScopes(entry adminaccess.Action) []string {
@@ -299,6 +303,13 @@ func declaredEntries(t *testing.T) []adminaccess.Action {
 			entry, ok := adminaccess.ActionTable().Lookup(declared.Method, declared.Pattern, declared.Name)
 			if !ok {
 				t.Fatalf("%s declares %s, which is not in the action table", decl.Tool, declared.Key())
+			}
+			// The sections the configuration tool refuses are declared because it
+			// reaches their route (every entry of a reached route is declared), and
+			// no step is ever made on them: nothing admits them to compare.
+			if section, _, _ := strings.Cut(declared.Name, ":"); decl.Tool == adminmcp.ToolPlanConfigSection &&
+				adminmcp.RefusedSection(section, adminmcp.SectionEntries(section)) {
+				continue
 			}
 			entries = append(entries, entry)
 		}
@@ -383,6 +394,15 @@ func TestAdmissionParityOverEveryDeclaredEntry(t *testing.T) {
 				path: adminaccess.ElevationPathApproved}, reason)
 			switch entry.Elevation {
 			case adminaccess.ElevationDeny:
+				if entry.Pattern == adminaccess.ConfigurationValuesPattern && !entry.OwnRecord {
+					// A deny entry of a section bars the permission an elevation grants, not a
+					// standing holder (adminaccess.DecideElevation): REST admits the
+					// standing holder, as it does for an entry that allows one.
+					if mcp == "" || rest != "" {
+						t.Errorf("a deny entry under an elevation: mcp %q (must refuse), rest %q (must admit a standing holder)", mcp, rest)
+					}
+					break
+				}
 				if mcp == "" || rest != adminaccess.CodeElevationRestricted {
 					t.Errorf("a restricted entry under an elevation: mcp %q, rest %q", mcp, rest)
 				}

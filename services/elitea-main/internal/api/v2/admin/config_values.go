@@ -239,185 +239,12 @@ func (h *Handler) AdministrationPluginConfigValuesSave(w http.ResponseWriter, r 
 		return
 	}
 
-	if reason := validateSectionValues(section, body.Values); reason != "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
+	if status, reason := validateSectionSave(section, body.Values, func() (map[string]any, error) {
+		return h.loadSectionValues(r, section.id)
+	}); reason != "" {
+		writeJSON(w, status, map[string]any{"error": reason})
 		return
 	}
-	// The branding section carries field rules the schema cannot express
-	// (a hue, an asset path); they apply through this door as well as the
-	// typed one, so neither editor can store what the other refuses.
-	if section.id == platformconfig.SectionBranding {
-		if reason := validateBrandingValues(body.Values); reason != "" {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
-			return
-		}
-	}
-
-	// The native client policy's ranges and version grammar (ADR-0025 WP4).
-	if section.id == platformconfig.SectionNativeClientPolicy {
-		if reason := validateNativeClientPolicyValues(body.Values); reason != "" {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
-			return
-		}
-	}
-
-	// The client telemetry enumerations (ADR-0058 §12, E9.1a).
-	if section.id == platformconfig.SectionClientTelemetry {
-		if reason := platformconfig.ValidateClientTelemetryValues(body.Values); reason != "" {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
-			return
-		}
-	}
-
-	// The worker egress allowlist's grammar (ADR-0044 decision 2).
-	if section.id == platformconfig.SectionWorkerEgress {
-		if reason := validateWorkerEgressValues(body.Values); reason != "" {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
-			return
-		}
-	}
-
-	// The Code package allowlist's grammar (#2969).
-	if section.id == platformconfig.SectionCodePackages {
-		if reason := platformconfig.ValidateCodePackageValues(body.Values); reason != "" {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
-			return
-		}
-		// A save is a per-key upsert: judge mirror mode on the stored
-		// values the save leaves in place too (#3490), so it cannot end in
-		// `mirror` with no usable registry.
-		stored, err := h.loadSectionValues(r, section.id)
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]any{
-				"error": "could not read the platform configuration store",
-			})
-			return
-		}
-		if reason := platformconfig.ValidateCodePackageMirrorResult(stored, body.Values); reason != "" {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
-			return
-		}
-	}
-
-	// The cloud browser policy's modes and ranges (ADR-0049, #1596).
-	if section.id == platformconfig.SectionBrowser {
-		if reason := validateBrowserValues(body.Values); reason != "" {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
-			return
-		}
-	}
-
-	// The remote agent policy (ADR-0044 decision 4).
-	if section.id == platformconfig.SectionRemoteAgents {
-		if reason := validateRemoteAgentsValues(body.Values); reason != "" {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
-			return
-		}
-	}
-
-	// The connector catalogue mode (ADR-0044 decision 1).
-	if section.id == platformconfig.SectionCatalogue {
-		if reason := validateCatalogueValues(body.Values); reason != "" {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
-			return
-		}
-	}
-
-	// The entitlement export SCIM allowlist (ADR-0044 decision 5).
-	if section.id == platformconfig.SectionEntitlementExport {
-		if reason := validateEntitlementExportValues(body.Values); reason != "" {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
-			return
-		}
-	}
-
-	// The run-safety sections' ranges (ADR-0041 decision 3, ADR-0042
-	// decision 5).
-	if reason := validateRunSafetyValues(section.id, body.Values); reason != "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
-		return
-	}
-	// The agent lifecycle tier table's floors (ADR-0040 decision 3).
-	if reason := validateAgentLifecycleValues(section.id, body.Values); reason != "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
-		return
-	}
-	// The delegation policy's depth range and mode (ADR-0044 decision 3).
-	if reason := validateDelegationValues(section.id, body.Values); reason != "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
-		return
-	}
-	// The unattended approval action and wait (ADR-0041 decision 5).
-	if reason := validateApprovalsValues(section.id, body.Values); reason != "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
-		return
-	}
-	// The approval policy's categories and tiers (ADR-0041 decision 5).
-	if reason := validateApprovalPolicyValues(section.id, body.Values); reason != "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
-		return
-	}
-	// The content controls' bounds, opt-out types and rule tiers (ADR-0043
-	// decisions 3 and 4).
-	if reason := validateContentControlsValues(section.id, body.Values); reason != "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
-		return
-	}
-	// The clients' image host list: its mode and host grammar (ADR-0058
-	// E3.13).
-	if reason := validateMarkdownImagesValues(section.id, body.Values); reason != "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
-		return
-	}
-	// The agentic administration limits: never above their ceilings (ADR-0064
-	// section 9).
-	if reason := validateAgenticAdministrationValues(section.id, body.Values); reason != "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
-		return
-	}
-	// The agents ceilings' range and tool keys (ADR-0050 decision 3).
-	if reason := validateAgentToolsValues(section.id, body.Values); reason != "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
-		return
-	}
-	// The proactive agents' maximums (ADR-0050 decision 2).
-	if reason := validateProactivityValues(section.id, body.Values); reason != "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
-		return
-	}
-	// The circuit breaker's ranges and resume rules (ADR-0041 decision 2).
-	if reason := validateCircuitBreakerValues(section.id, body.Values); reason != "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
-		return
-	}
-	// The credential review policy's ranges (ADR-0044 decision 5).
-	if reason := validateCredentialReviewValues(section.id, body.Values); reason != "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
-		return
-	}
-
-	// The security signal categories, overrides, window and enumerations
-	// (ADR-0058 decision 8).
-	if reason := validateSecuritySignalsValues(section.id, body.Values); reason != "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
-		return
-	}
-
-	// The agent monitoring caps and the switch (ADR-0040 Amendment 1).
-	if section.id == agentmonitoring.Section {
-		stored, err := h.loadSectionValues(r, section.id)
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]any{
-				"error": "could not read the platform configuration store",
-			})
-			return
-		}
-		if reason := validateAgentMonitoringValues(section.id, stored, body.Values); reason != "" {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
-			return
-		}
-	}
-
 	// The break-glass caps, ceilings and approval switch (ADR-0059 R2.2a).
 	var beforeWrite storeHook
 	if section.id == agentmonitoring.Section {
@@ -1195,4 +1022,167 @@ func stringList(value any) []string {
 		out = append(out, list...)
 	}
 	return out
+}
+
+// errConfigStoreRead is the sentence of a save that could not read the stored
+// section it has to judge the new values against.
+const errConfigStoreRead = "could not read the platform configuration store"
+
+// validateSectionSave is every check of a save that needs no write: the schema,
+// the section's own grammar and ranges, and the rules that compare the new
+// values with the stored section. It answers the status and the sentence of the
+// first refusal, "" when the values may be stored. stored reads the section as
+// it is now, and is asked only by the sections whose rules need it.
+//
+// The route's handler and the plan tool of the administration MCP endpoint both
+// call it, so a plan refuses a value for the reason the console would.
+func validateSectionSave(section configSection, values map[string]any, stored func() (map[string]any, error)) (int, string) {
+	if reason := validateSectionValues(section, values); reason != "" {
+		return http.StatusBadRequest, reason
+	}
+	// The branding section carries field rules the schema cannot express
+	// (a hue, an asset path); they apply through this door as well as the
+	// typed one, so neither editor can store what the other refuses.
+	if section.id == platformconfig.SectionBranding {
+		if reason := validateBrandingValues(values); reason != "" {
+			return http.StatusBadRequest, reason
+		}
+	}
+
+	// The native client policy's ranges and version grammar (ADR-0025 WP4).
+	if section.id == platformconfig.SectionNativeClientPolicy {
+		if reason := validateNativeClientPolicyValues(values); reason != "" {
+			return http.StatusBadRequest, reason
+		}
+	}
+
+	// The client telemetry enumerations (ADR-0058 §12, E9.1a).
+	if section.id == platformconfig.SectionClientTelemetry {
+		if reason := platformconfig.ValidateClientTelemetryValues(values); reason != "" {
+			return http.StatusBadRequest, reason
+		}
+	}
+
+	// The worker egress allowlist's grammar (ADR-0044 decision 2).
+	if section.id == platformconfig.SectionWorkerEgress {
+		if reason := validateWorkerEgressValues(values); reason != "" {
+			return http.StatusBadRequest, reason
+		}
+	}
+
+	// The Code package allowlist's grammar (#2969).
+	if section.id == platformconfig.SectionCodePackages {
+		if reason := platformconfig.ValidateCodePackageValues(values); reason != "" {
+			return http.StatusBadRequest, reason
+		}
+		// A save is a per-key upsert: judge mirror mode on the stored
+		// values the save leaves in place too (#3490), so it cannot end in
+		// `mirror` with no usable registry.
+		stored, err := stored()
+		if err != nil {
+			return http.StatusInternalServerError, errConfigStoreRead
+		}
+		if reason := platformconfig.ValidateCodePackageMirrorResult(stored, values); reason != "" {
+			return http.StatusBadRequest, reason
+		}
+	}
+
+	// The cloud browser policy's modes and ranges (ADR-0049, #1596).
+	if section.id == platformconfig.SectionBrowser {
+		if reason := validateBrowserValues(values); reason != "" {
+			return http.StatusBadRequest, reason
+		}
+	}
+
+	// The remote agent policy (ADR-0044 decision 4).
+	if section.id == platformconfig.SectionRemoteAgents {
+		if reason := validateRemoteAgentsValues(values); reason != "" {
+			return http.StatusBadRequest, reason
+		}
+	}
+
+	// The connector catalogue mode (ADR-0044 decision 1).
+	if section.id == platformconfig.SectionCatalogue {
+		if reason := validateCatalogueValues(values); reason != "" {
+			return http.StatusBadRequest, reason
+		}
+	}
+
+	// The entitlement export SCIM allowlist (ADR-0044 decision 5).
+	if section.id == platformconfig.SectionEntitlementExport {
+		if reason := validateEntitlementExportValues(values); reason != "" {
+			return http.StatusBadRequest, reason
+		}
+	}
+
+	// The run-safety sections' ranges (ADR-0041 decision 3, ADR-0042
+	// decision 5).
+	if reason := validateRunSafetyValues(section.id, values); reason != "" {
+		return http.StatusBadRequest, reason
+	}
+	// The agent lifecycle tier table's floors (ADR-0040 decision 3).
+	if reason := validateAgentLifecycleValues(section.id, values); reason != "" {
+		return http.StatusBadRequest, reason
+	}
+	// The delegation policy's depth range and mode (ADR-0044 decision 3).
+	if reason := validateDelegationValues(section.id, values); reason != "" {
+		return http.StatusBadRequest, reason
+	}
+	// The unattended approval action and wait (ADR-0041 decision 5).
+	if reason := validateApprovalsValues(section.id, values); reason != "" {
+		return http.StatusBadRequest, reason
+	}
+	// The approval policy's categories and tiers (ADR-0041 decision 5).
+	if reason := validateApprovalPolicyValues(section.id, values); reason != "" {
+		return http.StatusBadRequest, reason
+	}
+	// The content controls' bounds, opt-out types and rule tiers (ADR-0043
+	// decisions 3 and 4).
+	if reason := validateContentControlsValues(section.id, values); reason != "" {
+		return http.StatusBadRequest, reason
+	}
+	// The clients' image host list: its mode and host grammar (ADR-0058
+	// E3.13).
+	if reason := validateMarkdownImagesValues(section.id, values); reason != "" {
+		return http.StatusBadRequest, reason
+	}
+	// The agentic administration limits: never above their ceilings (ADR-0064
+	// section 9).
+	if reason := validateAgenticAdministrationValues(section.id, values); reason != "" {
+		return http.StatusBadRequest, reason
+	}
+	// The agents ceilings' range and tool keys (ADR-0050 decision 3).
+	if reason := validateAgentToolsValues(section.id, values); reason != "" {
+		return http.StatusBadRequest, reason
+	}
+	// The proactive agents' maximums (ADR-0050 decision 2).
+	if reason := validateProactivityValues(section.id, values); reason != "" {
+		return http.StatusBadRequest, reason
+	}
+	// The circuit breaker's ranges and resume rules (ADR-0041 decision 2).
+	if reason := validateCircuitBreakerValues(section.id, values); reason != "" {
+		return http.StatusBadRequest, reason
+	}
+	// The credential review policy's ranges (ADR-0044 decision 5).
+	if reason := validateCredentialReviewValues(section.id, values); reason != "" {
+		return http.StatusBadRequest, reason
+	}
+
+	// The security signal categories, overrides, window and enumerations
+	// (ADR-0058 decision 8).
+	if reason := validateSecuritySignalsValues(section.id, values); reason != "" {
+		return http.StatusBadRequest, reason
+	}
+
+	// The agent monitoring caps and the switch (ADR-0040 Amendment 1).
+	if section.id == agentmonitoring.Section {
+		stored, err := stored()
+		if err != nil {
+			return http.StatusInternalServerError, errConfigStoreRead
+		}
+		if reason := validateAgentMonitoringValues(section.id, stored, values); reason != "" {
+			return http.StatusBadRequest, reason
+		}
+	}
+	return 0, ""
 }
