@@ -27,6 +27,20 @@ use super::{
 use crate::toolkits::DelegatedAuthorizationCatalog;
 use crate::transport::runtime_context::ClaimScopedEliteaContext;
 
+/// What a claim is assembled as. It is decided by the claim's runtime context
+/// alone: the stored agent, its settings, toolkits and instructions are not an
+/// argument, so nothing an author writes there can turn the mode on or off.
+pub(super) enum TurnMode {
+    Ordinary,
+    ConsoleAssistant(AdminGrant),
+}
+
+pub(super) fn turn_mode(context: &ClaimScopedEliteaContext) -> TurnMode {
+    context
+        .console_assistant_grant()
+        .map_or(TurnMode::Ordinary, TurnMode::ConsoleAssistant)
+}
+
 impl OrdinaryNativeAgentAssembler {
     /// The bindings of a console assistant turn: the one toolset, over this
     /// claim's platform channel, actor bearer, `eio1.` token and the turn's grant.
@@ -160,13 +174,13 @@ mod tests {
     #[test]
     fn the_mode_is_the_servers_field_alone() {
         let plain = ClaimScopedEliteaContext::fixture(17, "token");
-        assert!(plain.console_assistant_grant().is_none());
+        assert!(matches!(turn_mode(&plain), TurnMode::Ordinary));
         let served = ClaimScopedEliteaContext::fixture(17, "token")
             .with_console_assistant_grant("eag1.AbCdEf-123_xyz");
-        assert!(served.console_assistant_grant().is_some());
+        assert!(matches!(turn_mode(&served), TurnMode::ConsoleAssistant(_)));
         // A credential that is not shaped like a grant is no mode.
         let malformed =
             ClaimScopedEliteaContext::fixture(17, "token").with_console_assistant_grant("eio1.x");
-        assert!(malformed.console_assistant_grant().is_none());
+        assert!(matches!(turn_mode(&malformed), TurnMode::Ordinary));
     }
 }

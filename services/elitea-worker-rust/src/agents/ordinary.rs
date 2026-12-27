@@ -384,7 +384,9 @@ impl OrdinaryNativeAgentAssembler {
         // field Main served on this claim, never by the stored agent. It binds
         // the two console tools and no other source, and it is the only branch
         // that does; everything below is the ordinary turn.
-        if let Some(grant) = context.console_assistant_grant() {
+        if let console_assistant::TurnMode::ConsoleAssistant(grant) =
+            console_assistant::turn_mode(&context)
+        {
             if context.workspace().is_some() || context.browser().is_some() {
                 return Err(console_assistant::refuse_other_sources());
             }
