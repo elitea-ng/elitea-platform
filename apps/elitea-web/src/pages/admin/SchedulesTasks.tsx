@@ -56,12 +56,6 @@ function SchedulesBody({ state }: { readonly state: AdminSchedulesPageState }) {
   }
   return (
     <>
-      <Typography variant="bodySmall" color="text.secondary">
-        {t(
-          'pages.admin.schedules.description',
-          'Recurring routines the platform runs. Switch one off, or give it another schedule; the change applies within a minute, without a restart. What a routine does is fixed and cannot be changed here.',
-        )}
-      </Typography>
       <SchedulesTable
         rows={state.rows}
         sort={state.sort}
@@ -90,6 +84,13 @@ function SchedulesTasksPage() {
     <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }}>
       <Typography variant="headingLarge" component="h1">
         {t('pages.admin.console.item.schedules-tasks', 'Schedules and tasks')}
+      </Typography>
+
+      <Typography variant="bodySmall" color="text.secondary">
+        {t(
+          'pages.admin.schedules.description',
+          'Recurring routines the platform runs. Switch one off, or give it another schedule; the change applies within a minute, without a restart. What a routine does is fixed and cannot be changed here.',
+        )}
       </Typography>
 
       <AdminViewOnlyNotice />

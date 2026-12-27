@@ -19,7 +19,7 @@ export interface ScrollAccess {
 }
 
 /** Whether an element scrolls and holds nothing a keyboard can reach: it then needs a stop of its own. */
-export function needsScrollStop(element: HTMLElement): boolean {
+function needsScrollStop(element: HTMLElement): boolean {
   const scrolls = element.scrollHeight > element.clientHeight + 1 || element.scrollWidth > element.clientWidth + 1;
   return scrolls && element.querySelector(FOCUSABLE) === null;
 }

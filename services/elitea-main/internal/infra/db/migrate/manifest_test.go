@@ -2570,7 +2570,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 20: agentstate/0020_project_guid_columns.sql, the project columns become
 	// uuid: the session tables are emptied, the sandbox tables keep their rows
 	// for the upgrade to convert (ADR-0068).
+	// 21: agentstate/0021_checkpoint_writer_run_root_thread.sql, stamps nullable
+	// run_root_thread_id, budget_origin_execution_id, and budget_settled_at plus a
+	// partial index on agent_graph_checkpoint_writers for live origin-scoped
+	// MAX_CHILD_THREADS checks.
 	agentState, err := LoadManifest(platformmigrations.Files, ScopeAgentState)
 	require.NoError(t, err)
-	require.EqualValues(t, 20, Head(agentState))
+	require.EqualValues(t, 21, Head(agentState))
 }

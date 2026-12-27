@@ -74,11 +74,158 @@ impl ChildPermits {
         ChildPermit { _permit: permit }
     }
 
+    /// Try to acquire a slot without waiting.
+    #[must_use]
+    pub fn try_acquire(&self) -> Option<ChildPermit> {
+        Arc::clone(&self.slots)
+            .try_acquire_owned()
+            .ok()
+            .map(|permit| ChildPermit { _permit: permit })
+    }
+
     /// Slots free right now.
     #[must_use]
     pub fn available(&self) -> usize {
         self.slots.available_permits()
     }
+}
+
+struct ActivePermitState {
+    pool: ChildPermits,
+    permit: Option<ChildPermit>,
+    release_depth: usize,
+    should_restore: bool,
+}
+
+/// Owned slot holding a running child's permit so a nested
+/// [`super::runner::FanoutRunner`] in the same task can yield it before
+/// waiting on inner children (preventing permit starvation deadlock).
+#[derive(Clone)]
+pub struct ActivePermitSlot(Arc<Mutex<ActivePermitState>>);
+
+impl ActivePermitSlot {
+    #[must_use]
+    pub fn new(pool: ChildPermits, permit: ChildPermit) -> Self {
+        Self(Arc::new(Mutex::new(ActivePermitState {
+            pool,
+            permit: Some(permit),
+            release_depth: 0,
+            should_restore: false,
+        })))
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, ActivePermitState> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+tokio::task_local! {
+    /// The running child future's own permit slot. Task-local so sibling
+    /// futures polled by one `FuturesUnordered` never touch each other's slot;
+    /// does not cross `tokio::spawn`.
+    static ACTIVE_CHILD_PERMIT: ActivePermitSlot;
+}
+
+/// Run a child future with `slot` installed as its task-local active permit.
+/// Dropping the future (completion, panic, or cancellation) drops `slot`,
+/// releasing any permit still held inside it.
+pub async fn run_with_child_permit<F: Future>(slot: ActivePermitSlot, future: F) -> F::Output {
+    ACTIVE_CHILD_PERMIT.scope(slot, future).await
+}
+
+struct ReleasePermitGuard {
+    slot: ActivePermitSlot,
+    active: bool,
+}
+
+impl ReleasePermitGuard {
+    fn enter(slot: ActivePermitSlot) -> Self {
+        let released = {
+            let mut state = slot.lock();
+            let permit = if state.release_depth == 0 {
+                let taken = state.permit.take();
+                if taken.is_some() {
+                    state.should_restore = true;
+                }
+                taken
+            } else {
+                None
+            };
+            state.release_depth = state.release_depth.saturating_add(1);
+            permit
+        };
+        // Drop outside the mutex so waking waiters never runs under the lock.
+        drop(released);
+        Self { slot, active: true }
+    }
+
+    async fn restore(mut self) {
+        let pool_to_acquire = {
+            let mut state = self.slot.lock();
+            if state.release_depth == 1 && state.should_restore {
+                Some(state.pool.clone())
+            } else {
+                state.release_depth = state.release_depth.saturating_sub(1);
+                if state.release_depth == 0 {
+                    state.should_restore = false;
+                }
+                self.active = false;
+                None
+            }
+        };
+        let Some(pool) = pool_to_acquire else {
+            return;
+        };
+        // Keep `active = true` across `.await`: if cancelled while waiting,
+        // `Drop` decrements `release_depth` and clears `should_restore` cleanly.
+        // If another sibling release entered on the same slot while waiting,
+        // drop this surplus permit so the last exiting guard restores it once.
+        let permit = pool.acquire().await;
+        let surplus = {
+            let mut state = self.slot.lock();
+            state.release_depth = state.release_depth.saturating_sub(1);
+            if state.release_depth == 0 {
+                state.should_restore = false;
+                state.permit = Some(permit);
+                None
+            } else {
+                Some(permit)
+            }
+        };
+        self.active = false;
+        drop(surplus);
+    }
+}
+
+impl Drop for ReleasePermitGuard {
+    fn drop(&mut self) {
+        if self.active {
+            let mut state = self.slot.lock();
+            state.release_depth = state.release_depth.saturating_sub(1);
+            if state.release_depth == 0 {
+                state.should_restore = false;
+            }
+        }
+    }
+}
+
+/// Temporarily release the current task's active child permit while `future`
+/// runs, then re-acquire it from the same pool after `future` settles.
+///
+/// Outside [`run_with_child_permit`] (including after crossing `tokio::spawn`),
+/// runs `future` directly with no locking or semaphore traffic. Cancellation
+/// or panic never leaks or double-releases a permit.
+pub async fn with_released_child_permit<F: Future>(future: F) -> F::Output {
+    let slot = ACTIVE_CHILD_PERMIT.try_with(Clone::clone).ok();
+    let Some(slot) = slot else {
+        return future.await;
+    };
+    let guard = ReleasePermitGuard::enter(slot);
+    let output = future.await;
+    guard.restore().await;
+    output
 }
 
 /// Per-(Worker, model) stream lanes.
@@ -820,6 +967,90 @@ mod tests {
         let pending = tokio::time::timeout(Duration::from_millis(10), permits.acquire()).await;
         assert!(pending.is_err());
         drop(held);
+        assert_eq!(permits.available(), 1);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn try_acquire_and_released_child_permit_round_trip_and_cancel_safely() {
+        let permits = ChildPermits::with_capacity(1);
+        let first = permits.try_acquire().expect("first permit free");
+        assert!(permits.try_acquire().is_none());
+        let slot = ActivePermitSlot::new(permits.clone(), first);
+        let pool_inner = permits.clone();
+        run_with_child_permit(slot, async move {
+            assert_eq!(pool_inner.available(), 0);
+            // Nested release decrements cleanly and re-acquires only on the outer exit.
+            with_released_child_permit(async {
+                assert_eq!(pool_inner.available(), 1);
+                let inner = pool_inner.try_acquire().expect("outer permit yielded");
+                assert_eq!(pool_inner.available(), 0);
+                with_released_child_permit(async {
+                    assert_eq!(pool_inner.available(), 0);
+                })
+                .await;
+                drop(inner);
+                assert_eq!(pool_inner.available(), 1);
+            })
+            .await;
+            assert_eq!(pool_inner.available(), 0);
+        })
+        .await;
+        assert_eq!(permits.available(), 1);
+
+        // Cancelling while yielded never leaks or double-releases the permit.
+        let held = permits.try_acquire().expect("permit free");
+        let slot = ActivePermitSlot::new(permits.clone(), held);
+        let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
+        let pool_cancel = permits.clone();
+        let task = tokio::spawn(run_with_child_permit(slot, async move {
+            with_released_child_permit(async {
+                assert_eq!(pool_cancel.available(), 1);
+                let _ = entered_tx.send(());
+                std::future::pending::<()>().await;
+            })
+            .await;
+        }));
+        entered_rx.await.expect("entered yield");
+        task.abort();
+        let _ = task.await;
+        assert_eq!(permits.available(), 1);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn interleaved_sibling_releases_on_one_slot_keep_exact_permit_count() {
+        let permits = ChildPermits::with_capacity(1);
+        let held = permits.try_acquire().expect("permit free");
+        let slot = ActivePermitSlot::new(permits.clone(), held);
+        let first_waiting_restore = Arc::new(tokio::sync::Notify::new());
+        let blocker = permits.clone();
+        let f1_pool = permits.clone();
+        let f2_pool = permits.clone();
+        let w1 = Arc::clone(&first_waiting_restore);
+        let s1 = slot.clone();
+        let s2 = slot.clone();
+
+        run_with_child_permit(slot, async move {
+            let guard_1 = ReleasePermitGuard::enter(s1);
+            assert_eq!(f1_pool.available(), 1);
+            let external = blocker.try_acquire().expect("external takes lone permit");
+            assert_eq!(f1_pool.available(), 0);
+            let restore_1 = tokio::spawn(async move {
+                w1.notify_one();
+                guard_1.restore().await;
+            });
+            first_waiting_restore.notified().await;
+            tokio::task::yield_now().await;
+            // Enter sibling guard_2 while guard_1 is still restoring (`release_depth == 2`).
+            let guard_2 = ReleasePermitGuard::enter(s2);
+            drop(external);
+            // Guard_1 acquires while guard_2 still holds depth 2 and must return
+            // the surplus permit rather than keeping it while guard_2 runs.
+            restore_1.await.expect("guard_1 restore finished");
+            assert_eq!(f2_pool.available(), 1);
+            guard_2.restore().await;
+            assert_eq!(f2_pool.available(), 0);
+        })
+        .await;
         assert_eq!(permits.available(), 1);
     }
 

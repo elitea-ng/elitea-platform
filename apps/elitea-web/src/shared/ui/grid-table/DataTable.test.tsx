@@ -308,4 +308,10 @@ describe('cell text', () => {
     expect(getComputedStyle(label).textOverflow).not.toBe('ellipsis');
     expect(getComputedStyle(label).whiteSpace).not.toBe('nowrap');
   });
+
+  it('wraps a header to the side of its column', () => {
+    renderWithTheme(table());
+    const label = within(screen.getByRole('columnheader', { name: 'Count' })).getByText('Count');
+    expect(getComputedStyle(label).textAlign).toBe('right');
+  });
 });

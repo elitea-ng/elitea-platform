@@ -3024,13 +3024,16 @@ impl ParallelBranchGraphFactory for ScriptedAdmission {
         branches: &[ParallelBranchDefinition],
         _concurrency: u32,
         _node_id: &str,
-    ) -> Result<(), GraphError> {
+    ) -> Result<
+        Option<elitea_agent_runtime::graph::fanout::run_budget::CodeFanoutDemandGuard>,
+        GraphError,
+    > {
         assert_eq!(branches.len(), 2);
         self.calls.fetch_add(1, Ordering::SeqCst);
         if self.refuse.load(Ordering::SeqCst) {
             return Err(super::parallel::fanout_deadline_refusal());
         }
-        Ok(())
+        Ok(None)
     }
 
     fn owned_definition_digest(

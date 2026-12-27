@@ -74,7 +74,7 @@ export function GridTableHeader<Row>({
           const sortable = column.sortable === true && onSort !== undefined;
           const ariaSort = sortable ? ariaSortOf(active ? sort?.direction : undefined) : undefined;
           const label = (
-            <Typography variant="labelMedium" sx={labelSx(active)}>
+            <Typography variant="labelMedium" sx={labelSx(active, column.align === 'right')}>
               {column.label}
             </Typography>
           );
@@ -193,12 +193,14 @@ const sortButtonSx: SxProps<Theme> = (theme: Theme) => ({
   '&:focus-visible': { outline: `0.125rem solid ${theme.vars.palette.role.signal}`, outlineOffset: '0.125rem' },
 });
 
-function labelSx(active: boolean): SxProps<Theme> {
+function labelSx(active: boolean, alignEnd: boolean): SxProps<Theme> {
   return (theme: Theme) => ({
     color: active ? theme.vars.palette.role.text : theme.vars.palette.role.textMuted,
     transition: 'color 0.2s ease',
     'th:hover &': { color: theme.vars.palette.role.text },
     // A header is never cut: a long label takes a second line.
     overflowWrap: 'anywhere',
+    // A wrapped label follows the alignment of its column.
+    textAlign: alignEnd ? 'right' : 'left',
   });
 }

@@ -37,21 +37,23 @@ import Button from '@mui/material/Button';
 import AlertTitle from '@mui/material/AlertTitle';
 import LinearProgress from '@mui/material/LinearProgress';
 import MenuItem from '@mui/material/MenuItem';
-import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { SimpleSearchBar } from '@/shared/ui/SimpleSearchBar';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { useItemTabs } from './AdminItemTabs';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
+import { toolkitCategoryLabel } from './toolkitCategoryLabel';
 import { useAdminActionControl } from './adminWriteAccess';
 import { ToolkitTypeBulkDialog } from './ToolkitTypeBulkDialog';
 import { ToolkitTypeDecisionDialog } from './ToolkitTypeDecisionDialog';
 import { ToolkitTypeProjectsDialog } from './ToolkitTypeProjectsDialog';
 import { ToolkitTargetReportPanel } from './ToolkitTargetReportPanel';
+import { AdminToolbar } from './AdminToolbar';
 import { AdminToolkitTypesTable } from './ToolkitTypesTable';
 import {
   toolkitTypeFailureReason,
@@ -178,9 +180,7 @@ function ToolkitTypesPage() {
   const visible = useMemo(
     () =>
       types.filter(
-        (row) =>
-          matchesSearch(row, search.trim()) &&
-          (category === ALL_CATEGORIES || row.category === category),
+        (row) => matchesSearch(row, search.trim()) && (category === ALL_CATEGORIES || row.category === category),
       ),
     [category, search, types],
   );
@@ -227,56 +227,51 @@ function ToolkitTypesPage() {
 
       {query.isSuccess ? (
         <>
-          <Stack direction="row" spacing={1}>
-            <TextField
-              size="small"
-              label={t('pages.admin.toolkitTypes.search', 'Search')}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              sx={{ width: '18rem' }}
-            />
-            <TextField
-              select
-              size="small"
-              label={t('pages.admin.toolkitTypes.category', 'Category')}
-              value={category}
-              onChange={(event) => setCategory(event.target.value)}
-              sx={{ width: '14rem' }}
-            >
-              <MenuItem value={ALL_CATEGORIES}>
-                {t('pages.admin.toolkitTypes.allCategories', 'All categories')}
-              </MenuItem>
-              {categories.map((value) => (
-                <MenuItem key={value} value={value}>
-                  {value}
+          <AdminToolbar
+            search={
+              <SimpleSearchBar
+                value={search}
+                onChange={setSearch}
+                placeholder={t('pages.admin.toolkitTypes.search', 'Search')}
+                aria-label={t('pages.admin.toolkitTypes.search', 'Search')}
+                data-testid="admin-toolkit-types-search"
+              />
+            }
+            filters={
+              <TextField
+                select
+                size="small"
+                label={t('pages.admin.toolkitTypes.category', 'Category')}
+                value={category}
+                onChange={(event) => setCategory(event.target.value)}
+                sx={{ width: '14rem' }}
+              >
+                <MenuItem value={ALL_CATEGORIES}>
+                  {t('pages.admin.toolkitTypes.allCategories', 'All categories')}
                 </MenuItem>
-              ))}
-            </TextField>
-            {/* The subject is the FILTERED set, so what the operator sees is
-                what they change. */}
-            <Button onClick={openBulk} disabled={writeControl.disabled || visible.length === 0}>
-              {t('pages.admin.toolkitTypes.action.bulk', 'Apply to listed')}
-            </Button>
-          </Stack>
+                {categories.map((value) => (
+                  <MenuItem key={value} value={value}>
+                    {toolkitCategoryLabel(value)}
+                  </MenuItem>
+                ))}
+              </TextField>
+            }
+            actions={
+              /* The subject is the FILTERED set, so what the operator sees is what they change. */
+              <Button onClick={openBulk} disabled={writeControl.disabled || visible.length === 0}>
+                {t('pages.admin.toolkitTypes.action.bulk', 'Apply to listed')}
+              </Button>
+            }
+          />
           <AdminToolkitTypesTable types={visible} onDecide={onDecide} onProjects={onProjects} />
         </>
       ) : null}
 
       <ToolkitTargetReportPanel />
 
-      <ToolkitTypeDecisionDialog
-        toolkitType={dialog?.kind === 'decide' ? openRow : null}
-        onClose={closeDialog}
-      />
-      <ToolkitTypeBulkDialog
-        open={bulkOpen}
-        types={visibleTypeKeys}
-        onClose={closeBulk}
-      />
-      <ToolkitTypeProjectsDialog
-        toolkitType={dialog?.kind === 'projects' ? openRow : null}
-        onClose={closeDialog}
-      />
+      <ToolkitTypeDecisionDialog toolkitType={dialog?.kind === 'decide' ? openRow : null} onClose={closeDialog} />
+      <ToolkitTypeBulkDialog open={bulkOpen} types={visibleTypeKeys} onClose={closeBulk} />
+      <ToolkitTypeProjectsDialog toolkitType={dialog?.kind === 'projects' ? openRow : null} onClose={closeDialog} />
     </DrawerPage>
   );
 }
