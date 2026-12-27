@@ -1,4 +1,4 @@
-# The queries that name the project table without the admin assistant's
+# The queries that name the project table without the console assistant's
 # hidden-project fragment, one line each as "<file> :: <first 70 characters of the
 # query>" (a repeated line stands for a repeated query). Each is reviewed as NOT an
 # enumeration of projects for a person: a lookup by an id the caller already holds

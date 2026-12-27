@@ -64,7 +64,6 @@ export const ALLOWED_LINE = [
   /admin consent/i,
   /\bbefore: /, // an upgrade note says what the address was
   /Until 9\.x/,
-  /\*Admin Assistant\*|Name = "Admin Assistant"/, // the stored name of the hidden project
 ];
 
 // A comment in a source file is not read by the person the rename is for; names inside the code are story 8.
@@ -83,8 +82,6 @@ export const EXCEPTIONS = [
   { file: 'apps/elitea-docs/src/content/docs/console/features-and-configuration.mdx', text: /legacy admin UI/, why: 'a legacy name of the past, said as such' },
   { file: 'apps/elitea-docs/src/content/docs/console/overview.mdx', text: /Administration console\*\*|former admin screen/, why: 'legacy names of the past, said as such' },
   { file: 'apps/elitea-web/src/pages/admin/Access.test.tsx', text: /\/api\/v2\/admin\/legacy_route/, why: 'a route recorded before the rename that the suggestion cannot place' },
-  { file: 'services/elitea-main/internal/db/schema/admin_assistant_project_fixture.sql', text: /admin assistant/, why: 'a comment in a reviewed schema fixture, named after the stored name of the hidden project' },
-  { file: 'services/elitea-main/internal/infra/db/assistantproject/testdata/reviewed_project_queries.txt', text: /admin assistant/, why: 'a comment in a reviewed list, named after the stored name of the hidden project' },
 ];
 
 export function findings(files, read = (f) => readFileSync(f, 'utf8'), exceptions = EXCEPTIONS) {

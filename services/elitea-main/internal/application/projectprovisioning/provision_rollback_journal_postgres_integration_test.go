@@ -158,7 +158,7 @@ func TestAnInterruptedHiddenProvisioningEndsWithOneProjectAndOneSchema(t *testin
 			var id objectids.ProjectID
 			if err := pool.QueryRow(ctx, `
 INSERT INTO centry.project (name, owner_id, plugins, create_success, keycloak_groups)
-VALUES ('Admin Assistant', $1, '{}', false, '{}') RETURNING id`, objectids.UserIDFromTestNumber(1)).Scan(&id); err != nil {
+VALUES ('Console Assistant', $1, '{}', false, '{}') RETURNING id`, objectids.UserIDFromTestNumber(1)).Scan(&id); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := pool.Exec(ctx, `INSERT INTO elitea_auth.admin_assistant_project (singleton, project_guid) VALUES (true, $1)`, id); err != nil {
@@ -169,7 +169,7 @@ VALUES ('Admin Assistant', $1, '{}', false, '{}') RETURNING id`, objectids.UserI
 			// The corpus fails after the schema was made, and the rollback is clean:
 			// nothing may remain, journal row included.
 			*broken = true
-			if _, err := newHiddenPipeline(p).ProvisionHidden(ctx, "Admin Assistant", objectids.UserIDFromTestNumber(1)); err == nil {
+			if _, err := newHiddenPipeline(p).ProvisionHidden(ctx, "Console Assistant", objectids.UserIDFromTestNumber(1)); err == nil {
 				t.Fatal("the provisioning succeeded")
 			}
 		},
@@ -185,7 +185,7 @@ $$ BEGIN RAISE EXCEPTION 'schema drops are refused'; END $$`,
 				}
 			}
 			*broken = true
-			if _, err := newHiddenPipeline(p).ProvisionHidden(ctx, "Admin Assistant", objectids.UserIDFromTestNumber(1)); err == nil {
+			if _, err := newHiddenPipeline(p).ProvisionHidden(ctx, "Console Assistant", objectids.UserIDFromTestNumber(1)); err == nil {
 				t.Fatal("the provisioning succeeded")
 			}
 			if _, err := pool.Exec(ctx, `DROP EVENT TRIGGER refuse_schema_drop`); err != nil {
@@ -227,7 +227,7 @@ $$ BEGIN RAISE EXCEPTION 'schema drops are refused'; END $$`,
 
 			var projects, markers, ready int
 			if err := pool.QueryRow(ctx, `
-SELECT (SELECT count(*) FROM centry.project WHERE name = 'Admin Assistant'),
+SELECT (SELECT count(*) FROM centry.project WHERE name = 'Console Assistant'),
        (SELECT count(*) FROM elitea_auth.admin_assistant_project),
        (SELECT count(*) FROM elitea_auth.admin_assistant_project WHERE project_guid = $1 AND ready_at IS NOT NULL)`,
 				id).Scan(&projects, &markers, &ready); err != nil {

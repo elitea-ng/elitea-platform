@@ -70,12 +70,12 @@ describe('the web search form next to the providers table', () => {
     const puts: unknown[] = [];
     serve(WEB_SEARCH);
     server.use(
-      http.get('*/admin/plugin_config_values/administration/web_search', () =>
+      http.get('*/console/plugin_config_values/console/web_search', () =>
         HttpResponse.json({
           values: { enabled_providers: ['brave'], default_search_provider: 'brave', max_results_cap: 5 },
         }),
       ),
-      http.put('*/admin/plugin_config_values/administration/web_search', async ({ request }) => {
+      http.put('*/console/plugin_config_values/console/web_search', async ({ request }) => {
         puts.push(await request.json());
         return HttpResponse.json({ values: {} });
       }),

@@ -1,4 +1,4 @@
--- The marker of the admin assistant's hidden project (shared migration 0448),
+-- The marker of the console assistant's hidden project (shared migration 0448),
 -- for a test database that holds only the baseline projections. Every
 -- enumeration of projects reads it, so a test that lists projects needs it
 -- even when it seeds no hidden project.

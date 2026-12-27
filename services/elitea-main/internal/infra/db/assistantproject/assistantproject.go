@@ -30,7 +30,7 @@ import (
 
 // Name is the name the project is created with. It is not an identity: the
 // project is found through the singleton table, never by this name.
-const Name = "Admin Assistant"
+const Name = "Console Assistant"
 
 // SystemUserEmail is the platform identity that owns the project (the same
 // identity that owns the support assistant's). Ownership is not membership.
