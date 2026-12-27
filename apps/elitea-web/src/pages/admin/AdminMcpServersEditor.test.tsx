@@ -361,7 +361,7 @@ describe('Admin › MCP Servers catalogue', () => {
     await screen.findByText('GitHub Copilot');
 
     const row = screen.getByText('GitHub Copilot').closest('tr');
-    await user.click(within(row as HTMLElement).getByRole('button', { name: /^Delete:/ }));
+    await user.click(within(row as HTMLElement).getByRole('button', { name: /^Remove:/ }));
 
     // Nothing is sent until the confirmation is accepted.
     expect(writes()).toHaveLength(0);
@@ -385,7 +385,7 @@ describe('Admin › MCP Servers catalogue', () => {
     queryClient.setQueryData(catalogue, { data: {} });
 
     const row = screen.getByText('GitHub Copilot').closest('tr');
-    await user.click(within(row as HTMLElement).getByRole('button', { name: /^Delete:/ }));
+    await user.click(within(row as HTMLElement).getByRole('button', { name: /^Remove:/ }));
     await user.click(screen.getByTestId('admin-mcp-server-delete-confirm'));
 
     await waitFor(() => {

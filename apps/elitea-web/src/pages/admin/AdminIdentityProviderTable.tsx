@@ -128,7 +128,7 @@ export function ProviderTable({
               'data-testid': `admin-identity-providers-rebind-${provider.key}`,
               onClick: () => onRebind(provider),
             },
-            { kind: 'delete', disabled: viewOnly || trustLocked, onClick: () => onRemove(provider) },
+            { kind: 'remove', disabled: viewOnly || trustLocked, onClick: () => onRemove(provider) },
           ];
           return <RowActions rowName={provider.display_name} actions={actions} />;
         },

@@ -163,7 +163,7 @@ describe('AdminRetention - policies', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminRetention />);
     const overrides = await screen.findByRole('table', { name: 'Project overrides' });
-    await user.click(within(overrides).getByRole('button', { name: /^Delete:/ }));
+    await user.click(within(overrides).getByRole('button', { name: /^Remove:/ }));
     await confirmDangerousAction(user, 'Conversations');
     await waitFor(() => expect(recorded).toHaveLength(1));
     expect(recorded[0]!.method).toBe('DELETE');
@@ -263,7 +263,7 @@ describe('AdminRetention - view only', () => {
     await waitFor(() => expect(within(row).getByRole('button', { name: 'Save' })).toBeDisabled());
     expect(within(row).getByRole('textbox', { name: /Maximum/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Set override' })).toBeDisabled();
-    expect(screen.getAllByRole('button', { name: /^Delete:/ })[0]).toBeDisabled();
+    expect(screen.getAllByRole('button', { name: /^Remove:/ })[0]).toBeDisabled();
     expect(enabledWriteControls()).toEqual([]);
 
     await user.click(screen.getByRole('tab', { name: 'Legal holds' }));

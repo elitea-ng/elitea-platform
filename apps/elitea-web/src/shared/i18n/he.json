@@ -11467,5 +11467,6 @@
   "pages.admin.llmProviders.tableLabel": "ספקי פלטפורמה",
   "pages.admin.platformModels.tableLabel": "מודלים של הפלטפורמה",
   "pages.admin.securityResponses.column.actions": "פעולות",
-  "pages.admin.securityRoutes.column.actions": "פעולות"
+  "pages.admin.securityRoutes.column.actions": "פעולות",
+  "shared.ui.gridTable.action.remove": "הסרה"
 }

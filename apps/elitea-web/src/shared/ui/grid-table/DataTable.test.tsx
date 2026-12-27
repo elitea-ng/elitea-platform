@@ -44,6 +44,22 @@ describe('DataTable', () => {
     expect(document.querySelectorAll('[data-testid$="-column-value-count"]')).toHaveLength(ROWS.length);
   });
 
+  it('names a remove action Remove and keeps it apart from Delete', () => {
+    renderWithTheme(
+      <RowActions
+        rowName="Research team"
+        actions={[
+          { kind: 'delete', onClick: () => undefined },
+          { kind: 'remove', onClick: () => undefined },
+          { kind: 'edit', onClick: () => undefined },
+        ]}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Remove: Research team' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete: Research team' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button').map((button) => button.getAttribute('aria-label')?.split(':')[0])).toEqual(['Edit', 'Delete', 'Remove']);
+  });
+
   it('announces the sort and asks the page to sort', async () => {
     const onSort = vi.fn();
     renderWithTheme(table({ sort: { field: 'name', direction: 'desc' }, onSort }));

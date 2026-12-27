@@ -3,6 +3,7 @@ import type { MouseEvent, ReactNode } from 'react';
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
+import PlaylistRemoveIcon from '@mui/icons-material/PlaylistRemove';
 import RemoveCircleOutlinedIcon from '@mui/icons-material/RemoveCircleOutlined';
 import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
@@ -10,8 +11,12 @@ import Tooltip from '@mui/material/Tooltip';
 
 import { t } from '@/shared/i18n';
 
-/** The actions every table names the same way; `custom` brings its own label and icon. */
-export type RowActionKind = 'open' | 'edit' | 'revoke' | 'delete' | 'custom';
+/**
+ * The actions every table names the same way. `remove` ends a relation (a binding, a
+ * list entry, an override) and the thing itself stays; `delete` is for a thing that
+ * no longer exists afterwards. `custom` brings its own label and icon.
+ */
+export type RowActionKind = 'open' | 'edit' | 'revoke' | 'remove' | 'delete' | 'custom';
 
 interface RowActionBase {
   readonly onClick: () => void;
@@ -31,7 +36,7 @@ export type RowAction =
       readonly danger?: boolean | undefined;
     });
 
-const DANGER_KINDS: ReadonlySet<RowActionKind> = new Set(['revoke', 'delete']);
+const DANGER_KINDS: ReadonlySet<RowActionKind> = new Set(['revoke', 'remove', 'delete']);
 
 function isDanger(action: RowAction): boolean {
   return action.kind === 'custom' ? action.danger === true : DANGER_KINDS.has(action.kind);
@@ -45,6 +50,8 @@ function labelOf(action: RowAction): string {
       return t('shared.ui.gridTable.action.edit', 'Edit');
     case 'revoke':
       return t('shared.ui.gridTable.action.revoke', 'Revoke');
+    case 'remove':
+      return t('shared.ui.gridTable.action.remove', 'Remove');
     case 'delete':
       return t('shared.ui.gridTable.action.delete', 'Delete');
     case 'custom':
@@ -60,6 +67,8 @@ function iconOf(action: RowAction): ReactNode {
       return <EditOutlinedIcon fontSize="small" />;
     case 'revoke':
       return <RemoveCircleOutlinedIcon fontSize="small" />;
+    case 'remove':
+      return <PlaylistRemoveIcon fontSize="small" />;
     case 'delete':
       return <DeleteOutlinedIcon fontSize="small" />;
     case 'custom':

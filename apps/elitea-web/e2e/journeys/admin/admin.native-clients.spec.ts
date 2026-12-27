@@ -122,7 +122,7 @@ adminTest('Native clients: register, refuse a bad URI, edit, disable and remove'
   );
 
   /* ── remove ─────────────────────────────────────────────────────────── */
-  await row.getByRole('button', { name: /^Delete:/ }).click();
+  await row.getByRole('button', { name: /^Remove:/ }).click();
   await confirm.getByTestId('native-client-confirm').click();
   await expect(row).toBeHidden({ timeout: 10_000 });
   expect((await listClients(page.request)).some((entry) => entry.client_id === clientId)).toBe(false);

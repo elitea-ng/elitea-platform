@@ -117,7 +117,7 @@ export function AdminScimGroupBindingTable({ bindings, onEdit, onRemove }: Admin
             rowName={binding.display_name}
             actions={[
               { kind: 'edit', disabled: viewOnly, onClick: () => onEdit(binding) },
-              { kind: 'delete', disabled: viewOnly, onClick: () => onRemove(binding) },
+              { kind: 'remove', disabled: viewOnly, onClick: () => onRemove(binding) },
             ]}
           />
         ),

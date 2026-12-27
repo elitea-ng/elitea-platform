@@ -311,7 +311,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
 
     const row = screen.getByText("Platform Team").closest("tr");
     const remove = Array.from(row?.querySelectorAll("button") ?? []).find(
-      (button) => button.getAttribute("aria-label")?.startsWith("Delete:"),
+      (button) => button.getAttribute("aria-label")?.startsWith("Remove:"),
     );
     await user.click(remove as HTMLElement);
 

@@ -92,7 +92,7 @@ function serverColumns(
           rowName={server.display_name}
           actions={[
             { kind: 'edit', disabled, onClick: () => onEdit(server) },
-            { kind: 'delete', disabled, onClick: () => onRemove(server) },
+            { kind: 'remove', disabled, onClick: () => onRemove(server) },
           ]}
         />
       ),

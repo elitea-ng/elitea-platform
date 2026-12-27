@@ -11467,5 +11467,6 @@
   "pages.admin.llmProviders.tableLabel": "平台提供商",
   "pages.admin.platformModels.tableLabel": "平台模型",
   "pages.admin.securityResponses.column.actions": "操作",
-  "pages.admin.securityRoutes.column.actions": "操作"
+  "pages.admin.securityRoutes.column.actions": "操作",
+  "shared.ui.gridTable.action.remove": "移除"
 }

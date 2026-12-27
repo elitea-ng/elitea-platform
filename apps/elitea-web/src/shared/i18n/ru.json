@@ -11467,5 +11467,6 @@
   "pages.admin.llmProviders.tableLabel": "Провайдеры платформы",
   "pages.admin.platformModels.tableLabel": "Модели платформы",
   "pages.admin.securityResponses.column.actions": "Действия",
-  "pages.admin.securityRoutes.column.actions": "Действия"
+  "pages.admin.securityRoutes.column.actions": "Действия",
+  "shared.ui.gridTable.action.remove": "Убрать"
 }

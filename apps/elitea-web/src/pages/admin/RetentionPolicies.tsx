@@ -109,7 +109,7 @@ export function RetentionPolicies({ policies }: { readonly policies: readonly Re
           rowName={`${classLabel(policy.data_class)} ${policy.project_id}`}
           actions={[
             {
-              kind: 'delete',
+              kind: 'remove',
               disabled: locked || removeOverride.isPending,
               onClick: () =>
                 confirm.ask({

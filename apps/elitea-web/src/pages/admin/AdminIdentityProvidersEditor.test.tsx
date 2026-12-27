@@ -268,7 +268,7 @@ describe('Admin › Authentication › identity providers', () => {
     const row = screen.getByText('Corporate SSO').closest('tr');
     if (!row) throw new Error('no row for Corporate SSO');
     const remove = Array.from(row.querySelectorAll('button')).find(
-      (button) => button.getAttribute('aria-label')?.startsWith('Delete:'),
+      (button) => button.getAttribute('aria-label')?.startsWith('Remove:'),
     );
     if (!remove) throw new Error('no remove button for Corporate SSO');
     await user.click(remove);

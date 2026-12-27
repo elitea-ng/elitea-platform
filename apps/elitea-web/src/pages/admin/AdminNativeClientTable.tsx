@@ -184,7 +184,7 @@ export function NativeClientTable({ clients, busyIds, onEdit, onToggleEnabled, o
               rowName={clientName(client)}
               actions={[
                 { kind: 'edit', disabled: busy, onClick: () => onEdit(client) },
-                { kind: 'delete', disabled: busy, onClick: () => onRemove(client) },
+                { kind: 'remove', disabled: busy, onClick: () => onRemove(client) },
               ]}
             />
           );

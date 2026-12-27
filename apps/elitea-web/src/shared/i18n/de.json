@@ -11467,5 +11467,6 @@
   "pages.admin.llmProviders.tableLabel": "Plattform-Anbieter",
   "pages.admin.platformModels.tableLabel": "Plattform-Modelle",
   "pages.admin.securityResponses.column.actions": "Aktionen",
-  "pages.admin.securityRoutes.column.actions": "Aktionen"
+  "pages.admin.securityRoutes.column.actions": "Aktionen",
+  "shared.ui.gridTable.action.remove": "Entfernen"
 }

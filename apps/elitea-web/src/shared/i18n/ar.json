@@ -11467,5 +11467,6 @@
   "pages.admin.llmProviders.tableLabel": "مزوّدو المنصة",
   "pages.admin.platformModels.tableLabel": "نماذج المنصة",
   "pages.admin.securityResponses.column.actions": "الإجراءات",
-  "pages.admin.securityRoutes.column.actions": "الإجراءات"
+  "pages.admin.securityRoutes.column.actions": "الإجراءات",
+  "shared.ui.gridTable.action.remove": "إزالة"
 }

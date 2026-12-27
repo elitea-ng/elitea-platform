@@ -11467,5 +11467,6 @@
   "pages.admin.llmProviders.tableLabel": "ارائه‌دهندگان پلتفرم",
   "pages.admin.platformModels.tableLabel": "مدل‌های پلتفرم",
   "pages.admin.securityResponses.column.actions": "اقدام‌ها",
-  "pages.admin.securityRoutes.column.actions": "اقدام‌ها"
+  "pages.admin.securityRoutes.column.actions": "اقدام‌ها",
+  "shared.ui.gridTable.action.remove": "برداشتن"
 }

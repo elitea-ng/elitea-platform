@@ -11467,5 +11467,6 @@
   "pages.admin.llmProviders.tableLabel": "Platformproviders",
   "pages.admin.platformModels.tableLabel": "Platformmodellen",
   "pages.admin.securityResponses.column.actions": "Acties",
-  "pages.admin.securityRoutes.column.actions": "Acties"
+  "pages.admin.securityRoutes.column.actions": "Acties",
+  "shared.ui.gridTable.action.remove": "Weghalen"
 }

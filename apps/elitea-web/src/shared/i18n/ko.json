@@ -11467,5 +11467,6 @@
   "pages.admin.llmProviders.tableLabel": "플랫폼 제공자",
   "pages.admin.platformModels.tableLabel": "플랫폼 모델",
   "pages.admin.securityResponses.column.actions": "작업",
-  "pages.admin.securityRoutes.column.actions": "작업"
+  "pages.admin.securityRoutes.column.actions": "작업",
+  "shared.ui.gridTable.action.remove": "제거"
 }

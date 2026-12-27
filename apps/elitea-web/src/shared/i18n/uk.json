@@ -11467,5 +11467,6 @@
   "pages.admin.llmProviders.tableLabel": "Провайдери платформи",
   "pages.admin.platformModels.tableLabel": "Моделі платформи",
   "pages.admin.securityResponses.column.actions": "Дії",
-  "pages.admin.securityRoutes.column.actions": "Дії"
+  "pages.admin.securityRoutes.column.actions": "Дії",
+  "shared.ui.gridTable.action.remove": "Прибрати"
 }

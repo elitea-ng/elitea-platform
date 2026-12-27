@@ -11467,5 +11467,6 @@
   "pages.admin.llmProviders.tableLabel": "プラットフォームのプロバイダー",
   "pages.admin.platformModels.tableLabel": "プラットフォームのモデル",
   "pages.admin.securityResponses.column.actions": "操作",
-  "pages.admin.securityRoutes.column.actions": "操作"
+  "pages.admin.securityRoutes.column.actions": "操作",
+  "shared.ui.gridTable.action.remove": "外す"
 }

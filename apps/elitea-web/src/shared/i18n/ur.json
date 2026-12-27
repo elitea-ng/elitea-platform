@@ -11467,5 +11467,6 @@
   "pages.admin.llmProviders.tableLabel": "پلیٹ فارم فراہم کنندگان",
   "pages.admin.platformModels.tableLabel": "پلیٹ فارم ماڈلز",
   "pages.admin.securityResponses.column.actions": "کارروائیاں",
-  "pages.admin.securityRoutes.column.actions": "کارروائیاں"
+  "pages.admin.securityRoutes.column.actions": "کارروائیاں",
+  "shared.ui.gridTable.action.remove": "ہٹائیں"
 }
