@@ -39,6 +39,7 @@ import { Outlet } from '@tanstack/react-router';
 
 import Box from '@mui/material/Box';
 
+import { useHoldsSettings } from './useHoldsSettings';
 import { AdminConsoleOutlet } from './AdminConsoleOutlet';
 import { BreakGlassBanner } from './BreakGlassBanner';
 import { AdminConsoleStatus } from './AdminConsoleStatus';
@@ -48,7 +49,6 @@ import { visibleConsoleNavAreas } from './adminConsoleAreas';
 import { useSealedSessionEnded } from './api/adminBreakGlassApi';
 import { useAdminConsole, useAdminConsoleRefresh } from './api/adminConsoleApi';
 import { SealedSessionEnded } from './SealedSessionEnded';
-import { SETTING_CONSOLE_ITEMS } from './configurationPlacement';
 import { useSectionAwareLevel } from './useSectionAwareLevel';
 import { useAdminPaletteShortcuts } from './useAdminPaletteShortcuts';
 import { useCriticalActionSignIn } from './useCriticalActionSignIn';
@@ -56,7 +56,7 @@ import { useCriticalActionSignIn } from './useCriticalActionSignIn';
 export function AdminLayout(): ReactNode {
   const { status, retry, itemLevel: consoleLevel, holdsAction } = useAdminConsole();
   // The page of a setting opens, with the part the caller may see, when only the setting is open (issue 4788).
-  const holdsSettings = SETTING_CONSOLE_ITEMS.some((id) => ['read', 'write'].includes(String(consoleLevel(id))));
+  const holdsSettings = useHoldsSettings();
   const itemLevel = useSectionAwareLevel(consoleLevel, status === 'success' && holdsSettings);
   useAdminConsoleRefresh();
   const criticalReplay = useCriticalActionSignIn();

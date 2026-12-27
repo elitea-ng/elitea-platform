@@ -17,6 +17,7 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
+import { useHoldsSettings } from './useHoldsSettings';
 import { AdminMicrosoftAppsEditor } from './AdminMicrosoftAppsEditor';
 import { AdminNativeClientsEditor } from './AdminNativeClientsEditor';
 import { ConfigSectionsOnPage } from './ConfigSectionsOnPage';
@@ -44,7 +45,7 @@ const TAB_SETTINGS: ClientApplicationsTab = 'settings';
 
 export function AdminClientApplications() {
   const [chosen, setTab] = useState<ClientApplicationsTab | undefined>(undefined);
-  const sections = sectionsAt(useAdminConfigSections().data ?? [], 'client-applications');
+  const sections = sectionsAt(useAdminConfigSections({ enabled: useHoldsSettings() }).data ?? [], 'client-applications');
   const registries = useAdminItemAccess(ADMIN_ITEM.clientApplications) !== 'none';
   const tabs = shownTabs(registries, sections.length > 0);
   // An old address of one of the settings (`#cloud_executor`) opens the settings tab.

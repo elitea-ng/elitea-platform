@@ -17,6 +17,7 @@ import Tabs from '@mui/material/Tabs';
 import { t } from '@/shared/i18n';
 import { PageFrame, PageHeader } from '@/shared/ui/page-frame';
 
+import { useHoldsSettings } from './useHoldsSettings';
 import { AdminAccessLink } from './AdminAccessLink';
 import { useAdminConfigSections } from './api/adminConfigurationApi';
 import { useAdminConsole } from './api/adminConsoleApi';
@@ -28,7 +29,7 @@ const tabSx = { textTransform: 'none', minHeight: '2.5rem' } as const;
 export function AdminSecuritySignals(): ReactNode {
   const leaf = useRouterState({ select: (state) => state.matches.at(-1)?.routeId });
   const adminConsole = useAdminConsole();
-  const hasSettings = sectionsAt(useAdminConfigSections().data ?? [], 'security-signals').length > 0;
+  const hasSettings = sectionsAt(useAdminConfigSections({ enabled: useHoldsSettings() }).data ?? [], 'security-signals').length > 0;
   // A caller who may read a setting but not the signals gets the settings tab alone (issue 4788).
   const signalsOpen = adminConsole.itemLevel('security-signals') !== null;
   const tabs = SECURITY_SIGNAL_TABS.filter((tab) =>

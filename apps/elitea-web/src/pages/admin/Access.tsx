@@ -42,6 +42,7 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
+import { useHoldsSettings } from './useHoldsSettings';
 import { AccessAdministrators } from './AccessAdministrators';
 import { AccessBreakGlassCard } from './AccessBreakGlassCard';
 import { AccessCompare } from './AccessCompare';
@@ -157,7 +158,7 @@ export function AdminAccess(): ReactNode {
   const search: { readonly tab?: unknown } = useSearch({ strict: false });
   const { holdsAction, status } = useAdminConsole();
   // The settings tab is there when the server lists a setting of Access for this caller (issue 4788).
-  const sectionsQuery = useAdminConfigSections();
+  const sectionsQuery = useAdminConfigSections({ enabled: useHoldsSettings() });
   const hasSettings = sectionsAt(sectionsQuery.data ?? [], 'access').length > 0;
   const visible = visibleAccessTabs(holdsAction, hasSettings);
   // No tab is chosen before the document answers: a deep link to a tab the
