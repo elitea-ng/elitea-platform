@@ -447,7 +447,7 @@ A client that receives a notice of a kind it does not know shows its generic fai
 
 **What the clients read.** The web chat and the mobile app read the notice of the `execution.failed` event with the shared parser, `reported: false` included, and show it as the failure's notice. For a frame without one (a server before client contract 1.72), they derive the notice from the failure code, as before. They read the notice of a refused start's 409 body the same way and show it in place of the body's `error` text.
 
-**The two settings**, in the **Security Signals** section of the Configuration page in platform administration (`security_signals`):
+**The two settings**, in the **Security signals** page, on its **Settings** tab, in platform administration (`security_signals`):
 
 | Key | Default | Effect |
 | --- | --- | --- |
@@ -847,7 +847,7 @@ Until a client has read the setting after sign-in, it loads only images from the
 
 ### Configure
 
-Under **Configuration › Markdown Image Hosts**, an administrator with `platform.config.manage` sets **Mode** and **Allowed Hosts**; `platform.config.view` shows them. A save applies to the next platform settings read of each client. Before you switch an upgraded deployment to `allowlist`, list the hosts your users' answers show images from (an internal wiki, a diagram service), or those images become links. To let images from a new host load, add the host (or a `*.` entry for its subdomains) to **Allowed Hosts** and save; users see the images after their next page load.
+Under **Configuration › Markdown image hosts**, an administrator with `platform.config.manage` sets **Mode** and **Allowed Hosts**; `platform.config.view` shows them. A save applies to the next platform settings read of each client. Before you switch an upgraded deployment to `allowlist`, list the hosts your users' answers show images from (an internal wiki, a diagram service), or those images become links. To let images from a new host load, add the host (or a `*.` entry for its subdomains) to **Allowed Hosts** and save; users see the images after their next page load.
 
 ### Evidence
 
@@ -867,7 +867,7 @@ A share link is a bearer credential for conversation content: anyone who holds t
 
 ### What is enforced
 
-The longest lifetime of a link is a platform setting, **Configuration › Share Links › Longest share-link lifetime**: `1d`, `7d`, `30d`, `90d`, `1y` or `never`. A workspace that never saved it uses `30d`. The share dialog offers only the expiries up to the setting and offers **Never expires** only when the setting is `never`. The server enforces the same limit when a link is created and refuses a longer expiry with 400, whatever a client sends. A read of the setting that fails counts as `30d`, never `never`.
+The longest lifetime of a link is a platform setting, **Configuration › Share links › Longest share-link lifetime**: `1d`, `7d`, `30d`, `90d`, `1y` or `never`. A workspace that never saved it uses `30d`. The share dialog offers only the expiries up to the setting and offers **Never expires** only when the setting is `never`. The server enforces the same limit when a link is created and refuses a longer expiry with 400, whatever a client sends. A read of the setting that fails counts as `30d`, never `never`.
 
 **`never` is an opt-in by the administrator.** Only while the setting is `never` can a link be created with no expiry. Choose it only if you accept links that stay readable until someone revokes them. Every other value keeps an end date on every new link.
 
@@ -875,7 +875,7 @@ The longest lifetime of a link is a platform setting, **Configuration › Share 
 
 ### Configure
 
-**Configuration › Share Links** needs `platform.config.manage` to save and `platform.config.view` to read. See [Features and configuration](/admin/features-and-configuration).
+**Configuration › Share links** needs `platform.config.manage` to save and `platform.config.view` to read. See [Features and configuration](/admin/features-and-configuration).
 
 ### Evidence
 

@@ -147,7 +147,7 @@ If the allowlist for a run cannot be built, the run fails at once. It is not ret
 The run fails with the code `EGRESS_POLICY_INVALID`. Its message names the bad entry and who must correct it, for example:
 
 ```text
-The platform's worker egress allowlist entry "https://jira.example.com" is not a valid host, host:port, *.domain or CIDR block (...). A platform administrator must correct it under Configuration, Worker Egress.
+The platform's worker egress allowlist entry "https://jira.example.com" is not a valid host, host:port, *.domain or CIDR block (...). A platform administrator must correct it under Agent rules, Worker egress.
 ```
 
 A chat answer shows this as `error_code: egress_policy_invalid`. A synchronous toolkit tool call answers HTTP 422 with `reason: egress_policy_invalid`, and nothing is admitted. Configuration validation makes no network call, so it is never refused for its policy. If the main service only could not read a source (for example, the database was briefly unavailable), the dispatch is retried until the run's deadline.

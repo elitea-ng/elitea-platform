@@ -3726,7 +3726,7 @@
   "pages.admin.toolkitTypes.error.grant": "無法更改專案例外。",
   "pages.admin.toolkitTypes.error.load": "載入工具組型別失敗。",
   "pages.admin.toolkitTypes.error.write": "無法儲存工具組型別決定。",
-  "pages.admin.toolkitTypes.intro": "決定此平臺提供哪些工具組型別，以及面向哪些專案。要新增新型別，請在「組態」頁面將 MCP 伺服器加入目錄，或在「服務描述符」頁面准入一個提供方。",
+  "pages.admin.toolkitTypes.intro": "決定此平臺提供哪些工具組型別，以及面向哪些專案。要新增新型別，請在「工具組設定」頁面將 MCP 伺服器加入目錄，或在「服務描述符」頁面准入一個提供方。",
   "pages.admin.toolkitTypes.projects.availability": "例外",
   "pages.admin.toolkitTypes.projects.body": "例外會針對某個專案覆蓋部署級決定。已停用的決定無法被覆蓋。",
   "pages.admin.toolkitTypes.projects.none": "未記錄專案例外。",

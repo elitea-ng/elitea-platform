@@ -3726,7 +3726,7 @@
   "pages.admin.toolkitTypes.error.grant": "No se pudo cambiar la excepción de proyecto.",
   "pages.admin.toolkitTypes.error.load": "No se pudieron cargar los tipos de kits de herramientas.",
   "pages.admin.toolkitTypes.error.write": "No se pudo guardar la decisión sobre el tipo de kit de herramientas.",
-  "pages.admin.toolkitTypes.intro": "Decide qué tipos de kits de herramientas ofrece esta plataforma y a qué proyectos. Para añadir un tipo nuevo, cataloga un servidor MCP en la página de configuración o admite un proveedor en la página de descriptores de servicio.",
+  "pages.admin.toolkitTypes.intro": "Decide qué tipos de kits de herramientas ofrece esta plataforma y a qué proyectos. Para añadir un tipo nuevo, cataloga un servidor MCP en la página Ajustes de los kits de herramientas o admite un proveedor en la página de descriptores de servicio.",
   "pages.admin.toolkitTypes.projects.availability": "Excepción",
   "pages.admin.toolkitTypes.projects.body": "Una excepción anula la decisión de la implementación para un proyecto. Una decisión de deshabilitar no se puede anular.",
   "pages.admin.toolkitTypes.projects.none": "No hay ninguna excepción de proyecto registrada.",

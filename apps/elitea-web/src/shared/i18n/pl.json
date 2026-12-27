@@ -3725,7 +3725,7 @@
   "pages.admin.toolkitTypes.error.grant": "Nie udało się zmienić wyjątku projektu.",
   "pages.admin.toolkitTypes.error.load": "Nie udało się wczytać typów zestawów narzędzi.",
   "pages.admin.toolkitTypes.error.write": "Nie udało się zapisać decyzji o typie zestawu narzędzi.",
-  "pages.admin.toolkitTypes.intro": "Zdecyduj, które typy zestawów narzędzi ta platforma oferuje i którym projektom. Aby dodać nowy typ, umieść serwer MCP w katalogu na stronie Konfiguracja lub dopuść dostawcę na stronie Deskryptory usług.",
+  "pages.admin.toolkitTypes.intro": "Zdecyduj, które typy zestawów narzędzi ta platforma oferuje i którym projektom. Aby dodać nowy typ, umieść serwer MCP w katalogu na stronie Ustawienia zestawów narzędzi lub dopuść dostawcę na stronie Deskryptory usług.",
   "pages.admin.toolkitTypes.projects.availability": "Wyjątek",
   "pages.admin.toolkitTypes.projects.body": "Wyjątek zastępuje decyzję wdrożenia dla jednego projektu. Wyłączonej decyzji nie można zastąpić.",
   "pages.admin.toolkitTypes.projects.none": "Nie zapisano żadnego wyjątku projektu.",

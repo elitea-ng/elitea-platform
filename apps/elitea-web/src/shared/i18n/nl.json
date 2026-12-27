@@ -3726,7 +3726,7 @@
   "pages.admin.toolkitTypes.error.grant": "De projectuitzondering kon niet worden gewijzigd.",
   "pages.admin.toolkitTypes.error.load": "De toolkittypen laden mislukt.",
   "pages.admin.toolkitTypes.error.write": "De beslissing over het toolkittype kon niet worden opgeslagen.",
-  "pages.admin.toolkitTypes.intro": "Beslis welke toolkittypen dit platform aanbiedt en aan welke projecten. Om een nieuw type toe te voegen, catalogiseer je een MCP-server op de pagina Configuratie of laat je een provider toe op de pagina Servicedescriptors.",
+  "pages.admin.toolkitTypes.intro": "Beslis welke toolkittypen dit platform aanbiedt en aan welke projecten. Om een nieuw type toe te voegen, catalogiseer je een MCP-server op de pagina Toolkit-instellingen of laat je een provider toe op de pagina Servicedescriptors.",
   "pages.admin.toolkitTypes.projects.availability": "Uitzondering",
   "pages.admin.toolkitTypes.projects.body": "Een uitzondering overschrijft de beslissing van de deployment voor één project. Een uitgeschakelde beslissing kan niet worden overschreven.",
   "pages.admin.toolkitTypes.projects.none": "Er is geen projectuitzondering vastgelegd.",

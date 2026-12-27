@@ -3726,7 +3726,7 @@
   "pages.admin.toolkitTypes.error.grant": "تعذّر تغيير استثناء المشروع.",
   "pages.admin.toolkitTypes.error.load": "فشل تحميل أنواع مجموعات الأدوات.",
   "pages.admin.toolkitTypes.error.write": "تعذّر حفظ قرار نوع مجموعة الأدوات.",
-  "pages.admin.toolkitTypes.intro": "قرر أي أنواع مجموعات الأدوات تعرضها هذه المنصة ولأي مشاريع. لإضافة نوع جديد، أدرج خادم MCP في الكتالوج من صفحة التكوين أو اقبل مزوّدًا من صفحة واصفات الخدمات.",
+  "pages.admin.toolkitTypes.intro": "قرر أي أنواع مجموعات الأدوات تعرضها هذه المنصة ولأي مشاريع. لإضافة نوع جديد، أدرج خادم MCP في الكتالوج من صفحة «إعدادات مجموعات الأدوات» أو اقبل مزوّدًا من صفحة واصفات الخدمات.",
   "pages.admin.toolkitTypes.projects.availability": "استثناء",
   "pages.admin.toolkitTypes.projects.body": "يتجاوز الاستثناء قرار النشر لمشروع واحد. لا يمكن تجاوز قرار معطّل.",
   "pages.admin.toolkitTypes.projects.none": "لم يُسجَّل أي استثناء مشروع.",

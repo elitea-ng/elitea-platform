@@ -3726,7 +3726,7 @@
   "pages.admin.toolkitTypes.error.grant": "프로젝트 예외를 변경하지 못했습니다.",
   "pages.admin.toolkitTypes.error.load": "툴킷 유형을 불러오지 못했습니다.",
   "pages.admin.toolkitTypes.error.write": "툴킷 유형 결정을 저장하지 못했습니다.",
-  "pages.admin.toolkitTypes.intro": "이 플랫폼이 제공할 툴킷 유형과 제공 대상 프로젝트를 결정합니다. 새 유형을 추가하려면 구성 페이지에서 MCP 서버를 카탈로그에 등록하거나 서비스 디스크립터 페이지에서 공급자를 승인하세요.",
+  "pages.admin.toolkitTypes.intro": "이 플랫폼이 제공할 툴킷 유형과 제공 대상 프로젝트를 결정합니다. 새 유형을 추가하려면 툴킷 설정 페이지에서 MCP 서버를 카탈로그에 등록하거나 서비스 디스크립터 페이지에서 공급자를 승인하세요.",
   "pages.admin.toolkitTypes.projects.availability": "예외",
   "pages.admin.toolkitTypes.projects.body": "예외는 한 프로젝트에 대해 배포 결정을 재정의합니다. 사용 안 함 결정은 재정의할 수 없습니다.",
   "pages.admin.toolkitTypes.projects.none": "기록된 프로젝트 예외가 없습니다.",

@@ -3726,7 +3726,7 @@
   "pages.admin.toolkitTypes.error.grant": "Impossibile modificare l’eccezione di progetto.",
   "pages.admin.toolkitTypes.error.load": "Impossibile caricare i tipi di toolkit.",
   "pages.admin.toolkitTypes.error.write": "Impossibile salvare la decisione sul tipo di toolkit.",
-  "pages.admin.toolkitTypes.intro": "Decidi quali tipi di toolkit questa piattaforma offre e a quali progetti. Per aggiungere un nuovo tipo, cataloga un server MCP nella pagina Configurazione oppure ammetti un provider nella pagina Descrittori di servizio.",
+  "pages.admin.toolkitTypes.intro": "Decidi quali tipi di toolkit questa piattaforma offre e a quali progetti. Per aggiungere un nuovo tipo, cataloga un server MCP nella pagina Impostazioni dei toolkit oppure ammetti un provider nella pagina Descrittori di servizio.",
   "pages.admin.toolkitTypes.projects.availability": "Eccezione",
   "pages.admin.toolkitTypes.projects.body": "Un’eccezione sostituisce la decisione del deployment per un progetto. Una decisione disattivata non può essere sostituita.",
   "pages.admin.toolkitTypes.projects.none": "Nessuna eccezione di progetto registrata.",

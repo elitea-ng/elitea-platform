@@ -147,7 +147,7 @@ const (
 	// startup after the deployment's own environment and vault resolution. It
 	// is not a row this service may rewrite, and an editor here would present
 	// a control whose saves the next restart discards.
-	authProvidersElsewhereUnavailable = "identity providers are authored on the Identity providers page (Admin › People and access), " +
+	authProvidersElsewhereUnavailable = "identity providers are authored on the Identity providers page (Admin › People and projects), " +
 		"which writes typed OIDC and SAML definitions rather than plugin configuration. The plugin-config value " +
 		"endpoints cannot serve this section: two of its fields are credentials, and those are sealed in the " +
 		"platform vault instead of stored in a settings row. Form users stay in the deployment's mounted user file " +

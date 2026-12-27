@@ -3726,7 +3726,7 @@
   "pages.admin.toolkitTypes.error.grant": "לא ניתן היה לשנות את החרגת הפרויקט.",
   "pages.admin.toolkitTypes.error.load": "טעינת סוגי ערכות הכלים נכשלה.",
   "pages.admin.toolkitTypes.error.write": "לא ניתן היה לשמור את ההחלטה על סוג ערכת הכלים.",
-  "pages.admin.toolkitTypes.intro": "החלט אילו סוגי ערכות כלים הפלטפורמה הזו מציעה, ולאילו פרויקטים. כדי להוסיף סוג חדש, רשום שרת MCP בקטלוג בדף התצורה או קבל ספק בדף מתארי השירותים.",
+  "pages.admin.toolkitTypes.intro": "החלט אילו סוגי ערכות כלים הפלטפורמה הזו מציעה, ולאילו פרויקטים. כדי להוסיף סוג חדש, רשום שרת MCP בקטלוג בדף הגדרות ערכות הכלים או קבל ספק בדף מתארי השירותים.",
   "pages.admin.toolkitTypes.projects.availability": "החרגה",
   "pages.admin.toolkitTypes.projects.body": "החרגה עוקפת את החלטת הפריסה עבור פרויקט אחד. אי אפשר לעקוף החלטה מושבתת.",
   "pages.admin.toolkitTypes.projects.none": "לא נרשמה החרגת פרויקט.",

@@ -208,7 +208,7 @@ function ToolkitTypesPage() {
       <Typography variant="bodyMedium" component="p" color="text.secondary">
         {t(
           'pages.admin.toolkitTypes.intro',
-          'Decide which toolkit types this platform offers, and to which projects. To add a new type, catalogue an MCP server on the Configuration page or admit a provider on the Service Descriptors page.',
+          'Decide which toolkit types this platform offers, and to which projects. To add a new type, catalogue an MCP server on the Toolkit settings page or admit a provider on the Service Descriptors page.',
         )}
       </Typography>
 

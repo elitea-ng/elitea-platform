@@ -228,7 +228,7 @@ func TestMalformedOrOversizeRefuses(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			resolver, _ := newResolver(t, platformconfig.WorkerEgressAllowlist, append([]string{"ok.example"}, platform...), nil, inputs)
 			_, err := resolver.WorkerEgressPolicy(context.Background(), agentCommand(false))
-			refusal(t, err, "platform's", fmt.Sprintf("%q", platform[0]), "platform administrator", "Configuration, Worker Egress")
+			refusal(t, err, "platform's", fmt.Sprintf("%q", platform[0]), "platform administrator", "Agent rules, Worker egress")
 		})
 	}
 	resolver, _ := newResolver(t, platformconfig.WorkerEgressAllowlist, nil, []string{"bad host"}, inputs)

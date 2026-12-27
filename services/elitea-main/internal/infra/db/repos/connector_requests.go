@@ -610,7 +610,7 @@ func writeEgressEntries(ctx context.Context, tx pgx.Tx, request connectorapprova
 		current, err := decodeAllowlist(raw)
 		if err != nil {
 			return connectorapproval.Refuse(connectorapproval.StateConflictCode,
-				"The platform worker egress allowlist does not decode; correct it under Configuration, Worker Egress first.")
+				"The platform worker egress allowlist does not decode; correct it under Agent rules, Worker egress first.")
 		}
 		merged, changed := mergeAllowlist(current, hosts)
 		if !changed {

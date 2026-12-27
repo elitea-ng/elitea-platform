@@ -3726,7 +3726,7 @@
   "pages.admin.toolkitTypes.error.grant": "Não foi possível alterar a exceção de projeto.",
   "pages.admin.toolkitTypes.error.load": "Falha ao carregar os tipos de toolkit.",
   "pages.admin.toolkitTypes.error.write": "Não foi possível salvar a decisão do tipo de toolkit.",
-  "pages.admin.toolkitTypes.intro": "Decida quais tipos de toolkit esta plataforma oferece e a quais projetos. Para adicionar um novo tipo, catalogue um servidor MCP na página Configuração ou admita um provedor na página Descritores de serviço.",
+  "pages.admin.toolkitTypes.intro": "Decida quais tipos de toolkit esta plataforma oferece e a quais projetos. Para adicionar um novo tipo, catalogue um servidor MCP na página Configurações dos toolkits ou admita um provedor na página Descritores de serviço.",
   "pages.admin.toolkitTypes.projects.availability": "Exceção",
   "pages.admin.toolkitTypes.projects.body": "Uma exceção substitui a decisão do deployment para um projeto. Uma decisão desativada não pode ser substituída.",
   "pages.admin.toolkitTypes.projects.none": "Nenhuma exceção de projeto registrada.",

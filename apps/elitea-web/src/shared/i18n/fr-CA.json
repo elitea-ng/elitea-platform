@@ -3726,7 +3726,7 @@
   "pages.admin.toolkitTypes.error.grant": "L’exception de projet n’a pas pu être modifiée.",
   "pages.admin.toolkitTypes.error.load": "Échec du chargement des types de boîtes à outils.",
   "pages.admin.toolkitTypes.error.write": "La décision sur le type de boîte à outils n’a pas pu être enregistrée.",
-  "pages.admin.toolkitTypes.intro": "Décidez quels types de boîtes à outils cette plateforme offre, et à quels projets. Pour ajouter un nouveau type, cataloguez un serveur MCP sur la page Configuration ou admettez un fournisseur sur la page Descripteurs de service.",
+  "pages.admin.toolkitTypes.intro": "Décidez quels types de boîtes à outils cette plateforme offre, et à quels projets. Pour ajouter un nouveau type, cataloguez un serveur MCP sur la page Paramètres des boîtes à outils ou admettez un fournisseur sur la page Descripteurs de service.",
   "pages.admin.toolkitTypes.projects.availability": "Exception",
   "pages.admin.toolkitTypes.projects.body": "Une exception remplace la décision du déploiement pour un projet. Une décision de désactivation ne peut pas être remplacée.",
   "pages.admin.toolkitTypes.projects.none": "Aucune exception de projet n’est consignée.",

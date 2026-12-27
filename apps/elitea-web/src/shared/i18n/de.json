@@ -3726,7 +3726,7 @@
   "pages.admin.toolkitTypes.error.grant": "Die Projektausnahme konnte nicht geändert werden.",
   "pages.admin.toolkitTypes.error.load": "Die Toolkit-Typen konnten nicht geladen werden.",
   "pages.admin.toolkitTypes.error.write": "Die Entscheidung zum Toolkit-Typ konnte nicht gespeichert werden.",
-  "pages.admin.toolkitTypes.intro": "Entscheiden Sie, welche Toolkit-Typen diese Plattform anbietet und welchen Projekten. Um einen neuen Typ hinzuzufügen, katalogisieren Sie einen MCP-Server auf der Konfigurationsseite oder lassen Sie einen Anbieter auf der Seite Service-Deskriptoren zu.",
+  "pages.admin.toolkitTypes.intro": "Entscheiden Sie, welche Toolkit-Typen diese Plattform anbietet und welchen Projekten. Um einen neuen Typ hinzuzufügen, katalogisieren Sie einen MCP-Server auf der Seite Toolkit-Einstellungen oder lassen Sie einen Anbieter auf der Seite Service-Deskriptoren zu.",
   "pages.admin.toolkitTypes.projects.availability": "Ausnahme",
   "pages.admin.toolkitTypes.projects.body": "Eine Ausnahme überschreibt die Entscheidung der Bereitstellung für ein Projekt. Eine deaktivierte Entscheidung kann nicht überschrieben werden.",
   "pages.admin.toolkitTypes.projects.none": "Es ist keine Projektausnahme erfasst.",

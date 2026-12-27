@@ -1264,7 +1264,7 @@
   "desktop.computerUse.openSettings": "فتح إعدادات النظام",
   "desktop.computerUse.pageTitle": "استخدام الكمبيوتر",
   "desktop.computerUse.permissions": "الأذونات",
-  "desktop.computerUse.policyOff": "لا تسمح مؤسستك باستخدام الكمبيوتر. يفعّله المسؤول من الإدارة › التكوين › سياسة العميل الأصلي.",
+  "desktop.computerUse.policyOff": "لا تسمح مؤسستك باستخدام الكمبيوتر. يفعّله المسؤول من الإدارة › المنصة › تطبيقات العملاء › الإعدادات.",
   "desktop.computerUse.readOnly": "في هذه الجلسة يستطيع الوكيل رؤية تطبيقاتك لكنه لا يستطيع استخدامها: لا تستطيع {{product}} مراقبة لوحة المفاتيح والمؤشر هنا، فلا يمكنها الإيقاف المؤقت عند استخدامك الكمبيوتر. سجّل الدخول إلى جلسة X11 ليتمكن من التنفيذ.",
   "desktop.computerUse.rememberedEmpty": "لا يوجد تطبيق مسموح به دائمًا. يسأل الوكيل في كل مرة.",
   "desktop.computerUse.rememberedTitle": "التطبيقات المسموح بها دائمًا",

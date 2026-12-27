@@ -3726,7 +3726,7 @@
   "pages.admin.toolkitTypes.error.grant": "无法更改项目例外。",
   "pages.admin.toolkitTypes.error.load": "加载工具包类型失败。",
   "pages.admin.toolkitTypes.error.write": "无法保存工具包类型决定。",
-  "pages.admin.toolkitTypes.intro": "决定此平台提供哪些工具包类型，以及面向哪些项目。要添加新类型，请在“配置”页面将 MCP 服务器加入目录，或在“服务描述符”页面准入一个提供方。",
+  "pages.admin.toolkitTypes.intro": "决定此平台提供哪些工具包类型，以及面向哪些项目。要添加新类型，请在“工具包设置”页面将 MCP 服务器加入目录，或在“服务描述符”页面准入一个提供方。",
   "pages.admin.toolkitTypes.projects.availability": "例外",
   "pages.admin.toolkitTypes.projects.body": "例外会针对某个项目覆盖部署级决定。已禁用的决定无法被覆盖。",
   "pages.admin.toolkitTypes.projects.none": "未记录项目例外。",

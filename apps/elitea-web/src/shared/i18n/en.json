@@ -3926,7 +3926,7 @@
   "pages.admin.toolkitTypes.error.grant": "The project exception could not be changed.",
   "pages.admin.toolkitTypes.error.load": "Failed to load the toolkit types.",
   "pages.admin.toolkitTypes.error.write": "The toolkit type decision could not be saved.",
-  "pages.admin.toolkitTypes.intro": "Decide which toolkit types this platform offers, and to which projects. To add a new type, catalogue an MCP server on the Configuration page or admit a provider on the Service Descriptors page.",
+  "pages.admin.toolkitTypes.intro": "Decide which toolkit types this platform offers, and to which projects. To add a new type, catalogue an MCP server on the Toolkit settings page or admit a provider on the Service Descriptors page.",
   "pages.admin.toolkitTypes.projects.availability": "Exception",
   "pages.admin.toolkitTypes.projects.body": "An exception overrides the deployment decision for one project. A disabled decision cannot be overridden.",
   "pages.admin.toolkitTypes.projects.none": "No project exception is recorded.",

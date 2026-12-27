@@ -3725,7 +3725,7 @@
   "pages.admin.toolkitTypes.error.grant": "プロジェクトの例外を変更できませんでした。",
   "pages.admin.toolkitTypes.error.load": "ツールキットタイプを読み込めませんでした。",
   "pages.admin.toolkitTypes.error.write": "ツールキットタイプの決定を保存できませんでした。",
-  "pages.admin.toolkitTypes.intro": "このプラットフォームが提供するツールキットタイプと、その提供先のプロジェクトを決定します。新しいタイプを追加するには、構成ページで MCP サーバーをカタログに登録するか、サービス記述子ページでプロバイダーを受け入れてください。",
+  "pages.admin.toolkitTypes.intro": "このプラットフォームが提供するツールキットタイプと、その提供先のプロジェクトを決定します。新しいタイプを追加するには、ツールキットの設定ページで MCP サーバーをカタログに登録するか、サービス記述子ページでプロバイダーを受け入れてください。",
   "pages.admin.toolkitTypes.projects.availability": "例外",
   "pages.admin.toolkitTypes.projects.body": "例外は、1 つのプロジェクトについてデプロイメントの決定を上書きします。無効の決定は上書きできません。",
   "pages.admin.toolkitTypes.projects.none": "プロジェクトの例外は記録されていません。",
