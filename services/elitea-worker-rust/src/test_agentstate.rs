@@ -23,6 +23,9 @@ const WIDE_THREAD_IDS: &str = include_str!(
 );
 const PROJECT_GUIDS: &str =
     include_str!("../../elitea-main/migrations/agentstate/0020_project_guid_columns.sql");
+const RUN_ROOT_THREAD: &str = include_str!(
+    "../../elitea-main/migrations/agentstate/0021_checkpoint_writer_run_root_thread.sql"
+);
 
 async fn exists(pool: &PgPool, table: &str) -> bool {
     sqlx::query_scalar::<_, bool>("SELECT to_regclass($1) IS NOT NULL")
@@ -58,4 +61,5 @@ pub(crate) async fn install_session_state(pool: &PgPool) {
         apply(pool, WIDE_THREAD_IDS, "thread id").await;
     }
     apply(pool, PROJECT_GUIDS, "project GUID").await;
+    apply(pool, RUN_ROOT_THREAD, "writer run root thread").await;
 }
