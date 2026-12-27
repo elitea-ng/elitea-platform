@@ -49,7 +49,7 @@ function mountAdmin(path: string): ReturnType<typeof createAdminRouter> {
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: 'https://elitea.example' });
   // Whatever page the index lands on reads its own rows; none are needed here.
-  server.use(http.get('*/admin/*', () => HttpResponse.json({ rows: [], total: 0, items: [] })));
+  server.use(http.get('*/console/*', () => HttpResponse.json({ rows: [], total: 0, items: [] })));
 });
 
 afterEach(() => {

@@ -435,7 +435,7 @@ describe('the project mode', () => {
     fireEvent.click(await screen.findByTestId(`security-signal-open-${AFFECTED.signal_id}`));
     await screen.findByTestId('security-signal-contributing');
     expect(screen.queryByTestId('security-signals-project')).toBeNull();
-    expect(paths.filter((path) => path.includes('/admin/'))).toEqual([]);
+    expect(paths.filter((path) => path.includes('/console/'))).toEqual([]);
     expect(paths.some((path) => path.endsWith(`/elitea_core/security_signals/prompt_lib/00000007-0000-4000-8001-000000000000/${AFFECTED.signal_id}`))).toBe(true);
     server.events.removeAllListeners();
   }, testTimeout(30_000));

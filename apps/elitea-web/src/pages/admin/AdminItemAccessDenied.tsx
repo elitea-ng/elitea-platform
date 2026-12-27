@@ -12,7 +12,7 @@
  *    `client_policy.support_contact` of the discovery document), shown as
  *    written with at most one link made from it; without one, a fixed text.
  *
- * Any signed-in user can open `/admin`, and a list of administrators by name
+ * Any signed-in user can open `/console`, and a list of administrators by name
  * is a target list for phishing, so this page names no administrator for any
  * caller. Hiding is not enforcement: the server refuses the item's routes on
  * its own account, this page only says so before the first refusal.

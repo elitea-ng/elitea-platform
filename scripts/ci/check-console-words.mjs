@@ -22,6 +22,9 @@ export const PATTERNS = [
   ['an old address of the console', /(?<![A-Za-z0-9_])\/admin\/app(?![A-Za-z0-9_-])/],
   ['an old address of the MCP endpoint', /(?<![A-Za-z0-9_])\/mcp\/admin(?![A-Za-z0-9_-])/],
   ['an old address of the API', /(?<![A-Za-z0-9_.])\/api\/v2\/admin(?![A-Za-z0-9_-])/],
+  // A test that answers or refuses a request by a pattern: `**/admin/gateway/...`, `*/admin/x`, `'/admin'`. A pattern
+  // that names an address nobody calls any more makes the test pass for nothing, or wait for ever.
+  ['an old address in a pattern', /\*\/admin(?=[\/'"`])|(?<=['"`])\/admin(?=[\/'"`?#])/, /^apps\/elitea-(web|mobile|desktop|cli)\//],
   ['the old docs folder', /(content\/docs|\/docs)\/admin\//],
   ['the old name of the product part', /\b(Elitea|Elitea AI) Admin\b/],
   ['the old name of the console', /\badmin (console|app|panel|UI|dashboard)\b/i],
@@ -74,7 +77,7 @@ export const ALLOWED_LINE = [
 // The old ADDRESSES are refused in comments too (they are copied into docs and tests); the old WORDS are not.
 const CODE_FILE = /\.(go|rs|tsx?|mjs|cjs|js|sh|py|hcl|tpl)$/;
 const COMMENT_LINE = /^\s*(\/\/|\/\*|\*|#|--)/;
-const ADDRESS_LABELS = new Set(['an old address of the console', 'an old address of the MCP endpoint', 'an old address of the API', 'the old docs folder']);
+const ADDRESS_LABELS = new Set(['an old address in a pattern', 'an old address of the console', 'an old address of the MCP endpoint', 'an old address of the API', 'the old docs folder']);
 
 // Reasoned exceptions, one per file and per text. An exception that matches no line fails the gate, so a list
 // never outlives the text it excuses.
@@ -107,7 +110,8 @@ export function findings(files, read = (f) => readFileSync(f, 'utf8'), exception
     text.split('\n').forEach((line, i) => {
       if (ALLOWED_LINE.some((re) => re.test(line))) return;
       const comment = CODE_FILE.test(file) && COMMENT_LINE.test(line);
-      for (const [label, re] of PATTERNS) {
+      for (const [label, re, only] of PATTERNS) {
+        if (only && !only.test(file)) continue;
         if (comment && !ADDRESS_LABELS.has(label)) continue;
         if (!re.test(line)) continue;
         const excuse = exceptions.findIndex((e) => e.file === file && e.text.test(line));

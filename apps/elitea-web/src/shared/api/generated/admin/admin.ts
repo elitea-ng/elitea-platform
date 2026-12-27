@@ -12728,7 +12728,7 @@ export const getAssignUserModeRoleUrl = () => {
  * To take a role, DELETE it; to set the whole set at once, use
  * `set_admin_role` on /console/auth_users/administration.
  *
- * The role rules of /admin/auth_users apply: the caller holds every
+ * The role rules of /console/auth_users apply: the caller holds every
  * permission of the role (`role_permission_not_held`); granting
  * `super_admin` requires `admin.auth.users.super_admin`; a role marked
  * unassignable is given to nobody; a caller who is not a global
@@ -43233,7 +43233,7 @@ export const getUpdateUserProjectPermissionsUrl = (
  * whole permission set, so anything absent from it is revoked. The MATRIX
  * shape revokes only within the permission rows it carries, so a filtered
  * or paged view of the matrix cannot silently revoke what it never showed
- * — the same rule the /admin/permissions PUT applies to the identical
+ * — the same rule the /console/permissions PUT applies to the identical
  * body.
  *
  * A role name that any target project does not define is a 400 unless
