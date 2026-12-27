@@ -218,7 +218,7 @@ func TestAProviderIsCreatedWithAKeyByAPersonWithoutTheVaultPermission(t *testing
 		t.Fatalf("the facts do not see the price: %+v %v", price, err)
 	}
 	// A person without the permission is refused by the route's own gate.
-	e.agent = e.agentOf(e.adminMCPFixture.user("nobody@autotest.local"))
+	e.agent = e.agentOf(e.user("nobody@autotest.local"))
 	if status, _ := e.call(http.MethodPost, "/api/v2/admin/gateway/providers", nil, map[string]any{
 		"elitea_title": "e2e refused", "type": "vllm", "data": map[string]any{"api_base": "https://llm.example.org/v1"},
 	}); status != http.StatusForbidden {
