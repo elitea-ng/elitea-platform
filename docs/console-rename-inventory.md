@@ -335,7 +335,7 @@ Recommendations for the paths where the word is not a plain segment
 | `/auth/token/admin_scopes`, `/auth/token/{token_id}/admin_scopes` | Keep | They name the database column `admin_scopes` (migration 0265) and the body field of the same name. The word is not an `admin` segment, so gate 1 passes. |
 | `/admin/scim_group_bindings/administration/administration_roles` | `/console/scim_group_bindings/console/administration_roles` | `administration_roles` names the kind of role; kept (script KEEP list). |
 | `/elitea_core/admin/administration` | `/elitea_core/console/console`, or remove the route | It is the service-descriptor listing (`ServiceDescriptors`). No call in web, mobile, CLI or the tree found. Whether anything outside calls it is **not verified**; an unused route should go. |
-| `/admin/console`, `/admin/console/items/{item_id}` | `/console/console`, `/console/console/items/{item_id}` | It stutters, but a different name is a second decision with no gain; the operation ids stay. A later rename of `console` to `capabilities` is cheap if wanted. |
+| `/admin/console`, `/admin/console/items/{item_id}` | `/console/capabilities`, `/console/capabilities/items/{item_id}` (override in the script; decided, D2) | The plain rule would give `/console/console`; the owner chose `capabilities`. The operation ids stay. |
 | `/admin/system_info/prompt_lib`, `/admin/plugin_config_values/prompt_lib/resources`, `/admin/users/default/{id}`, `/admin/roles/default/{id}` | Mechanical: `/console/...` | Called by users of the app. A neutral home would be nicer but is a design change; do it later if wanted. |
 | `/mcp/admin` | `/mcp/console` | Owner decision. Discovery document and audience follow (section 4.6). |
 | `/admin/app/` | `/console/` | Owner decision. Not under `/api/v2`. |
@@ -592,12 +592,14 @@ counts of this document are what the script must reduce to zero.
 - The rule "path values `console`" also reaches 21 routes with `{mode}` or
   `{scope}`, which `v2.yaml` does not show.
 
-## 8. Decisions for the owner, with a recommendation
+## 8. Decisions of the owner (decided 2026-12-27)
+
+All decided: D1 and D3 to D10 as recommended; D2 changed (`/console/capabilities`). The third column is the original recommendation.
 
 | # | Question | Recommendation |
 | --- | --- | --- |
 | D1 | The URL value of `{mode}` and `{scope}` becomes `console`; the old value `administration` is refused on those routes. | Yes: one mapping helper, a test per route. Otherwise the old value would keep working under the new prefix. |
-| D2 | `/admin/console` becomes `/console/console`. | Accept the stutter; a rename to `capabilities` can follow. |
+| D2 | `/admin/console` becomes `/console/capabilities`. | **Decided by the owner (2026-12-27).** |
 | D3 | Read old audit routes (90 days) through a translation in the role suggestion. | Yes. It answers no request and can be removed after 90 days. Without it the suggestion is weaker for 90 days. |
 | D4 | The neutral client path. | `GET /security_signals/{signal_id}` in a 2.x minor, released before the rename. |
 | D5 | Rename the spec tag `admin` (206 operations; directory `generated/admin/`; 146 importers)? | Not in story 3; do it in story 8 with the other names. |

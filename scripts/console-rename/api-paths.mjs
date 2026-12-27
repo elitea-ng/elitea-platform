@@ -56,6 +56,14 @@ export const KEEP = new Map([
 // Paths where the plain rule is not the recommendation. Old path -> [new path, reason].
 export const OVERRIDES = new Map([
   [
+    '/admin/console',
+    ['/console/capabilities', 'owner decision D2: the document of what the caller may do; avoids /console/console'],
+  ],
+  [
+    '/admin/console/items/{item_id}',
+    ['/console/capabilities/items/{item_id}', 'follows /admin/console (D2)'],
+  ],
+  [
     '/elitea_core/admin_published_agents/administration',
     ['/elitea_core/published_agents/console', 'the resource name loses its prefix; the shape is <resource>/<mode> like its neighbours'],
   ],

@@ -63,8 +63,8 @@ Spec paths with an `admin` segment: 152. Spec paths with the mode value `adminis
 | `/admin/connector_requests/{request_id}` | `/console/connector_requests/{request_id}` | GET | spec | admin |  |
 | `/admin/connector_requests/{request_id}/approve` | `/console/connector_requests/{request_id}/approve` | POST | spec | admin |  |
 | `/admin/connector_requests/{request_id}/reject` | `/console/connector_requests/{request_id}/reject` | POST | spec | admin |  |
-| `/admin/console` | `/console/console` | GET | spec | admin |  |
-| `/admin/console/items/{item_id}` | `/console/console/items/{item_id}` | GET | spec | admin |  |
+| `/admin/console` | `/console/capabilities` | GET | spec | special | override: owner decision D2: the document of what the caller may do; avoids /console/console |
+| `/admin/console/items/{item_id}` | `/console/capabilities/items/{item_id}` | GET | spec | special | override: follows /admin/console (D2) |
 | `/admin/credential_governance` | `/console/credential_governance` | GET | spec | admin |  |
 | `/admin/credential_governance/changes` | `/console/credential_governance/changes` | GET POST | spec | admin |  |
 | `/admin/credential_governance/changes/{id}:cancel` | `/console/credential_governance/changes/{id}:cancel` | POST | spec | admin |  |
