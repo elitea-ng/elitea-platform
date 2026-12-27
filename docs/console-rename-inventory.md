@@ -499,7 +499,7 @@ has a test for each:
 | T5 | The audit export after the upgrade: old rows keep `/api/v2/admin/...`, new rows carry the new route; the role suggestion reads old and new routes for 90 days (4.7). | Hash chain rows cannot change. |
 | T6 | The values file of an 8.x installation (the chart renders `ADMIN_UI_STATIC_DIR` and the console variables) renders and starts without a change. | 8.x installations upgrade with their own values. |
 | T7 | A client at contract 2.0 (9.0.1 app) connects: discovery is accepted, every operation it uses answers, the signal detail page is the one exception. | Item 1 above. |
-| T8 | A client older than contract 2 (8.x app) is refused by discovery as today, with the update message. | Not changed by the rename; keeps the claim honest. |
+| T8 | A client older than contract 2 (8.x app) is refused by discovery as today, with the update message. | Not changed by the rename; the refusal itself is not verified here. |
 
 ### `apply.mjs` (written with step E; `scripts/console-rename/apply.mjs`, tested in `scripts/ci/console-rename.test.mjs`)
 
