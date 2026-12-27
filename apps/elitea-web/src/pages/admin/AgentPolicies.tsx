@@ -80,6 +80,33 @@ function groupIdOf(section: AdminConfigSection, known: ReadonlySet<string>): str
   return word !== undefined && known.has(word) ? word : OTHER_GROUP;
 }
 
+/**
+ * Scrolls to a section and keeps it there while the sections above it fill in
+ * their values and grow (they load one by one), until the person scrolls or
+ * three seconds have passed. Returns the stop.
+ */
+function keepInView(id: string): () => void {
+  let stopped = false;
+  const reveal = (): void => {
+    if (stopped) return;
+    document.getElementById(id)?.scrollIntoView?.({ block: 'start' });
+  };
+  reveal();
+  const body = document.getElementById(id)?.parentElement;
+  if (body === null || body === undefined || typeof ResizeObserver === 'undefined') return () => undefined;
+  const observer = new ResizeObserver(reveal);
+  observer.observe(body);
+  const stop = (): void => {
+    stopped = true;
+    observer.disconnect();
+    window.clearTimeout(timer);
+    for (const type of ['wheel', 'touchstart', 'keydown', 'pointerdown']) window.removeEventListener(type, stop, true);
+  };
+  const timer = window.setTimeout(stop, 3000);
+  for (const type of ['wheel', 'touchstart', 'keydown', 'pointerdown']) window.addEventListener(type, stop, { capture: true, once: true });
+  return stop;
+}
+
 type PolicyGroups = ReturnType<typeof groupPolicySections>;
 
 /** The tab that is open: the one a link names, else the one in the address, else the first. */
@@ -101,7 +128,7 @@ function useOpenTab(sections: readonly AdminConfigSection[], groups: PolicyGroup
   useEffect(() => {
     if (anchor === '' || anchorGroup !== shown || scrolledTo.current === anchor) return;
     scrolledTo.current = anchor;
-    document.getElementById(`admin-section-${anchor}`)?.scrollIntoView?.({ block: 'start' });
+    return keepInView(`admin-section-${anchor}`);
   }, [anchor, anchorGroup, shown]);
   return { selected, clearAnchor: () => setAnchor('') };
 }

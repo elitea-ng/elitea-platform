@@ -198,6 +198,8 @@ interface AdminVisualRoute {
   readonly path: string;
   /** A landmark a loading state cannot render. Measured, never chosen. */
   readonly landmark: (page: Page) => Locator;
+  /** The landmark must be in the first screen: the address scrolls to it, and the picture shows it. */
+  readonly inView?: boolean;
   /** Also capture a light-scheme variant. */
   readonly light?: boolean;
   /** Regions of this page only that move between two runs of the same code. */
@@ -442,6 +444,7 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     path: '/admin/app/models/circuit-breaker',
     // The circuit breaker is one table of rules by risk tier, under Limits (#4788).
     landmark: (page) => page.getByRole('table', { name: 'Limits by risk tier' }),
+    inView: true,
     light: true,
   },
   {
@@ -719,6 +722,7 @@ for (const route of ADMIN_ROUTES) {
     await page.goto(BASE_URL + route.path, { waitUntil: 'domcontentloaded' });
     await adminShellSettled(page);
     await expect(route.landmark(page).first()).toBeVisible({ timeout: 20_000 });
+    if (route.inView === true) await expect(route.landmark(page).first()).toBeInViewport({ timeout: 10_000 });
     await noProgressBar(page);
     await settle(page);
 
@@ -784,6 +788,7 @@ for (const route of ADMIN_ROUTES.filter((r) => r.light)) {
     await adminShellSettled(page);
     await useLightScheme(page);
     await expect(route.landmark(page).first()).toBeVisible({ timeout: 20_000 });
+    if (route.inView === true) await expect(route.landmark(page).first()).toBeInViewport({ timeout: 10_000 });
     // Re-asserted after the landmark rather than only after the click: a
     // re-render that reset the scheme would otherwise produce a second dark
     // baseline under a light name, and it would look correct.

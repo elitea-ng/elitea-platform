@@ -80,9 +80,11 @@ export function ChoiceListField({ field, value, disabled, onChange }: ChoiceProp
   const held = new Set(Array.isArray(value) ? value : []);
   const locked = field.enum_locked ?? {};
   const idBase = useId();
+  const reasonId = (option: string): string => `${idBase}-${option}`;
+  const gone = leftOver(field, value);
   return (
-    <Box component="fieldset" sx={{ border: 0, padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '0.375rem' }}>
-      <Typography variant="headingSmall" component="legend">
+    <Box component="fieldset" sx={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.375rem' }}>
+      <Typography variant="headingSmall" component="legend" sx={{ padding: 0 }}>
         {fieldLabel(field)}
       </Typography>
       {field.description === undefined || field.description === '' ? null : (
@@ -93,56 +95,63 @@ export function ChoiceListField({ field, value, disabled, onChange }: ChoiceProp
       <FormGroup sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(12rem, 1fr))' }}>
         {(field.items?.enum ?? []).map((option) => {
           const reason = locked[option];
-          const reasonId = `${idBase}-${option}`;
           return (
-            <Box key={option}>
-              <FormControlLabel
-                control={
-                  <BaseCheckbox
-                    size="small"
-                    checked={held.has(option) || reason !== undefined}
-                    disabled={disabled || reason !== undefined}
-                    slotProps={reason === undefined ? undefined : { input: { 'aria-describedby': reasonId } }}
-                    onChange={(event) => {
-                      onChange(field.key, chosenOptions(field, value, option, event.target.checked));
-                    }}
-                  />
-                }
-                label={choiceLabel(field, option)}
-              />
-              {reason === undefined ? null : (
-                <Typography id={reasonId} variant="bodySmall" color="text.secondary" component="div" sx={{ paddingLeft: 4 }}>
-                  {reason}
-                </Typography>
-              )}
-            </Box>
-          );
-        })}
-        {leftOver(field, value).map((entry) => (
-          <Box key={entry}>
             <FormControlLabel
+              key={option}
+              sx={rowSx}
               control={
                 <BaseCheckbox
                   size="small"
-                  checked
-                  disabled={disabled}
-                  slotProps={{ input: { 'aria-describedby': `${idBase}-gone-${entry}` } }}
+                  sx={boxSx}
+                  checked={held.has(option) || reason !== undefined}
+                  disabled={disabled || reason !== undefined}
+                  slotProps={reason === undefined ? undefined : { input: { 'aria-describedby': reasonId(option) } }}
                   onChange={(event) => {
-                    onChange(field.key, chosenOptions(field, value, entry, event.target.checked));
+                    onChange(field.key, chosenOptions(field, value, option, event.target.checked));
                   }}
                 />
               }
-              label={entry}
+              label={choiceLabel(field, option)}
             />
-            <Typography id={`${idBase}-gone-${entry}`} variant="bodySmall" color="text.secondary" component="div" sx={{ paddingLeft: 4 }}>
-              {t('pages.admin.configuration.choice.notOffered', 'Not offered any more')}
-            </Typography>
-          </Box>
+          );
+        })}
+        {gone.map((entry) => (
+          <FormControlLabel
+            key={entry}
+            sx={rowSx}
+            control={
+              <BaseCheckbox
+                size="small"
+                sx={boxSx}
+                checked
+                disabled={disabled}
+                slotProps={{ input: { 'aria-describedby': reasonId(`gone-${entry}`) } }}
+                onChange={(event) => {
+                  onChange(field.key, chosenOptions(field, value, entry, event.target.checked));
+                }}
+              />
+            }
+            label={entry}
+          />
         ))}
       </FormGroup>
+      {Object.entries(locked).map(([option, reason]) => (
+        <Typography key={option} id={reasonId(option)} variant="bodySmall" color="text.secondary" component="div">
+          {reason}
+        </Typography>
+      ))}
+      {gone.map((entry) => (
+        <Typography key={entry} id={reasonId(`gone-${entry}`)} variant="bodySmall" color="text.secondary" component="div">
+          {entry}: {t('pages.admin.configuration.choice.notOffered', 'Not offered any more')}
+        </Typography>
+      ))}
     </Box>
   );
 }
+
+/** One left edge for the title, the boxes and the text: no outdent, no padding in front of a box. */
+const rowSx = { marginLeft: 0, marginRight: 0 } as const;
+const boxSx = { paddingLeft: 0 } as const;
 
 const UNIT_AT_END = /\s*\(([^()]+)\)\s*$/;
 
@@ -155,24 +164,34 @@ export function splitUnit(label: string): { readonly name: string; readonly unit
 
 export function NumberField({ field, value, disabled, onChange }: ChoiceProps) {
   const { name, unit } = splitUnit(fieldLabel(field));
+  const helpId = useId();
+  const help = field.description === undefined || field.description === '' ? undefined : field.description;
+  // The box stays as wide as its digits; the help takes the width of the text around it.
   return (
-    <TextField
-      size="small"
-      type="number"
-      label={name}
-      helperText={field.description}
-      value={typeof value === 'number' ? String(value) : ''}
-      disabled={disabled}
-      onChange={(event) => {
-        const text = event.target.value;
-        // An empty box is `null`, never `0`. `Number('')` is 0, and a budget or
-        // a project id silently becoming zero is a value a form must not invent.
-        onChange(field.key, text === '' ? null : Number(text));
-      }}
-      slotProps={
-        unit === undefined ? undefined : { input: { endAdornment: <InputAdornment position="end">{unit}</InputAdornment> } }
-      }
-      sx={{ maxWidth: unit === undefined ? '10rem' : '14rem' }}
-    />
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.375rem', minWidth: 0 }}>
+      <TextField
+        size="small"
+        type="number"
+        label={name}
+        value={typeof value === 'number' ? String(value) : ''}
+        disabled={disabled}
+        onChange={(event) => {
+          const text = event.target.value;
+          // An empty box is `null`, never `0`. `Number('')` is 0, and a budget or
+          // a project id silently becoming zero is a value a form must not invent.
+          onChange(field.key, text === '' ? null : Number(text));
+        }}
+        slotProps={{
+          htmlInput: { 'aria-describedby': help === undefined ? undefined : helpId },
+          ...(unit === undefined ? {} : { input: { endAdornment: <InputAdornment position="end">{unit}</InputAdornment> } }),
+        }}
+        sx={{ width: unit === undefined ? '10rem' : '14rem', maxWidth: '100%' }}
+      />
+      {help === undefined ? null : (
+        <Typography id={helpId} variant="bodySmall" color="text.secondary" component="div">
+          {help}
+        </Typography>
+      )}
+    </Box>
   );
 }

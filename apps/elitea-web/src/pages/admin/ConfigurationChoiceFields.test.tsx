@@ -10,8 +10,8 @@ import userEvent from '@testing-library/user-event';
 
 import { renderWithQueryAndTheme } from '@/test/renderWithQueryAndTheme';
 
-import { ConfigurationSectionForm, fieldsWithGroupTitles } from './ConfigurationSectionForm';
-import { ChoiceListField, chosenOptions, choiceLabel, splitUnit } from './ConfigurationChoiceFields';
+import { blocksOf, ConfigurationSectionForm, fieldsWithGroupTitles } from './ConfigurationSectionForm';
+import { ChoiceListField, chosenOptions, NumberField, choiceLabel, splitUnit } from './ConfigurationChoiceFields';
 import type { AdminConfigField } from './api/adminConfigurationApi';
 import { widgetFor } from './configurationFields';
 
@@ -168,7 +168,7 @@ describe('a stored entry the closed set no longer offers', () => {
     );
     const old = screen.getByRole('checkbox', { name: 'old_kind' });
     expect(old).toBeChecked();
-    expect(old).toHaveAccessibleDescription('Not offered any more');
+    expect(old).toHaveAccessibleDescription('old_kind: Not offered any more');
     await userEvent.click(screen.getByRole('checkbox', { name: 'Payment' }));
     expect(changes.at(-1)).toEqual(['platform', 'payment', 'old_kind']);
     await userEvent.click(old);
@@ -178,5 +178,27 @@ describe('a stored entry the closed set no longer offers', () => {
   it('gives the locked entry its reason as a description', () => {
     render(<ChoiceListField field={field} value={[]} disabled={false} onChange={() => undefined} />);
     expect(screen.getByRole('checkbox', { name: 'Platform' })).toHaveAccessibleDescription('Always on.');
+  });
+});
+
+describe('number fields of one group', () => {
+  const num = (key: string, group: string): AdminConfigField => ({ key, type: 'integer', title: key, group });
+
+  it('stand side by side as one block, and a new group title starts a new block', () => {
+    const entries = fieldsWithGroupTitles([num('a', 'One'), num('b', 'One'), num('c', 'One'), num('d', 'Two'), num('e', 'Two'), num('f', 'Two')]);
+    const blocks = blocksOf(entries);
+    expect(blocks.map((block) => block.fields.map((entry) => entry.key))).toEqual([['a', 'b', 'c'], ['d', 'e', 'f']]);
+    expect(blocks.every((block) => block.numbers)).toBe(true);
+  });
+
+  it('keep a text field out of the run', () => {
+    const text: AdminConfigField = { key: 't', type: 'string', title: 't' };
+    const blocks = blocksOf(fieldsWithGroupTitles([{ key: 'a', type: 'integer', title: 'a' }, text, { key: 'b', type: 'integer', title: 'b' }]));
+    expect(blocks.map((block) => block.numbers)).toEqual([true, false, true]);
+  });
+
+  it('give the help the width of the text, not of the small box', () => {
+    render(<NumberField field={{ key: 'n', type: 'integer', title: 'Longest run (seconds)', description: 'Stops a run after this long.' }} value={60} disabled={false} onChange={() => undefined} />);
+    expect(screen.getByRole('spinbutton', { name: 'Longest run' })).toHaveAccessibleDescription('Stops a run after this long.');
   });
 });

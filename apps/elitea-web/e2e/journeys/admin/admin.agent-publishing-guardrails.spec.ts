@@ -133,7 +133,7 @@ async function openFeatures(page: Page): Promise<void> {
   // Agent Publishing is a setting of the Agent rules page (#4788).
   const response = await page.goto(BASE_URL + '/admin/app/agent-policies?tab=content', { waitUntil: 'domcontentloaded' });
   expect(response?.status(), 'the admin SPA must serve the Agent rules route, not 404').toBeLessThan(400);
-  await expect(page.getByRole('switch', { name: 'Block publishing' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('admin-section-agent_publishing').getByRole('switch', { name: 'Block publishing' })).toBeVisible({ timeout: 15_000 });
 }
 
 adminTest.afterEach(async ({ request }) => {
@@ -159,7 +159,7 @@ adminTest(
       await restoreAgentPublishing(request);
       await openFeatures(page);
 
-      const toggle = page.getByRole('switch', { name: 'Block publishing' });
+      const toggle = page.getByTestId('admin-section-agent_publishing').getByRole('switch', { name: 'Block publishing' });
       await expect(toggle).toBeVisible();
       await expect(toggle, 'the default-restored state is OFF').not.toBeChecked();
       await expect(page.getByTestId('admin-config-list-publish_whitelist_project_ids')).toHaveCount(0);
@@ -183,7 +183,7 @@ adminTest(
       try {
         await restoreAgentPublishing(request);
         await openFeatures(page);
-        await page.getByRole('switch', { name: 'Block publishing' }).click();
+        await page.getByTestId('admin-section-agent_publishing').getByRole('switch', { name: 'Block publishing' }).click();
 
         const editor = page.getByTestId('admin-config-list-publish_whitelist_project_ids');
         await expect(editor).toBeVisible();
@@ -321,7 +321,7 @@ adminTest(
         expect(saved.status, saved.body).toBe(200);
 
         await openFeatures(page);
-        await expect(page.getByRole('switch', { name: 'Block publishing' })).toBeChecked();
+        await expect(page.getByTestId('admin-section-agent_publishing').getByRole('switch', { name: 'Block publishing' })).toBeChecked();
         // F5/ELITEA-0016: the row editor is gone — `ProjectListEditor`'s
         // Autocomplete renders one chip per stored id (its real name when the
         // admin projects listing resolves it, else `Project {id}` — either
@@ -336,7 +336,7 @@ adminTest(
         // amount to: a fresh load of the same server-stored section.
         await page.reload({ waitUntil: 'domcontentloaded' });
         await openFeatures(page);
-        await expect(page.getByRole('switch', { name: 'Block publishing' })).toBeChecked();
+        await expect(page.getByTestId('admin-section-agent_publishing').getByRole('switch', { name: 'Block publishing' })).toBeChecked();
         await expect(editor.locator('.MuiChip-root')).toHaveCount(2);
       } finally {
         await restoreAgentPublishing(request);

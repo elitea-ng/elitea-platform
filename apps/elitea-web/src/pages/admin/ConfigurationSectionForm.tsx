@@ -314,6 +314,35 @@ function firstOfTable(fields: readonly AdminConfigField[], name: string): string
   return fields.find((field) => field.table?.name === name)?.key;
 }
 
+interface FieldBlock {
+  readonly title: string | undefined;
+  readonly fields: AdminConfigField[];
+  /** A run of number fields of one group: drawn side by side, one per row when narrow. */
+  readonly numbers: boolean;
+}
+
+/** The fields in the order they come, with each run of number fields of a group together. */
+export function blocksOf(
+  entries: readonly { readonly field: AdminConfigField; readonly title: string | undefined }[],
+): readonly FieldBlock[] {
+  const blocks: FieldBlock[] = [];
+  for (const { field, title } of entries) {
+    const numeric = field.table === undefined && widgetFor(field) === 'number';
+    const last = blocks.at(-1);
+    if (numeric && title === undefined && last?.numbers === true) last.fields.push(field);
+    else blocks.push({ title, fields: [field], numbers: numeric });
+  }
+  return blocks;
+}
+
+const numbersSx = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 14rem), 1fr))',
+  columnGap: 3,
+  rowGap: 3,
+  alignItems: 'start',
+} as const;
+
 export function ConfigurationSectionForm({
   fields,
   values,
@@ -328,27 +357,33 @@ export function ConfigurationSectionForm({
   const visible = fields.filter((field) => isFieldVisible(field, values));
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-      {fieldsWithGroupTitles(visible).map(({ field, title }) =>
-        field.table !== undefined && field.key !== firstOfTable(visible, field.table.name) ? null : (
-          <Box key={field.key} sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-            {title === undefined ? null : (
+      {blocksOf(fieldsWithGroupTitles(visible)).map((block) => {
+        const first = block.fields[0] as AdminConfigField;
+        if (first.table !== undefined && first.key !== firstOfTable(visible, first.table.name)) return null;
+        return (
+          <Box key={first.key} sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            {block.title === undefined ? null : (
               <Typography variant="headingSmall" component="h3" sx={{ marginTop: 1 }}>
-                {title}
+                {block.title}
               </Typography>
             )}
-            {field.table === undefined ? (
-              <FieldRow field={field} value={values[field.key]} disabled={disabled} onChange={onChange} />
-            ) : (
+            {first.table !== undefined ? (
               <ConfigurationTable
-                fields={visible.filter((entry) => entry.table?.name === field.table?.name)}
+                fields={visible.filter((entry) => entry.table?.name === first.table?.name)}
                 values={values}
                 disabled={disabled}
                 onChange={onChange}
               />
+            ) : (
+              <Box sx={block.numbers ? numbersSx : undefined}>
+                {block.fields.map((field) => (
+                  <FieldRow key={field.key} field={field} value={values[field.key]} disabled={disabled} onChange={onChange} />
+                ))}
+              </Box>
             )}
           </Box>
-        ),
-      )}
+        );
+      })}
     </Box>
   );
 }

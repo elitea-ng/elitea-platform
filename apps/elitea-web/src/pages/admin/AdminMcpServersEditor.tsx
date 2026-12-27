@@ -184,7 +184,7 @@ function McpServersEditor() {
       <Typography variant="bodySmall" color="text.secondary">
         {t(
           'pages.admin.mcpServers.description',
-          'MCP servers offered to every project as ready-made toolkits. Each client secret is sealed in the platform vault and is never returned by any endpoint.',
+          'MCP servers offered to every project as ready-made toolkits. Each client secret is stored encrypted and is never shown again.',
         )}
       </Typography>
 

@@ -137,6 +137,36 @@ describe('the Agent rules page', () => {
     window.location.hash = '';
   });
 
+  it('keeps a linked section in view while the page above it grows, and stops when the person scrolls', async () => {
+    serve(POLICIES);
+    window.location.hash = '#skill_publishing';
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    let grow: () => void = () => undefined;
+    const original = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(callback: () => void) {
+        grow = callback;
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    } as unknown as typeof ResizeObserver;
+    try {
+      await renderAdminRouteAt(<AdminAgentPolicies />, '/agent-policies');
+      await waitFor(() => expect(scrolled).toHaveBeenCalled());
+      const before = scrolled.mock.calls.length;
+      grow();
+      expect(scrolled.mock.calls.length).toBe(before + 1);
+      window.dispatchEvent(new Event('wheel'));
+      grow();
+      expect(scrolled.mock.calls.length).toBe(before + 1);
+    } finally {
+      globalThis.ResizeObserver = original;
+      window.location.hash = '';
+    }
+  });
+
   it('shows the server reason for a withheld section and no control for it', async () => {
     serve(POLICIES);
     await renderAdminRouteAt(<AdminAgentPolicies />, '/agent-policies?tab=runtime');

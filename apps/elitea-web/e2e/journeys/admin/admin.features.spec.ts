@@ -197,7 +197,7 @@ async function openSection(page: Page, name: string): Promise<void> {
     await page.goto(BASE_URL + place.path + (place.tab === undefined ? '' : `?tab=${place.tab}`), { waitUntil: 'domcontentloaded' });
   }
   if (place.path === '/admin/app/configuration') {
-    await page.getByRole('button', { name: new RegExp(name) }).click();
+    await page.getByRole('button', { name: new RegExp(name, 'i') }).click();
   }
   await expect(page.getByTestId(`admin-section-${place.id}`)).toBeVisible({ timeout: 20_000 });
 }
@@ -572,7 +572,7 @@ adminTest(
 adminTest('J36c: blocking publishing is enforced by the publish endpoint', async ({ page }) => {
   await openFeatures(page);
   await openSection(page, 'Agent publishing');
-  await expect(page.getByRole('switch', { name: 'Block publishing' })).toBeVisible();
+  await expect(page.getByTestId('admin-section-agent_publishing').getByRole('switch', { name: 'Block publishing' })).toBeVisible();
 
   await withPlatformFlags(async () => {
     try {
@@ -853,7 +853,7 @@ adminTest(
 async function openConfigurationForResources(page: Page): Promise<void> {
   const response = await page.goto(BASE_URL + '/admin/app/configuration', { waitUntil: 'domcontentloaded' });
   expect(response?.status(), 'the admin SPA must serve the configuration route, not 404').toBeLessThan(400);
-  await expect(page.getByRole('button', { name: /Help Center/ })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: /Help center/i })).toBeVisible({ timeout: 20_000 });
 }
 
 /* ── the Help Center round trip, moved here with its section (now Configuration) ───────────── */
@@ -1083,7 +1083,10 @@ adminTest(
     // write is accepted rather than refused.
     await openSection(page, 'Skill publishing');
     await expect(page.getByTestId('admin-section-skill_publishing').getByTestId('admin-configuration-unavailable')).toHaveCount(0);
-    await expect(saveOf(page, 'skill_publishing')).toBeVisible();
+    // Save shows only once something has changed, so the form itself is the proof of a live section.
+    await expect(
+      page.getByTestId('admin-section-skill_publishing').getByRole('switch', { name: 'Block publishing' }),
+    ).toBeVisible();
     const accepted = await putValues(page, 'skill_publishing', {
       is_skill_publish_blocked: false,
     });
