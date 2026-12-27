@@ -49,6 +49,9 @@ func TestRoutesPreserveExactFormSurfaceAndMethods(t *testing.T) {
 		FormReauthenticatePath: {
 			http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodPost,
 		},
+		FormFreshPath: {
+			http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodPost,
+		},
 	}
 	if len(observed) != len(expected) {
 		t.Fatalf("routes = %v, want %v", observed, expected)

@@ -19,6 +19,7 @@ import (
 
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browserflow"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/freshauth"
 )
 
 // The browser authentication URLs, relative to BasePath: `/auth/login`,
@@ -116,8 +117,14 @@ type Handler struct {
 	loginTemplate       *template.Template
 	// reauthenticateTemplate is the password prompt (reauthenticate.go).
 	reauthenticateTemplate *template.Template
-	brand                  BrandSource
-	disclosure             *disclosureNotice
+	// freshTemplate is the prompt of the fresh sign-in (fresh.go); fresh and
+	// freshUsers are its primitive and its account lookup, set by
+	// WithFreshSignIn.
+	freshTemplate *template.Template
+	fresh         *freshauth.Service
+	freshUsers    FreshUsers
+	brand         BrandSource
+	disclosure    *disclosureNotice
 }
 
 func NewHandler(
@@ -155,7 +162,12 @@ func NewHandler(
 	if err != nil {
 		return nil, ErrInvalidHandlerConfiguration
 	}
+	freshTemplate, err := parseAuthPage("fresh.html", freshTemplateSource)
+	if err != nil {
+		return nil, ErrInvalidHandlerConfiguration
+	}
 	return &Handler{
+		freshTemplate:          freshTemplate,
 		flow:                   flow,
 		form:                   form,
 		attempts:               attempts,
@@ -189,6 +201,10 @@ func (h *Handler) registerRoutes(router chi.Router) {
 	router.MethodFunc(http.MethodHead, FormReauthenticatePath, head(h.renderReauthenticate))
 	router.MethodFunc(http.MethodPost, FormReauthenticatePath, h.submitReauthenticate)
 	router.MethodFunc(http.MethodOptions, FormReauthenticatePath, options("GET, HEAD, POST, OPTIONS"))
+	router.MethodFunc(http.MethodGet, FormFreshPath, h.renderFresh)
+	router.MethodFunc(http.MethodHead, FormFreshPath, head(h.renderFresh))
+	router.MethodFunc(http.MethodPost, FormFreshPath, h.submitFresh)
+	router.MethodFunc(http.MethodOptions, FormFreshPath, options("GET, HEAD, POST, OPTIONS"))
 }
 
 // FormPaths are every route of the Form router (Handler.Routes), relative to
@@ -198,7 +214,7 @@ func (h *Handler) registerRoutes(router chi.Router) {
 // check, and its only output was the X-Auth-* identity projection that no
 // edge consumes (#1359).
 func FormPaths() []string {
-	return []string{LoginPath, LogoutPath, FormLoginPath, FormAuthorizePath, FormLogoutPath, FormReauthenticatePath}
+	return []string{LoginPath, LogoutPath, FormLoginPath, FormAuthorizePath, FormLogoutPath, FormReauthenticatePath, FormFreshPath}
 }
 
 func (h *Handler) registerReadRoute(router chi.Router, path string, handler http.HandlerFunc) {

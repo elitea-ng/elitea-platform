@@ -20,12 +20,14 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	v2auth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/freshauth"
 )
 
 // ssoBrowserPaths names the routes of the single sign-on plane.
 type ssoBrowserPaths struct {
 	Login, Continue, Logout, Info, FormLogout    string
 	OIDCLogin, OIDCCallback, OIDCLogout          string
+	OIDCFresh, SAMLFresh                         string
 	SAMLMetadata, SAMLLogin, SAMLACS, SAMLLogout string
 }
 
@@ -38,6 +40,8 @@ var ssoPaths = ssoBrowserPaths{
 	OIDCLogin:    v2auth.OIDCLoginPath,
 	OIDCCallback: v2auth.OIDCCallbackPath,
 	OIDCLogout:   browserauth.BasePath + "/oidc/logout",
+	OIDCFresh:    freshauth.OIDCPath,
+	SAMLFresh:    freshauth.SAMLPath,
 	SAMLMetadata: v2auth.SAMLMetadataPath,
 	SAMLLogin:    v2auth.SAMLLoginPath,
 	SAMLACS:      v2auth.SAMLACSPath,
@@ -67,6 +71,9 @@ func mountSSOBrowserRoutes(
 	if oidc != nil {
 		r.Get(paths.OIDCLogin, oidc.Login)
 		r.Get(paths.OIDCCallback, oidc.Callback)
+		// The fresh sign-in of the administration MCP approval page
+		// (ADR-0064): a browser navigation, not part of the contract.
+		r.Get(paths.OIDCFresh, oidc.FreshLogin)
 	}
 	r.Get(paths.OIDCLogout, session.Logout)
 	// SAML 2.0. Metadata and login are GET navigations, and the assertion
@@ -84,6 +91,7 @@ func mountSSOBrowserRoutes(
 		r.Get(paths.SAMLMetadata, saml.Metadata)
 		r.Get(paths.SAMLLogin, saml.Login)
 		r.Post(paths.SAMLACS, saml.ACS)
+		r.Get(paths.SAMLFresh, saml.FreshLogin)
 		r.Get(paths.SAMLLogout, session.Logout)
 	}
 }

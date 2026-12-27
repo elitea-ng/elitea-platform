@@ -31,8 +31,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 )
 
 // EnvironmentProviderKey is the provider key of the OIDC provider configured by
@@ -238,4 +240,67 @@ func RebindLinks(ctx context.Context, tx pgx.Tx, req RebindRequest) (int64, erro
 		return 0, fmt.Errorf("identityrepo: retire the old bindings: %w", err)
 	}
 	return tag.RowsAffected(), nil
+}
+
+// ErrNoLinkedAccount is a person who has no Form login that can sign in.
+var ErrNoLinkedAccount = errors.New("identityrepo: the person has no login that can sign in")
+
+// PersonCanSignIn reports whether the account exists, is not suspended and is
+// not the reserved break-glass account. It writes nothing.
+func PersonCanSignIn(
+	ctx context.Context, db interface {
+		QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	}, userID objectids.UserID,
+) (bool, error) {
+	var usable bool
+	err := db.QueryRow(ctx, `
+SELECT NOT (suspended OR lower(email) = $2)
+FROM auth_core__user WHERE id = $1`, userID, adminaccess.ReservedBreakGlassEmail).Scan(&usable)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("identityrepo: read whether a person can sign in: %w", err)
+	}
+	return usable, nil
+}
+
+// FormLoginOf answers the Form login of a person: the one login of theirs
+// that is not in a federated namespace. A person with no such login, with
+// more than one, who is suspended, or who is the reserved break-glass account
+// is ErrNoLinkedAccount: the password of one login cannot stand for the
+// person. It writes nothing, so it can serve a check of who is present
+// without being a sign-in.
+func FormLoginOf(
+	ctx context.Context, db interface {
+		Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	}, userID objectids.UserID,
+) (string, error) {
+	rows, err := db.Query(ctx, `
+SELECT provider.provider_ref
+FROM auth_core__user_provider AS provider
+JOIN auth_core__user AS owner ON owner.id = provider.user_id
+WHERE owner.id = $1 AND NOT (owner.suspended OR lower(owner.email) = $2)
+ORDER BY provider.provider_ref`, userID, adminaccess.ReservedBreakGlassEmail)
+	if err != nil {
+		return "", fmt.Errorf("identityrepo: read the logins of a person: %w", err)
+	}
+	defer rows.Close()
+	var logins []string
+	for rows.Next() {
+		var ref string
+		if err := rows.Scan(&ref); err != nil {
+			return "", fmt.Errorf("identityrepo: read the logins of a person: %w", err)
+		}
+		if ref != "" && !IsFederatedProviderRef(ref) {
+			logins = append(logins, ref)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return "", fmt.Errorf("identityrepo: read the logins of a person: %w", err)
+	}
+	if len(logins) != 1 {
+		return "", ErrNoLinkedAccount
+	}
+	return logins[0], nil
 }
