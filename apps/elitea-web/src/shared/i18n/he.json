@@ -11371,5 +11371,6 @@
   "pages.admin.toolkitTargets.tableLabel": "ערכות כלים ללא רשימה של יעדים מותרים",
   "pages.admin.toolkitTargets.title": "יעדים מותרים",
   "pages.admin.toolkitTargets.scope.setting": "נקבע תחת \"כללי סוכנים › Connector Catalogue › Toolkit Target Scope\".",
-  "pages.admin.toolkitTargets.show": "הצגת הדוח"
+  "pages.admin.toolkitTargets.show": "הצגת הדוח",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "ההרצה האחרונה נעצרה: יותר מדי הרצות של הטריגר הזה כבר ממתינות לאישור (too_many_waiting)."
 }

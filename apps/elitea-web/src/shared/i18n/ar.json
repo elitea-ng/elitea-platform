@@ -11371,5 +11371,6 @@
   "pages.admin.toolkitTargets.tableLabel": "مجموعات أدوات بلا قائمة بالأهداف المسموح بها",
   "pages.admin.toolkitTargets.title": "الأهداف المسموح بها",
   "pages.admin.toolkitTargets.scope.setting": "يُضبط من «قواعد الوكلاء › Connector Catalogue › Toolkit Target Scope».",
-  "pages.admin.toolkitTargets.show": "عرض التقرير"
+  "pages.admin.toolkitTargets.show": "عرض التقرير",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "أُوقف آخر تشغيل: عدد كبير جدًا من عمليات تشغيل هذا المُشغِّل ينتظر موافقة بالفعل (too_many_waiting)."
 }

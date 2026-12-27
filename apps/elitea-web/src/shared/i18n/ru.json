@@ -11371,5 +11371,6 @@
   "pages.admin.toolkitTargets.tableLabel": "Наборы инструментов без списка разрешённых целей",
   "pages.admin.toolkitTargets.title": "Разрешённые цели",
   "pages.admin.toolkitTargets.scope.setting": "Задаётся в разделе «Правила агентов › Connector Catalogue › Toolkit Target Scope».",
-  "pages.admin.toolkitTargets.show": "Показать отчёт"
+  "pages.admin.toolkitTargets.show": "Показать отчёт",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "Последний запуск остановлен: слишком много запусков этого триггера уже ждут одобрения (too_many_waiting)."
 }

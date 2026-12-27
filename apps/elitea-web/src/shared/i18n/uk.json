@@ -11371,5 +11371,6 @@
   "pages.admin.toolkitTargets.tableLabel": "Набори інструментів без списку дозволених цілей",
   "pages.admin.toolkitTargets.title": "Дозволені цілі",
   "pages.admin.toolkitTargets.scope.setting": "Задається в «Правила агентів › Connector Catalogue › Toolkit Target Scope».",
-  "pages.admin.toolkitTargets.show": "Показати звіт"
+  "pages.admin.toolkitTargets.show": "Показати звіт",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "Останній запуск зупинено: забагато запусків цього тригера вже очікують схвалення (too_many_waiting)."
 }

@@ -11371,5 +11371,6 @@
   "pages.admin.toolkitTargets.tableLabel": "Boîtes à outils sans liste de cibles autorisées",
   "pages.admin.toolkitTargets.title": "Cibles autorisées",
   "pages.admin.toolkitTargets.scope.setting": "Défini sous « Règles des agents › Connector Catalogue › Toolkit Target Scope ».",
-  "pages.admin.toolkitTargets.show": "Afficher le rapport"
+  "pages.admin.toolkitTargets.show": "Afficher le rapport",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "La dernière exécution a été arrêtée : trop d’exécutions de ce déclencheur attendent déjà une approbation (too_many_waiting)."
 }

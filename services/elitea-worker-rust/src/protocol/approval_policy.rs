@@ -1,11 +1,11 @@
 //! The command's approval policy (ADR-0041 decision 5, #1498).
 //!
-//! Main puts `WorkerCommandV1.approval_policy` (field 68) on a signed agent
-//! command once an administrator saved the platform configuration section
-//! `approval_policy`: the root agent's risk tier (its agent registry row) and
-//! the categories whose tools need an approval at that tier. Absent is no
-//! policy rule: only the platform's sensitive action tools ask, as before
-//! this release. An unknown tier or category, or a category named twice,
+//! Main puts `WorkerCommandV1.approval_policy` (field 68) on every signed
+//! agent command: the root agent's risk tier (its agent registry row) and
+//! the categories whose tools need an approval at that tier (the saved
+//! platform configuration section `approval_policy`, or the ADR defaults when
+//! it was never saved). Absent is no policy rule: only the platform's
+//! sensitive action tools ask, as a command of an earlier release. An unknown tier or category, or a category named twice,
 //! fails the command closed at verification: reading it as fewer approvals
 //! would weaken the policy.
 

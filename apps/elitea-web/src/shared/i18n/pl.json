@@ -11371,5 +11371,6 @@
   "pages.admin.toolkitTargets.tableLabel": "Zestawy narzędzi bez listy dozwolonych celów",
   "pages.admin.toolkitTargets.title": "Dozwolone cele",
   "pages.admin.toolkitTargets.scope.setting": "Ustawiane w „Reguły agentów › Connector Catalogue › Toolkit Target Scope”.",
-  "pages.admin.toolkitTargets.show": "Pokaż raport"
+  "pages.admin.toolkitTargets.show": "Pokaż raport",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "Ostatnie uruchomienie zostało zatrzymane: zbyt wiele uruchomień tego wyzwalacza już czeka na zatwierdzenie (too_many_waiting)."
 }

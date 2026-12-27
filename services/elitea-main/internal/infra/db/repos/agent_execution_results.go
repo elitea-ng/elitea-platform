@@ -812,7 +812,7 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 			return err
 		}
 		if staticApproval.ended() {
-			return finalizeStaticApprovalFailure(ctx, tx, messageGroupID, staticApproval.failureMessage())
+			return finalizeStaticApprovalFailure(ctx, tx, messageGroupID, staticApproval.failureMessage(), staticApproval.failureCode())
 		}
 		return nil
 	}
@@ -840,7 +840,7 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 				return err
 			}
 			return finalizeUnattendedApprovalFailure(ctx, tx, messageGroupID, pause.ThreadID, skills,
-				terminal.SkippedCapabilities, approval.failureMessage())
+				terminal.SkippedCapabilities, approval.failureMessage(), approval.failureCode())
 		}
 		rows, err := writer.FinalizeCurrentAgentMixedPause(ctx, sqlcgen.FinalizeCurrentAgentMixedPauseParams{
 			ThreadID: pause.ThreadID, HitlInterrupt: []byte(pause.Interrupt), HitlInterrupts: []byte(pause.Interrupts),
@@ -876,7 +876,7 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 				return err
 			}
 			return finalizeUnattendedApprovalFailure(ctx, tx, messageGroupID, pause.ThreadID, invokedSkills,
-				terminal.SkippedCapabilities, approval.failureMessage())
+				terminal.SkippedCapabilities, approval.failureMessage(), approval.failureCode())
 		}
 		rows, err := writer.FinalizeCurrentAgentHITLPause(
 			ctx,

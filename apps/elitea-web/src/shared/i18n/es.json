@@ -11371,5 +11371,6 @@
   "pages.admin.toolkitTargets.tableLabel": "Kits de herramientas sin lista de destinos permitidos",
   "pages.admin.toolkitTargets.title": "Destinos permitidos",
   "pages.admin.toolkitTargets.scope.setting": "Se define en «Reglas de agentes › Connector Catalogue › Toolkit Target Scope».",
-  "pages.admin.toolkitTargets.show": "Mostrar informe"
+  "pages.admin.toolkitTargets.show": "Mostrar informe",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "La última ejecución se detuvo: demasiadas ejecuciones de este disparador ya esperan una aprobación (too_many_waiting)."
 }

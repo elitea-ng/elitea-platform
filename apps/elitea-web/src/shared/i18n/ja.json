@@ -11371,5 +11371,6 @@
   "pages.admin.toolkitTargets.tableLabel": "許可されたターゲットのリストがないツールキット",
   "pages.admin.toolkitTargets.title": "許可されたターゲット",
   "pages.admin.toolkitTargets.scope.setting": "「エージェントのルール › Connector Catalogue › Toolkit Target Scope」で設定されます。",
-  "pages.admin.toolkitTargets.show": "レポートを表示"
+  "pages.admin.toolkitTargets.show": "レポートを表示",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "このトリガーの実行がすでに多数、承認待ちのため、前回の実行は停止されました (too_many_waiting)。"
 }

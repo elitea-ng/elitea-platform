@@ -11371,5 +11371,6 @@
   "pages.admin.toolkitTargets.tableLabel": "جعبه‌ابزارهای بدون فهرست هدف‌های مجاز",
   "pages.admin.toolkitTargets.title": "هدف‌های مجاز",
   "pages.admin.toolkitTargets.scope.setting": "در «قوانین عامل › Connector Catalogue › Toolkit Target Scope» تنظیم می‌شود.",
-  "pages.admin.toolkitTargets.show": "نمایش گزارش"
+  "pages.admin.toolkitTargets.show": "نمایش گزارش",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "آخرین اجرا متوقف شد: تعداد زیادی از اجراهای این محرک از قبل منتظر تأیید هستند (too_many_waiting)."
 }

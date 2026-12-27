@@ -17,7 +17,10 @@ import (
 // (through a per-replica cache) when it prepares an agent execution command
 // (WorkerCommandV1.approval_policy) and when a pipeline run starts.
 //
-// A key that is absent keeps the ADR default (approvalpolicy.DefaultPolicy).
+// A key that is absent keeps the ADR default (approvalpolicy.DefaultPolicy), so
+// a deployment where nobody saved the section runs the default policy. A tier
+// whose saved list is empty asks for nothing: that is the administrator's
+// choice and is kept.
 const SectionApprovalPolicy = "approval_policy"
 
 // Keys of SectionApprovalPolicy. Each tier has the key
@@ -30,14 +33,6 @@ const (
 // ApprovalPolicySettings is the section.
 type ApprovalPolicySettings struct {
 	Policy approvalpolicy.Policy
-	// Stored reports that the section has a stored value: an administrator
-	// saved it. Only then does Main send the policy (WorkerCommandV1 field
-	// 68). The chart rolls Main out before the workers, and a worker from an
-	// earlier release rejects the field, so a deployment that never saved
-	// the section sends none, and no category rule applies until it does.
-	// The hitl rule of pipelines is Main's own check and applies from the
-	// first save too; its default requires no tier.
-	Stored bool
 }
 
 // DefaultApprovalPolicySettings is a deployment that never saved the section.
@@ -55,7 +50,6 @@ func ApprovalCategoriesKey(tier agentlifecycle.Tier) string {
 // list keeps the default.
 func ApprovalPolicySettingsFromValues(values Values) ApprovalPolicySettings {
 	settings := DefaultApprovalPolicySettings()
-	settings.Stored = len(values) > 0
 	for _, tier := range agentlifecycle.Tiers {
 		key := ApprovalCategoriesKey(tier)
 		if _, isList := values[key].([]any); !isList {

@@ -71,6 +71,46 @@ func (f grantFixture) request() NewWebhookGrant {
 	}
 }
 
+// The platform default is `allowed`, and a project's own switch is off until
+// the project turns it on (#4590): a fresh installation, which saved neither,
+// makes no grant until a project does; once it does, the grant is made.
+func TestAFreshInstallationAllowsGrantsOnlyWhereTheProjectSwitchIsOn(t *testing.T) {
+	db := dbtest.New(t)
+	agent := db.SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{Name: "fresh", Instructions: "go"})
+	// The real reader, on a database that never saved the approvals keys.
+	store := NewWebhookGrantStore(db.Pool, platformconfig.WebhookGrantSettingsSource{Pool: db.Pool})
+	settings, err := store.PlatformSettings(t.Context())
+	if err != nil || !settings.Allowed {
+		t.Fatalf("the platform default of a fresh installation = %+v, %v; want allowed", settings, err)
+	}
+	f := grantFixture{
+		db: db, store: store, project: dbtest.DefaultProject, owner: dbtest.DefaultUserID,
+		version: agent.VersionID, webhook: uuid.New(),
+	}
+	if _, err := store.Create(t.Context(), f.request()); !errors.Is(err, ErrWebhookGrantsProjectOff) {
+		t.Fatalf("a grant before the project turned its switch on: %v, want the project refusal", err)
+	}
+	if err := store.SetProjectSwitchForTest(t, f); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Create(t.Context(), f.request()); err != nil {
+		t.Fatalf("a grant after the project turned its switch on: %v", err)
+	}
+	// An administrator who saves `forbidden` ends it again.
+	if _, err := db.Pool.Exec(t.Context(), `
+INSERT INTO centry.platform_config (section, key, value, updated_at)
+VALUES ('approvals', 'webhook_grants', '"forbidden"'::jsonb, now() AT TIME ZONE 'UTC')
+ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`); err != nil {
+		t.Fatal(err)
+	}
+	f.webhook = uuid.New()
+	if _, err := store.Create(t.Context(), f.request()); !errors.Is(err, ErrWebhookGrantsForbidden) {
+		t.Fatalf("a grant after the administrator saved forbidden: %v, want the platform refusal", err)
+	}
+}
+
+// A store with no reader of the settings is not a fresh installation: it never
+// guesses a yes.
 func TestAFreshInstallationRefusesEveryGrant(t *testing.T) {
 	f := newGrantFixture(t, platformconfig.DefaultWebhookGrantSettings())
 	if err := f.store.SetProjectSwitchForTest(t, f); err != nil {

@@ -11371,5 +11371,6 @@
   "pages.admin.toolkitTargets.tableLabel": "Toolkits sem lista de destinos permitidos",
   "pages.admin.toolkitTargets.title": "Destinos permitidos",
   "pages.admin.toolkitTargets.scope.setting": "Definido em “Regras de agentes › Connector Catalogue › Toolkit Target Scope”.",
-  "pages.admin.toolkitTargets.show": "Mostrar relatório"
+  "pages.admin.toolkitTargets.show": "Mostrar relatório",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "A última execução foi interrompida: muitas execuções deste gatilho já aguardam uma aprovação (too_many_waiting)."
 }

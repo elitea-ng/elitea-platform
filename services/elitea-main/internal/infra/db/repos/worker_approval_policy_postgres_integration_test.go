@@ -2,7 +2,7 @@ package repos
 
 // The approval policy sources (ADR-0041 decision 5, issue 1498) against a
 // REAL migrated database: the root agent's risk tier from its registry row,
-// and the approval_policy section's Stored gate (absent until an
+// and the approval_policy section (the ADR defaults until an
 // administrator saves it). It SKIPS without ELITEA_TEST_DATABASE_URL; each
 // case asserts rows a skip could not have produced.
 
@@ -44,10 +44,10 @@ VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000
 		t.Fatalf("another project read the row: %q %v", tier, err)
 	}
 
-	// The section: never saved is the ADR default and not Stored, so no
-	// command carries field 68.
+	// The section: never saved is the ADR default, and every agent command
+	// carries it.
 	settings, err := platformconfig.LoadApprovalPolicySettings(ctx, pool)
-	if err != nil || settings.Stored ||
+	if err != nil ||
 		!slices.Equal(settings.Policy.CategoriesFor(agentlifecycle.TierHigh),
 			[]toolcategory.Category{toolcategory.Delete, toolcategory.ExternalSend, toolcategory.Payment}) {
 		t.Fatalf("no table: %+v %v", settings, err)
@@ -59,7 +59,8 @@ CREATE TABLE IF NOT EXISTS centry.platform_config (
 		t.Fatal(err)
 	}
 	settings, err = platformconfig.LoadApprovalPolicySettings(ctx, pool)
-	if err != nil || settings.Stored {
+	if err != nil || !slices.Equal(settings.Policy.CategoriesFor(agentlifecycle.TierHigh),
+		[]toolcategory.Category{toolcategory.Delete, toolcategory.ExternalSend, toolcategory.Payment}) {
 		t.Fatalf("never saved: %+v %v", settings, err)
 	}
 	if _, err := pool.Exec(ctx, `
@@ -69,7 +70,7 @@ INSERT INTO centry.platform_config (section, key, value, updated_at) VALUES
 		t.Fatalf("seed the platform section: %v", err)
 	}
 	settings, err = platformconfig.LoadApprovalPolicySettings(ctx, pool)
-	if err != nil || !settings.Stored ||
+	if err != nil ||
 		!slices.Equal(settings.Policy.CategoriesFor(agentlifecycle.TierLow), []toolcategory.Category{toolcategory.CodeExecution}) ||
 		!settings.Policy.RequiresHITL(agentlifecycle.TierCritical) || settings.Policy.RequiresHITL(agentlifecycle.TierMedium) ||
 		len(settings.Policy.CategoriesFor(agentlifecycle.TierHigh)) != 3 {

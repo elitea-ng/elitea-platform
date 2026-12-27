@@ -11371,5 +11371,6 @@
   "pages.admin.toolkitTargets.tableLabel": "허용된 대상 목록이 없는 툴킷",
   "pages.admin.toolkitTargets.title": "허용된 대상",
   "pages.admin.toolkitTargets.scope.setting": "'에이전트 규칙 › Connector Catalogue › Toolkit Target Scope'에서 설정합니다.",
-  "pages.admin.toolkitTargets.show": "보고서 표시"
+  "pages.admin.toolkitTargets.show": "보고서 표시",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "마지막 실행이 중지되었습니다. 이 트리거의 실행이 이미 너무 많이 승인을 기다리고 있습니다 (too_many_waiting)."
 }

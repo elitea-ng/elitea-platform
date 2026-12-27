@@ -11371,5 +11371,6 @@
   "pages.admin.toolkitTargets.tableLabel": "اجازت یافتہ اہداف کی فہرست کے بغیر ٹول کٹس",
   "pages.admin.toolkitTargets.title": "اجازت یافتہ اہداف",
   "pages.admin.toolkitTargets.scope.setting": "«ایجنٹ کے اصول › Connector Catalogue › Toolkit Target Scope» میں سیٹ ہوتا ہے۔",
-  "pages.admin.toolkitTargets.show": "رپورٹ دکھائیں"
+  "pages.admin.toolkitTargets.show": "رپورٹ دکھائیں",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "آخری رن روک دیا گیا: اس ٹرگر کے بہت زیادہ رن پہلے ہی منظوری کے منتظر ہیں (too_many_waiting)۔"
 }

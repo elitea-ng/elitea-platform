@@ -1,10 +1,10 @@
 # Webhooks that run tools without asking (#4559 #4560 #4587 #4588 #4589 #4591, ADR-0069)
 
-**What changed.** The owner of an agent webhook can make a grant that lets named tools run without asking. The platform has a new setting, **Webhook Grants** (`approvals.webhook_grants`), in the approvals section of the agent policies. It is `forbidden` by default, and each project has a switch that is off by default. Nothing changes until an administrator sets it to `allowed` and a project turns it on.
+**What changed.** The owner of an agent webhook can make a grant that lets named tools run without asking. The platform has a new setting, **Webhook Grants** (`approvals.webhook_grants`), in the approvals section of the agent policies. It is `allowed` by default, and each project has a switch that is off by default. Nothing changes until a project turns it on.
 
 | Setting | Default | Range |
 | --- | --- | --- |
-| `approvals.webhook_grants` | forbidden | `allowed` or `forbidden` |
+| `approvals.webhook_grants` | allowed | `allowed` or `forbidden` |
 | `approvals.webhook_grant_max_runs_per_hour` | 20 | 1 to 1000 |
 | `approvals.webhook_grant_max_uses_per_day` | 100 | 1 to 10000 |
 | `approvals.webhook_grant_spend_multiplier` | 10 | 1 to 1000 |
@@ -15,13 +15,15 @@ Setting **Webhook Grants** back to `forbidden` ends every grant.
 
 **Migrations.** Tenant migration 0282 and shared migration 0442 run with the other migrations. They add columns and empty tables, an index on the replay table, and an index on the run chains. They wait at most 5 seconds for a lock and are tried again if they do not get it.
 
-**What to do.** Nothing, unless you want webhook grants. Before you set **Webhook Grants** to `allowed`, tell owners and administrators:
+**What to do.** Nothing, unless you want no webhook grants at all: then set **Webhook Grants** to `forbidden` before the upgrade or at once after it. The setting is `allowed` unless you saved a value, and every project has its own switch, which is off until a project administrator turns it on, so no grant exists until a project does. Before projects turn it on, tell owners and administrators:
 
 - A grant covers only tools that write or send. A delete, a payment and a code run always ask. An agent at the critical tier, an agent that calls another agent, and a version with two toolkits of one name cannot have a grant.
 - A toolkit with a list of allowed targets needs that list set before an owner can name its tools.
 - Making a grant replaces the secret of the webhook with no overlap. The owner must update the sender at once.
 - A webhook with a grant keeps one small row for each signed delivery until its secret changes. A scheduled job deletes the rows that are past their end.
 - When a grant ends, its running runs are stopped within minutes, and a call that is already in progress can finish. A call that starts after the grant has ended asks a person, because the worker checks the grant with the platform at each granted call.
+
+**A run over the waiting limit ends with `too_many_waiting`.** A webhook run that would wait when its webhook already has as many waiting runs as its limit ends as failed with the reason `too_many_waiting`. It used to end with `approval_required_unattended`. Only the owner of a webhook answers a run that waits for an approval. An administrator sees the run and can neither answer nor cancel it. A run without an answer ends with `approval_timed_out` at the time limit. A change of owner counts for later runs only: a run that already waits stays with the former owner. A dashboard, a filter or a script that counted the old reason for this case must count the new one too. The outcome in the approval ledger is still `unattended_failed`; only its reason changes.
 
 **The payload counts as an untrusted read (#4558).** Every run that an inbound webhook starts now begins with the flag "read untrusted content" already raised, whether the webhook holds a grant or not. Under the platform defaults nothing changes, because the approval policy already names the tools that send, delete or pay at the high and critical tiers. If an administrator made the read-untrusted-then-act rule wider than the approval policy (a lower tier on the rule, or a kind of tool taken out of the policy), a webhook that held no grant now stops at such a tool from its first call, where it used to stop only after a tool result. Those runs wait for approval and the limit of 10 waiting runs per webhook applies. To find the webhooks this touches, list the deliveries that are waiting for approval after the upgrade.
 

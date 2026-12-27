@@ -11371,5 +11371,6 @@
   "pages.admin.toolkitTargets.tableLabel": "Toolkit senza elenco di destinazioni consentite",
   "pages.admin.toolkitTargets.title": "Destinazioni consentite",
   "pages.admin.toolkitTargets.scope.setting": "Impostato in «Regole degli agenti › Connector Catalogue › Toolkit Target Scope».",
-  "pages.admin.toolkitTargets.show": "Mostra report"
+  "pages.admin.toolkitTargets.show": "Mostra report",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "L’ultima esecuzione è stata interrotta: troppe esecuzioni di questo trigger sono già in attesa di un’approvazione (too_many_waiting)."
 }

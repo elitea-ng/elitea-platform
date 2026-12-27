@@ -2,23 +2,30 @@ package platformconfig
 
 import "testing"
 
-func TestWebhookGrantsAreForbiddenUntilAnAdministratorAllowsThem(t *testing.T) {
+func TestWebhookGrantsDefaultToAllowedAndAnyOtherSavedWordForbidsThem(t *testing.T) {
+	// A store with no reader of the settings never guesses a yes.
 	if DefaultWebhookGrantSettings().Allowed {
-		t.Fatal("a fresh installation must forbid every webhook grant")
+		t.Fatal("the fallback of a store with no settings reader must forbid every grant")
 	}
 	for name, values := range map[string]Values{
 		"nothing saved":     {},
-		"another word":      {KeyApprovalsWebhookGrants: "yes"},
-		"a boolean":         {KeyApprovalsWebhookGrants: true},
-		"upper case":        {KeyApprovalsWebhookGrants: "Allowed"},
 		"the person switch": {KeyApprovalsUnattendedGrants: true},
+		"the text allowed":  {KeyApprovalsWebhookGrants: WebhookGrantsAllowed},
 	} {
-		if WebhookGrantSettingsFromValues(values).Allowed {
-			t.Fatalf("%s: grants must stay forbidden", name)
+		if !WebhookGrantSettingsFromValues(values).Allowed {
+			t.Fatalf("%s: the platform default is allowed", name)
 		}
 	}
-	if !WebhookGrantSettingsFromValues(Values{KeyApprovalsWebhookGrants: WebhookGrantsAllowed}).Allowed {
-		t.Fatal("the text allowed must allow grants")
+	for name, values := range map[string]Values{
+		"forbidden":    {KeyApprovalsWebhookGrants: WebhookGrantsForbidden},
+		"another word": {KeyApprovalsWebhookGrants: "yes"},
+		"a boolean":    {KeyApprovalsWebhookGrants: true},
+		"upper case":   {KeyApprovalsWebhookGrants: "Allowed"},
+		"empty":        {KeyApprovalsWebhookGrants: ""},
+	} {
+		if WebhookGrantSettingsFromValues(values).Allowed {
+			t.Fatalf("%s: a saved value that is not `allowed` must forbid the grants", name)
+		}
 	}
 }
 

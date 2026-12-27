@@ -11371,5 +11371,6 @@
   "pages.admin.toolkitTargets.tableLabel": "没有允许目标列表的工具包",
   "pages.admin.toolkitTargets.title": "允许目标",
   "pages.admin.toolkitTargets.scope.setting": "在“智能体规则 › Connector Catalogue › Toolkit Target Scope”中设置。",
-  "pages.admin.toolkitTargets.show": "显示报告"
+  "pages.admin.toolkitTargets.show": "显示报告",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "上次运行已停止：此触发器已有太多运行在等待批准 (too_many_waiting)。"
 }

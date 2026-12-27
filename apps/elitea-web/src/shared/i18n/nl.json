@@ -11371,5 +11371,6 @@
   "pages.admin.toolkitTargets.tableLabel": "Toolkits zonder lijst met toegestane doelen",
   "pages.admin.toolkitTargets.title": "Toegestane doelen",
   "pages.admin.toolkitTargets.scope.setting": "Ingesteld onder ‘Agentregels › Connector Catalogue › Toolkit Target Scope’.",
-  "pages.admin.toolkitTargets.show": "Rapport tonen"
+  "pages.admin.toolkitTargets.show": "Rapport tonen",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "De laatste run is gestopt: te veel runs van deze trigger wachten al op een goedkeuring (too_many_waiting)."
 }
