@@ -35,17 +35,26 @@ import {
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 
-test("a pull request runs the three cases from 8.1.0, the plain upgrade from 8.0.0, and one compose leg", () => {
+test("a pull request runs the three cases from 8.1.0, the plain upgrade from 8.0.0 and from 9.0.1, and one compose leg", () => {
   const m = matrix("pull_request");
   assert.deepEqual(
     m.kind.map((l) => `${l.from}/${l.case}`),
-    ["8.1.0/upgrade", "8.1.0/failing-check", "8.1.0/killed-job", "8.0.0/upgrade"],
+    ["8.1.0/upgrade", "8.1.0/failing-check", "8.1.0/killed-job", "8.0.0/upgrade", "9.0.1/upgrade"],
   );
   assert.deepEqual(m.compose.map((l) => `${l.from}/${l.case}`), ["8.1.0/upgrade"]);
   for (const leg of [...m.kind, ...m.compose]) {
     assert.ok(leg.name.startsWith(`${leg.platform}: `), leg.name);
     assert.ok(CASES.includes(leg.case));
     assert.ok(leg.from in RELEASES, `${leg.from} is not a known release`);
+  }
+});
+
+test("every kind leg names its script, and only the 9.0.1 leg uses the one for GUID releases", () => {
+  for (const event of ["pull_request", "schedule"]) {
+    for (const leg of matrix(event).kind) {
+      assert.equal(leg.script, leg.from === "9.0.1" ? "upgrade-from-guid-kind.mjs" : "guid-upgrade-kind.mjs", leg.name);
+      readFileSync(`${REPO}scripts/ci/${leg.script}`, "utf8");
+    }
   }
 });
 
@@ -226,7 +235,7 @@ test("the workflow reads its matrices from the plan job and names the scripts th
   const wf = readFileSync(`${REPO}.github/workflows/ci-guid-upgrade.yml`, "utf8");
   assert.match(wf, /include: \$\{\{ fromJSON\(needs\.plan\.outputs\.kind\) \}\}/);
   assert.match(wf, /include: \$\{\{ fromJSON\(needs\.plan\.outputs\.compose\) \}\}/);
-  for (const script of ["guid-upgrade-kind.mjs", "guid-upgrade-compose.mjs", "guid-upgrade-matrix.mjs", "guid-upgrade-lib.test.mjs"]) {
+  for (const script of ["guid-upgrade-kind.mjs", "upgrade-from-guid-lib.test.mjs", "guid-upgrade-compose.mjs", "guid-upgrade-matrix.mjs", "guid-upgrade-lib.test.mjs"]) {
     assert.ok(wf.includes(`scripts/ci/${script}`), script);
     readFileSync(`${REPO}scripts/ci/${script}`, "utf8");
   }
