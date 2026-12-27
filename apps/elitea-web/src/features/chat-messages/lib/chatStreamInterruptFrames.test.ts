@@ -192,6 +192,30 @@ describe('a nested pause: agent → saved agent → sensitive tool', () => {
   });
 });
 
+describe('the target a sensitive call goes to (ADR-0044 amendment 2)', () => {
+  const card = { ...sensitivePending('int-target-1', 'call-create-1'), resolved_target: 'github: acme/widgets' };
+
+  it('keeps the resolved target on the live card and on the reloaded one', () => {
+    const live = cards(replay([hitlFrame(pauseMetadata([card]))]));
+    const group = {
+      id: MESSAGE_ID,
+      role: 'assistant',
+      content: '',
+      created_at: '2026-10-16 00:00:00',
+      meta: { hitl_interrupt: card, hitl_interrupts: [card], thread_id: 'thread-root' },
+    } as unknown as MessageGroupWire;
+    const reloaded = (normaliseAssistantMessage(group, [], undefined).hitlInterrupts ?? []) as readonly Record<string, unknown>[];
+
+    expect(live[0]?.['resolved_target']).toBe('github: acme/widgets');
+    expect(reloaded[0]?.['resolved_target']).toBe('github: acme/widgets');
+  });
+
+  it('reads a card of a tool with no target as having none', () => {
+    const live = cards(replay([hitlFrame(pauseMetadata([sensitivePending('int-target-2', 'call-delete-2')]))]));
+    expect(live[0]?.['resolved_target'] ?? '').toBe('');
+  });
+});
+
 describe('two same-name instances paused in parallel', () => {
   const first = sensitivePending('int-par-1', 'call-delete-1', [RESEARCHER_1]);
   const second = sensitivePending('int-par-2', 'call-delete-2', [RESEARCHER_2]);

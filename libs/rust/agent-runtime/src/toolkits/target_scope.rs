@@ -63,6 +63,10 @@ pub(crate) struct ListError;
 /// the answer is a record and never a permission.
 pub struct CallTargets {
     scope: TargetScope,
+    /// The toolkit type the settings belong to. A resolver is looked up by
+    /// the name of a toolkit, and a toolkit of another type (an MCP server,
+    /// a Jira toolkit) may carry the same name: it must not use this one.
+    tool_type: String,
 }
 
 impl CallTargets {
@@ -73,7 +77,16 @@ impl CallTargets {
         TargetScope::from_settings(tool_type, settings)
             .ok()
             .flatten()
-            .map(|scope| Self { scope })
+            .map(|scope| Self {
+                scope,
+                tool_type: tool_type.to_owned(),
+            })
+    }
+
+    /// Whether this resolver belongs to a toolkit of `tool_type`.
+    #[must_use]
+    pub fn is_of_type(&self, tool_type: &str) -> bool {
+        self.tool_type == tool_type
     }
 
     /// The target of one call of `tool` with `arguments`.

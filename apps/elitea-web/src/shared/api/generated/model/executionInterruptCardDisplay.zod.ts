@@ -73,6 +73,7 @@ export const executionInterruptCardDisplayServerUrlMax = 2048;
 export const executionInterruptCardDisplayServerUrlRegExp = new RegExp(
   "^https:/",
 );
+export const executionInterruptCardDisplayResolvedTargetMax = 512;
 
 export const ExecutionInterruptCardDisplay = zod
   .object({
@@ -151,6 +152,14 @@ export const ExecutionInterruptCardDisplay = zod
       .max(executionInterruptCardDisplayServerUrlMax)
       .regex(executionInterruptCardDisplayServerUrlRegExp)
       .optional(),
+    resolved_target: zod
+      .string()
+      .min(1)
+      .max(executionInterruptCardDisplayResolvedTargetMax)
+      .optional()
+      .describe(
+        "Where the call goes, for example `github: acme/widgets`: the target the call named, else the default target of the toolkit. Absent for a tool with no target. The approval ledger records the same text.",
+      ),
   })
   .describe(
     "Only fields today's card shows. Headers, tokens, resource metadata and checkpoint ids are never in a card. argument_digest is the worker's digest of the call's arguments before masking (the approval ledger evidence); a card from an earlier worker has none.",

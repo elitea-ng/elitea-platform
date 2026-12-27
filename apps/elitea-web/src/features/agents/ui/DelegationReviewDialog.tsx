@@ -12,7 +12,7 @@ import { BannerMessage } from '@/shared/ui/BannerMessage';
 import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 import { BaseModal } from '@/shared/ui/BaseModal';
 
-import { groupItems, groupWithheldReason, isWithheld, itemKey, itemsToApprove, toolLabel } from '../lib/delegationReview';
+import { groupItems, groupWithheldReason, isWithheld, itemKey, itemsToApprove, targetsText, toolLabel } from '../lib/delegationReview';
 import type { GroupedItems, ToolkitGroup } from '../lib/delegationReview';
 
 /**
@@ -39,6 +39,10 @@ export interface DelegationReviewDialogProps {
   readonly preview: DelegationPreview;
   /** `toolkit:<id>` to the toolkit's name. */
   readonly names: ReadonlyMap<string, string>;
+  /** `toolkit:<id>` to the toolkit's type: a toolkit of a family with a list of allowed targets shows its scope. */
+  readonly kinds?: ReadonlyMap<string, string> | undefined;
+  /** `toolkit:<id>` of the toolkits whose list of allowed targets grew since the grant: each needs re-approval. */
+  readonly grownTargets?: ReadonlySet<string> | undefined;
   /** The primary action's label; `undefined` makes the dialog read-only (nothing the person can decide). */
   readonly confirmLabel?: string | undefined;
   /**
@@ -60,8 +64,9 @@ export interface DelegationReviewDialogProps {
 
 const listSx = (theme: Theme) => ({ display: 'flex', flexDirection: 'column', gap: theme.spacing(2), m: 0, p: 0, listStyle: 'none' }) as const;
 
-function ToolkitRow({ group, reason, ticked, selectable, onToggle }: { readonly group: ToolkitGroup; readonly reason: string | undefined; readonly ticked: boolean; readonly selectable: boolean; readonly onToggle: (key: string) => void }): ReactNode {
+function ToolkitRow({ group, reason, ticked, selectable, grown, onToggle }: { readonly group: ToolkitGroup; readonly reason: string | undefined; readonly ticked: boolean; readonly selectable: boolean; readonly grown: boolean; readonly onToggle: (key: string) => void }): ReactNode {
   const withheld = reason !== undefined;
+  const targets = targetsText(group);
   const tools = group.tools.map(toolLabel).join(', ');
   const credentials = group.credentials.map((item) => item.name).join(', ');
   return (
@@ -104,6 +109,25 @@ function ToolkitRow({ group, reason, ticked, selectable, onToggle }: { readonly 
           {t('agents.delegation.credentials', 'Credential: {{credentials}}', { credentials })}
         </Typography>
       )}
+      {targets === undefined ? null : (
+        <Typography
+          data-testid="delegation-targets"
+          variant="bodySmall"
+          sx={{ pl: 4, color: 'role.textMuted' }}
+        >
+          {targets}
+        </Typography>
+      )}
+      {grown ? (
+        <Typography
+          data-testid="delegation-targets-grown"
+          variant="bodySmall"
+          color="text.warningText"
+          sx={{ pl: 4 }}
+        >
+          {t('agents.delegation.targetsGrown', 'The list of allowed targets grew: re-approval needed.')}
+        </Typography>
+      ) : null}
       {withheld ? (
         <Typography
           data-testid="delegation-withheld-reason"
@@ -192,9 +216,9 @@ interface ReviewSelection {
 }
 
 /** What the person has ticked, and what the primary action then is and sends. */
-function useReviewSelection({ preview, names, confirmLabel, attachOnlyLabel, onConfirm }: Pick<DelegationReviewDialogProps, 'preview' | 'names' | 'confirmLabel' | 'attachOnlyLabel' | 'onConfirm'>): ReviewSelection {
+function useReviewSelection({ preview, names, kinds, confirmLabel, attachOnlyLabel, onConfirm }: Pick<DelegationReviewDialogProps, 'preview' | 'names' | 'kinds' | 'confirmLabel' | 'attachOnlyLabel' | 'onConfirm'>): ReviewSelection {
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
-  const grouped = useMemo(() => groupItems(preview.items, names), [preview.items, names]);
+  const grouped = useMemo(() => groupItems(preview.items, names, kinds), [preview.items, names, kinds]);
   // Under the governed profile a different approver decides, from their own access, so the requester's access
   // says nothing here and nothing can be narrowed: the request carries the whole set.
   const selectable = !preview.governed;
@@ -261,6 +285,7 @@ function ReviewContent({ props, selection }: { readonly props: DelegationReviewD
             group={group}
             reason={isWithheld(group, withheld) ? (omittedReason ?? groupWithheldReason(group, withheld)) : undefined}
             selectable={selectable}
+            grown={props.grownTargets?.has(group.key) ?? false}
             ticked={!unticked.has(group.key)}
             onToggle={onToggle}
           />

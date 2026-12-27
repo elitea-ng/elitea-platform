@@ -443,12 +443,30 @@ pub(crate) trait PipelineDirectToolResolver: Send + Sync {
 pub(crate) struct ResolvedDirectTool {
     tool: Arc<dyn Tool>,
     sensitive: Option<SensitiveToolPolicy>,
+    /// The target resolver of the node's toolkit, for the card of a call that
+    /// needs approval (ADR-0044 amendment 2). `None` for a toolkit of a family
+    /// with no targets.
+    targets: Option<Arc<elitea_agent_runtime::toolkits::CallTargets>>,
 }
 
 impl ResolvedDirectTool {
     #[must_use]
     pub(crate) const fn new(tool: Arc<dyn Tool>, sensitive: Option<SensitiveToolPolicy>) -> Self {
-        Self { tool, sensitive }
+        Self {
+            tool,
+            sensitive,
+            targets: None,
+        }
+    }
+
+    /// The same tool with the target resolver of its toolkit.
+    #[must_use]
+    pub(crate) fn with_targets(
+        mut self,
+        targets: Option<Arc<elitea_agent_runtime::toolkits::CallTargets>>,
+    ) -> Self {
+        self.targets = targets;
+        self
     }
 }
 
@@ -603,7 +621,11 @@ impl DirectToolNode {
             .map_arguments(&context.state)
             .map_err(|cause| DirectNodeFailure::new("input_mapping", cause))?;
         tracing::Span::current().record("stage", "tool_binding");
-        let ResolvedDirectTool { tool, sensitive } = self
+        let ResolvedDirectTool {
+            tool,
+            sensitive,
+            targets,
+        } = self
             .resolver
             .resolve(self.definition.selection())
             .map_err(|cause| DirectNodeFailure::new("tool_binding", cause))?;
@@ -651,7 +673,14 @@ impl DirectToolNode {
         }
         if let Some(policy) = sensitive.as_ref() {
             return self
-                .execute_sensitive(context, &tool, tool_context, arguments, policy)
+                .execute_sensitive(
+                    context,
+                    &tool,
+                    tool_context,
+                    arguments,
+                    policy,
+                    targets.as_deref(),
+                )
                 .await;
         }
         if context
@@ -676,10 +705,17 @@ impl DirectToolNode {
         tool_context: Arc<dyn ToolContext>,
         arguments: Value,
         policy: &SensitiveToolPolicy,
+        targets: Option<&elitea_agent_runtime::toolkits::CallTargets>,
     ) -> Result<NodeOutput, DirectNodeFailure> {
         tracing::Span::current().record("stage", "tool_confirmation");
         match self
-            .sensitive_decision(context, &arguments, tool_context.function_call_id(), policy)
+            .sensitive_decision(
+                context,
+                &arguments,
+                tool_context.function_call_id(),
+                policy,
+                targets,
+            )
             .map_err(|cause| DirectNodeFailure::new("tool_confirmation", cause))?
         {
             SensitiveDirectToolDecision::Pause(data) => Ok(NodeOutput::interrupt_with_data(
@@ -1792,14 +1828,10 @@ enum SensitiveDirectToolDecision {
 }
 
 impl DirectToolNode {
-    fn sensitive_decision(
-        &self,
-        context: &NodeContext,
-        arguments: &Value,
-        call_id: &str,
-        policy: &SensitiveToolPolicy,
-    ) -> Result<SensitiveDirectToolDecision, DirectToolExecutionError> {
-        if [
+    /// True when a name or the policy message of the pause is empty, too long
+    /// or holds a control character: such a card is not shown.
+    fn confirmation_text_is_unbounded(&self, policy: &SensitiveToolPolicy) -> bool {
+        [
             self.name(),
             self.definition.selection().tool(),
             policy.toolkit_name(),
@@ -1817,7 +1849,17 @@ impl DirectToolNode {
                 character == '\0'
                     || (character.is_control() && !matches!(character, '\n' | '\r' | '\t'))
             })
-        {
+    }
+
+    fn sensitive_decision(
+        &self,
+        context: &NodeContext,
+        arguments: &Value,
+        call_id: &str,
+        policy: &SensitiveToolPolicy,
+        targets: Option<&elitea_agent_runtime::toolkits::CallTargets>,
+    ) -> Result<SensitiveDirectToolDecision, DirectToolExecutionError> {
+        if self.confirmation_text_is_unbounded(policy) {
             return Err(DirectToolExecutionError::ResourceExhausted);
         }
         // Confirmation carries arguments in a browser event; ordinary calls do not.
@@ -1844,28 +1886,34 @@ impl DirectToolNode {
         let Some(raw) = raw else {
             let masked = mask_sensitive_arguments(arguments, 0)
                 .map_err(|_| DirectToolExecutionError::ResourceExhausted)?;
+            let mut pause = json!({
+                "schema_revision": TOOL_CONFIRMATION_SCHEMA,
+                "type": "hitl",
+                "guardrail_type": "sensitive_tool",
+                "node_name": self.name(),
+                "message": policy.policy_message(),
+                "available_actions": ["approve", "reject", "block_with_comment"],
+                "routes": {},
+                "definition_digest": definition_digest,
+                "tool_call_id": call_id,
+                "tool_name": self.definition.selection().tool(),
+                "toolkit_name": policy.toolkit_name(),
+                "toolkit_type": policy.toolkit_type(),
+                "action_label": policy.action_name(),
+                "tool_args": masked,
+                "argument_digest": argument_digest,
+                "policy_message": policy.policy_message(),
+            });
+            // ADR-0044 amendment 2: where the call goes, as on an ordinary
+            // pause (the same function builds the text).
+            if let (Some(target), Some(object)) = (
+                crate::agents::sensitive_tools::resolved_target_text(targets, policy, arguments),
+                pause.as_object_mut(),
+            ) {
+                object.insert("resolved_target".to_owned(), json!(target));
+            }
             return Ok(SensitiveDirectToolDecision::Pause(
-                super::llm::with_policy_approval_rule(
-                    json!({
-                        "schema_revision": TOOL_CONFIRMATION_SCHEMA,
-                        "type": "hitl",
-                        "guardrail_type": "sensitive_tool",
-                        "node_name": self.name(),
-                        "message": policy.policy_message(),
-                        "available_actions": ["approve", "reject", "block_with_comment"],
-                        "routes": {},
-                        "definition_digest": definition_digest,
-                        "tool_call_id": call_id,
-                        "tool_name": self.definition.selection().tool(),
-                        "toolkit_name": policy.toolkit_name(),
-                        "toolkit_type": policy.toolkit_type(),
-                        "action_label": policy.action_name(),
-                        "tool_args": masked,
-                        "argument_digest": argument_digest,
-                        "policy_message": policy.policy_message(),
-                    }),
-                    policy.rule(),
-                ),
+                super::llm::with_policy_approval_rule(pause, policy.rule()),
             ));
         };
         let resumes = resumes.ok_or(DirectToolExecutionError::InvalidArguments)?;

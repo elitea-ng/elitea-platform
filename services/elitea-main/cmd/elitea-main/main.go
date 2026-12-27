@@ -212,6 +212,15 @@ func main() {
 		os.Exit(code)
 	}
 
+	// The report to read before the toolkit target scope is turned on
+	// (toolkit_targets_report.go, #4595): it prints and exits.
+	if len(os.Args) > 1 && os.Args[1] == toolkitTargetsReportCommand {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		code := runToolkitTargetsReport(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
+		stop()
+		os.Exit(code)
+	}
+
 	// The OIDC relink operator command (oidc_relink.go, #1460): it runs and
 	// exits.
 	if len(os.Args) > 1 && os.Args[1] == oidcRelinkCommand {

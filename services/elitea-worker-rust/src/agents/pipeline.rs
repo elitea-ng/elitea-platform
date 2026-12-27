@@ -1335,6 +1335,7 @@ impl PipelineNativeAgentAssembler {
             &toolsets,
             &left_out_toolkits,
             tool_policy.egress(),
+            &direct_call_targets(&selected_snapshot),
         )?;
         // One assembly path for the whole graph: its shared skipped set feeds the notice (FU-243).
         // ADR-0044 decision 3: every saved agent or pipeline a node runs is a
@@ -3771,6 +3772,7 @@ async fn bind_saved_pipeline_runtimes(
     application: Option<Arc<dyn PipelineApplicationResolver>>,
     expected_identity: Option<(ApplicationId, ApplicationVersionId)>,
 ) -> Result<BoundSavedPipeline, NativeAgentAssemblyError> {
+    let targets = direct_call_targets(&snapshot);
     let SavedPipelineToolsets {
         toolsets,
         left_out,
@@ -3782,6 +3784,7 @@ async fn bind_saved_pipeline_runtimes(
         &toolsets,
         &left_out_toolkits,
         runtime.tool_policy.egress(),
+        &targets,
     )?;
     let guarded_interrupt_kinds = guarded_interrupt_kinds(profile, &delegated_authorization);
     let llm_factory = profile.definition().has_llm_nodes().then(|| {
@@ -4131,11 +4134,24 @@ fn left_out_aliases(left_out: &[LeftOutToolkit]) -> BTreeSet<String> {
         .collect()
 }
 
+/// The target resolver of each toolkit of the pipeline that has targets, by
+/// the alias a Toolkit node selects it by (the toolkit's name): the pause of a
+/// node that needs approval shows where its call goes.
+fn direct_call_targets(
+    snapshot: &AdmittedToolSnapshot<'_>,
+) -> BTreeMap<Box<str>, Arc<elitea_agent_runtime::toolkits::CallTargets>> {
+    super::sensitive_tools::call_targets(snapshot)
+        .into_iter()
+        .map(|(name, targets)| (name, Arc::new(targets)))
+        .collect()
+}
+
 fn build_direct_tool_resolver(
     profile: &PipelineExecutionProfile,
     toolsets: &BTreeMap<String, FrozenToolset>,
     left_out: &BTreeSet<String>,
     egress: &Arc<elitea_agent_runtime::egress::RunEgress>,
+    targets: &BTreeMap<Box<str>, Arc<elitea_agent_runtime::toolkits::CallTargets>>,
 ) -> Result<Option<Arc<dyn PipelineDirectToolResolver>>, NativeAgentAssemblyError> {
     let selections = profile
         .definition()
@@ -4182,7 +4198,8 @@ fn build_direct_tool_resolver(
                 .ok_or_else(invalid_direct_tool_scope)?;
             tools.insert(
                 (selection.alias().to_owned(), selection.tool().to_owned()),
-                ResolvedDirectTool::new(tool, profile.sensitive_direct_tool(selection)),
+                ResolvedDirectTool::new(tool, profile.sensitive_direct_tool(selection))
+                    .with_targets(targets.get(alias).cloned()),
             );
         }
     }

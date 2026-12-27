@@ -3265,17 +3265,13 @@ mod tests {
         play(&store, new_turn(me.clone(), "t1", "42"));
         store.flush();
         // The turn's bytes are in the WAL now. Let the writer sit idle, and
-        // its idle checkpoint folds them back into the main file.
-        std::thread::sleep(Duration::from_millis(600));
-        let wal = store
-            .path()
-            .with_file_name(format!("{FILE_NAME}-wal"))
-            .metadata()
-            .map(|meta| meta.len())
-            .unwrap_or(0);
+        // its idle checkpoint folds them back into the main file. How soon
+        // the writer's thread runs is up to the machine, so wait for the
+        // result and not for a time.
+        let wal = store.path().with_file_name(format!("{FILE_NAME}-wal"));
         assert!(
-            wal <= 32,
-            "the idle checkpoint leaves no turn bytes in the wal (holds {wal})"
+            eventually(|| wal.metadata().map_or(0, |meta| meta.len()) <= 32),
+            "the idle checkpoint leaves no turn bytes in the wal"
         );
         // The turn is still readable through the store.
         assert_eq!(store.thread(&me, "w1", "42").unwrap().len(), 1);

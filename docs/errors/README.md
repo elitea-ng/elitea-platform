@@ -625,6 +625,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
 | `toolkit.allowed_targets_invalid` | The toolkit's list of allowed targets has an entry in the wrong form, so the toolkit was not saved. | Write each entry in the form this toolkit type shows in the field, then save again. | user | no | elitea-main |
+| `toolkit.allowed_targets_required` | The platform requires a list of allowed targets for this toolkit type, and the toolkit has none, so it was not saved. | Add the repositories or projects the toolkit may reach to its list of allowed targets, then save again. | user | no | elitea-main |
 | `toolkit.always_draft_invalid` | The GitHub toolkit's Always Draft Pull Requests setting must be on or off, so the toolkit was not saved. | Turn the setting on or off in the toolkit form, then save again. | user | no | elitea-main |
 | `toolkit.credential_unavailable` | The credential this toolkit uses was deleted or is not shared with you, so the turn ran without the toolkit. | Select an available credential in the toolkit, then save it again. | user | no | all |
 | `toolkit.default_target_outside_allowed_targets` | The toolkit's default repository or project is not in its list of allowed targets, so the toolkit was not saved. | Add the default to the list of allowed targets, or change the default, then save again. | user | no | elitea-main |

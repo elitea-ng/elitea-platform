@@ -740,6 +740,11 @@ func (h *Handler) resolveToolkits(ctx context.Context, q relationQuerier, in age
 				ev.problem(agentProblem{Code: problemImportInvalid, Path: wish.path("type"), Message: refusal})
 				continue
 			}
+			if err := h.toolkitTargetScopeRefusal(ctx, wish.kind, wish.settings); err != nil {
+				ev.problem(agentProblem{Code: problemImportInvalid, Path: wish.path("settings"), Names: []string{wish.name},
+					Message: fmt.Sprintf("The toolkit %q cannot be created: %s. Add `allowed_targets` to its settings.", wish.name, err.Error())})
+				continue
+			}
 			if twin, duplicate := newToolkitNamed(ev.newToolkit, wish.name); duplicate {
 				if sameToolkitWish(twin, wish) {
 					continue

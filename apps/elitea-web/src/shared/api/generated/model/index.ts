@@ -1570,6 +1570,8 @@ export * from "./toolkitImportMatch.zod";
 export * from "./toolkitInstance.zod";
 export * from "./toolkitInstanceListResponse.zod";
 export * from "./toolkitReuseRefusal.zod";
+export * from "./toolkitTargetReport.zod";
+export * from "./toolkitTargetReportRow.zod";
 export * from "./toolkitTool.zod";
 export * from "./toolkitToolRunRequest.zod";
 export * from "./toolkitToolRunResult.zod";

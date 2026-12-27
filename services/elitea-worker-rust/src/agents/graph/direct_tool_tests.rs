@@ -336,6 +336,85 @@ async fn native_toolkit_node_executes_once_with_checkpoint_step_identity_and_pro
     assert_eq!(capture.session_id, "pipeline-thread");
 }
 
+/// A resolver whose toolkit is a GitHub toolkit with targets.
+struct TargetResolver {
+    tool: Arc<dyn Tool>,
+    sensitive: SensitiveToolPolicy,
+}
+
+impl PipelineDirectToolResolver for TargetResolver {
+    fn resolve(
+        &self,
+        _selection: &DirectToolSelection,
+    ) -> Result<ResolvedDirectTool, DirectToolExecutionError> {
+        let targets = elitea_agent_runtime::toolkits::CallTargets::for_toolkit(
+            "github",
+            json!({"repository": "acme/widgets"})
+                .as_object()
+                .expect("settings"),
+        )
+        .expect("github has targets");
+        Ok(
+            ResolvedDirectTool::new(Arc::clone(&self.tool), Some(self.sensitive.clone()))
+                .with_targets(Some(Arc::new(targets))),
+        )
+    }
+}
+
+/// The pause data of a GitHub toolkit node that runs `tool`.
+async fn github_node_pause(tool: &str) -> Value {
+    let capture = Arc::new(Mutex::new(InvocationCapture::default()));
+    let fixture: Arc<dyn Tool> = Arc::new(FixtureTool {
+        name: tool.to_owned(),
+        read_only: true,
+        response: json!({}),
+        capture,
+    });
+    let config = json!({"toolkit_security": {"sensitive_tools": {"github": [tool]}}});
+    let sensitive = ToolAdmissionPolicy::from_runtime_config(config.as_object().expect("config"))
+        .expect("policy")
+        .sensitive_tool("github", "Customer Support", tool)
+        .expect("marked sensitive");
+    let definition = DirectToolNodeDefinition::from_yaml(
+        &TOOLKIT_NODE.replace("tool: search_records", &format!("tool: {tool}")),
+    )
+    .expect("Toolkit node");
+    let node = DirectToolNode::new(
+        definition,
+        state_types(),
+        Arc::new(TargetResolver {
+            tool: fixture,
+            sensitive,
+        }),
+    );
+    let state = HashMap::from([
+        ("ticket_id".to_owned(), json!(42)),
+        ("filters".to_owned(), json!({})),
+    ]);
+    let paused = node
+        .execute(&NodeContext::new(
+            state,
+            ExecutionConfig::new("thread-target"),
+            7,
+        ))
+        .await
+        .expect("sensitive pause");
+    let Interrupt::Dynamic { data, .. } = paused.interrupt.expect("dynamic interrupt") else {
+        panic!("Toolkit confirmation must use a dynamic interrupt");
+    };
+    data.expect("interrupt data")
+}
+
+#[tokio::test]
+async fn a_toolkit_node_pause_shows_the_target_by_the_bare_tool_name() {
+    // A tool that acts on the default repository shows it; the rule of a tool
+    // that acts on none is read by its own name, not by "<toolkit>.<tool>".
+    let shown = github_node_pause("list_branches_in_repo").await;
+    assert_eq!(shown["resolved_target"], "github: acme/widgets");
+    let none = github_node_pause("get_me").await;
+    assert!(none.get("resolved_target").is_none(), "{none}");
+}
+
 #[tokio::test]
 async fn sensitive_toolkit_node_pauses_then_approval_returns_the_normal_tool_result() {
     let definition = DirectToolNodeDefinition::from_yaml(TOOLKIT_NODE).expect("Toolkit node");

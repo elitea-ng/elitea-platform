@@ -227,6 +227,10 @@ pub(crate) struct CardDisplay {
     pub(crate) node_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) policy_message: Option<String>,
+    /// Where the call goes, for example `github: acme/widgets`
+    /// (ADR-0044 amendment 2). Absent for a tool with no target.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) resolved_target: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) server_url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

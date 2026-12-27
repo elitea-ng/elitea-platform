@@ -101,6 +101,7 @@ export const guidesTab: NavTab = {
         { kind: 'page', slug: 'how-tos/credentials-toolkits/how-to-use-credentials', title: 'Use credentials in a toolkit' },
         { kind: 'page', slug: 'how-tos/credentials-toolkits/user-specific-credentials', title: 'Project vs. private credentials' },
         { kind: 'page', slug: 'how-tos/credentials-toolkits/test-toolkit-tools', title: 'Test toolkit tools' },
+        { kind: 'page', slug: 'how-tos/credentials-toolkits/limit-a-toolkit-to-some-targets', title: 'Limit a toolkit to some targets' },
         { kind: 'page', slug: 'how-tos/credentials-toolkits/jira-automation-with-elitea', title: 'Automate Jira with Elitea' },
         { kind: 'page', slug: 'how-tos/credentials-toolkits/webhooks-and-triggers', title: 'Webhooks and pipeline triggers' },
         { kind: 'page', slug: 'how-tos/credentials-toolkits/inbound-webhooks-page', title: 'The Inbound webhooks page' },

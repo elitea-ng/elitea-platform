@@ -18,6 +18,7 @@
 #   off        flag off, as installed       TestGovernedFlagOff     (GOV-001)
 #                                           TestGovernedWebhooks    (WH-01 to WH-11, #4590)
 #   on         flag on, governed worker     TestGovernedProfile     (GOV-002..010)
+#                                           TestGovernedTargets     (TGT-01, TGT-02, TGT-06, #4598)
 #   oldworker  flag on, worker WITHOUT the  TestGovernedOldWorker   (GOV-007)
 #              governed context
 #   restored   flag on, governed worker     TestGovernedRestored    (GOV-007, rollback prep)
@@ -277,7 +278,8 @@ SET admin_access = 'scoped',
         'models.agent_identity.bindings.manage',
         'models.agent_identity.mandates.manage',
         'models.agent_identity.external.manage',
-        'models.agent_identity.bindings.approve']
+        'models.agent_identity.bindings.approve',
+        'agents.governance.manage']
       WHEN 'e2e-gov-approver@autotest.local' THEN ARRAY[
         'connector.approve',
         'models.agent_identity.bindings.approve',
@@ -389,7 +391,7 @@ phases() {
   store_policy
   set_phase on
   recreate elitea-main elitea-worker
-  run_phase on TestGovernedProfile || status=1
+  run_phase on "(TestGovernedProfile|TestGovernedTargets)" || status=1
 
   set_phase oldworker
   recreate elitea-worker

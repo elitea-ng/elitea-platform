@@ -28,6 +28,7 @@ import (
 	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
 	discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitdiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolkittargets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/toolrelation"
@@ -979,6 +980,25 @@ func (h *Handler) ForkToolkit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// A fork is a new toolkit with the settings of its source: the target scope
+	// judges them as a save.
+	// A failed read answers with an error: the fork is not made unjudged. A
+	// body with no source copies nothing, so there is nothing to judge.
+	if named, _ := body["source_id"].(string); named != "" {
+		source, err := h.repo.GetToolkit(r.Context(), projectID, guidText(named))
+		if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, tenantschema.ErrInvalidProjectID) {
+			httperr.Write(w, r, slog.Default(), http.StatusNotFound, faults.New(faults.ApiNotFound, err))
+			return
+		}
+		if err != nil {
+			writeIndexInternalError(w, r, "fork_toolkit", "failed to read the toolkit", err)
+			return
+		}
+		sourceType, _ := source["type"].(string)
+		if h.refuseMissingAllowedTargets(w, r, newToolkitSave(r, "fork_toolkit", body), sourceType, settingsOf(source)) {
+			return
+		}
+	}
 	tool, err := h.repo.ForkToolkit(r.Context(), projectID, body)
 	if err != nil {
 		// This route answers `{"ok": false, …}`, so it uses the index helper
@@ -1396,6 +1416,11 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		h.refuseMissingRequiredSetting(w, r, newToolkitSave(r, "create_toolkit", body), createdType, map[string]any{}) {
 		return
 	}
+	// A create with no settings has no list either: judged as empty settings.
+	if _, hasSettings := body["settings"].(map[string]any); !hasSettings &&
+		h.refuseMissingAllowedTargets(w, r, newToolkitSave(r, "create_toolkit", body), createdType, map[string]any{}) {
+		return
+	}
 	// The credential gate, between the type refusal and the write, so a refused
 	// save persists nothing. validateToolkitCreate above only checks that a
 	// github body NAMES a `github_configuration` key; this is the only thing on
@@ -1564,6 +1589,24 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		// A type-only change into a family that can write keeps the stored
+		// settings, so it is judged against them like a save with settings.
+		// A failed read answers with an error: the save is not made unjudged.
+		if toolkittargets.HasTargets(updatedType) {
+			stored, err := h.repo.GetToolkit(r.Context(), projectID, toolkitID)
+			if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, tenantschema.ErrInvalidProjectID) {
+				httperr.Write(w, r, slog.Default(), http.StatusNotFound, faults.New(faults.ApiNotFound, err))
+				return
+			}
+			if err != nil {
+				writeToolkitInternalError(w, r, "update_toolkit", "failed to read the toolkit", err)
+				return
+			}
+			if storedType, _ := stored["type"].(string); storedType != updatedType &&
+				h.refuseMissingAllowedTargets(w, r, newToolkitSave(r, "update_toolkit", body), updatedType, settingsOf(stored)) {
+				return
+			}
+		}
 	}
 	// Only a body that actually REPLACES settings is validated. UpdateToolkit
 	// builds a partial UPDATE (each of `type` and `settings` is independently
@@ -1612,6 +1655,9 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			// configurations graph: apply them now that the type is known,
 			// so a failed read cannot let a URL-less Remote MCP through.
 			if ok && h.refuseMissingRequiredSetting(w, r, newToolkitSave(r, "update_toolkit", body), updatedType, settings) {
+				return
+			}
+			if ok && h.refuseMissingAllowedTargets(w, r, newToolkitSave(r, "update_toolkit", body), updatedType, settings) {
 				return
 			}
 		}
