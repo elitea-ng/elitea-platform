@@ -5,7 +5,9 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "2.1"
+  x-elitea-client-contract: "2.2"
+  x-elitea-client-retired:
+    "GET /admin/security_signals/{signal_id}": { since: "2.2", reason: "moved to a neutral address: GET /security_signals/{signal_id}" }
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -40560,7 +40562,7 @@ paths:
         signals of a derived signal, and the run and conversation ids of the
         evidence link. Gated on `security.signals.view` in the administration
         mode.
-      tags: [admin, client]
+      tags: [admin]
       parameters:
         - $ref: '#/components/parameters/XClientVersion'
       responses:

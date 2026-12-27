@@ -306,7 +306,7 @@
   "contexts": [
     {
       "name": "item_id",
-      "pointer": "^#/paths/~1admin~1",
+      "pointer": "^#/paths/~1console~1",
       "decision": "stay",
       "why": "an item of the console"
     },
@@ -336,7 +336,7 @@
     },
     {
       "name": "entity_id",
-      "pointer": "^#/paths/~1admin~1moderation_status",
+      "pointer": "^#/paths/~1console~1moderation_status",
       "decision": "stay",
       "why": "a catalogue key"
     },
@@ -492,7 +492,7 @@
       "why": "the agent"
     },
     {
-      "pointer": "^#/paths/~1(admin|projects~1\\{project_id\\})~1",
+      "pointer": "^#/paths/~1(console|projects~1\\{project_id\\})~1",
       "decision": "stay",
       "name": "id",
       "why": "a row of an administration object, a grant, a binding or a reference"
