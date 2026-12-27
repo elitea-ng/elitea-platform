@@ -68,6 +68,13 @@ type selfCheckTarget struct {
 // answer instead of serving.
 var selfCheckHook func(ctx context.Context, target selfCheckTarget) error
 
+// backgroundWorkMayStart says whether run() may start work that writes to the
+// database on its own: the cleanup reconcilers and the hidden project of the
+// admin assistant. It is false in the self-check, which composes the root on the
+// copy that becomes the live database after the swap and must leave it as it
+// found it.
+func backgroundWorkMayStart() bool { return selfCheckHook == nil }
+
 // selfCheckMaintenanceState is the maintenance window that the router of the
 // check reads, and nil in the service. The upgrade copies the database while the
 // window is open, so the copy says "maintenance" and the gate would answer 503 to

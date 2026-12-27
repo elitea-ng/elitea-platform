@@ -146,3 +146,31 @@ func TestTheServiceReadsTheMaintenanceWindowFromTheDatabase(t *testing.T) {
 		t.Fatalf("window = %+v, %v; want closed", window, err)
 	}
 }
+
+// The self-check composes the root on the copy that becomes the live database,
+// so the work that writes on its own (the cleanup reconcilers and the hidden
+// project of the admin assistant) does not start under it. Both sit in hooks the
+// router calls, in the middle of a composition root no unit test builds, so the
+// test reads the source: each hook begins with the check.
+func TestTheSelfCheckStartsNoBackgroundWriters(t *testing.T) {
+	require.True(t, backgroundWorkMayStart(), "the service starts its background work")
+	selfCheckHook = func(context.Context, selfCheckTarget) error { return nil }
+	t.Cleanup(func() { selfCheckHook = nil })
+	require.False(t, backgroundWorkMayStart(), "the self-check starts none")
+
+	raw, err := os.ReadFile("main.go")
+	require.NoError(t, err)
+	text := string(raw)
+	for _, hook := range []string{
+		"startDeletionReconciler := func(provisioner *projectprovisioning.Provisioner) {",
+		"startToolkitReconciler := func(journal *toolkitcleanup.Journal) {",
+	} {
+		i := strings.Index(text, hook)
+		require.Positive(t, i, "the hook moved: update this test: %s", hook)
+		require.True(t, strings.HasPrefix(text[i+len(hook):], "\n\t\tif !backgroundWorkMayStart() {\n\t\t\treturn\n\t\t}"),
+			"the hook must begin with the check: %s", hook)
+	}
+	i := strings.Index(text, "go ensureAdminAssistantProject(")
+	require.Positive(t, i)
+	require.Contains(t, text[max(0, i-900):i], "backgroundWorkMayStart()", "the hidden project is made by the same hook")
+}
