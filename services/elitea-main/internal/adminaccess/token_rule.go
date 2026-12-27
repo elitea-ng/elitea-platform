@@ -47,15 +47,23 @@ const (
 	TokenAccessScoped = "scoped"
 )
 
-// TokenCaller is what the rule needs to know of a personal access token.
+// TokenCaller is what the rule needs to know of a personal access token, or of
+// an admin MCP session whose step calls the console's route in this process.
 type TokenCaller struct {
 	// Access is the token row's admin_access.
 	Access string
+	// MCP: the caller is an admin MCP session, and MCPRefusal is its rule.
+	// ApprovalConsumed is that rule's one exception: the apply consumed an
+	// approval for this very route.
+	MCP, ApprovalConsumed bool
 }
 
 // TokenRefusal answers the refusal of caller on entry, nil when the token may
 // call it.
 func TokenRefusal(entry Action, caller TokenCaller) *Refusal {
+	if caller.MCP {
+		return MCPRefusal(entry, caller.ApprovalConsumed)
+	}
 	if caller.Access != TokenAccessScoped {
 		// none, or any value that is not scoped (a row an older release
 		// wrote, or no row): the token holds no administration permission and
@@ -95,7 +103,7 @@ type TokenVerdict struct {
 }
 
 // TokenGate applies the rule to the entries a request may be, for one
-// personal access token caller: the answer all of them give; when they
+// caller: the answer all of them give; when they
 // disagree, the handler's, where the classifier says so; and otherwise a
 // refusal, the closed failure. It is the one statement of the middleware's
 // decision, which Admit calls too.
@@ -217,7 +225,9 @@ func ContextWithTokenCaller(ctx context.Context, caller TokenCaller) context.Con
 
 // CheckTokenRule is the handler half of the rule: the refusal of the token
 // caller the middleware recorded on ctx, on the entry the handler classified.
-// nil when the request is not a token's, or the token may call the entry.
+// nil when the request is not a token's, or the token may call the entry. An admin
+// MCP session's step is asked here too: which entry its request is, the handler
+// knows only now.
 func CheckTokenRule(ctx context.Context, method, pattern, action string) *Refusal {
 	caller, ok := ctx.Value(tokenCallerKey{}).(TokenCaller)
 	if !ok {

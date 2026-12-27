@@ -95,12 +95,16 @@ func (g *tokenCriticalActions) middleware(next http.Handler) http.Handler {
 }
 
 // serveInProcessMCP is the route's own gate for a step of the endpoint: the rule
-// of an admin MCP session (adminaccess.MCPGate) runs here too, so the route does
+// of an admin MCP session (adminaccess.MCPRefusal) runs here too, so the route does
 // not rest on the step runner alone. A critical entry is opened only by the
 // approval that the step's apply consumed (auth.ContextWithInProcessApproval),
 // and only for the method and the pattern it was admitted for; an entry marked
-// console only is never opened. A route that is in no entry of the table is
-// served as before: the route caller reaches only declared routes.
+// console only is never opened. Where the entry depends on what the request
+// changes and the handler applies the rule itself (adminaccess.TokenRuleInHandler),
+// the handler decides with the same rule, on the entry it classified from the
+// stored row: a change of a provider's name is served, a change of trust is
+// refused. A route that is in no entry of the table is served as before: the
+// route caller reaches only declared routes.
 func (g *tokenCriticalActions) serveInProcessMCP(w http.ResponseWriter, r *http.Request, next http.Handler) {
 	candidates, rctx := g.candidates(r)
 	if len(candidates) == 0 {
@@ -108,11 +112,16 @@ func (g *tokenCriticalActions) serveInProcessMCP(w http.ResponseWriter, r *http.
 		return
 	}
 	candidates, r = apimw.SelectAdminActions(candidates, r, rctx)
-	if refusal := adminaccess.MCPGate(candidates, approvalOpens(r, candidates)); refusal != nil {
-		refuseToken(w, r, candidates, refusal)
-		return
+	caller := adminaccess.TokenCaller{MCP: true, ApprovalConsumed: approvalOpens(r, candidates)}
+	verdict := adminaccess.TokenGate(candidates, caller)
+	switch {
+	case verdict.InHandler:
+		next.ServeHTTP(w, r.WithContext(adminaccess.ContextWithTokenCaller(r.Context(), caller)))
+	case verdict.Refusal != nil:
+		refuseToken(w, r, candidates, verdict.Refusal)
+	default:
+		next.ServeHTTP(w, r)
 	}
-	next.ServeHTTP(w, r)
 }
 
 // approvalOpens reports whether the approval on the request is for every entry

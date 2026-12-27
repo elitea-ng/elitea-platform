@@ -8,6 +8,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -262,5 +263,63 @@ func TestAnApprovalOpensNothingWhileCriticalInClientIsOff(t *testing.T) {
 	}
 	if j.pendingProviders() != 0 || j.text(`SELECT count(*)::text FROM elitea_auth.plan_approvals WHERE plan_id = $1 AND consumed_at IS NOT NULL`, planID) != "0" {
 		t.Fatal("the setting off still consumed the approval or wrote a provider")
+	}
+}
+
+// The save of an identity provider is one route with three entries, and what a
+// request is depends on the stored provider. The handler applies the rule to the
+// entry it classified: a step of an mcp person changes the name, and a change of
+// trust or turning the provider off is refused, with an approval of this very
+// route too, because those entries are console only.
+func TestTheHandlerDecidesForAStepOnARouteWithSeveralEntries(t *testing.T) {
+	j := newJourney(t)
+	j.criticalInClient(true)
+	const pattern = "/api/v2/admin/identity_providers/administration/{key}"
+	const path = "/api/v2/admin/identity_providers/administration/route_sso"
+	save := func(name, issuer string, enabled bool) map[string]any {
+		return map[string]any{"kind": "oidc", "display_name": name, "enabled": enabled,
+			"oidc": map[string]any{"issuer": issuer, "client_id": "route-client", "redirect_uri": "https://app.example.org/callback"}}
+	}
+	const issuer = "https://login.example.org"
+	if status, code := j.restAs(auth.CredentialKindSession, true, http.MethodPut, path, save("Route", issuer, true)); status/100 != 2 {
+		t.Fatalf("the provider was not created: %d %s", status, code)
+	}
+	proof, user := j.consumed(j.criticalPlan())
+	stored := func() string {
+		return j.text(`SELECT display_name || '|' || enabled::text || '|' || (config::jsonb->>'issuer') FROM elitea_auth.identity_providers WHERE provider_key = 'route_sso'`)
+	}
+	call := func(ctx context.Context, body map[string]any) (int, string) {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reply, err := newRouterCaller(j.router).Call(ctx, adminmcp.RouteCall{
+			User: user, Method: http.MethodPut, Route: pattern, Path: map[string]string{"key": "route_sso"}, Body: raw,
+			Reason: adminaccess.ReasonInput{Code: "other", Text: "an end to end test"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return reply.Status, string(reply.Body)
+	}
+	approved := auth.ContextWithInProcessApproval(t.Context(), proof, http.MethodPut, pattern)
+	for name, body := range map[string]map[string]any{
+		"trust":   save("Route", "https://login2.example.org", true),
+		"disable": save("Route", issuer, false),
+	} {
+		for how, ctx := range map[string]context.Context{"without": t.Context(), "with": approved} {
+			if status, answer := call(ctx, body); status != http.StatusForbidden || !strings.Contains(answer, adminaccess.CodeTokenCriticalAction) {
+				t.Errorf("%s %s an approval: %d %s", name, how, status, answer)
+			}
+		}
+	}
+	if got := stored(); got != "Route|true|"+issuer {
+		t.Fatalf("a refused step changed the provider: %s", got)
+	}
+	if status, answer := call(t.Context(), save("Route renamed", issuer, true)); status/100 != 2 {
+		t.Fatalf("a change of the name: %d %s", status, answer)
+	}
+	if got := stored(); got != "Route renamed|true|"+issuer {
+		t.Fatalf("after the change of the name: %s", got)
 	}
 }
