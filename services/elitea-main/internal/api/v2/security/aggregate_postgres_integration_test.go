@@ -58,7 +58,7 @@ func TestTheAggregatesNeverCountAnEpochLink(t *testing.T) {
 
 	h := security.NewHandler(security.NewPostgresStore(pool))
 	r := chi.NewRouter()
-	r.Get("/admin"+security.AdminAggregatePath, h.AdminAggregate)
+	r.Get("/console"+security.AdminAggregatePath, h.AdminAggregate)
 	since := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
 	// The range covers both the signals and the link's time.
 	until := boundary.Add(time.Hour).UTC().Format(time.RFC3339)

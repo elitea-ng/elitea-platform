@@ -32,7 +32,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// HealthPath is the route pattern, relative to /api/v2/admin.
+// HealthPath is the route pattern, relative to /api/v2/console.
 const HealthPath = "/security_signals/client_health"
 
 // PolicyUnknown is a kind's policy while the client_telemetry section

@@ -86,7 +86,7 @@ func newExternalRouterWith(t *testing.T, service ExternalService, drift DriftRea
 			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "token-7"})))
 		})
 	})
-	r.Route("/api/v2/admin", func(r chi.Router) {
+	r.Route("/api/v2/console", func(r chi.Router) {
 		r.With(manage).Get("/external_agent_identities", h.ListExternalIdentities)
 		r.With(manage).Post("/external_agent_identities", h.CreateExternalIdentity)
 		r.With(manage).Get("/external_agent_identities/drift", h.ListDriftFindings)

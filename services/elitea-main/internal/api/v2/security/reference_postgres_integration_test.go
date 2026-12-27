@@ -56,7 +56,7 @@ func refusal(n int, userID objectids.UserID) securitysignal.Input {
 func referenceRouter(pool *pgxpool.Pool) chi.Router {
 	h := security.NewHandler(security.NewPostgresStore(pool))
 	r := chi.NewRouter()
-	r.Get("/admin"+security.AdminReferencePath, h.AdminReference)
+	r.Get("/console"+security.AdminReferencePath, h.AdminReference)
 	r.Get("/elitea_core"+security.ProjectReferencePath, h.ProjectReference)
 	return r
 }

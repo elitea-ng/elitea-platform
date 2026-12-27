@@ -34,7 +34,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// PosturePath is the route, relative to the /api/v2/admin group.
+// PosturePath is the route, relative to the /api/v2/console group.
 const PosturePath = "/access/posture"
 
 // postureTimeout bounds one read of the list: a slow database answers 500
@@ -59,7 +59,7 @@ func (h *PostureHandler) WithChecks(checks []registry.PostureCheck) *PostureHand
 	return h
 }
 
-// Register mounts the route on the /api/v2/admin router, behind middlewares
+// Register mounts the route on the /api/v2/console router, behind middlewares
 // (the route gate on access.roles.view).
 func (h *PostureHandler) Register(r chi.Router, middlewares ...func(http.Handler) http.Handler) {
 	r.With(middlewares...).Get(PosturePath, h.Posture)

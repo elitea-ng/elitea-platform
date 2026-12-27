@@ -97,8 +97,8 @@ func (a *approvalRig) serve(user *auth.User, method, path, body string, wired bo
 		})
 	}
 	r := chi.NewRouter()
-	r.Route("/api/v2/admin", func(r chi.Router) { handler.Register(r) })
-	req := httptest.NewRequest(method, "/api/v2/admin"+path, strings.NewReader(body))
+	r.Route("/api/v2/console", func(r chi.Router) { handler.Register(r) })
+	req := httptest.NewRequest(method, "/api/v2/console"+path, strings.NewReader(body))
 	ctx := audit.ContextWithReasonCode(req.Context(), adminaccess.ReasonMaintenance)
 	if user != nil {
 		ctx = auth.ContextWithAuthenticatedUser(ctx, *user, auth.AuthenticationSourceSession)

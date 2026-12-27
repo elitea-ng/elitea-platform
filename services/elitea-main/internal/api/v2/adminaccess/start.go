@@ -45,7 +45,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The routes, relative to the /api/v2/admin group.
+// The routes, relative to the /api/v2/console group.
 const (
 	ElevationStartPath = "/access/elevations/{elevationID}/start"
 	ElevationEndPath   = "/access/elevations/{elevationID}/end"

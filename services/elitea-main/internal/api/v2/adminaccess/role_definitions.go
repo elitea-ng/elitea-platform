@@ -34,7 +34,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The routes, relative to the /api/v2/admin group.
+// The routes, relative to the /api/v2/console group.
 const (
 	RoleDefinitionsPath = "/access/role-definitions"
 	RoleComparePath     = "/access/role-definitions/compare"
@@ -59,7 +59,7 @@ func NewRoleDefinitionsHandler(resolver auth.PermissionResolver, roles RoleDefin
 	return &RoleDefinitionsHandler{resolver: resolver, roles: roles}
 }
 
-// Register mounts the routes on the /api/v2/admin router, behind middlewares
+// Register mounts the routes on the /api/v2/console router, behind middlewares
 // (the gate of the Access reads).
 func (h *RoleDefinitionsHandler) Register(r chi.Router, middlewares ...func(http.Handler) http.Handler) {
 	r.With(middlewares...).Get(RoleDefinitionsPath, h.List)

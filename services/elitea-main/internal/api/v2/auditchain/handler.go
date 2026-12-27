@@ -33,7 +33,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The route patterns, relative to the /api/v2/admin group.
+// The route patterns, relative to the /api/v2/console group.
 const (
 	StatePath    = "/audit_export/chain_state"
 	ReanchorPath = "/audit_export/chain_reanchor"

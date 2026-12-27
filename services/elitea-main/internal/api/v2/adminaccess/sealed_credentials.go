@@ -43,7 +43,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// SealedCredentialsPath is the route, relative to the /api/v2/admin group.
+// SealedCredentialsPath is the route, relative to the /api/v2/console group.
 const SealedCredentialsPath = "/access/sealed_credentials"
 
 // BoundAccount is the account a sealed credential signs in as.
@@ -163,7 +163,7 @@ func (h *SealedCredentialsHandler) WithClock(now func() time.Time) *SealedCreden
 	return h
 }
 
-// Register mounts the route on the /api/v2/admin router, behind middlewares
+// Register mounts the route on the /api/v2/console router, behind middlewares
 // (the route gate on access.breakglass.manage).
 func (h *SealedCredentialsHandler) Register(r chi.Router, middlewares ...func(http.Handler) http.Handler) {
 	r.With(middlewares...).Get(SealedCredentialsPath, h.List)

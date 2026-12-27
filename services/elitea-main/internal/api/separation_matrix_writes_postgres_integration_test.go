@@ -186,7 +186,7 @@ func staticBody(body string) func(writeActor) string {
 }
 
 const (
-	adminAPI  = "/api/v2/admin"
+	adminAPI  = "/api/v2/console"
 	configAPI = "/api/v2/configurations"
 )
 

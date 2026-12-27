@@ -447,7 +447,7 @@ func (h *harness) sessionFor(id objectids.UserID, email, client string) person {
 	if err := h.pool.QueryRow(context.Background(), `
 		INSERT INTO elitea_auth.native_sessions
 		    (user_id, token_id, client_id, device_name, platform, idle_timeout_seconds, expires_at, resource, scopes)
-		VALUES ($1, $2, $3, 'Agent', 'macos', 28800, now() + interval '1 day', 'https://platform.test/mcp/admin', $4) RETURNING id::text`,
+		VALUES ($1, $2, $3, 'Agent', 'macos', 28800, now() + interval '1 day', 'https://platform.test/mcp/console', $4) RETURNING id::text`,
 		id, anchor, client, scopes).Scan(&session); err != nil {
 		h.t.Fatal(err)
 	}

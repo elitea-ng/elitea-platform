@@ -40,8 +40,8 @@ func legacyRouter(env escalationEnvironment, email string) chi.Router {
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), principal)))
 		})
 	})
-	router.Get("/admin"+admin.LegacyPermissionsPath, handler.AccessLegacyPermissions)
-	router.Post("/admin"+admin.LegacyPermissionReplacePath, handler.AccessLegacyPermissionReplace)
+	router.Get("/console"+admin.LegacyPermissionsPath, handler.AccessLegacyPermissions)
+	router.Post("/console"+admin.LegacyPermissionReplacePath, handler.AccessLegacyPermissionReplace)
 	return router
 }
 

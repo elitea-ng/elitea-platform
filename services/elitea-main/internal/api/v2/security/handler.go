@@ -46,7 +46,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The route patterns, relative to their /api/v2/admin and
+// The route patterns, relative to their /api/v2/console and
 // /api/v2/elitea_core groups.
 const (
 	AdminListPath   = "/security_signals"

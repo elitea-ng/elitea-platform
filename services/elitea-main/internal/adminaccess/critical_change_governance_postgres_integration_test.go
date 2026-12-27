@@ -35,7 +35,7 @@ func governanceAs(t *testing.T, pool *pgxpool.Pool, caller adminaccess.Elevation
 	t.Helper()
 	pass := func(next http.Handler) http.Handler { return next }
 	r := chi.NewRouter()
-	r.Route("/api/v2/admin/gateway", func(r chi.Router) {
+	r.Route("/api/v2/console/gateway", func(r chi.Router) {
 		gateway.NewGovernanceHandler(pool).Register(r, gateway.GovernanceGates{
 			View: pass, Manage: pass, Holds: func(*http.Request, ...string) bool { return true },
 		})

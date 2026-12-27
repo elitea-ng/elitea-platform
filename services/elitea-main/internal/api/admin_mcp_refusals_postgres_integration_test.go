@@ -357,7 +357,7 @@ func TestAdminMCPRefusesEveryRequestThatIsNotTheAgentOfALivePerson(t *testing.T)
 			http.StatusUnauthorized, "admin_mcp.token_not_accepted", "token_not_accepted"},
 		{"the audience of the model gateway", tokenOf(func(s *adminMCPSession) { s.resource = adminMCPOrigin + "/llm" }),
 			http.StatusUnauthorized, "admin_mcp.token_not_accepted", "token_not_accepted"},
-		{"the audience of another deployment", tokenOf(func(s *adminMCPSession) { s.resource = "https://other.example.test/mcp/admin" }),
+		{"the audience of another deployment", tokenOf(func(s *adminMCPSession) { s.resource = "https://other.example.test/mcp/console" }),
 			http.StatusUnauthorized, "admin_mcp.token_not_accepted", "token_not_accepted"},
 		{"the audience with a trailing slash", tokenOf(func(s *adminMCPSession) { s.resource = adminMCPResource + "/" }),
 			http.StatusUnauthorized, "admin_mcp.token_not_accepted", "token_not_accepted"},

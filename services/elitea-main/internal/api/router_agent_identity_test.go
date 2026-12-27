@@ -75,7 +75,7 @@ func TestAgentIdentityRoutesAreUnmountedWhenTheDependencyIsNil(t *testing.T) {
 			t.Errorf("%s is mounted with AgentIdentityAdmin nil", route)
 		}
 	}
-	unknown := serveStatus(t, router, http.MethodGet, "/api/v2/admin/no_such_surface_1112")
+	unknown := serveStatus(t, router, http.MethodGet, "/api/v2/console/no_such_surface_1112")
 	for _, probe := range []struct{ method, path string }{
 		{http.MethodGet, "/api/v2/console/agent_identities"},
 		{http.MethodGet, "/api/v2/console/agent_identities/choices?kind=project"},
@@ -161,7 +161,7 @@ func TestExternalAgentIdentityRoutesFollowTheDependency(t *testing.T) {
 			t.Errorf("%s is mounted with ExternalAgentIdentityAdmin nil", route)
 		}
 	}
-	unknown := serveStatus(t, off, http.MethodGet, "/api/v2/admin/no_such_surface_1151")
+	unknown := serveStatus(t, off, http.MethodGet, "/api/v2/console/no_such_surface_1151")
 	for _, probe := range []struct{ method, path string }{
 		{http.MethodGet, "/api/v2/console/external_agent_identities"},
 		{http.MethodPost, "/api/v2/console/external_agent_identities"},

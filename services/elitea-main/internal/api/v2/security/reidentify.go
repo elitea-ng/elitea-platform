@@ -56,7 +56,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// AdminReidentifyPath is the route, relative to /api/v2/admin.
+// AdminReidentifyPath is the route, relative to /api/v2/console.
 const AdminReidentifyPath = "/security_signals/administration/reidentify"
 
 // PermissionReidentify gates the route (shared 0327 declares it; no

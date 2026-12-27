@@ -264,7 +264,7 @@ func TestAChangeInTheTableOrTheAccessRuleFailsUntilTheDeclarationSaysSo(t *testi
 		"an entry that is not in the table": {
 			table: adminaccess.ActionTable(),
 			decl: WriteDecl{Tool: ToolPlanSetBudget, Entries: []EntryDecl{{
-				Method: http.MethodPut, Pattern: "/api/v2/admin/no_such_route", Confirmation: plans.LevelNone,
+				Method: http.MethodPut, Pattern: "/api/v2/console/no_such_route", Confirmation: plans.LevelNone,
 			}}},
 			want: "not in the action table",
 		},

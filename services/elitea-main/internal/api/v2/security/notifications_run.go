@@ -24,7 +24,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// RunNotificationsPath is the run-now route, relative to /api/v2/admin. One
+// RunNotificationsPath is the run-now route, relative to /api/v2/console. One
 // static segment, so it cannot collide with the two-segment
 // `{kind}/{jobID}:cancel` route beside it.
 const RunNotificationsPath = "/background_jobs/administration/security_signal_notifications:run"

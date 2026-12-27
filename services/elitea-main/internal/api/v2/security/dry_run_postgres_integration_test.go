@@ -156,7 +156,7 @@ func TestTheDryRunCountsTheStoredHistoryAndWritesNothing(t *testing.T) {
 	appendRuns(t, pool)
 	r := chi.NewRouter()
 	pass := func(next http.Handler) http.Handler { return next }
-	r.Route("/admin", func(r chi.Router) {
+	r.Route("/console", func(r chi.Router) {
 		security.NewRulesHandler(dryRunManager(t, pool)).MountAdmin(r, pass, pass)
 	})
 	rangeOf := fmt.Sprintf(`"since":%q,"until":%q`, base.Add(-time.Hour).Format(time.RFC3339), base.Add(time.Hour).Format(time.RFC3339))

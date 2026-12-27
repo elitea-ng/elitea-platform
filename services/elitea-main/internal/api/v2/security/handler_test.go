@@ -87,8 +87,8 @@ func signal(typ string, severity securitysignal.Severity) securitysignal.Signal 
 // internal/api prove them).
 func router(h *Handler) chi.Router {
 	r := chi.NewRouter()
-	r.Get("/admin"+AdminListPath, h.AdminList)
-	r.Get("/admin"+AdminDetailPath, h.AdminDetail)
+	r.Get("/console"+AdminListPath, h.AdminList)
+	r.Get("/console"+AdminDetailPath, h.AdminDetail)
 	r.Get("/elitea_core"+ProjectListPath, h.ProjectList)
 	r.Get("/elitea_core"+ProjectDetailPath, h.ProjectDetail)
 	return r
@@ -518,8 +518,8 @@ func (s *referenceStore) ResolveReference(_ context.Context, reference string, p
 
 func referenceRouter(h *Handler) chi.Router {
 	r := chi.NewRouter()
-	r.Get("/admin"+AdminDetailPath, h.AdminDetail)
-	r.Get("/admin"+AdminReferencePath, h.AdminReference)
+	r.Get("/console"+AdminDetailPath, h.AdminDetail)
+	r.Get("/console"+AdminReferencePath, h.AdminReference)
 	r.Get("/elitea_core"+ProjectDetailPath, h.ProjectDetail)
 	r.Get("/elitea_core"+ProjectReferencePath, h.ProjectReference)
 	return r

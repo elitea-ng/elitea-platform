@@ -1,5 +1,5 @@
 // Package connectorrequests serves the connector approval queue (ADR-0044
-// decision 1, #1501) under /api/v2/elitea_core and /api/v2/admin:
+// decision 1, #1501) under /api/v2/elitea_core and /api/v2/console:
 //
 //	GET  /connector_catalogue/prompt_lib/{projectID}
 //	     the catalogue mode and what the project may use (tools.list)
@@ -39,7 +39,7 @@ import (
 )
 
 // The route patterns: the first five relative to /api/v2/elitea_core, the
-// admin ones to /api/v2/admin.
+// admin ones to /api/v2/console.
 const (
 	CataloguePath              = "/connector_catalogue/prompt_lib/{projectID}"
 	RequestsPath               = "/connector_requests/prompt_lib/{projectID}"

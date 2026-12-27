@@ -129,7 +129,7 @@ FROM generate_series(1, 5001) AS n`, person); err != nil {
 
 	t.Run("an unknown route is listed", func(t *testing.T) {
 		person, _ := seedAccount(t, pool, registry.RoleAdmin)
-		seedAuditRow(t, pool, person, "POST", "/api/v2/admin/no_such_route", 200, 1, true)
+		seedAuditRow(t, pool, person, "POST", "/api/v2/console/no_such_route", 200, 1, true)
 		got := readSuggestion(t, pool, auditor, person)
 		if got.State != registry.SuggestionUnresolved || len(got.Unknown) != 1 || got.Actions != 1 {
 			t.Fatalf("got %+v, want the unknown action listed", got)

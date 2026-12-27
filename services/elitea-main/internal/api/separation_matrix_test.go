@@ -625,7 +625,7 @@ func TestSeparationMatrixCoversTheAdministrationSurface(t *testing.T) {
 		if len(failures) != 1 || !strings.HasPrefix(failures[0], budget+" is on the administration surface") {
 			t.Errorf("a file without the in-handler route: got %q, want one failure naming %s", failures, budget)
 		}
-		stale := append(slices.Clone(computed), matrixRow{Method: http.MethodGet, Pattern: "/api/v2/admin/gone", Action: noAction})
+		stale := append(slices.Clone(computed), matrixRow{Method: http.MethodGet, Pattern: "/api/v2/console/gone", Action: noAction})
 		if failures := coverageFailures(computed, stale); len(failures) != 1 ||
 			!strings.Contains(failures[0], "is not on the administration surface") {
 			t.Errorf("a file with a row the surface lacks: got %q, want one failure", failures)

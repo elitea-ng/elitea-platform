@@ -27,7 +27,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
-// ElevationAcknowledgePath is the route, relative to the /api/v2/admin group.
+// ElevationAcknowledgePath is the route, relative to the /api/v2/console group.
 const ElevationAcknowledgePath = "/access/elevations/{elevationID}/acknowledge"
 
 // The stable codes of the acknowledgement refusals (v2.yaml ElevationRefusal).

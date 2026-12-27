@@ -116,7 +116,7 @@ func olderSources(t *testing.T) map[string]auditexport.Event {
 	user := objectids.UserIDFromTestNumber(42)
 	admin := auditexport.FromAuditRow(auditexport.AuditRow{
 		ID: 9, Timestamp: time.Date(2026, 12, 11, 9, 30, 0, 0, time.UTC), UserGUID: &user, EventType: "api",
-		Action: "PUT /api/v2/admin/users/{id}", HTTPMethod: "PUT", HTTPRoute: "/api/v2/admin/users/{id}",
+		Action: "PUT /api/v2/console/users/{id}", HTTPMethod: "PUT", HTTPRoute: "/api/v2/console/users/{id}",
 	})
 	run := fixtureRunStep(t)
 	return map[string]auditexport.Event{"security_audit": security, "admin_audit": admin, "run_step": run}

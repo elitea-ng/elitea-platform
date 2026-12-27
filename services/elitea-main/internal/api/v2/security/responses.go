@@ -32,7 +32,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The response routes, relative to /api/v2/admin.
+// The response routes, relative to /api/v2/console.
 const (
 	AdminResponsesPath   = "/security_signal_responses"
 	AdminResponseEndPath = "/security_signal_responses/{response_id}:end"

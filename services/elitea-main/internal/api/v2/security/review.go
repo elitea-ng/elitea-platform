@@ -55,7 +55,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The triage routes, relative to /api/v2/admin.
+// The triage routes, relative to /api/v2/console.
 const (
 	AdminReviewPath = "/security_signals/{signal_id}/review"
 	AdminActionPath = "/security_signals/{signal_id}/actions/{action}"

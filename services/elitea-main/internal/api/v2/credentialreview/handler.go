@@ -10,7 +10,7 @@
 //	     a project egress entry also needs models.project_settings.edit, the configuration route's gate)
 //
 // The router applies the route permissions; the admin routes are under the
-// audited /api/v2/admin/ prefix and the project routes under the audited
+// audited /api/v2/console/ prefix and the project routes under the audited
 // /api/v2/elitea_core/permission_trimming/ prefix, and every revoke and
 // removal also appends a security audit event in its own transaction. A
 // handler with no store answers 503.
@@ -37,7 +37,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
 
-// The route patterns. The admin ones are relative to /api/v2/admin, the
+// The route patterns. The admin ones are relative to /api/v2/console, the
 // project ones to /api/v2/elitea_core.
 const (
 	InventoryPath          = "/credential_inventory"

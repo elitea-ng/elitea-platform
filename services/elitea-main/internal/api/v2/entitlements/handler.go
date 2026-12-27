@@ -33,7 +33,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// AdminPath is the route, relative to the /api/v2/admin group.
+// AdminPath is the route, relative to the /api/v2/console group.
 const AdminPath = "/entitlements"
 
 // RowsHeader carries the number of data rows a CSV export holds, so an

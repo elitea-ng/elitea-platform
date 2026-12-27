@@ -99,14 +99,14 @@ func reidentifyRouter(t *testing.T, pool *pgxpool.Pool, appender securityaudit.A
 		t.Fatal(err)
 	}
 	r := chi.NewRouter()
-	r.Post("/admin"+security.AdminReidentifyPath, security.NewReidentifyHandler(store).Reidentify)
+	r.Post("/console"+security.AdminReidentifyPath, security.NewReidentifyHandler(store).Reidentify)
 	return r
 }
 
 func reidentify(t *testing.T, r http.Handler, c reidentifyCase) *httptest.ResponseRecorder {
 	t.Helper()
 	ctx := auth.ContextWithUser(context.Background(), auth.User{ID: reidentifyResolver, UserID: reidentifyResolver})
-	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/admin"+security.AdminReidentifyPath, strings.NewReader(c.body()))
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/console"+security.AdminReidentifyPath, strings.NewReader(c.body()))
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 	return rec

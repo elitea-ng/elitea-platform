@@ -149,7 +149,7 @@ func (f *codingRig) credentials() map[string]func(*http.Request) {
 			r.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(f.coding(f.projectResource(codingProjectA), nativeauth.ScopeProjectMCPTools)+":x")))
 		},
 		"mcp admin on another origin": bearer(func() string {
-			t, _ := f.session(adminMCPSession{client: codingClient, resource: "https://other.example.test/mcp/admin", scopes: []string{adminReadScope()}})
+			t, _ := f.session(adminMCPSession{client: codingClient, resource: "https://other.example.test/mcp/console", scopes: []string{adminReadScope()}})
 			return t
 		}()),
 		"mcp model on another origin": bearer(func() string {

@@ -288,7 +288,7 @@ func fixtureRouter() chi.Router {
 	r := chi.NewRouter()
 	r.Get("/api/v2/conversations/{id}", ok)
 	r.Get("/api/v2/items/", ok)
-	r.Route("/api/v2/admin", func(r chi.Router) {
+	r.Route("/api/v2/console", func(r chi.Router) {
 		r.Put("/users/{userID}", ok)
 	})
 	sub := chi.NewRouter()
@@ -305,7 +305,7 @@ func TestRouteTemplateMustBeARouterPattern(t *testing.T) {
 	}
 	runGrammar(t, "Template", table.Template, []grammarCase{
 		{"/api/v2/conversations/{id}", "/api/v2/conversations/{id}"},
-		{"/api/v2/admin/users/{userID}", "/api/v2/admin/users/{userID}"},
+		{"/api/v2/console/users/{userID}", "/api/v2/console/users/{userID}"},
 		{"/api/v2/runs/{projectID}/run", "/api/v2/runs/{projectID}/run"},
 		{"/api/v2/items", "/api/v2/items"},
 		{"/api/v2/items/", "/api/v2/items"},
@@ -337,7 +337,7 @@ func TestRouteTemplateMustBeARouterPattern(t *testing.T) {
 	for _, target := range []struct{ method, path string }{
 		{http.MethodGet, "/api/v2/conversations/7"},
 		{http.MethodGet, "/api/v2/items/"},
-		{http.MethodPut, "/api/v2/admin/users/9"},
+		{http.MethodPut, "/api/v2/console/users/9"},
 		{http.MethodPost, "/api/v2/runs/3/run"},
 	} {
 		capture.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(target.method, target.path, nil))

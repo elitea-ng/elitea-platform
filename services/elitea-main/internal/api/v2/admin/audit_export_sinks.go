@@ -47,7 +47,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
-// The route patterns, relative to the /api/v2/admin group.
+// The route patterns, relative to the /api/v2/console group.
 const (
 	AuditExportSinksPath        = "/audit_export/sinks"
 	AuditExportSinkPath         = "/audit_export/sinks/{sink_id}"

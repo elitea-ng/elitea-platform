@@ -79,7 +79,7 @@ func (s *fakeSink) kinds() []accesssignal.Kind {
 	return kinds
 }
 
-const readRoute = "/api/v2/admin/some_view"
+const readRoute = "/api/v2/console/some_view"
 
 var (
 	usersArea = adminaccess.Areas()[0]

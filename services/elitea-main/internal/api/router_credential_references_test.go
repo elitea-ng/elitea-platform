@@ -43,7 +43,7 @@ func TestCredentialReferenceRoutesAreUnmountedWhenTheDependencyIsNil(t *testing.
 			t.Errorf("%s is mounted with CredentialReferencesAdmin nil", route)
 		}
 	}
-	unknown := serveStatus(t, router, http.MethodGet, "/api/v2/admin/no_such_surface_1124")
+	unknown := serveStatus(t, router, http.MethodGet, "/api/v2/console/no_such_surface_1124")
 	const id = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11"
 	for _, probe := range []struct{ method, path string }{
 		{http.MethodGet, "/api/v2/console/credential_references?project_id=00000000-0000-0000-0000-000000000007"},

@@ -115,7 +115,7 @@ func (h historyHarness) overrideAt(t *testing.T, writer objectids.UserID, overri
 INSERT INTO centry.audit_events
     (timestamp, user_guid, project_guid, event_type, action, http_method, http_route, status_code,
      credential_kind, central_override, reason_code, reason)
-VALUES ($1, $2, $4, 'api', 'member.add', 'POST', '/api/v2/admin/project_members/{mode}/{projectID}', 200,
+VALUES ($1, $2, $4, 'api', 'member.add', 'POST', '/api/v2/console/project_members/{mode}/{projectID}', 200,
         'token', $3, 'incident', 'OVERRIDE-REASON-TEXT') RETURNING id`, at, writer, override,
 		objectids.ProjectIDFromTestNumber(77)).Scan(&id); err != nil {
 		t.Fatalf("seed an audit row: %v", err)
@@ -156,7 +156,7 @@ func TestTheHistoryListsAnAssignmentARemovalAndACentralOverrideInTimeOrder(t *te
 	actor, project := h.admin, objectids.ProjectIDFromTestNumber(77)
 	recorder.Record(t.Context(), audit.Event{
 		Timestamp: time.Now().UTC(), UserGUID: &actor, ProjectID: new(project), EventType: "api", Action: "member.add",
-		HTTPMethod: "POST", HTTPRoute: "/api/v2/admin/project_members/{mode}/{projectID}",
+		HTTPMethod: "POST", HTTPRoute: "/api/v2/console/project_members/{mode}/{projectID}",
 		CredentialKind: audit.CredentialKindSession, CentralOverride: true,
 		ReasonCode: "recovery", Reason: "OVERRIDE-REASON-TEXT",
 	})

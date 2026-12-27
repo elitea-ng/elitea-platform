@@ -104,7 +104,7 @@ func newRouter(t *testing.T, service Service, permissions ...string) http.Handle
 			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "token-7"})))
 		})
 	})
-	r.Route("/api/v2/admin", func(r chi.Router) {
+	r.Route("/api/v2/console", func(r chi.Router) {
 		r.With(gate(PermissionBindingsManage, PermissionBindingsApprove)).Get("/agent_identities", h.ListBindings)
 		r.With(gate(PermissionBindingsManage)).Post("/agent_identities", h.CreateBinding)
 		r.With(gate(PermissionBindingsApprove)).Post("/agent_identities/{id}:approve", h.ApproveBinding)
@@ -171,7 +171,7 @@ func TestColonVerbRoutesReachTheirOwnAction(t *testing.T) {
 	router := newRouter(t, service, PermissionBindingsManage, PermissionBindingsApprove, PermissionMandatesManage, PermissionMandatesApprove)
 	for _, verb := range []string{"approve", "suspend", "revoke"} {
 		for _, family := range []string{"agent_identities", "mandates"} {
-			response := serve(router, http.MethodPost, "/api/v2/admin/"+family+"/"+bindingID+":"+verb, "")
+			response := serve(router, http.MethodPost, "/api/v2/console/"+family+"/"+bindingID+":"+verb, "")
 			if response.Code != http.StatusOK {
 				t.Fatalf("%s %s = %d: %s", family, verb, response.Code, response.Body.String())
 			}

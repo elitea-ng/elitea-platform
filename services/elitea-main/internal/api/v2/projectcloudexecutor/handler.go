@@ -33,7 +33,7 @@ import (
 )
 
 // The route patterns, relative to their enclosing /api/v2/elitea_core and
-// /api/v2/admin groups.
+// /api/v2/console groups.
 const (
 	ProjectPath = "/project_cloud_executor/prompt_lib/{projectID}"
 	AdminPath   = "/project_cloud_executor/administration/{projectID}"

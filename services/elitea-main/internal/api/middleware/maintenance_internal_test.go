@@ -152,12 +152,12 @@ func TestMaintenanceAllowlistEscapesTheWindow(t *testing.T) {
 // prefix must not escape the window.
 func TestMaintenanceAllowlistMatchesOnSegmentBoundaries(t *testing.T) {
 	if maintenanceExempt("/api/v2/administration_of_secrets") {
-		t.Error(`"/api/v2/administration_of_secrets" escaped the window on a "/api/v2/admin" prefix`)
+		t.Error(`"/api/v2/administration_of_secrets" escaped the window on a "/api/v2/console" prefix`)
 	}
 	if maintenanceExempt("/api/v2/authors") {
 		t.Error(`"/api/v2/authors" escaped the window on a "/api/v2/auth" prefix`)
 	}
-	if !maintenanceExempt("/api/v2/admin") {
+	if !maintenanceExempt("/api/v2/console") {
 		t.Error("the bare allowlist prefix itself was not exempt")
 	}
 }

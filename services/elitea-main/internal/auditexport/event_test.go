@@ -272,7 +272,7 @@ func adminAuditGoldenRows() map[string]AuditRow {
 		// A row from before shared 0268: no role-use field at all.
 		"admin_audit_before_role_use": chain(AuditRow{
 			ID: 41, Timestamp: at, UserGUID: ptr(objectids.UserIDFromTestNumber(7)), UserEmail: "a@example.com", EventType: "api",
-			Action: "PUT /api/v2/admin/roles", HTTPMethod: "PUT", HTTPRoute: "/api/v2/admin/roles",
+			Action: "PUT /api/v2/console/roles", HTTPMethod: "PUT", HTTPRoute: "/api/v2/console/roles",
 			StatusCode: ptr(int32(200)), DurationMS: ptr(3.5),
 		}),
 		// An administration-mode write under an elevation, every field set.
@@ -288,8 +288,8 @@ func adminAuditGoldenRows() map[string]AuditRow {
 		// A credential that acts with no administration role: {} is a value,
 		// not an absence.
 		"admin_audit_no_roles": chain(AuditRow{
-			ID: 43, Timestamp: at, EventType: "api", Action: "POST /api/v2/admin/tasks",
-			HTTPMethod: "POST", HTTPRoute: "/api/v2/admin/tasks", StatusCode: ptr(int32(202)),
+			ID: 43, Timestamp: at, EventType: "api", Action: "POST /api/v2/console/tasks",
+			HTTPMethod: "POST", HTTPRoute: "/api/v2/console/tasks", StatusCode: ptr(int32(202)),
 			ActingRoles: ptr([]string{}), CredentialKind: "system", CentralOverride: ptr(false),
 			ElevationFlagged: ptr(false),
 		}),
@@ -307,7 +307,7 @@ func adminAuditGoldenRows() map[string]AuditRow {
 		// The assistant: the conversation and turn instead of a client.
 		"admin_audit_assistant_step": chain(AuditRow{
 			ID: 45, Timestamp: at, UserGUID: ptr(objectids.UserIDFromTestNumber(7)), EventType: "api",
-			Action: "GET /api/v2/admin/users", HTTPMethod: "GET", HTTPRoute: "/api/v2/admin/users",
+			Action: "GET /api/v2/console/users", HTTPMethod: "GET", HTTPRoute: "/api/v2/console/users",
 			StatusCode: ptr(int32(200)), ActingRoles: ptr([]string{"admin"}), CredentialKind: "run",
 			Via: "assistant", Tool: "list_users", ConversationID: "c-17", TurnID: "t-3",
 		}),

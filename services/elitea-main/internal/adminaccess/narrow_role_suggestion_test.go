@@ -66,14 +66,14 @@ func TestAnIdentityProviderEditIsOutsideEveryNarrowRole(t *testing.T) {
 
 func TestAnActionWithNoEntryIsUnknownAndCounted(t *testing.T) {
 	got := SuggestNarrowRoles([]RecordedAction{
-		{Method: "POST", Route: "/api/v2/admin/no_such_route", Count: 2},
+		{Method: "POST", Route: "/api/v2/console/no_such_route", Count: 2},
 	})
 	if got.State != SuggestionUnresolved || got.Actions != 2 || len(got.Unknown) != 1 {
 		t.Fatalf("got %+v, want unresolved with the action listed", got)
 	}
 	mixed := SuggestNarrowRoles([]RecordedAction{
 		{Method: "POST", Route: "/api/v2/console/gateway/providers", Count: 1},
-		{Method: "POST", Route: "/api/v2/admin/no_such_route", Count: 1},
+		{Method: "POST", Route: "/api/v2/console/no_such_route", Count: 1},
 	})
 	if mixed.State != SuggestionCovered || len(mixed.Unknown) != 1 || mixed.Actions != 2 {
 		t.Fatalf("got %+v, want covered with one unknown action", mixed)

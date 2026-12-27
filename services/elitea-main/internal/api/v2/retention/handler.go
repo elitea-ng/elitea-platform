@@ -10,7 +10,7 @@
 //	POST   /api/v2/console/legal_holds/{id}/release
 //
 // Policy routes need `retention.manage`, hold routes `legal_hold.manage`
-// (administration mode, shared 0195). Every write is under /api/v2/admin/, so
+// (administration mode, shared 0195). Every write is under /api/v2/console/, so
 // the audit middleware records it; the handler annotates the row with the
 // domain action (retention.policy.update, retention.override.set,
 // retention.override.delete, legal_hold.create, legal_hold.release).

@@ -280,7 +280,7 @@ Sequenced by what unblocks the most. Sizes are rough and per-surface.
 
 | Step | Work | Size |
 |---|---|---|
-| 1.1 | **Workload-session enrolment (A1).** Write path in elitea-main: `POST/DELETE /api/v2/admin/workload_sessions`, an issuance helper the worker's cert identity maps to, and a chart hook that enrols the shipped worker identity on install. Then D1 (admin page). | L |
+| 1.1 | **Workload-session enrolment (A1).** Write path in elitea-main: `POST/DELETE /api/v2/console/workload_sessions`, an issuance helper the worker's cert identity maps to, and a chart hook that enrols the shipped worker identity on install. Then D1 (admin page). | L |
 | 1.2 | **First-admin bootstrap (A2).** Extend `identity.Provision`'s `InitialGlobalAdmins` consumption to the OIDC plane, or add a chart-driven promotion Job. | M |
 | 1.3 | **Boot preconditions (A4/A5/A6).** Make the artifact bucket creatable by the migration/`db-init` Job instead of being a precondition; add a model-cache init container to the chart. | M |
 | 1.4 | **Acceptance gate.** One CI job: fresh empty DB → `helm install` → login → create agent → chat turn completes, **with zero `psql`**. Without this gate the bucket refills. | M |

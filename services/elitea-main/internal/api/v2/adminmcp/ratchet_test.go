@@ -117,7 +117,7 @@ func TestANewAdminRouteFailsTheRatchetUntilItIsDecided(t *testing.T) {
 	for _, entry := range parseNotExposed(t) {
 		listed[entry.route] = true
 	}
-	const route = "POST /api/v2/admin/a_new_admin_route"
+	const route = "POST /api/v2/console/a_new_admin_route"
 	surface := append(slices.Clone(adminaccess.AdministrationSurface()), route)
 	problems := undecided(surface, reached, listed)
 	if len(problems) != 1 || !strings.Contains(problems[0], route) {

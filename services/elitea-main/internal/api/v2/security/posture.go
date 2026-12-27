@@ -20,7 +20,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// AdminPosturePath is the route pattern, relative to /api/v2/admin.
+// AdminPosturePath is the route pattern, relative to /api/v2/console.
 const AdminPosturePath = "/security_signals/posture"
 
 // PostureReader reads the posture entries (posture.Reader).

@@ -56,9 +56,9 @@ func router(t *testing.T, service Service) http.Handler {
 		t.Fatal(err)
 	}
 	r := chi.NewRouter()
-	r.Get("/admin"+AdminPath, handler.AdminList)
-	r.Post("/admin"+AdminPath, handler.AdminCreate)
-	r.Post("/admin"+AdminResumePath, handler.AdminResume)
+	r.Get("/console"+AdminPath, handler.AdminList)
+	r.Post("/console"+AdminPath, handler.AdminCreate)
+	r.Post("/console"+AdminResumePath, handler.AdminResume)
 	r.Post("/core"+ProjectPath, handler.ProjectCreate)
 	r.Post("/core"+ProjectResumePath, handler.ProjectResume)
 	return r
@@ -167,7 +167,7 @@ func TestNilHandlerAnswersUnavailable(t *testing.T) {
 	t.Parallel()
 	var handler *Handler
 	r := chi.NewRouter()
-	r.Post("/admin"+AdminPath, handler.AdminCreate)
+	r.Post("/console"+AdminPath, handler.AdminCreate)
 	r.Get("/core"+ProjectPath, handler.ProjectList)
 	for _, request := range []*http.Request{
 		httptest.NewRequest(http.MethodPost, "/console/execution_suspensions", strings.NewReader(`{}`)),

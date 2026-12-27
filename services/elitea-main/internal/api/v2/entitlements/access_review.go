@@ -58,7 +58,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// AccessReviewPath is the route, relative to the /api/v2/admin group.
+// AccessReviewPath is the route, relative to the /api/v2/console group.
 const AccessReviewPath = "/entitlements/access_review"
 
 // AccessReviewRowsHeader carries the number of data rows of a CSV export.

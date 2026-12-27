@@ -57,7 +57,7 @@ func (a *aggregateStore) Aggregate(_ context.Context, q AggregateQuery) (Aggrega
 
 func aggregateRouter(h *Handler) chi.Router {
 	r := chi.NewRouter()
-	r.Get("/admin"+AdminAggregatePath, h.AdminAggregate)
+	r.Get("/console"+AdminAggregatePath, h.AdminAggregate)
 	r.Get("/elitea_core"+ProjectAggregatePath, h.ProjectAggregate)
 	return r
 }

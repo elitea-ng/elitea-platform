@@ -15,7 +15,7 @@
     "type": "unknown",
     "id": "unknown"
   },
-  "action": "POST /api/v2/admin/tasks",
+  "action": "POST /api/v2/console/tasks",
   "outcome": "success",
   "chain": {
     "partition": "0",
@@ -26,7 +26,7 @@
   "details": {
     "row_id": 43,
     "http_method": "POST",
-    "http_route": "/api/v2/admin/tasks",
+    "http_route": "/api/v2/console/tasks",
     "status_code": 202,
     "is_error": false,
     "acting_roles": [],

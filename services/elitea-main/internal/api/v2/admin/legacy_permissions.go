@@ -36,7 +36,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The routes, relative to the /api/v2/admin group.
+// The routes, relative to the /api/v2/console group.
 const (
 	LegacyPermissionsPath       = "/access/legacy_permissions"
 	LegacyPermissionReplacePath = "/access/legacy_permissions/{role}/replace"

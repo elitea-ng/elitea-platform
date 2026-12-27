@@ -45,7 +45,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// SuggestionPath is the route, relative to the /api/v2/admin group.
+// SuggestionPath is the route, relative to the /api/v2/console group.
 const SuggestionPath = "/access/roles/{user_id}/suggestion"
 
 // The bounds of one suggestion.
@@ -82,7 +82,7 @@ func NewSuggestionHandler(reader SuggestionReader) *SuggestionHandler {
 	return &SuggestionHandler{reader: reader, now: time.Now}
 }
 
-// Register mounts the route on the /api/v2/admin router, behind middlewares.
+// Register mounts the route on the /api/v2/console router, behind middlewares.
 func (h *SuggestionHandler) Register(r chi.Router, middlewares ...func(http.Handler) http.Handler) {
 	r.With(middlewares...).Get(SuggestionPath, h.Suggest)
 }

@@ -77,11 +77,11 @@ func TestMatcherProbeE_MidPatternWildcardDoesNotSwallow(t *testing.T) {
 
 	// Negative: the pre-fix false negative — "*" swallowing "budget-alerts".
 	for _, probe := range []struct{ method, path string }{
-		{"GET", "/api/v2/admin/gateway/zz_bogus"},
-		{"PUT", "/api/v2/admin/gateway/zz_bogus"},
+		{"GET", "/api/v2/console/gateway/zz_bogus"},
+		{"PUT", "/api/v2/console/gateway/zz_bogus"},
 		// "exactly one extra segment" shapes must not match either: the
 		// runtime path has NOTHING between gateway/ and budget-alerts.
-		{"GET", "/api/v2/admin/gateway/zz_bogus/budget-alerts"},
+		{"GET", "/api/v2/console/gateway/zz_bogus/budget-alerts"},
 	} {
 		if routes.Resolves(probe.method, probe.path) {
 			t.Errorf("bogus path %s %s resolved — mid-pattern \"*\" is swallowing segments again", probe.method, probe.path)

@@ -213,7 +213,7 @@ func TestSealedAdminLevelCredentialDoesNotReachSuperAdmin(t *testing.T) {
 	gate := func(permission string) int {
 		handler := apimw.RequireCentralPermissions(resolver, auth.PermissionModeAdministration, permission)(
 			http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
-		request := httptest.NewRequest(http.MethodGet, "/api/v2/admin/probe", nil)
+		request := httptest.NewRequest(http.MethodGet, "/api/v2/console/probe", nil)
 		request = request.WithContext(auth.ContextWithAuthenticatedUser(request.Context(), user, auth.AuthenticationSourceSession))
 		recorder := httptest.NewRecorder()
 		handler.ServeHTTP(recorder, request)

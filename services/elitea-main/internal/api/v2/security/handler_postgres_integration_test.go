@@ -99,8 +99,8 @@ func cutType(typ string) (string, string, bool) {
 func readRouter(pool *pgxpool.Pool) chi.Router {
 	h := security.NewHandler(security.NewPostgresStore(pool))
 	r := chi.NewRouter()
-	r.Get("/admin"+security.AdminListPath, h.AdminList)
-	r.Get("/admin"+security.AdminDetailPath, h.AdminDetail)
+	r.Get("/console"+security.AdminListPath, h.AdminList)
+	r.Get("/console"+security.AdminDetailPath, h.AdminDetail)
 	r.Get("/elitea_core"+security.ProjectListPath, h.ProjectList)
 	r.Get("/elitea_core"+security.ProjectDetailPath, h.ProjectDetail)
 	return r

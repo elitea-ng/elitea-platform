@@ -38,7 +38,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The routes paths, relative to /api/v2/admin.
+// The routes paths, relative to /api/v2/console.
 const (
 	AdminRoutesPath = "/security_signal_routes"
 	AdminRoutePath  = "/security_signal_routes/{route_id}"

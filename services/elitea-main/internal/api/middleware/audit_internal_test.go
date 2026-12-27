@@ -240,10 +240,10 @@ func TestAuditEventTakesProjectIDFromTheRouteParameter(t *testing.T) {
 
 func TestAuditEventMarksRefusalsAsErrors(t *testing.T) {
 	recorder := &captureRecorder{}
-	router := auditTestRouter(recorder, "/api/v2/admin/{rest}", http.StatusForbidden, nil)
+	router := auditTestRouter(recorder, "/api/v2/console/{rest}", http.StatusForbidden, nil)
 
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, authenticatedRequest(http.MethodGet, "/api/v2/admin/auth_users"))
+	router.ServeHTTP(response, authenticatedRequest(http.MethodGet, "/api/v2/console/auth_users"))
 
 	events := recorder.all()
 	if len(events) != 1 {
@@ -354,7 +354,7 @@ func TestAuditMiddlewareDoesNotMountWithoutARecorder(t *testing.T) {
 				w.WriteHeader(http.StatusOK)
 			}))
 			response := httptest.NewRecorder()
-			handler.ServeHTTP(response, authenticatedRequest(http.MethodPut, "/api/v2/admin/x"))
+			handler.ServeHTTP(response, authenticatedRequest(http.MethodPut, "/api/v2/console/x"))
 			if !served || response.Code != http.StatusOK {
 				t.Fatalf("served = %v, status = %d; a nil recorder must be transparent",
 					served, response.Code)
@@ -369,7 +369,7 @@ func TestAuditMiddlewareDoesNotMountWithoutARecorder(t *testing.T) {
 func TestAuditRecordRunsAfterTheResponseIsWritten(t *testing.T) {
 	router := chi.NewRouter()
 	router.Use(Audit(panickingRecorder{}))
-	router.Put("/api/v2/admin/x", func(w http.ResponseWriter, _ *http.Request) {
+	router.Put("/api/v2/console/x", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
@@ -382,7 +382,7 @@ func TestAuditRecordRunsAfterTheResponseIsWritten(t *testing.T) {
 			t.Errorf("status = %d, want 204 written before the recorder ran", response.Code)
 		}
 	}()
-	router.ServeHTTP(response, authenticatedRequest(http.MethodPut, "/api/v2/admin/x"))
+	router.ServeHTTP(response, authenticatedRequest(http.MethodPut, "/api/v2/console/x"))
 }
 
 // A handler that panics on an audited mutation still writes its row, with
@@ -396,7 +396,7 @@ func TestAuditRecordsAMutationWhoseHandlerPanics(t *testing.T) {
 		recorder := &captureRecorder{}
 		router := chi.NewRouter()
 		router.Use(Audit(recorder))
-		router.MethodFunc(tc.method, "/api/v2/admin/x", func(http.ResponseWriter, *http.Request) {
+		router.MethodFunc(tc.method, "/api/v2/console/x", func(http.ResponseWriter, *http.Request) {
 			panic("handler failed")
 		})
 		func() {
@@ -405,14 +405,14 @@ func TestAuditRecordsAMutationWhoseHandlerPanics(t *testing.T) {
 					t.Errorf("%s: recovered %v, want the handler's panic", tc.method, recovered)
 				}
 			}()
-			router.ServeHTTP(httptest.NewRecorder(), authenticatedRequest(tc.method, "/api/v2/admin/x"))
+			router.ServeHTTP(httptest.NewRecorder(), authenticatedRequest(tc.method, "/api/v2/console/x"))
 		}()
 		events := recorder.all()
 		if len(events) != tc.rows {
 			t.Fatalf("%s: %d rows, want %d", tc.method, len(events), tc.rows)
 		}
 		if tc.rows == 1 && (*events[0].StatusCode != http.StatusInternalServerError || !events[0].IsError ||
-			events[0].Action != "PUT /api/v2/admin/x") {
+			events[0].Action != "PUT /api/v2/console/x") {
 			t.Errorf("row of a panicking PUT = %+v", events[0])
 		}
 	}
@@ -425,7 +425,7 @@ func TestAuditRecordsTheWrittenStatusOfAnAbortedMutation(t *testing.T) {
 	recorder := &captureRecorder{}
 	router := chi.NewRouter()
 	router.Use(Audit(recorder))
-	router.Put("/api/v2/admin/x", func(w http.ResponseWriter, _ *http.Request) {
+	router.Put("/api/v2/console/x", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		panic(http.ErrAbortHandler)
 	})
@@ -435,7 +435,7 @@ func TestAuditRecordsTheWrittenStatusOfAnAbortedMutation(t *testing.T) {
 				t.Errorf("recovered %v, want http.ErrAbortHandler", recovered)
 			}
 		}()
-		router.ServeHTTP(httptest.NewRecorder(), authenticatedRequest(http.MethodPut, "/api/v2/admin/x"))
+		router.ServeHTTP(httptest.NewRecorder(), authenticatedRequest(http.MethodPut, "/api/v2/console/x"))
 	}()
 	events := recorder.all()
 	if len(events) != 1 || *events[0].StatusCode != http.StatusOK || events[0].IsError {

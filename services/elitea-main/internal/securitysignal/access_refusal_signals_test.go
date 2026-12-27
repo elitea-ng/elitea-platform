@@ -145,14 +145,14 @@ func TestAuthzRefusalsNeverWaitForAStuckIngester(t *testing.T) {
 		})
 	})
 	router.With(middleware.RequireCentralPermissions(resolver, auth.PermissionModeAdministration, "admin.auth.users.view")).
-		Get("/api/v2/admin/x", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+		Get("/api/v2/console/x", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	srv := httptest.NewServer(http.TimeoutHandler(router, 200*time.Millisecond, "deadline"))
 	defer srv.Close()
 
 	const requests = 1000
 	for n := range requests {
 		started := time.Now()
-		resp, err := srv.Client().Get(srv.URL + "/api/v2/admin/x")
+		resp, err := srv.Client().Get(srv.URL + "/api/v2/console/x")
 		if err != nil {
 			t.Fatal(err)
 		}

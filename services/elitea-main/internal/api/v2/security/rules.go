@@ -37,7 +37,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The rules route patterns, relative to /api/v2/admin.
+// The rules route patterns, relative to /api/v2/console.
 const (
 	AdminRulesPath     = "/security_signal_rules"
 	AdminRulePath      = "/security_signal_rules/{rule_id}"
@@ -68,7 +68,7 @@ func NewRulesHandler(service RuleService) *RulesHandler {
 	return &RulesHandler{service: service}
 }
 
-// MountAdmin registers the four routes on the /api/v2/admin group: the
+// MountAdmin registers the four routes on the /api/v2/console group: the
 // list behind view, the update, the reset and the dry run behind manage. It
 // registers no DELETE.
 func (h *RulesHandler) MountAdmin(r chi.Router, view, manage func(http.Handler) http.Handler) {

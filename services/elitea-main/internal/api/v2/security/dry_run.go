@@ -28,7 +28,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// AdminRuleDryRunPath is the dry run, relative to /api/v2/admin.
+// AdminRuleDryRunPath is the dry run, relative to /api/v2/console.
 const AdminRuleDryRunPath = "/security_signal_rules/{rule_id}:dry_run"
 
 // dryRunBody is the request (v2.yaml SecuritySignalRuleDryRunRequest): the

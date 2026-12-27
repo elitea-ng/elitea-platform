@@ -1,5 +1,5 @@
 // Package agentlifecycle serves agent lifecycle governance (ADR-0040
-// decisions 1, 3, 5 and 6) under /api/v2/elitea_core and /api/v2/admin:
+// decisions 1, 3, 5 and 6) under /api/v2/elitea_core and /api/v2/console:
 //
 //	GET  /agent_registry/prompt_lib/{projectID}/{applicationID}
 //	     the agent's registry record (models.applications.versions.get)

@@ -85,7 +85,7 @@ func (j *journey) assertNotAppliedFromTheClient(planID string) {
 func (j *journey) consoleApply(planID, typed string) map[string]any {
 	j.t.Helper()
 	digest := j.digestOf(planID)
-	status, page := j.console(http.MethodPost, "/api/v2/admin/plans/"+planID+"/apply", map[string]string{"digest": digest, "typed_name": typed}, true)
+	status, page := j.console(http.MethodPost, "/api/v2/console/plans/"+planID+"/apply", map[string]string{"digest": digest, "typed_name": typed}, true)
 	if status/100 != 2 || page["state"] != "applied" {
 		j.t.Fatalf("the console apply: %d %v %v", status, page["outcome_code"], j.receipts(planID))
 	}
@@ -115,7 +115,7 @@ func TestJourneySingleSignOnIsSetUpInTheConsoleOnlyAndTheSecretStaysInTheVault(t
 
 	// The person enters the secret on the page of the slot and applies in the
 	// console. The value is sealed by the route, as for a click.
-	if status, page := j.console(http.MethodPut, "/api/v2/admin/plans/"+planID+"/slots/0", map[string]string{"secret": e2eSecretKey}, true); status/100 != 2 {
+	if status, page := j.console(http.MethodPut, "/api/v2/console/plans/"+planID+"/slots/0", map[string]string{"secret": e2eSecretKey}, true); status/100 != 2 {
 		t.Fatalf("the slot: %d %v", status, page)
 	}
 	j.consoleApply(planID, "single sign-on")

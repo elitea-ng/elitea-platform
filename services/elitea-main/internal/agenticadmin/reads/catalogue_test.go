@@ -104,7 +104,7 @@ func TestACatalogueThatBreaksARuleDoesNotLoad(t *testing.T) {
 			"        path: { mode: administration }\n        arguments:\n          - { name: search", "no personal_data decision"},
 		{"unknown permission", "permission: modes.users", "permission: no.such.permission", "is not in the registry"},
 		{"permission of another area", "permission: models.admin.project_budgets.view", "permission: access.roles.view", "is in area people_access"},
-		{"route off the surface", "route: /api/v2/console/access/posture", "route: /api/v2/admin/access/not_a_route", "not a route of the administration surface"},
+		{"route off the surface", "route: /api/v2/console/access/posture", "route: /api/v2/console/access/not_a_route", "not a route of the administration surface"},
 		{"a stream", "route: /api/v2/console/audit/event_types", "route: /api/v2/console/security_signals/stream", "never a read view"},
 		{"a re-identification or evidence route", "route: /api/v2/console/audit/event_types", "route: /api/v2/console/security_signals/references/{reference}", "never a read view"},
 		{"sealed credentials", "route: /api/v2/console/audit/event_types", "route: /api/v2/console/access/sealed_credentials", "never a read view"},

@@ -135,7 +135,7 @@ func TestAnUpgradedDatabaseWithNoStoredEntryChangesNothing(t *testing.T) {
 // of a project or an object, and has no rule there, would stay a number after the
 // switch. This test finds it.
 func TestEveryStoredSettingThatHoldsAnObjectNumberHasARule(t *testing.T) {
-	schemas, err := os.ReadFile("../api/v2/admin/config_schemas.go")
+	schemas, err := os.ReadFile("../api/v2/console/config_schemas.go")
 	require.NoError(t, err)
 	list, err := os.ReadFile("../../migrations/id_columns.json")
 	require.NoError(t, err)

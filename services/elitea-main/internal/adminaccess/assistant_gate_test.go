@@ -19,7 +19,7 @@ func TestTheAssistantGateAdmitsAReadAndRefusesEverythingElse(t *testing.T) {
 		"a post":        {Method: http.MethodPost, Pattern: "/api/v2/console/auth_users/{mode}"},
 		"a put":         {Method: http.MethodPut, Pattern: "/api/v2/console/auth_users/{mode}"},
 		"a delete":      {Method: http.MethodDelete, Pattern: "/api/v2/console/auth_users/{mode}"},
-		"a console one": {Method: http.MethodGet, Pattern: "/api/v2/admin/anything", ConsoleOnly: true},
+		"a console one": {Method: http.MethodGet, Pattern: "/api/v2/console/anything", ConsoleOnly: true},
 	} {
 		refusal := adminaccess.AssistantGate([]adminaccess.Action{entry}, false)
 		if refusal == nil || refusal.Code != adminaccess.CodeTokenCriticalAction {
@@ -31,7 +31,7 @@ func TestTheAssistantGateAdmitsAReadAndRefusesEverythingElse(t *testing.T) {
 		t.Error("a plan step of the assistant is admitted")
 	}
 	// One entry that changes something refuses the whole group.
-	group := []adminaccess.Action{read, {Method: http.MethodPost, Pattern: "/api/v2/admin/x"}}
+	group := []adminaccess.Action{read, {Method: http.MethodPost, Pattern: "/api/v2/console/x"}}
 	if refusal := adminaccess.AssistantGate(group, false); refusal == nil {
 		t.Error("a group with a write is admitted")
 	}

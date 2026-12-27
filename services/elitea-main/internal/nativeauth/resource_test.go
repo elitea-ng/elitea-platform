@@ -49,9 +49,9 @@ func TestEveryWritingOfOneResourceIsTheSameResource(t *testing.T) {
 			// trailing slash
 			tableOrigin + "/mcp/console/",
 			// case of scheme and host
-			"HTTPS://Elitea.Example.TEST/mcp/admin", "https://ELITEA.example.test/mcp/admin",
+			"HTTPS://Elitea.Example.TEST/mcp/admin", "https://ELITEA.example.test/mcp/console",
 			// default port
-			"https://elitea.example.test:443/mcp/admin",
+			"https://elitea.example.test:443/mcp/console",
 			// percent-encoding of unreserved characters, in either case of the digits
 			tableOrigin + "/%6dcp/admin", tableOrigin + "/mcp/%61dmin", tableOrigin + "/m%63p/admin",
 		},
@@ -91,8 +91,8 @@ func TestNoOtherWritingNamesAResource(t *testing.T) {
 		"a path only":              "/mcp/console",
 		"the origin only":          tableOrigin,
 		"the origin and a slash":   tableOrigin + "/",
-		"another scheme":           "http://elitea.example.test/mcp/admin",
-		"another host":             "https://other.example.test/mcp/admin",
+		"another scheme":           "http://elitea.example.test/mcp/console",
+		"another host":             "https://other.example.test/mcp/console",
 		"a subdomain":              "https://a.elitea.example.test/llm",
 		"a host with a dot at end": "https://elitea.example.test./llm",
 		"another port":             "https://elitea.example.test:8443/llm",

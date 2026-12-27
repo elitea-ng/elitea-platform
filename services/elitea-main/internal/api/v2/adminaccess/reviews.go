@@ -41,7 +41,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The routes, relative to the /api/v2/admin group.
+// The routes, relative to the /api/v2/console group.
 const (
 	ElevationReviewPath = "/access/elevations/{elevationID}/review"
 	RevertsPath         = "/access/reverts"
@@ -162,7 +162,7 @@ type ReviewGates struct {
 	Manage func(http.Handler) http.Handler
 }
 
-// Register mounts the routes on the /api/v2/admin router.
+// Register mounts the routes on the /api/v2/console router.
 func (h *ReviewsHandler) Register(r chi.Router, gates ReviewGates) {
 	review := r.With(RequireElevationCredential, h.recordedReviewerOr(gates.Review))
 	manage := r.With(RequireElevationCredential, gates.Manage)

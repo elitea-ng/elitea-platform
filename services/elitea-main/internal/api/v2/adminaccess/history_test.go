@@ -143,7 +143,7 @@ func TestTheAccessHistoryRouteHasARegistryEntryAndAMatrixRow(t *testing.T) {
 	if !ok || permission.Class != registry.ClassRead {
 		t.Fatalf("access.roles.view = %+v %v, want a registered read permission", permission, ok)
 	}
-	route := "GET /api/v2/admin" + console.AccessHistoryPath
+	route := "GET /api/v2/console" + console.AccessHistoryPath
 	if !slices.Contains(registry.AdministrationSurface(), route) {
 		t.Errorf("%s is not on the administration surface", route)
 	}

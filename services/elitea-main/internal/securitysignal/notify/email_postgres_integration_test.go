@@ -168,7 +168,7 @@ func TestAHighSignalReachesTheDefaultRecipientsOnceOnBellAndEmail(t *testing.T) 
 	for _, m := range sent {
 		seen[m.To.Address]++
 		for _, wantText := range []string{"content.prompt_injection", "Severity: high", "Confidence: medium",
-			"https://ai.example.test/admin/app/security/signals/" + high} {
+			"https://ai.example.test/console/security/signals/" + high} {
 			if !strings.Contains(m.Text, wantText) {
 				t.Fatalf("e-mail lacks %q:\n%s", wantText, m.Text)
 			}

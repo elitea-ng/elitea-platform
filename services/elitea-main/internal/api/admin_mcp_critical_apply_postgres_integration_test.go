@@ -59,7 +59,7 @@ func (j *journey) criticalPlan() string {
 	if made["level"] != "critical" || made["state"] != "pending_slots" {
 		j.t.Fatalf("%v", made)
 	}
-	if status, page := j.console(http.MethodPut, "/api/v2/admin/plans/"+planID+"/slots/0", map[string]string{"secret": e2eSecretKey}, true); status/100 != 2 {
+	if status, page := j.console(http.MethodPut, "/api/v2/console/plans/"+planID+"/slots/0", map[string]string{"secret": e2eSecretKey}, true); status/100 != 2 {
 		j.t.Fatalf("the slot: %d %v", status, page)
 	}
 	return planID
@@ -160,7 +160,7 @@ func TestTheRouteOpensACriticalEntryOnlyForTheApprovalOfItsOwnStep(t *testing.T)
 	// The approval of another method, or of another route: refused.
 	for _, other := range []struct{ method, pattern string }{
 		{http.MethodPut, provider},
-		{http.MethodPost, "/api/v2/admin/gateway/model-prices"},
+		{http.MethodPost, "/api/v2/console/gateway/model-prices"},
 		{http.MethodPost, "/api/v2/console/gateway/providers/{configID}/check"},
 	} {
 		ctx := auth.ContextWithInProcessApproval(t.Context(), proof, other.method, other.pattern)

@@ -89,8 +89,8 @@ func person() auth.User {
 
 func serve(store adminplans.Store, user *auth.User, resolver auth.PermissionResolver, method, path, body string) *httptest.ResponseRecorder {
 	r := chi.NewRouter()
-	r.Route("/api/v2/admin", func(r chi.Router) { adminplans.New(store, resolver).Register(r) })
-	req := httptest.NewRequest(method, "/api/v2/admin"+path, strings.NewReader(body))
+	r.Route("/api/v2/console", func(r chi.Router) { adminplans.New(store, resolver).Register(r) })
+	req := httptest.NewRequest(method, "/api/v2/console"+path, strings.NewReader(body))
 	ctx := audit.ContextWithReasonCode(req.Context(), adminaccess.ReasonMaintenance)
 	if user != nil {
 		ctx = auth.ContextWithAuthenticatedUser(ctx, *user, auth.AuthenticationSourceSession)
@@ -212,8 +212,8 @@ func TestTheReasonTextOfADecisionMayComeInTheHeader(t *testing.T) {
 	user := person()
 	store := &fakeStore{}
 	r := chi.NewRouter()
-	r.Route("/api/v2/admin", func(r chi.Router) { adminplans.New(store, grants{"x"}).Register(r) })
-	req := httptest.NewRequest(http.MethodPost, "/api/v2/admin/plans/"+planID+"/confirm", strings.NewReader(`{"digest":"d","typed_name":"Team Blue"}`))
+	r.Route("/api/v2/console", func(r chi.Router) { adminplans.New(store, grants{"x"}).Register(r) })
+	req := httptest.NewRequest(http.MethodPost, "/api/v2/console/plans/"+planID+"/confirm", strings.NewReader(`{"digest":"d","typed_name":"Team Blue"}`))
 	req.Header.Set(adminaccess.ReasonHeader, "caf%C3%A9%20budget")
 	ctx := audit.ContextWithReasonCode(req.Context(), adminaccess.ReasonOther)
 	w := httptest.NewRecorder()

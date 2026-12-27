@@ -54,7 +54,7 @@ const (
 	gatewayWrite = "write"
 )
 
-const gatewayPrefix = "/api/v2/admin/gateway"
+const gatewayPrefix = "/api/v2/console/gateway"
 
 var (
 	catalogueView   = []string{adminaccess.LLMCatalogueView}

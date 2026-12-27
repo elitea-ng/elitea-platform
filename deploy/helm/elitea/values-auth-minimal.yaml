@@ -171,7 +171,7 @@ main:
           # `configurations.configuration.create` in the target project, which
           # the admin and editor project roles hold. It does NOT need a global
           # admin. The platform-wide provider and model surfaces under
-          # /api/v2/admin/gateway/ do, so name your operator here if you intend
+          # /api/v2/console/gateway/ do, so name your operator here if you intend
           # to publish PLATFORM credentials rather than project ones.
           initial_global_admins: []
 

@@ -61,7 +61,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The routes, relative to the /api/v2/admin group.
+// The routes, relative to the /api/v2/console group.
 const (
 	ElevationsPath        = "/access/elevations"
 	ElevationsMinePath    = "/access/elevations/mine"
@@ -267,7 +267,7 @@ type ElevationGates struct {
 	End func(http.Handler) http.Handler
 }
 
-// Register mounts the routes on the /api/v2/admin router. The credential
+// Register mounts the routes on the /api/v2/console router. The credential
 // check runs BEFORE each gate, so a token never has its permissions read on
 // an elevation route.
 func (h *ElevationsHandler) Register(r chi.Router, gates ElevationGates) {

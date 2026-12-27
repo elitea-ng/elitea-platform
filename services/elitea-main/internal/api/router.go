@@ -4116,7 +4116,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 
 				// Data retention and legal holds (ADR-0042 decision 4, issue
 				// 1495). Shared 0195 grants both permissions to super_admin
-				// and admin. Writes are audited by the /api/v2/admin/ surface
+				// and admin. Writes are audited by the /api/v2/console/ surface
 				// and annotated by the handler.
 				if cfg.RetentionAdmin != nil {
 					retentionAdmin := cfg.RetentionAdmin
@@ -4492,7 +4492,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// trimming report (ADR-0044 decision 5): reads behind
 				// credentials.inventory.read, a revoke or a removal behind
 				// credentials.inventory.manage. Under the audited
-				// /api/v2/admin/ prefix; each change also appends a
+				// /api/v2/console/ prefix; each change also appends a
 				// security audit event.
 				{
 					review := v2credentialreview.NewHandler(cfg.CredentialReview, cfg.PermissionTrimming, nil)

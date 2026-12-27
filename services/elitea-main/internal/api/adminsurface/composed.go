@@ -379,7 +379,7 @@ var (
 	// administration-mode check.
 	MaintenanceUserRoute = Route{Method: http.MethodGet, Pattern: "/api/v2/elitea_core/applications/prompt_lib/{projectID}"}
 	// MaintenanceAdministrationRoute is a route of the surface outside the
-	// paths a window leaves open (/api/v2/admin and the others of
+	// paths a window leaves open (/api/v2/console and the others of
 	// middleware.MaintenanceExempt), driven with a window open: the
 	// maintenance gate asks first, then the route gate.
 	MaintenanceAdministrationRoute = Route{Method: http.MethodPut,

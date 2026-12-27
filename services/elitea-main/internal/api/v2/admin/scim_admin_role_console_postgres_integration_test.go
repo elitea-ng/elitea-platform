@@ -52,7 +52,7 @@ func (h consoleHarness) call(principalID objectids.UserID, method, target string
 	})
 	router.Post("/console/auth_users/{mode}", h.handler.AuthUsersAction)
 	router.Get("/console/access/roles", h.handler.AccessRoles)
-	router.Get("/admin"+SCIMGroupBindingAdministrationRolesPath, h.handler.SCIMGroupBindingAdministrationRoles)
+	router.Get("/console"+SCIMGroupBindingAdministrationRolesPath, h.handler.SCIMGroupBindingAdministrationRoles)
 	var encoded []byte
 	if body != nil {
 		var err error
@@ -199,7 +199,7 @@ func TestTheBindableRoleListingFollowsTheSeedAndTheCallerRules(t *testing.T) {
 	_, err := pool.Exec(ctx, `INSERT INTO public.auth_core__role (name, mode) VALUES ('r44b_custom', 'administration')`)
 	require.NoError(t, err)
 
-	status, body := h.call(root, http.MethodGet, "/admin"+SCIMGroupBindingAdministrationRolesPath, nil)
+	status, body := h.call(root, http.MethodGet, "/console"+SCIMGroupBindingAdministrationRolesPath, nil)
 	require.Equal(t, http.StatusOK, status, "%v", body)
 	require.Equal(t, true, body["caller_may_bind"])
 	byName := map[string]map[string]any{}
@@ -216,7 +216,7 @@ func TestTheBindableRoleListingFollowsTheSeedAndTheCallerRules(t *testing.T) {
 	require.Equal(t, scimdirectory.NotBindableCustom, byName["r44b_custom"]["code"])
 
 	// A platform administrator does not hold identity.sso.trust.manage.
-	status, body = h.call(platform, http.MethodGet, "/admin"+SCIMGroupBindingAdministrationRolesPath, nil)
+	status, body = h.call(platform, http.MethodGet, "/console"+SCIMGroupBindingAdministrationRolesPath, nil)
 	require.Equal(t, http.StatusOK, status, "%v", body)
 	require.Equal(t, false, body["caller_may_bind"])
 	require.Equal(t, CodeSCIMAdminBindingTrustRequired, body["caller_refusal_code"])
@@ -224,7 +224,7 @@ func TestTheBindableRoleListingFollowsTheSeedAndTheCallerRules(t *testing.T) {
 	// A caller whose own permissions cannot be read gets that refusal, not a
 	// listing that reads as "you may not bind".
 	unresolved := consoleHarness{t: t, handler: NewHandler(pool)}
-	status, body = unresolved.call(root, http.MethodGet, "/admin"+SCIMGroupBindingAdministrationRolesPath, nil)
+	status, body = unresolved.call(root, http.MethodGet, "/console"+SCIMGroupBindingAdministrationRolesPath, nil)
 	require.NotEqual(t, http.StatusOK, status, "%v", body)
 	require.Contains(t, fmt.Sprint(body), adminaccess.CodeCallerUnresolved)
 }

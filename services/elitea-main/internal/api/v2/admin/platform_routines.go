@@ -12,7 +12,7 @@ package admin
 // The permissions are the pair the old screen already used,
 // `configuration.scheduling.schedules.view` and `.edit`, so nobody needs a new
 // grant. Every write passes through the admin audit middleware (the whole
-// `/api/v2/admin/` prefix is audited) and the row records `updated_by`.
+// `/api/v2/console/` prefix is audited) and the row records `updated_by`.
 
 import (
 	"context"

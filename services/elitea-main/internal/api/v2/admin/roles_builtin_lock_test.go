@@ -142,7 +142,7 @@ func TestALockedSetRefusalWritesOneAuditRow(t *testing.T) {
 	env := newEscalationEnvironment(t)
 	seedBuiltIn(t, env.pool, "editor")
 	recorder := &eventRecorder{}
-	// The middleware audits the /api/v2/admin/ surface, so the matrix routes
+	// The middleware audits the /api/v2/console/ surface, so the matrix routes
 	// are mounted under /api/v2 behind it, with the real resolver.
 	caller := fmt.Sprint(env.ids[escalationSuper])
 	router := chi.NewRouter()

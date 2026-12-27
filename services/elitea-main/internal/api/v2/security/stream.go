@@ -42,7 +42,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/ssewriter"
 )
 
-// StreamPath is the live feed route, relative to /api/v2/admin.
+// StreamPath is the live feed route, relative to /api/v2/console.
 const StreamPath = "/security_signals/stream"
 
 // DegradedEventType is the SSE event name of the degraded frame (issue

@@ -41,7 +41,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The routes, relative to the /api/v2/admin group.
+// The routes, relative to the /api/v2/console group.
 const (
 	ConsolePath = "/console"
 	ItemPath    = "/console/items/{item_id}"
@@ -124,7 +124,7 @@ func (h *Handler) WithClock(now func() time.Time) *Handler {
 	return h
 }
 
-// Register mounts the routes on the /api/v2/admin router, behind
+// Register mounts the routes on the /api/v2/console router, behind
 // middlewares.
 func (h *Handler) Register(r chi.Router, middlewares ...func(http.Handler) http.Handler) {
 	r.With(middlewares...).Get(ConsolePath, h.Console)

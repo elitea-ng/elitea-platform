@@ -56,7 +56,7 @@ func choiceRouter(t *testing.T, reads Choices, permissions ...string) http.Handl
 			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "token-7"})))
 		})
 	})
-	r.Route("/api/v2/admin", func(r chi.Router) {
+	r.Route("/api/v2/console", func(r chi.Router) {
 		r.With(apimw.RequireCentralPermissions(resolver, auth.PermissionModeAdministration,
 			PermissionBindingsManage, PermissionBindingsApprove, PermissionMandatesManage, PermissionMandatesApprove)).
 			Get("/agent_identities/choices", h.ChoicesOf)

@@ -108,7 +108,7 @@ func TestAdminRegistryCSVDefusesFormulas(t *testing.T) {
 		State: agentlifecycle.StateCertified, DataClasses: []string{"customer_pii", "finance"},
 	}}}
 	handler := NewHandler(store, nil)
-	recorder := serve(t, http.MethodGet, "/admin"+AdminRegistryPath, "/console/agent_registry?format=csv&tier=high", "",
+	recorder := serve(t, http.MethodGet, "/console"+AdminRegistryPath, "/console/agent_registry?format=csv&tier=high", "",
 		handler.AdminRegistry)
 	if recorder.Code != http.StatusOK || !strings.HasPrefix(recorder.Header().Get("Content-Type"), "text/csv") {
 		t.Fatalf("status %d type %s", recorder.Code, recorder.Header().Get("Content-Type"))
@@ -120,7 +120,7 @@ func TestAdminRegistryCSVDefusesFormulas(t *testing.T) {
 		t.Fatalf("filter = %+v", store.filter)
 	}
 
-	recorder = serve(t, http.MethodGet, "/admin"+AdminRegistryPath, "/console/agent_registry?tier=extreme", "", handler.AdminRegistry)
+	recorder = serve(t, http.MethodGet, "/console"+AdminRegistryPath, "/console/agent_registry?tier=extreme", "", handler.AdminRegistry)
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("status %d", recorder.Code)
 	}

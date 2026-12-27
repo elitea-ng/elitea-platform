@@ -203,7 +203,7 @@ func TestSealedSessionIsRefusedOffTheSurface(t *testing.T) {
 	for name, path := range map[string]string{
 		"a user route":                 "/api/v2/elitea_core/applications/prompt_lib/1",
 		"a {mode} route, default mode": "/api/v2/elitea_core/audit/prompt_lib",
-		"a route nobody mounts":        "/api/v2/admin/not_mounted",
+		"a route nobody mounts":        "/api/v2/console/not_mounted",
 	} {
 		t.Run(name, func(t *testing.T) {
 			store := sealedStoreFixture()
@@ -220,7 +220,7 @@ func TestSealedSessionIsRefusedOffTheSurface(t *testing.T) {
 
 			store = sealedStoreFixture()
 			_, user = serveSealed(t, store, sealedRequest{path: path, sealed: true, ordinary: true})
-			if path != "/api/v2/admin/not_mounted" && (user == nil || user.CredentialKind != auth.CredentialKindSession) {
+			if path != "/api/v2/console/not_mounted" && (user == nil || user.CredentialKind != auth.CredentialKindSession) {
 				t.Errorf("principal %v; want the ordinary session to decide off the surface", user)
 			}
 			if store.sealedCalls != 0 {

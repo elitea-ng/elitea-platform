@@ -196,7 +196,7 @@ func (j *journey) digestOf(planID string) string {
 // pageOf is the digest and the target of the plan's page.
 func (j *journey) pageOf(planID string) (string, string) {
 	j.t.Helper()
-	status, page := j.console(http.MethodGet, "/api/v2/admin/plans/"+planID, nil, true)
+	status, page := j.console(http.MethodGet, "/api/v2/console/plans/"+planID, nil, true)
 	if status != http.StatusOK {
 		j.t.Fatalf("the plan page: %d %v", status, page)
 	}
@@ -224,7 +224,7 @@ func (j *journey) confirmAndApply(planID string) map[string]any {
 		j.t.Fatalf("a plan that grants access was applied without the person: http %d %s", response.Code, response.Body.String())
 	}
 	digest, target := j.pageOf(planID)
-	status, page := j.console(http.MethodPost, "/api/v2/admin/plans/"+planID+"/confirm", map[string]string{"digest": digest, "typed_name": target}, true)
+	status, page := j.console(http.MethodPost, "/api/v2/console/plans/"+planID+"/confirm", map[string]string{"digest": digest, "typed_name": target}, true)
 	if status/100 != 2 {
 		j.t.Fatalf("confirm: %d %v", status, page)
 	}
@@ -364,19 +364,19 @@ func TestJourneyAddAProviderFromPlanThroughTheKeyToTheRowsAndTheDefault(t *testi
 	if got := j.text(`SELECT state FROM elitea_auth.admin_plans WHERE id = $1`, planID); got == "applied" || j.text(`SELECT count(*)::text FROM elitea_auth.admin_plan_receipts WHERE plan_id = $1`, planID) != "0" {
 		t.Fatalf("a critical plan was applied by a client: %s", got)
 	}
-	if status, page := j.console(http.MethodPut, "/api/v2/admin/plans/"+planID+"/slots/0", map[string]string{"secret": e2eSecretKey}, true); status/100 != 2 {
+	if status, page := j.console(http.MethodPut, "/api/v2/console/plans/"+planID+"/slots/0", map[string]string{"secret": e2eSecretKey}, true); status/100 != 2 {
 		t.Fatalf("the slot: %d %v", status, page)
 	}
 	digest := j.digestOf(planID)
 	body := map[string]string{"digest": digest, "typed_name": "journey vllm"}
 	// Without a recent sign-in the critical route refuses, whoever vouches.
-	if status, page := j.console(http.MethodPost, "/api/v2/admin/plans/"+planID+"/apply", body, false); status/100 == 2 && page["state"] == "applied" {
+	if status, page := j.console(http.MethodPost, "/api/v2/console/plans/"+planID+"/apply", body, false); status/100 == 2 && page["state"] == "applied" {
 		t.Fatalf("applied without a recent sign-in: %v", page)
 	}
 	if j.text(`SELECT count(*)::text FROM elitea_auth.admin_plan_receipts WHERE plan_id = $1 AND status = 'committed'`, planID) != "0" {
 		t.Fatal("a step ran without a recent sign-in")
 	}
-	status, page := j.console(http.MethodPost, "/api/v2/admin/plans/"+planID+"/apply", body, true)
+	status, page := j.console(http.MethodPost, "/api/v2/console/plans/"+planID+"/apply", body, true)
 	if status/100 != 2 || page["state"] != "applied" {
 		t.Fatalf("the console apply: %d %v %v", status, page["outcome_code"], j.receipts(planID))
 	}
@@ -444,7 +444,7 @@ func TestJourneyAFailedStepSaysTheCodeOfTheRoute(t *testing.T) {
 	request := j.text(`SELECT id::text FROM centry.connector_requests ORDER BY id DESC LIMIT 1`)
 	planID, _ := j.plan("plan_toolkit_access", `{"connector_requests":[{"request_id":"`+request+`","decision":"approve"}]}`)
 	digest, target := j.pageOf(planID)
-	if status, page := j.console(http.MethodPost, "/api/v2/admin/plans/"+planID+"/confirm", map[string]string{"digest": digest, "typed_name": target}, true); status/100 != 2 {
+	if status, page := j.console(http.MethodPost, "/api/v2/console/plans/"+planID+"/confirm", map[string]string{"digest": digest, "typed_name": target}, true); status/100 != 2 {
 		t.Fatalf("confirm: %d %v", status, page)
 	}
 	applied, _ := j.callTool(j.token, "apply_plan", `{"plan_id":"`+planID+`"}`)

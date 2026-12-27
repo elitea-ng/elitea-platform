@@ -183,23 +183,23 @@ func fixtureRouter(resolver *adminsurface.Resolver) (http.Handler, []adminsurfac
 		})
 	})
 	// A route gate under /admin, and one built by another gate constructor.
-	r.With(central(adminaccess.PlatformConfigManage)).Get("/api/v2/admin/gated", ok)
+	r.With(central(adminaccess.PlatformConfigManage)).Get("/api/v2/console/gated", ok)
 	r.With(apimw.RequireResolvedMembershipPermissions(resolver, auth.PermissionModeAdministration,
-		adminaccess.AdminAuthUsers)).Get("/api/v2/admin/membership_gated", ok)
+		adminaccess.AdminAuthUsers)).Get("/api/v2/console/membership_gated", ok)
 	// An in-handler check on a route outside /admin, behind a gate that is not
 	// in the administration mode.
 	r.With(apimw.RequireResolvedPermissions(resolver, auth.PermissionModeDefault, "models.fixture.view")).
 		Put("/api/v2/elitea_core/budget/{projectID}", inHandler(adminaccess.AgentsGovernanceManage))
 	// A check, gate and in-handler, that names a permission outside the registry.
-	r.With(central(unregisteredFixturePermission)).Get("/api/v2/admin/unregistered_gate", ok)
+	r.With(central(unregisteredFixturePermission)).Get("/api/v2/console/unregistered_gate", ok)
 	r.Get("/api/v2/tracing/unregistered_check", inHandler(unregisteredFixturePermission))
 	// A route under /admin that answers before any decision, and one that
 	// decides in the default mode only.
-	r.Get("/api/v2/admin/unreached", func(w http.ResponseWriter, _ *http.Request) {
+	r.Get("/api/v2/console/unreached", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	})
 	r.With(apimw.RequireResolvedPermissions(resolver, auth.PermissionModeDefault, "models.fixture.view")).
-		Get("/api/v2/admin/default_gated/{projectID}", ok)
+		Get("/api/v2/console/default_gated/{projectID}", ok)
 
 	var routes []adminsurface.Route
 	_ = chi.Walk(r, func(method, pattern string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
@@ -239,8 +239,8 @@ func TestAdministrationSurfaceNamesOnlyRegisteredPermissions(t *testing.T) {
 				check, budget[0].Prefix, adminaccess.AgentsGovernanceManage)
 		}
 		for route, permission := range map[string]string{
-			"/api/v2/admin/gated":            adminaccess.PlatformConfigManage,
-			"/api/v2/admin/membership_gated": adminaccess.AdminAuthUsers,
+			"/api/v2/console/gated":            adminaccess.PlatformConfigManage,
+			"/api/v2/console/membership_gated": adminaccess.AdminAuthUsers,
 		} {
 			gated := result.Find(http.MethodGet, route)
 			if len(gated) != 1 || len(gated[0].Checks) != 1 || !gated[0].Checks[0].Gate ||
@@ -250,7 +250,7 @@ func TestAdministrationSurfaceNamesOnlyRegisteredPermissions(t *testing.T) {
 		}
 
 		failures := result.RegistryFailures(adminaccess.Names(), nil)
-		for _, route := range []string{"GET /api/v2/admin/unregistered_gate", "GET /api/v2/tracing/unregistered_check"} {
+		for _, route := range []string{"GET /api/v2/console/unregistered_gate", "GET /api/v2/tracing/unregistered_check"} {
 			if !slices.ContainsFunc(failures, func(f string) bool { return strings.HasPrefix(f, route+" ") }) {
 				t.Errorf("no registry failure names %s, whose check asks for %q; got %q",
 					route, unregisteredFixturePermission, failures)
@@ -347,20 +347,20 @@ func TestAdministrationSurfaceFailsOnAnUnreachedRoute(t *testing.T) {
 		t.Parallel()
 		failures := driveFixtures(t).UnreachedFailures(nil)
 		if len(failures) != 2 ||
-			!strings.HasPrefix(failures[0], "GET /api/v2/admin/default_gated/{projectID} ") ||
+			!strings.HasPrefix(failures[0], "GET /api/v2/console/default_gated/{projectID} ") ||
 			!strings.Contains(failures[0], "decided only in the default mode") ||
-			!strings.HasPrefix(failures[1], "GET /api/v2/admin/unreached ") ||
+			!strings.HasPrefix(failures[1], "GET /api/v2/console/unreached ") ||
 			!strings.Contains(failures[1], "made no permission decision") {
-			t.Fatalf("got %q, want one failure naming GET /api/v2/admin/default_gated/{projectID} "+
-				"(default mode only) and one naming GET /api/v2/admin/unreached (no decision)", failures)
+			t.Fatalf("got %q, want one failure naming GET /api/v2/console/default_gated/{projectID} "+
+				"(default mode only) and one naming GET /api/v2/console/unreached (no decision)", failures)
 		}
 		stale := driveFixtures(t).UnreachedFailures(map[string]string{
-			"GET /api/v2/admin/unreached":                 "fixture",
-			"GET /api/v2/admin/default_gated/{projectID}": "fixture",
-			"GET /api/v2/admin/gated":                     "reached, so the entry is stale",
+			"GET /api/v2/console/unreached":                 "fixture",
+			"GET /api/v2/console/default_gated/{projectID}": "fixture",
+			"GET /api/v2/console/gated":                     "reached, so the entry is stale",
 		})
-		if len(stale) != 1 || !strings.HasPrefix(stale[0], "GET /api/v2/admin/gated ") {
-			t.Fatalf("got %q, want one failure naming the stale entry GET /api/v2/admin/gated", stale)
+		if len(stale) != 1 || !strings.HasPrefix(stale[0], "GET /api/v2/console/gated ") {
+			t.Fatalf("got %q, want one failure naming the stale entry GET /api/v2/console/gated", stale)
 		}
 	})
 
@@ -396,30 +396,30 @@ func TestEveryWriteRouteOfTheSurfaceHasAnActionEntry(t *testing.T) {
 		})
 		ok := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }
 		gate := apimw.RequireCentralPermissions(resolver, auth.PermissionModeAdministration, adminaccess.PlatformConfigManage)
-		r.With(gate).Get("/api/v2/admin/fixture", ok)
-		r.With(gate).Post("/api/v2/admin/fixture", ok)
-		r.With(gate).Put("/api/v2/admin/fixture", ok)
+		r.With(gate).Get("/api/v2/console/fixture", ok)
+		r.With(gate).Post("/api/v2/console/fixture", ok)
+		r.With(gate).Put("/api/v2/console/fixture", ok)
 		routes := []adminsurface.Route{
-			{Method: http.MethodGet, Pattern: "/api/v2/admin/fixture"},
-			{Method: http.MethodPost, Pattern: "/api/v2/admin/fixture"},
-			{Method: http.MethodPut, Pattern: "/api/v2/admin/fixture"},
+			{Method: http.MethodGet, Pattern: "/api/v2/console/fixture"},
+			{Method: http.MethodPost, Pattern: "/api/v2/console/fixture"},
+			{Method: http.MethodPut, Pattern: "/api/v2/console/fixture"},
 		}
 		result := adminsurface.Drive(r, resolver, routes, adminsurface.Options{Registry: adminaccess.Names()})
 
 		table, err := adminaccess.NewActions([]adminaccess.Action{
 			// The PUT has an entry, with a permission the gate does not name.
-			{Method: http.MethodPut, Pattern: "/api/v2/admin/fixture", Permission: adminaccess.ConfigurationBranding},
+			{Method: http.MethodPut, Pattern: "/api/v2/console/fixture", Permission: adminaccess.ConfigurationBranding},
 			// An entry whose route is not mounted.
-			{Method: http.MethodDelete, Pattern: "/api/v2/admin/fixture", Permission: adminaccess.PlatformConfigManage},
+			{Method: http.MethodDelete, Pattern: "/api/v2/console/fixture", Permission: adminaccess.PlatformConfigManage},
 		}, adminaccess.Registry())
 		if err != nil {
 			t.Fatal(err)
 		}
 		failures := result.ActionFailures(table, nil)
 		for _, want := range []string{
-			`POST /api/v2/admin/fixture (variant "") can change something on the administration surface and has no action entry`,
-			`PUT /api/v2/admin/fixture requires "configuration.branding"`,
-			"DELETE /api/v2/admin/fixture has an action entry, but the administration surface has no such route",
+			`POST /api/v2/console/fixture (variant "") can change something on the administration surface and has no action entry`,
+			`PUT /api/v2/console/fixture requires "configuration.branding"`,
+			"DELETE /api/v2/console/fixture has an action entry, but the administration surface has no such route",
 		} {
 			if !slices.ContainsFunc(failures, func(f string) bool { return strings.HasPrefix(f, want) }) {
 				t.Errorf("no failure starts with %q; got %q", want, failures)

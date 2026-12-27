@@ -401,7 +401,7 @@ RETURNING id`, requester, seedLiveSession(t, pool, requester, at), at).Scan(&id)
 		t.Fatalf("recipients = %v, want %v", got, want)
 	}
 	for _, notice := range mailer.sent {
-		if notice.ApprovalURL != "https://elitea.example/admin/app/break-glass/requests/"+id.String() ||
+		if notice.ApprovalURL != "https://elitea.example/console/break-glass/requests/"+id.String() ||
 			notice.Reason != "the provider is down" || notice.ReasonCode != adminaccess.ElevationReasonIdentityOutage {
 			t.Errorf("request notice = %+v", notice)
 		}
