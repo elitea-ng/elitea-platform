@@ -17,7 +17,8 @@ import { HttpResponse, http } from 'msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
-import { AdminConfiguration } from './Configuration';
+import { AdminConfigurationOf } from './Configuration';
+import { ALL_HOMES } from './configurationPlacement';
 import { renderAdminRoute } from './__tests__/testRouter';
 
 const SECTION = 'cloud_executor';
@@ -75,7 +76,7 @@ afterEach(() => {
 
 describe('AdminConfiguration — cloud executor default for projects', () => {
   it('shows the project default as its own switch right after Enabled', async () => {
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
 
     const enabled = await screen.findByRole('switch', { name: 'Enable the Cloud Executor' });
     const projectDefault = screen.getByRole('switch', { name: 'Default for Projects' });
@@ -89,10 +90,10 @@ describe('AdminConfiguration — cloud executor default for projects', () => {
 
   it('saves the project default as a boolean under its own key', async () => {
     const user = userEvent.setup();
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
 
     await user.click(await screen.findByRole('switch', { name: 'Default for Projects' }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
 
     await waitFor(() => {
       expect(writes).toHaveLength(1);

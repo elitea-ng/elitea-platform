@@ -54,17 +54,19 @@ import { AuditHeatmap } from './AuditHeatmap';
 import { auditPageRange } from './auditPaging';
 import { AuditSpanTable } from './AuditSpanTable';
 import { AuditTraceTable } from './AuditTraceTable';
+import { useItemTabs } from './AdminItemTabs';
+import { AdminToolbar } from './AdminToolbar';
 import { AuditTrailExportButton } from './AuditTrailExportButton';
 import { AuditTrailFilters } from './AuditTrailFilters';
 import { auditViaLabel } from './auditVia';
 import { AUDIT_PAGE_SIZE_OPTIONS, useAdminAuditTrailPage } from './useAdminAuditTrailPage';
-
 
 /** How much of a trace id fits in a filter chip before it stops being a label. */
 const TRACE_CHIP_LENGTH = 12;
 
 export function AdminAuditTrail() {
   const state = useAdminAuditTrailPage();
+  const itemTabs = useItemTabs();
 
   const { page, pageSize } = state;
   const range = auditPageRange({
@@ -79,59 +81,11 @@ export function AdminAuditTrail() {
 
   return (
     <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }}>
-      <Box
-        sx={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '1rem',
-          flexWrap: 'wrap',
-        }}
-      >
-        <Typography variant="headingLarge" component="h1">
-          {t('pages.admin.audit.title', 'Audit Trail')}
-        </Typography>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-          <AdminAccessLink />
-          <AuditTrailExportButton filters={state.filters} viewMode={state.viewMode} sort={state.exportSort} />
-          <SimpleSearchBar
-            value={state.search}
-            onChange={state.onSearchChange}
-            placeholder={t('pages.admin.audit.searchFields', 'Search action, entity, route, email')}
-            data-testid="admin-audit-search"
-            sx={{ width: '20rem' }}
-          />
-          <AuditChainVerify />
-          {/*
-            Active drill-downs, each removable. They are shown because they
-            change what the tables below contain: a trace filter applied
-            invisibly is a table that looks like it lost most of its rows.
-          */}
-          {state.traceFilter ? (
-            <Chip
-              size="small"
-              label={`${t('pages.admin.audit.chip.trace', 'trace')}: ${state.traceFilter.slice(0, TRACE_CHIP_LENGTH)}…`}
-              onDelete={state.onClearTrace}
-            />
-          ) : null}
-          {state.viaFilter !== '' ? (
-            <Chip
-              size="small"
-              label={auditViaLabel(state.viaFilter)}
-              onDelete={state.onClearVia}
-              data-testid="audit-via-chip"
-            />
-          ) : null}
-          {state.cellFilter ? (
-            <Chip
-              size="small"
-              color="primary"
-              label={`${state.cellFilter.timeLabel} · ${state.cellFilter.bandLabel}`}
-              onDelete={state.onClearCell}
-            />
-          ) : null}
-        </Box>
-      </Box>
+      <Typography variant="headingLarge" component="h1">
+        {t('pages.admin.audit.title', 'Audit Trail')}
+      </Typography>
+
+      {itemTabs}
 
       <Tabs value={state.tab} onChange={state.onTabChange} sx={{ minHeight: '2.5rem' }}>
         <Tab
@@ -145,6 +99,56 @@ export function AdminAuditTrail() {
           sx={{ textTransform: 'none', minHeight: '2.5rem' }}
         />
       </Tabs>
+
+      <AdminToolbar
+        search={
+          <SimpleSearchBar
+            value={state.search}
+            onChange={state.onSearchChange}
+            placeholder={t('pages.admin.audit.searchFields', 'Search action, entity, route, email')}
+            data-testid="admin-audit-search"
+          />
+        }
+        filters={
+          <>
+            {/*
+            Active drill-downs, each removable. They are shown because they
+            change what the tables below contain: a trace filter applied
+            invisibly is a table that looks like it lost most of its rows.
+          */}
+            {state.traceFilter ? (
+              <Chip
+                size="small"
+                label={`${t('pages.admin.audit.chip.trace', 'trace')}: ${state.traceFilter.slice(0, TRACE_CHIP_LENGTH)}…`}
+                onDelete={state.onClearTrace}
+              />
+            ) : null}
+            {state.viaFilter !== '' ? (
+              <Chip
+                size="small"
+                label={auditViaLabel(state.viaFilter)}
+                onDelete={state.onClearVia}
+                data-testid="audit-via-chip"
+              />
+            ) : null}
+            {state.cellFilter ? (
+              <Chip
+                size="small"
+                color="primary"
+                label={`${state.cellFilter.timeLabel} · ${state.cellFilter.bandLabel}`}
+                onDelete={state.onClearCell}
+              />
+            ) : null}
+          </>
+        }
+        actions={
+          <>
+            <AdminAccessLink />
+            <AuditTrailExportButton filters={state.filters} viewMode={state.viewMode} sort={state.exportSort} />
+            <AuditChainVerify />
+          </>
+        }
+      />
 
       <AuditTrailFilters
         filters={state.draftFilters}
@@ -177,9 +181,7 @@ export function AdminAuditTrail() {
       </Tabs>
 
       {state.isError ? (
-        <Alert severity="error">
-          {t('pages.admin.audit.error.load', 'Failed to load the audit trail.')}
-        </Alert>
+        <Alert severity="error">{t('pages.admin.audit.error.load', 'Failed to load the audit trail.')}</Alert>
       ) : (
         <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
           <Box sx={{ height: '0.25rem' }}>{state.isFetching ? <LinearProgress /> : null}</Box>
@@ -229,11 +231,17 @@ export function AdminAuditTrail() {
               {range.label}
             </Typography>
             <Button
-            variant="elitea" color="tertiary" size="small" disabled={page === 0} onClick={() => state.onPageChange(page - 1)}>
+              variant="elitea"
+              color="tertiary"
+              size="small"
+              disabled={page === 0}
+              onClick={() => state.onPageChange(page - 1)}
+            >
               {t('pages.admin.audit.pagination.previous', 'Previous')}
             </Button>
             <Button
-            variant="elitea" color="tertiary"
+              variant="elitea"
+              color="tertiary"
               size="small"
               disabled={!range.hasNext}
               onClick={() => state.onPageChange(page + 1)}

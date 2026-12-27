@@ -20,21 +20,17 @@ import type { ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import { useListSealedCredentials } from '@/shared/api/generated/admin/admin';
 import type { SealedCredential, SealedCredentialBoundUser } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { DataTable, formatDate, type GridTableColumn } from '@/shared/ui/grid-table';
 
 import { AccessReadState } from './accessRead';
 
 function day(value: string | null): string {
-  return value === null ? '' : new Date(value).toLocaleDateString();
+  return value === null ? '' : formatDate(value);
 }
 
 function stateLabel(state: string): string {
@@ -98,54 +94,83 @@ function ReservedAccount({ account }: { readonly account: SealedCredentialBoundU
 
 function boundTo(row: SealedCredential): string {
   if (row.unbound) return t('pages.admin.access.breakGlass.reserved', 'Reserved account');
-  return row.bound_user.email === '' ? t('pages.admin.access.breakGlass.deleted', 'Deleted account') : row.bound_user.email;
+  return row.bound_user.email === ''
+    ? t('pages.admin.access.breakGlass.deleted', 'Deleted account')
+    : row.bound_user.email;
 }
 
-function CredentialRow({ row }: { readonly row: SealedCredential }): ReactNode {
-  return (
-    <TableRow data-testid={`admin-access-sealed-${row.id}`} data-state={row.state}>
-      <TableCell>{row.label === '' ? t('pages.admin.access.breakGlass.noLabel', 'No label') : row.label}</TableCell>
-      <TableCell>{levelLabel(row.level)}</TableCell>
-      <TableCell>{boundTo(row)}</TableCell>
-      <TableCell>{stateLabel(row.state)}</TableCell>
-      <TableCell>
-        {row.split ? t('pages.admin.access.breakGlass.split', 'Two halves') : t('pages.admin.access.breakGlass.whole', 'One piece')}
-      </TableCell>
-      <TableCell>{day(row.issued_at)}</TableCell>
-      <TableCell>{day(row.expires_at)}</TableCell>
-      <TableCell>{day(row.used_at ?? row.revoked_at)}</TableCell>
-    </TableRow>
-  );
+function credentialColumns(): GridTableColumn<SealedCredential>[] {
+  return [
+    {
+      field: 'label',
+      label: t('pages.admin.access.breakGlass.label', 'Label'),
+      width: 'minmax(8rem, 1fr)',
+      render: (row) => (row.label === '' ? t('pages.admin.access.breakGlass.noLabel', 'No label') : row.label),
+    },
+    {
+      field: 'level',
+      label: t('pages.admin.access.breakGlass.column.level', 'Level'),
+      width: '7rem',
+      render: (row) => levelLabel(row.level),
+    },
+    {
+      field: 'boundTo',
+      label: t('pages.admin.access.breakGlass.boundTo', 'Signs in as'),
+      width: 'minmax(9rem, 1fr)',
+      hideBelow: 760,
+      render: boundTo,
+    },
+    {
+      field: 'state',
+      label: t('pages.admin.access.breakGlass.column.state', 'State'),
+      width: '7rem',
+      render: (row) => stateLabel(row.state),
+    },
+    {
+      field: 'form',
+      label: t('pages.admin.access.breakGlass.form', 'Form'),
+      width: '8rem',
+      hideBelow: 900,
+      render: (row) =>
+        row.split
+          ? t('pages.admin.access.breakGlass.split', 'Two halves')
+          : t('pages.admin.access.breakGlass.whole', 'One piece'),
+    },
+    {
+      field: 'issued',
+      label: t('pages.admin.access.breakGlass.issued', 'Issued'),
+      width: '8rem',
+      hideBelow: 640,
+      render: (row) => day(row.issued_at),
+    },
+    {
+      field: 'expires',
+      label: t('pages.admin.access.breakGlass.expires', 'Expires'),
+      width: '8rem',
+      render: (row) => day(row.expires_at),
+    },
+    {
+      field: 'ended',
+      label: t('pages.admin.access.breakGlass.ended', 'Used or revoked'),
+      width: '9rem',
+      hideBelow: 1000,
+      render: (row) => day(row.used_at ?? row.revoked_at),
+    },
+  ];
 }
 
 function Credentials({ rows }: { readonly rows: readonly SealedCredential[] }): ReactNode {
-  if (rows.length === 0) {
-    return (
-      <Typography variant="bodyMedium" color="role.text" data-testid="admin-access-sealed-empty">
-        {t('pages.admin.access.breakGlass.noCredentials', 'No sealed credential has been issued.')}
-      </Typography>
-    );
-  }
   return (
-    <Table size="small" aria-label={t('pages.admin.access.breakGlass.credentials', 'Sealed credentials')}>
-      <TableHead>
-        <TableRow>
-          <TableCell>{t('pages.admin.access.breakGlass.label', 'Label')}</TableCell>
-          <TableCell>{t('pages.admin.access.breakGlass.column.level', 'Level')}</TableCell>
-          <TableCell>{t('pages.admin.access.breakGlass.boundTo', 'Signs in as')}</TableCell>
-          <TableCell>{t('pages.admin.access.breakGlass.column.state', 'State')}</TableCell>
-          <TableCell>{t('pages.admin.access.breakGlass.form', 'Form')}</TableCell>
-          <TableCell>{t('pages.admin.access.breakGlass.issued', 'Issued')}</TableCell>
-          <TableCell>{t('pages.admin.access.breakGlass.expires', 'Expires')}</TableCell>
-          <TableCell>{t('pages.admin.access.breakGlass.ended', 'Used or revoked')}</TableCell>
-        </TableRow>
-      </TableHead>
-      <TableBody>
-        {rows.map((row) => (
-          <CredentialRow key={row.id} row={row} />
-        ))}
-      </TableBody>
-    </Table>
+    <DataTable
+      label={t('pages.admin.access.breakGlass.credentials', 'Sealed credentials')}
+      columns={credentialColumns()}
+      rows={rows}
+      getRowKey={(row) => String(row.id)}
+      getRowTestId={(row) => `admin-access-sealed-${row.id}`}
+      getRowData={(row) => ({ 'data-state': row.state })}
+      emptyMessage={t('pages.admin.access.breakGlass.noCredentials', 'No sealed credential has been issued.')}
+      data-testid="admin-access-sealed-table"
+    />
   );
 }
 

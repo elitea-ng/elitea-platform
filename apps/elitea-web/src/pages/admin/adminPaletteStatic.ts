@@ -24,8 +24,8 @@ import { ADMIN_ITEM } from './adminItemIds';
 import { pageSynonymLines, pageSynonyms } from './adminPageSynonyms';
 import { adminWorkViews, workViewOfPage } from './adminWorkViews';
 import type { PaletteEntry } from './adminPaletteTypes';
-import { movedPageItem, movedPageNames, movedSectionPath } from './ConfigurationMovedSection';
-import { ADMIN_CONFIG_PAGE_AGENT_POLICIES, type AdminConfigSection } from './api/adminConfigurationApi';
+import type { AdminConfigSection } from './api/adminConfigurationApi';
+import { homeOf, isOwnPage, sectionLocation, type SectionHome } from './configurationPlacement';
 import type { HoldsAction } from './breakGlassPermissions';
 
 const TAB_PATH_ACCESS = '/access';
@@ -112,15 +112,45 @@ export function tabEntries(
   return [...stripTabEntries(areas, itemLevel), ...accessTabEntries(itemLevel, holds)];
 }
 
-/** The page a section is drawn on, and the item that opens it. */
-function homeOf(section: AdminConfigSection): { readonly to: string; readonly gate: string; readonly label: string } {
-  // A section whose editor moved is drawn on its own page, not on Configuration (issue 4617).
-  const moved = movedSectionPath(section);
-  if (moved !== undefined) return { to: moved, gate: movedPageItem(moved), label: movedPageNames()[moved] };
-  if (section.page === ADMIN_CONFIG_PAGE_AGENT_POLICIES) {
-    return { to: '/agent-policies', gate: ADMIN_ITEM.agentPolicies, label: t('pages.admin.nav.agentPolicies', 'Agent rules') };
+/** The console item that opens each home, and the page's name. */
+function homePage(home: SectionHome): { readonly gate: string; readonly label: string } {
+  switch (home) {
+    case 'agent-rules':
+      return { gate: ADMIN_ITEM.agentPolicies, label: t('pages.admin.nav.agentPolicies', 'Agent rules') };
+    case 'toolkits':
+      return { gate: ADMIN_ITEM.toolkits, label: t('pages.admin.nav.toolkitTypes', 'Toolkits') };
+    case 'providers-web':
+      return { gate: ADMIN_ITEM.providersModels, label: t('pages.admin.console.item.providers-models', 'Providers and models') };
+    case 'access':
+      return { gate: ADMIN_ITEM.access, label: t('pages.admin.nav.access', 'Access') };
+    case 'security-signals':
+      return { gate: 'security-signals', label: t('pages.admin.console.item.security-signals', 'Security signals') };
+    case 'client-applications':
+      return { gate: ADMIN_ITEM.clientApplications, label: t('pages.admin.nav.clientApplications', 'Client applications') };
+    case 'secrets':
+      return { gate: ADMIN_ITEM.secrets, label: t('pages.admin.nav.platformSecrets', 'Platform secrets') };
+    case 'configuration':
+      return { gate: ADMIN_ITEM.configuration, label: t('pages.admin.nav.configuration', 'Configuration') };
   }
-  return { to: '/configuration', gate: ADMIN_ITEM.configuration, label: t('pages.admin.nav.configuration', 'Configuration') };
+}
+
+interface SettingHome {
+  readonly gate: string;
+  readonly label: string;
+}
+
+/** The page that shows a section for this caller, with the gate that decides it; nothing when it shows on none. */
+function settingHome(section: AdminConfigSection, itemLevel: ConsoleItemLevel): SettingHome | undefined {
+  const place = homeOf(section);
+  if (isOwnPage(place)) {
+    const page = adminConsoleNavItems().find((item) => item.path === place.page);
+    return page !== undefined && itemIsOpen(itemLevel, page.id) ? { gate: page.id, label: page.label } : undefined;
+  }
+  const home = homePage(place);
+  if (home === undefined) return undefined;
+  // The page opens for the caller by its item, or by this setting alone (`home:` levels).
+  const opens = itemIsOpen(itemLevel, home.gate) || itemIsOpen(itemLevel, `home:${place}`);
+  return opens ? { gate: `any:${home.gate}+home:${place}`, label: home.label } : undefined;
 }
 
 /** A section, and each of its fields, as entries that open the section. */
@@ -129,33 +159,30 @@ export function settingEntries(
   itemLevel: ConsoleItemLevel,
 ): PaletteEntry[] {
   return (sections ?? []).flatMap((section) => {
-    const home = homeOf(section);
     // A section this deployment cannot serve opens a refusal: not worth a hit.
-    const withheld = section.unavailable_reason !== undefined && (section.managed_surface ?? '') === '';
-    if (withheld || !itemIsOpen(itemLevel, home.gate)) return [];
-    const isMoved = movedSectionPath(section) !== undefined;
-    const target = isMoved ? { to: home.to } : { to: home.to, hash: section.id };
-    const own: PaletteEntry = {
-      key: `setting:${section.id}`,
+    if (section.unavailable_reason !== undefined && (section.managed_surface ?? '') === '') return [];
+    const home = settingHome(section, itemLevel);
+    if (home === undefined) return [];
+    const location = sectionLocation(section);
+    const target = {
+      to: location.to,
+      ...(location.search === undefined ? {} : { search: location.search }),
+      ...(location.hash === undefined ? {} : { hash: location.hash }),
+    };
+    const entry = (key: string, label: string, detail: string, extras: string[]): PaletteEntry => ({
+      key,
       group: 'settings',
-      label: section.title,
-      detail: home.label,
-      extras: [section.id, section.description ?? ''],
+      label,
+      detail,
+      extras,
       gate: home.gate,
       target,
-    };
-    const fields = (section.fields ?? []).map(
-      (field): PaletteEntry => ({
-        key: `setting:${section.id}:${field.key}`,
-        group: 'settings',
-        label: field.title,
-        detail: `${home.label} › ${section.title}`,
-        extras: [field.key],
-        gate: home.gate,
-        target,
-      }),
+    });
+    const fields = (section.fields ?? []).map((field) =>
+      entry(`setting:${section.id}:${field.key}`, field.title, `${home.label} › ${section.title}`, [field.key]),
     );
-    // The page of a moved section is a hit of its own: the section is not a second one.
-    return isMoved ? fields : [own, ...fields];
+    // A section on a page of its own is that page's hit (`pageEntries`); its fields open the page.
+    if (isOwnPage(homeOf(section))) return fields;
+    return [entry(`setting:${section.id}`, section.title, home.label, [section.id, section.description ?? '']), ...fields];
   });
 }

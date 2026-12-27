@@ -3,12 +3,12 @@ title: "Authentication"
 description: "Configure OIDC or SAML sign-in, connect an identity provider to SCIM with a dedicated client credential, and bind SCIM-provisioned groups to a project role or to an administration role."
 ---
 
-Authentication lives on two pages of **People and access** in the admin console: **Identity providers**, for how people sign in (OIDC or SAML), and **SCIM**, for how an identity provider's directory and groups map onto accounts and project membership. Both used to be the **Authentication** section of **Configuration**; that section now links to the Identity providers page.
+Authentication lives on two pages of **People and projects** in the admin console: **Identity providers**, for how people sign in (OIDC or SAML), and **SCIM**, for how an identity provider's directory and groups map onto accounts and project membership. Both used to be the **Authentication** section of **Configuration**; that section now links to the Identity providers page.
 
 ## Configure an identity provider
 
 <Steps>
-  <Step title="Open People and access › Identity providers">
+  <Step title="Open People and projects › Identity providers">
     The list shows any providers already configured, one live per protocol.
   </Step>
   <Step title="Add a provider">
@@ -214,7 +214,7 @@ A browser session that never expires, or that stays valid while nobody uses it, 
 
 ### What is enforced
 
-Every browser session has an absolute expiry and an idle timeout. Under **Configuration › Session Policy**, a platform administrator (permission `identity.sso.settings.manage`) sets two maximums:
+Every browser session has an absolute expiry and an idle timeout. Under **Access › Settings › Session Policy**, a platform administrator (permission `identity.sso.settings.manage`) sets two maximums:
 
 | Setting | Effect | Range |
 | --- | --- | --- |
@@ -485,7 +485,7 @@ An admin MCP session is refused on every critical action, whatever the action's 
 
 Form sign-in (`ELITEA_FORM_LOGIN_ENABLED=true`) signs people in with the user names and passwords of the Form users file. Without an identity provider it is the sign-in plane, and nothing below applies.
 
-A deployment is mixed when Form sign-in is enabled and an identity provider is configured: OIDC from the environment (`OIDC_ISSUER_URL`), or an enabled provider in **Configuration**, **Authentication**. Main selects the sign-in plane when it starts. With a provider configured at start, single sign-on owns the sign-in routes and the Form sign-in page is not served: only Form sessions issued before that restart still authenticate. With Form only at start and a provider enabled later, Form keeps serving sign-ins until a restart. In a mixed deployment the Form password of an administrator gives administration with no reason, no expiry and no review:
+A deployment is mixed when Form sign-in is enabled and an identity provider is configured: OIDC from the environment (`OIDC_ISSUER_URL`), or an enabled provider on **Identity providers**. Main selects the sign-in plane when it starts. With a provider configured at start, single sign-on owns the sign-in routes and the Form sign-in page is not served: only Form sessions issued before that restart still authenticate. With Form only at start and a provider enabled later, Form keeps serving sign-ins until a restart. In a mixed deployment the Form password of an administrator gives administration with no reason, no expiry and no review:
 
 - Each Form sign-in of a person who holds an administration role, while a provider is configured, writes the security audit event `admin.elevation` with the action `local_admin_signin`. The event names the person and the session. The sign-in fails if the event cannot be written.
 - The break-glass setting **Refuse Form administration** (`break_glass.refuse_form_admin`, off by default) removes the administration permissions of every Form session while single sign-on serves sign-ins. The person keeps project access, and a `super_admin` keeps access to every project by the role name. Administration routes answer `403` to the Form session, the Form session cannot approve a desktop or mobile sign-in, and the same person signed in through the identity provider keeps the role. While Form is the sign-in plane, the setting has no effect.
@@ -514,7 +514,7 @@ An identity provider authenticates to SCIM with a **SCIM client**. A SCIM client
 </Warning>
 
 <Steps>
-  <Step title="Open People and access › SCIM">
+  <Step title="Open People and projects › SCIM">
     The panel shows the **Tenant URL** and the **Token endpoint** of this deployment, each with a copy button. You need `identity.sso.view` or `admin.auth.users` to see the SCIM clients, and `identity.sso.settings.manage` or `admin.auth.users` to revoke one (see [Who can change what](#who-can-change-what)). Only a super admin can create, rotate or delete a SCIM client, because a SCIM client can create and change accounts.
   </Step>
   <Step title="Create a SCIM client">

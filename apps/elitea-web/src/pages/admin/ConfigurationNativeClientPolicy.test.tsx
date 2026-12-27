@@ -17,7 +17,8 @@ import { HttpResponse, http } from 'msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
-import { AdminConfiguration } from './Configuration';
+import { AdminConfigurationOf } from './Configuration';
+import { ALL_HOMES } from './configurationPlacement';
 import { renderAdminRoute } from './__tests__/testRouter';
 
 const SECTION = 'native_client_policy';
@@ -88,7 +89,7 @@ afterEach(() => {
 
 describe('AdminConfiguration — native client data controls (client contract 1.3)', () => {
   it('renders each boolean as a switch at its stored value', async () => {
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
 
     expect(await screen.findByRole('switch', { name: 'Allow Copy, Share and Export' })).toBeChecked();
     expect(screen.getByRole('switch', { name: 'Allow Sharing Into the App' })).toBeChecked();
@@ -99,14 +100,14 @@ describe('AdminConfiguration — native client data controls (client contract 1.
 
   it('offers exactly none and title for the preview, and saves only what changed', async () => {
     const user = userEvent.setup();
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
 
     await user.click(await screen.findByRole('switch', { name: 'Allow Copy, Share and Export' }));
     await user.click(screen.getByRole('combobox', { name: 'Notification Preview' }));
     const options = within(screen.getByRole('listbox')).getAllByRole('option');
-    expect(options.map((option) => option.textContent)).toEqual(['none', 'title']);
-    await user.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'title' }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(options.map((option) => option.textContent)).toEqual(['None', 'Title']);
+    await user.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'Title' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
 
     await waitFor(() => {
       expect(writes).toHaveLength(1);

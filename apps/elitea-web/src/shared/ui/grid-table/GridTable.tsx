@@ -5,6 +5,7 @@ import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import { t } from '@/shared/i18n';
+import { useScrollAccess } from '@/shared/ui/lib/useScrollAccess';
 
 export interface GridTableProps {
   /** `GridTableHeader`, then `GridTableBody`. */
@@ -15,6 +16,8 @@ export interface GridTableProps {
   readonly isEmpty?: boolean;
   readonly emptyMessage?: ReactNode;
   readonly loadingMessage?: ReactNode;
+  /** The accessible name of the table. */
+  readonly label?: string | undefined;
   readonly 'data-testid'?: string | undefined;
 }
 
@@ -39,35 +42,36 @@ export interface GridTableProps {
  * Deviations from the baseline: no `toolbar` slot and no outer padding — the
  * page frame owns both; the messages are `bodyMedium` in `role.textMuted`.
  */
+/**
+ * The roles a table has by its tags, written out. The rows are `display: grid`,
+ * and a browser may drop the table meaning of an element whose display is
+ * changed, so the roles are stated; they are spread because the lint rule that
+ * prefers the tag cannot see the case it exists for.
+ */
+const TABLE_ROLE = { role: 'table' } as const;
+const ROWGROUP_ROLE = { role: 'rowgroup' } as const;
+
 export function GridTable({
   children,
   isLoading = false,
   isEmpty = false,
   emptyMessage = t('shared.ui.gridTable.empty', 'No data'),
   loadingMessage = t('shared.ui.gridTable.loading', 'Loading...'),
+  label,
   'data-testid': dataTestId,
 }: GridTableProps): ReactNode {
   if (isLoading || isEmpty) {
     return (
-      <Box
-        data-testid={dataTestId}
-        sx={stateSx}
-      >
-        <Typography
-          variant="bodyMedium"
-          sx={messageSx}
-        >
+      // The loading box is not the table: a journey that waits for the table must not find it.
+      <Box data-testid={isLoading && dataTestId !== undefined ? `${dataTestId}-loading` : dataTestId} sx={stateSx}>
+        <Typography variant="bodyMedium" sx={messageSx}>
           {isLoading ? loadingMessage : emptyMessage}
         </Typography>
       </Box>
     );
   }
   return (
-    <Box
-      component="table"
-      data-testid={dataTestId}
-      sx={tableSx}
-    >
+    <Box component="table" {...TABLE_ROLE} aria-label={label} data-testid={dataTestId} sx={tableSx}>
       {children}
     </Box>
   );
@@ -77,6 +81,8 @@ export interface GridTableBodyProps {
   /** `GridTableRow`s. */
   readonly children: ReactNode;
   readonly 'data-testid'?: string | undefined;
+  /** The name of the scroll area, for a keyboard user who reaches it. */
+  readonly label?: string | undefined;
 }
 
 /**
@@ -85,13 +91,10 @@ export interface GridTableBodyProps {
  * legacy `20rem` kept the pagination low on a short page; a page that wants
  * it sets the height of the table's parent.
  */
-export function GridTableBody({ children, 'data-testid': dataTestId }: GridTableBodyProps): ReactNode {
+export function GridTableBody({ children, 'data-testid': dataTestId, label }: GridTableBodyProps): ReactNode {
+  const scroll = useScrollAccess(label);
   return (
-    <Box
-      component="tbody"
-      data-testid={dataTestId}
-      sx={bodySx}
-    >
+    <Box component="tbody" ref={scroll.ref} {...ROWGROUP_ROLE} {...scroll.props} data-testid={dataTestId} sx={bodySx}>
       {children}
     </Box>
   );

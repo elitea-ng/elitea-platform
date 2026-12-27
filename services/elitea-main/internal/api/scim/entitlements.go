@@ -122,7 +122,7 @@ func (h *Handler) requireListedClient(next http.Handler) http.Handler {
 }
 
 const entitlementClientRefusal = "this SCIM client may not read the entitlement export; an administrator lists it " +
-	"under Configuration › Entitlement Export"
+	"under Access › Settings › Entitlement export"
 
 func (h *Handler) entitlementRoutes(router chi.Router) {
 	router.Use(h.requireListedClient)

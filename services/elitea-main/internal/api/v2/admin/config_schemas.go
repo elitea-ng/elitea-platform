@@ -147,7 +147,7 @@ const (
 	// startup after the deployment's own environment and vault resolution. It
 	// is not a row this service may rewrite, and an editor here would present
 	// a control whose saves the next restart discards.
-	authProvidersElsewhereUnavailable = "identity providers are authored on the Identity providers page (Admin › People and access), " +
+	authProvidersElsewhereUnavailable = "identity providers are authored on the Identity providers page (Admin › People and projects), " +
 		"which writes typed OIDC and SAML definitions rather than plugin configuration. The plugin-config value " +
 		"endpoints cannot serve this section: two of its fields are credentials, and those are sealed in the " +
 		"platform vault instead of stored in a settings row. Form users stay in the deployment's mounted user file " +
@@ -342,7 +342,7 @@ func placeAgentPolicies(sections []map[string]any) []map[string]any {
 // see analyticsSection() below and platformconfig.KeyAnalyticsEnabled.
 
 func configSections() []map[string]any {
-	return placeAgentPolicies([]map[string]any{
+	return applyFormTexts(placeAgentPolicies([]map[string]any{
 		guardrailsSection(),
 		agentMonitoringSection(),
 		defaultSecretsSection(),
@@ -393,7 +393,7 @@ func configSections() []map[string]any {
 		microsoftAppsSection(),
 		agenticAdministrationSection(),
 		codingClientsSection(),
-	})
+	}))
 }
 
 // serviceDescriptorsSection is declared HERE rather than appended by the page.

@@ -59,13 +59,6 @@ const ADMIN_MODE = 'administration';
 const EMAIL_URL = `/admin/email/${ADMIN_MODE}`;
 const EMAIL_TEST_URL = `/admin/email/test/${ADMIN_MODE}`;
 
-/**
- * The `managed_surface` value the server declares on the section this editor
- * owns. Exported so the page's registry keys on the SERVER's word rather than
- * on a section id this app chose to recognise.
- */
-export const EMAIL_MANAGED_SURFACE = 'email';
-
 /** How the SMTP session is secured. `tls` is the implicit mode on port 465. */
 export type AdminEmailTlsMode = 'none' | 'starttls' | 'tls';
 

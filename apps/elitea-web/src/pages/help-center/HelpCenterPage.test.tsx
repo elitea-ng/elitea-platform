@@ -229,7 +229,7 @@ describe('HelpCenterPage', () => {
     // still show it. The empty state names the state and the place where an
     // administrator adds the links.
     const cardsWithNoDefault = RESOURCE_CARD_CONFIGS.filter((config) => config.defaultLinks === undefined);
-    expect(screen.getAllByText(/An administrator can add links in Admin › Configuration › Help Center\./)).toHaveLength(
+    expect(screen.getAllByText(/An administrator can add links in Admin › Configuration › Help center\./)).toHaveLength(
       cardsWithNoDefault.length,
     );
     expect(screen.getByText(/^No videos yet\./)).toBeInTheDocument();

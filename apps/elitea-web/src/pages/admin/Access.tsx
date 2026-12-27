@@ -42,12 +42,16 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
+import { useHoldsSettings } from './useHoldsSettings';
 import { AccessAdministrators } from './AccessAdministrators';
 import { AccessBreakGlassCard } from './AccessBreakGlassCard';
 import { AccessCompare } from './AccessCompare';
 import { AccessLegacyPermissions } from './AccessLegacyPermissions';
 import { AccessReviewExport } from './AccessReviewExport';
 import { AccessRoles } from './AccessRoles';
+import { ConfigSectionsOnPage } from './ConfigSectionsOnPage';
+import { sectionsAt } from './configurationPlacement';
+import { useAdminConfigSections } from './api/adminConfigurationApi';
 import { accessTabLabel, accessTabLocation, MATRIX_TAB, visibleAccessTabs, type AccessTab } from './accessTabs';
 import { AccessTokens } from './AccessTokens';
 import { AdminAccessPosture } from './AdminAccessPosture';
@@ -86,6 +90,8 @@ function TabBody({ tab }: { readonly tab: AccessTab }): ReactNode {
       return <AdminAccessPosture />;
     case 'matrix':
       return <AdminRoles />;
+    case 'settings':
+      return <ConfigSectionsOnPage home="access" />;
   }
 }
 
@@ -151,10 +157,13 @@ function AccessBody({ visible, tab }: { readonly visible: readonly AccessTab[]; 
 export function AdminAccess(): ReactNode {
   const search: { readonly tab?: unknown } = useSearch({ strict: false });
   const { holdsAction, status } = useAdminConsole();
-  const visible = visibleAccessTabs(holdsAction);
+  // The settings tab is there when the server lists a setting of Access for this caller (issue 4788).
+  const sectionsQuery = useAdminConfigSections({ enabled: useHoldsSettings() });
+  const hasSettings = sectionsAt(sectionsQuery.data ?? [], 'access').length > 0;
+  const visible = visibleAccessTabs(holdsAction, hasSettings);
   // No tab is chosen before the document answers: a deep link to a tab the
   // document opens would otherwise land on another one and read it first.
-  const pending = status === 'pending';
+  const pending = status === 'pending' || sectionsQuery.isLoading;
   const tab = pending ? undefined : selectedTab(search.tab, visible);
   // The old tab address: the sealed credentials moved to Break-glass.
   if (search.tab === BREAK_GLASS_TAB && holdsAction('break_glass_manage') === true) {

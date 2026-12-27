@@ -51,6 +51,7 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
+import { useItemTabs } from './AdminItemTabs';
 import { AdminPager } from './AdminPager';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
@@ -96,6 +97,7 @@ export function AdminTasks(props: AdminTasksProps = {}): ReactNode {
 function TasksPage(props: AdminTasksProps): ReactNode {
   const page = useAdminTasksPage(props.refetchInterval);
   const writeControl = useAdminActionControl(ADMIN_ACTION.operationsManage);
+  const itemTabs = useItemTabs();
   const [pendingCancel, setPendingCancel] = useState<AdminTaskRow>();
 
   return (
@@ -110,6 +112,8 @@ function TasksPage(props: AdminTasksProps): ReactNode {
         )}
       </Typography>
 
+      {itemTabs}
+
       <AdminViewOnlyNotice />
 
       <Box sx={filtersSx}>
@@ -122,7 +126,9 @@ function TasksPage(props: AdminTasksProps): ReactNode {
         >
           <MenuItem value="">{t('pages.admin.tasks.filter.allKinds', 'All kinds')}</MenuItem>
           {TASK_KINDS.map((kind) => (
-            <MenuItem key={kind} value={kind}>{kindLabel(kind)}</MenuItem>
+            <MenuItem key={kind} value={kind}>
+              {kindLabel(kind)}
+            </MenuItem>
           ))}
         </Select>
         <Select
@@ -134,7 +140,9 @@ function TasksPage(props: AdminTasksProps): ReactNode {
         >
           <MenuItem value="">{t('pages.admin.tasks.filter.allStatuses', 'All statuses')}</MenuItem>
           {TASK_STATUSES.map((status) => (
-            <MenuItem key={status} value={status}>{status}</MenuItem>
+            <MenuItem key={status} value={status}>
+              {status}
+            </MenuItem>
           ))}
         </Select>
       </Box>
@@ -148,7 +156,9 @@ function TasksPage(props: AdminTasksProps): ReactNode {
       )}
 
       {page.errorMessage !== undefined && (
-        <Alert severity="error" data-testid="admin-tasks-error">{page.errorMessage}</Alert>
+        <Alert severity="error" data-testid="admin-tasks-error">
+          {page.errorMessage}
+        </Alert>
       )}
 
       {/* The server's own words about its scan window, not a guess. A capped
@@ -191,10 +201,7 @@ function TasksPage(props: AdminTasksProps): ReactNode {
       <Dialog open={pendingCancel !== undefined} onClose={() => setPendingCancel(undefined)}>
         <DialogTitle>{t('pages.admin.tasks.cancelTitle', 'Stop this job?')}</DialogTitle>
         <DialogContent>
-          {t(
-            'pages.admin.tasks.cancelDescription',
-            'The job is asked to stop. Work it has already done is kept.',
-          )}
+          {t('pages.admin.tasks.cancelDescription', 'The job is asked to stop. Work it has already done is kept.')}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setPendingCancel(undefined)}>{t('common.cancel', 'Cancel')}</Button>

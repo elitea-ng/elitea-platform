@@ -159,7 +159,7 @@
       "area": "agents_governance",
       "label_key": "pages.admin.console.item.agent-policies",
       "level_a": "write",
-      "level_b": ""
+      "level_b": "write"
     },
     {
       "id": "security-signals",

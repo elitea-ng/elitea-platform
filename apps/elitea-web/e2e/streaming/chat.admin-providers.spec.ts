@@ -209,7 +209,7 @@ async function openProvidersPanel(page: Page): Promise<void> {
   ).toBeVisible({ timeout: 20_000 });
   // The panel's own load failure is the state that would make every assertion
   // below fail for the wrong reason, so it is ruled out once, here.
-  await expect(page.getByTestId('llm-providers-load-error')).toHaveCount(0);
+  await expect(page.getByTestId('llm-providers-table-error')).toHaveCount(0);
 }
 
 /** Authors one credential through the panel's add flow and waits for its 201. */
@@ -385,7 +385,7 @@ test('a platform provider is published, breaks, and is repaired by Re-validate',
 
     /* ── 6. Withdraw it through the panel ─────────────────────────────────── */
     await providerRowLocator(page, PROVIDER_NAME)
-      .getByRole('button', { name: 'Delete' })
+      .getByRole('button', { name: /^Delete:/ })
       .click();
     const deleted = page.waitForResponse(
       (response) =>

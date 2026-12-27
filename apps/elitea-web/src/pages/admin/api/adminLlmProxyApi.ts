@@ -67,13 +67,6 @@ const STATUS_URL = `${GATEWAY_URL}/status`;
 const MODELS_URL = `${GATEWAY_URL}/models`;
 
 /**
- * The `managed_surface` value the server declares on the section this editor
- * owns. Exported so the page's registry keys on the SERVER's word rather than
- * on a section id this app chose to recognise — see `../Configuration.tsx`.
- */
-export const LLM_PROXY_MANAGED_SURFACE = 'llm_proxy';
-
-/**
  * One row the gateway refused to load, or loaded and cannot ever apply.
  *
  * These are the two states the authoring page cannot show. `rejected` means the

@@ -47,6 +47,7 @@ import { t } from '@/shared/i18n';
 import { lazyRouteComponent } from '@/shared/lib/chunk-load-guard';
 
 import { AdminLayout } from './AdminLayout';
+import { CircuitBreakerMoved } from './CircuitBreakerMoved';
 import { AdminRolesRedirect } from './AdminRolesRedirect'; // `/roles` opens the Matrix tab of Access
 import { securitySignalsRoute } from './securityRoutes'; // Security signals and its tabs (ADR-0058 E5.3)
 
@@ -76,6 +77,7 @@ const AdminSecrets = lazyRouteComponent(() => import('./Secrets'), 'AdminSecrets
 const AdminConfiguration = lazyRouteComponent(() => import('./Configuration'), 'AdminConfiguration');
 const AdminFeaturesRedirect = lazyRouteComponent(() => import('./AdminFeaturesRedirect'), 'AdminFeaturesRedirect');
 const AdminAgentPolicies = lazyRouteComponent(() => import('./AgentPolicies'), 'AdminAgentPolicies');
+const AdminToolkitSettings = lazyRouteComponent(() => import('./ConfigHomePages'), 'AdminToolkitSettings');
 const AdminSchedulesTasks = lazyRouteComponent(
   () => import('./SchedulesTasks'),
   'AdminSchedulesTasks',
@@ -166,14 +168,10 @@ const retentionRoute = createRoute({
 const rolesRoute = pageRoute('/roles', AdminRolesRedirect);
 
 const projectsRoute = pageRoute('/projects', AdminProjects);
-
 const secretsRoute = pageRoute('/secrets', AdminSecrets);
-
 const configurationRoute = pageRoute('/configuration', AdminConfiguration);
-
 const agentPoliciesRoute = pageRoute('/agent-policies', AdminAgentPolicies);
-
-/** `/features` redirects to Configuration, which holds the Features sections (#4201). */
+/** `/features` redirects to Configuration (#4201). */
 const featuresRoute = pageRoute('/features', AdminFeaturesRedirect);
 
 const schedulesRoute = createRoute({
@@ -370,6 +368,8 @@ const adminRouteTree = rootRoute.addChildren([
   scimRoute,
   clientApplicationsRoute,
   llmProvidersRoute,
+  pageRoute('/toolkits/settings', AdminToolkitSettings),
+  pageRoute('/models/circuit-breaker', CircuitBreakerMoved),
   pageRoute('/models/web-providers', lazyRouteComponent(() => import('./ModelsSpendPages'), 'AdminWebProviders')),
   llmModelsPricingRoute,
   llmToolPricesRoute,

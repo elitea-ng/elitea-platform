@@ -2,11 +2,9 @@
  * The project table for the admin Projects page (unit A14).
  *
  * Reference: `frontends/admin_ui/frontend/src/pages/ProjectsPage/ProjectsTable.jsx`
- * (read-only). This is a rewrite, not a copy — that component is MUI 7 over a
- * bespoke `GridTable` plus a `useResponsiveColumns` hook that reads
- * `window.innerWidth` once at render; here the columns are MUI X DataGrid
- * `flex` definitions, matching `./AdminUsersTable` and the project-level
- * `features/settings/ui/users/UsersTable.tsx`.
+ * (read-only). This is a rewrite, not a copy: the console's shared
+ * `DataTable` (issue 4789), as `./AdminUsersTable`. The order is the server's:
+ * a click on a header sends the field and direction to the page.
  *
  * ## Row selection feeds the one destructive control on the page
  *
@@ -21,34 +19,30 @@
  * dialog, one place that lists what is about to be destroyed — a second entry
  * point would be a second chance to skip that list.
  */
+import { memo, useMemo } from 'react';
+
 import BlockOutlinedIcon from '@mui/icons-material/BlockOutlined';
 import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
 import CloudOutlinedIcon from '@mui/icons-material/CloudOutlined';
 import PersonAddAlt1OutlinedIcon from '@mui/icons-material/PersonAddAlt1Outlined';
 import TimelineOutlinedIcon from '@mui/icons-material/TimelineOutlined';
-import Box from '@mui/material/Box';
-import Chip from '@mui/material/Chip';
-import IconButton from '@mui/material/IconButton';
-import Tooltip from '@mui/material/Tooltip';
-import Typography from '@mui/material/Typography';
-import { useTheme } from '@mui/material/styles';
-import type {
-  GridColDef,
-  GridRenderCellParams,
-  GridRowSelectionModel,
-  GridSortModel,
-} from '@mui/x-data-grid';
-import { DataGrid } from '@mui/x-data-grid';
-import { memo, useMemo } from 'react';
 
 import { t } from '@/shared/i18n';
 import { IdText } from '@/shared/ui/IdText';
+import { StatusChip } from '@/shared/ui/status-chip';
+import {
+  DataTable,
+  RowActions,
+  type DataTableError,
+  type GridTableColumn,
+  type GridTableSort,
+  type RowAction,
+} from '@/shared/ui/grid-table';
 
-import { PROJECT_STATUS_COLOUR, projectStatusLabel } from './adminProjectsStatus';
+import { PROJECT_STATUS_TONE, projectStatusLabel } from './adminProjectsStatus';
 import { ADMIN_ACTION } from './adminItemIds';
 import { useAdminActionControl } from './adminWriteAccess';
 import type { AdminProjectRow } from './api/adminProjectsApi';
-
 
 export interface AdminProjectsTableProps {
   projects: readonly AdminProjectRow[];
@@ -69,9 +63,10 @@ export interface AdminProjectsTableProps {
   selectedIds: readonly string[];
   /** Absent ⇒ no checkbox column at all (this user may not delete). */
   onSelectionChange: ((ids: string[]) => void) | undefined;
+  /** The list failed to load: the message and the way to ask again. */
+  error?: DataTableError | undefined;
 }
 
-/** The admin list is joined for display; the tooltip carries the whole set. */
 /**
  * The storage a project's cloud copies use, in binary units. `—` when the
  * server did not send the field.
@@ -88,244 +83,170 @@ export function formatWorkspaceBytes(bytes: number | undefined): string {
   return unit === 0 ? `${value} B` : `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
 }
 
-function renderAdmins(names: readonly string[]): React.ReactElement {
-  const text = names.length > 0 ? names.join(', ') : '—';
-  return (
-    <Tooltip title={names.length > 1 ? text : ''}>
-      <Typography
-        variant="bodyMedium"
-        color="text.secondary"
-        sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-      >
-        {text}
-      </Typography>
-    </Tooltip>
-  );
-}
+const projectId = (project: AdminProjectRow): string => project.id;
 
-export const AdminProjectsTable = memo(function AdminProjectsTable({
-  projects,
-  isLoading,
-  sortField,
-  sortDirection,
-  onSort,
-  onToggleSuspended,
-  onOpenMembers,
-  onOpenActivity,
-  onOpenCloudExecutor,
-  pendingIds,
-  selectedIds,
-  onSelectionChange,
-}: AdminProjectsTableProps) {
-  const theme = useTheme();
+export const AdminProjectsTable = memo(function AdminProjectsTable(props: AdminProjectsTableProps) {
+  const {
+    projects,
+    isLoading,
+    sortField,
+    sortDirection,
+    onSort,
+    onToggleSuspended,
+    onOpenMembers,
+    onOpenActivity,
+    onOpenCloudExecutor,
+    pendingIds,
+    selectedIds,
+    onSelectionChange,
+    error,
+  } = props;
   // View-only mode (R3.4b, issue 2613): the writes are disabled, not hidden.
   const viewOnly = useAdminActionControl(ADMIN_ACTION.projectsEdit).disabled;
   const deleteDisabled = useAdminActionControl(ADMIN_ACTION.projectDelete).disabled;
 
-  // MUI X 9's selection model is `{type, ids}`, not the flat id array v7 took.
-  // Derived from the page's state rather than held here, so the toolbar's
-  // "delete N" count and the ticked boxes cannot disagree.
-  const selectionModel: GridRowSelectionModel = useMemo(
-    () => ({ type: 'include', ids: new Set<string | number>(selectedIds) }),
-    [selectedIds],
-  );
+  const sort: GridTableSort | undefined = sortField ? { field: sortField, direction: sortDirection } : undefined;
 
-  const sortModel: GridSortModel = useMemo(
-    () => (sortField ? [{ field: sortField, sort: sortDirection }] : []),
-    [sortField, sortDirection],
-  );
-
-  const columns: GridColDef<AdminProjectRow>[] = useMemo(
+  const columns: GridTableColumn<AdminProjectRow>[] = useMemo(
     () => [
       {
         field: 'name',
-        headerName: t('pages.admin.projects.column.name', 'Name'),
-        flex: 1.2,
-        minWidth: 160,
+        label: t('pages.admin.projects.column.name', 'Name'),
+        width: 'minmax(9rem, 1.2fr)',
         sortable: true,
       },
       {
         field: 'id',
-        headerName: t('pages.admin.projects.column.id', 'ID'),
-        width: 140,
+        label: t('pages.admin.projects.column.id', 'ID'),
+        width: '9rem',
         sortable: true,
-        renderCell: (params: GridRenderCellParams<AdminProjectRow>) => (
-          <IdText id={params.row.id} short copy data-testid="admin-project-id" />
-        ),
+        hideBelow: 820,
+        render: (project) => <IdText id={project.id} short copy data-testid="admin-project-id" />,
       },
       {
         field: 'owner_name',
-        headerName: t('pages.admin.projects.column.owner', 'Owner'),
-        flex: 1,
-        minWidth: 140,
+        label: t('pages.admin.projects.column.owner', 'Owner'),
+        width: 'minmax(8rem, 1fr)',
         // Not on the server's sort allow-list (`sortableProjectColumns`), and an
         // unknown `sort_by` there falls back to `name` — a header that silently
         // sorted by something else is worse than one that does not sort.
-        sortable: false,
-        renderCell: (params: GridRenderCellParams<AdminProjectRow>) => (
-          <Typography variant="bodyMedium" color="text.secondary">
-            {params.row.owner_name || '—'}
-          </Typography>
-        ),
+        render: (project) => project.owner_name || '—',
       },
       {
         field: 'admin_names',
-        headerName: t('pages.admin.projects.column.admins', 'Admins'),
-        flex: 1,
-        minWidth: 140,
-        sortable: false,
-        renderCell: (params: GridRenderCellParams<AdminProjectRow>) =>
-          renderAdmins(params.row.admin_names),
+        label: t('pages.admin.projects.column.admins', 'Admins'),
+        width: 'minmax(8rem, 1fr)',
+        hideBelow: 700,
+        render: (project) => (project.admin_names.length > 0 ? project.admin_names.join(', ') : '—'),
       },
       {
         field: 'workspace_bytes',
-        headerName: t('pages.admin.projects.column.workspaceBytes', 'Cloud copies'),
-        width: 130,
+        label: t('pages.admin.projects.column.workspaceBytes', 'Cloud copies'),
+        width: '8rem',
+        align: 'right',
         // On the server's sort allow-list (`sortableProjectColumns`).
         sortable: true,
-        renderCell: (params: GridRenderCellParams<AdminProjectRow>) => (
-          <Typography variant="bodyMedium" color="text.secondary" data-testid="admin-project-workspace-bytes">
-            {formatWorkspaceBytes(params.row.workspace_bytes)}
-          </Typography>
+        hideBelow: 960,
+        render: (project) => (
+          <span data-testid="admin-project-workspace-bytes">{formatWorkspaceBytes(project.workspace_bytes)}</span>
         ),
       },
       {
         field: 'status',
-        headerName: t('pages.admin.projects.column.status', 'Status'),
-        width: 120,
+        label: t('pages.admin.projects.column.status', 'Status'),
+        width: '7.5rem',
         sortable: true,
-        renderCell: (params: GridRenderCellParams<AdminProjectRow>) => (
-          <Chip
-            size="small"
-            variant="outlined"
-            color={PROJECT_STATUS_COLOUR[params.row.status]}
-            label={projectStatusLabel(params.row.status)}
+        render: (project) => (
+          <StatusChip
+            variant="chip"
+            tone={PROJECT_STATUS_TONE[project.status]}
+            label={projectStatusLabel(project.status)}
           />
         ),
       },
       {
         field: 'actions',
-        headerName: t('pages.admin.projects.column.actions', 'Actions'),
-        width: 172,
-        sortable: false,
-        disableColumnMenu: true,
-        renderCell: (params: GridRenderCellParams<AdminProjectRow>) => {
-          const row = params.row;
-          const busy = viewOnly || pendingIds.has(row.id);
-          const suspendLabel = row.suspended
-            ? t('pages.admin.projects.action.unsuspend', 'Unsuspend project')
-            : t('pages.admin.projects.action.suspend', 'Suspend project');
-          const activityLabel = t('pages.admin.projects.action.activity', 'Project activity');
-          const membersLabel = t('pages.admin.projects.action.members', 'Manage project member');
-          const cloudLabel = t('features.cloudExecutorSwitch.admin.action', 'Send to cloud (cloud executor)');
-          return (
-            <Box sx={{ display: 'flex', gap: 0.25 }} onClick={(event) => event.stopPropagation()}>
-              {onOpenMembers ? (
-                <Tooltip title={membersLabel}>
-                  <span>
-                    <IconButton
-                      size="small"
-                      aria-label={membersLabel}
-                      disabled={viewOnly}
-                      onClick={() => onOpenMembers(row)}
-                    >
-                      <PersonAddAlt1OutlinedIcon fontSize="small" />
-                    </IconButton>
-                  </span>
-                </Tooltip>
-              ) : null}
-
-              {onToggleSuspended ? (
-                <Tooltip title={suspendLabel}>
-                  <span>
-                    <IconButton
-                      size="small"
-                      aria-label={suspendLabel}
-                      disabled={busy}
-                      onClick={() => onToggleSuspended(row)}
-                    >
-                      {row.suspended ? (
-                        <CheckCircleOutlinedIcon fontSize="small" color="success" />
-                      ) : (
-                        <BlockOutlinedIcon fontSize="small" />
-                      )}
-                    </IconButton>
-                  </span>
-                </Tooltip>
-              ) : null}
-
-              <Tooltip title={activityLabel}>
-                <span>
-                  <IconButton size="small" aria-label={activityLabel} onClick={() => onOpenActivity(row)}>
-                    <TimelineOutlinedIcon fontSize="small" />
-                  </IconButton>
-                </span>
-              </Tooltip>
-
-              {onOpenCloudExecutor ? (
-                <Tooltip title={cloudLabel}>
-                  <span>
-                    <IconButton size="small" aria-label={cloudLabel} onClick={() => onOpenCloudExecutor(row)}>
-                      <CloudOutlinedIcon fontSize="small" />
-                    </IconButton>
-                  </span>
-                </Tooltip>
-              ) : null}
-            </Box>
-          );
+        label: t('pages.admin.projects.column.actions', 'Actions'),
+        width: '9.5rem',
+        align: 'right',
+        render: (project) => {
+          const busy = viewOnly || pendingIds.has(project.id);
+          const actions: RowAction[] = [];
+          if (onOpenMembers) {
+            actions.push({
+              kind: 'custom',
+              label: t('pages.admin.projects.action.members', 'Manage project member'),
+              icon: <PersonAddAlt1OutlinedIcon fontSize="small" />,
+              disabled: viewOnly,
+              onClick: () => onOpenMembers(project),
+            });
+          }
+          if (onToggleSuspended) {
+            actions.push({
+              kind: 'custom',
+              label: project.suspended
+                ? t('pages.admin.projects.action.unsuspend', 'Unsuspend project')
+                : t('pages.admin.projects.action.suspend', 'Suspend project'),
+              icon: project.suspended ? (
+                <CheckCircleOutlinedIcon fontSize="small" color="success" />
+              ) : (
+                <BlockOutlinedIcon fontSize="small" />
+              ),
+              disabled: busy,
+              onClick: () => onToggleSuspended(project),
+            });
+          }
+          actions.push({
+            kind: 'custom',
+            label: t('pages.admin.projects.action.activity', 'Project activity'),
+            icon: <TimelineOutlinedIcon fontSize="small" />,
+            onClick: () => onOpenActivity(project),
+          });
+          if (onOpenCloudExecutor) {
+            actions.push({
+              kind: 'custom',
+              label: t('features.cloudExecutorSwitch.admin.action', 'Send to cloud (cloud executor)'),
+              icon: <CloudOutlinedIcon fontSize="small" />,
+              onClick: () => onOpenCloudExecutor(project),
+            });
+          }
+          return <RowActions rowName={project.name} actions={actions} />;
         },
       },
     ],
     [onToggleSuspended, onOpenMembers, onOpenActivity, onOpenCloudExecutor, pendingIds, viewOnly],
   );
 
-  if (!isLoading && projects.length === 0) {
-    return (
-      <Box
-        sx={{
-          display: 'flex',
-          flex: 1,
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '3rem',
-          color: theme.vars.palette.text.secondary,
-        }}
-      >
-        <Typography variant="bodyMedium">
-          {t('pages.admin.projects.empty', 'No projects')}
-        </Typography>
-      </Box>
-    );
-  }
+  const selection = useMemo(
+    () =>
+      onSelectionChange === undefined
+        ? undefined
+        : {
+            selectedKeys: selectedIds,
+            onChange: onSelectionChange,
+            isSelectable: () => !deleteDisabled,
+            getLabel: (project: AdminProjectRow) =>
+              t('pages.admin.projects.selectRow', 'Select {{name}}', { name: project.name }),
+            selectAllLabel: t('pages.admin.projects.selectAll', 'Select all projects on this page'),
+          },
+    [onSelectionChange, selectedIds, deleteDisabled],
+  );
 
   return (
-    <DataGrid
-      rows={projects}
+    <DataTable
+      label={t('pages.admin.projects.tableLabel', 'Projects')}
       columns={columns}
-      loading={isLoading}
-      rowHeight={48}
-      hideFooter
-      getRowId={(row: AdminProjectRow) => row.id}
-      checkboxSelection={onSelectionChange !== undefined}
-      isRowSelectable={() => !deleteDisabled}
-      rowSelectionModel={selectionModel}
-      onRowSelectionModelChange={(model: GridRowSelectionModel) => {
-        onSelectionChange?.(Array.from(model.ids).map((id) => String(id)));
-      }}
-      sortingMode="server"
-      sortModel={sortModel}
-      onSortModelChange={(model: GridSortModel) => {
-        const next = model[0];
-        if (!next?.field) return;
-        onSort(next.field, next.sort === 'desc' ? 'desc' : 'asc');
-      }}
-      getRowClassName={(params) => (params.row.suspended ? 'admin-projects-row--suspended' : '')}
-      sx={{
-        flex: 1,
-        minHeight: 0,
-        border: 'none',
-        '& .admin-projects-row--suspended': { opacity: 0.55 },
-      }}
+      rows={projects}
+      getRowKey={projectId}
+      isLoading={isLoading && projects.length === 0}
+      isFetching={isLoading && projects.length > 0}
+      error={error}
+      emptyMessage={t('pages.admin.projects.empty', 'No projects')}
+      sort={sort}
+      onSort={(field) => onSort(field, field === sortField && sortDirection === 'asc' ? 'desc' : 'asc')}
+      selection={selection}
+      isRowMuted={(project) => project.suspended}
+      data-testid="admin-projects-table"
     />
   );
 });

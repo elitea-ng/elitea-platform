@@ -24,7 +24,8 @@ import { HttpResponse, http } from 'msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
-import { AdminConfiguration } from './Configuration';
+import { AdminConfigurationOf } from './Configuration';
+import { ALL_HOMES } from './configurationPlacement';
 import { renderAdminRoute } from './__tests__/testRouter';
 
 const WITHHELD_REASON = 'these settings have no equivalent on this platform';
@@ -81,7 +82,7 @@ afterEach(() => {
 describe('AdminConfiguration — a server-managed section', () => {
   it('renders the dedicated editor instead of the refusal', async () => {
     useHandlers('mcp_prebuilt_servers');
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
 
     // The catalogue editor's own empty state, so this asserts the EDITOR
     // mounted and fetched — not merely that the refusal is absent.
@@ -92,7 +93,7 @@ describe('AdminConfiguration — a server-managed section', () => {
 
   it('does not label a managed section "Not available here"', async () => {
     useHandlers('mcp_prebuilt_servers');
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
     await screen.findByTestId('admin-mcp-servers-empty');
 
     // Guardrails is genuinely unavailable and keeps the label; MCP Servers does
@@ -102,7 +103,7 @@ describe('AdminConfiguration — a server-managed section', () => {
 
   it('does not fetch plugin-config values for it', async () => {
     useHandlers('mcp_prebuilt_servers');
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
     await screen.findByTestId('admin-mcp-servers-empty');
 
     expect(recorded).not.toContain('mcp_servers');
@@ -112,7 +113,7 @@ describe('AdminConfiguration — a server-managed section', () => {
     // An older client against a newer server: the section names a surface this
     // build has no editor for. It must explain itself, not render nothing.
     useHandlers('some_future_surface');
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
 
     expect(await screen.findByTestId('admin-configuration-unavailable')).toHaveTextContent(
       MCP_REASON,
@@ -122,7 +123,7 @@ describe('AdminConfiguration — a server-managed section', () => {
 
   it('renders the refusal when the server declares no managed surface at all', async () => {
     useHandlers(undefined);
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
 
     expect(await screen.findByTestId('admin-configuration-unavailable')).toBeInTheDocument();
     expect(screen.queryByTestId('admin-mcp-servers-add')).not.toBeInTheDocument();

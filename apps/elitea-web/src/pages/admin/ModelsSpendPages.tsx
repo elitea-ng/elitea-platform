@@ -26,6 +26,7 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
+import { useItemTabs } from './AdminItemTabs';
 import { AdminWritableSection } from './AdminWritable';
 import { ADMIN_ITEM } from './adminItemIds';
 import { LlmProxyAlertsPanel } from './LlmProxyAlertsPanel';
@@ -36,6 +37,8 @@ import { LlmProxyStatusPanel } from './LlmProxyStatusPanel';
 import { LlmProxyToolPricesPanel } from './LlmProxyToolPricesPanel';
 import { LlmProxyUsagePanel } from './LlmProxyUsagePanel';
 import { WebProvidersPanel } from './WebProvidersPanel';
+import { ConfigSectionsOnPage } from './ConfigSectionsOnPage';
+import { useAdminItemAccess } from './adminWriteAccess';
 
 interface ModelsSpendPageProps {
   readonly testId: string;
@@ -43,15 +46,20 @@ interface ModelsSpendPageProps {
   /** The console item whose level the page's controls read; absent for a page that only reads. */
   readonly itemId?: string;
   readonly children: ReactNode;
+  /** What the page shows under its panel, outside the write guard of its item. */
+  readonly after?: ReactNode;
 }
 
-function ModelsSpendPage({ testId, title, itemId, children }: ModelsSpendPageProps): ReactNode {
+function ModelsSpendPage({ testId, title, itemId, children, after }: ModelsSpendPageProps): ReactNode {
+  const itemTabs = useItemTabs();
   return (
     <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }} data-testid={testId}>
       <Typography variant="headingLarge" component="h1">
         {title}
       </Typography>
+      {itemTabs}
       {itemId === undefined ? children : <AdminWritableSection itemId={itemId}>{children}</AdminWritableSection>}
+      {after}
     </DrawerPage>
   );
 }
@@ -69,13 +77,16 @@ export function AdminLlmProviders(): ReactNode {
 }
 
 export function AdminWebProviders(): ReactNode {
+  // A caller who may read only the web search policy gets the policy without the keys panel (issue 4788).
+  const keys = useAdminItemAccess(ADMIN_ITEM.providersModels) !== 'none';
   return (
     <ModelsSpendPage
       testId="admin-web-providers-page"
       title={t('pages.admin.console.item.providers-models', 'Providers and models')}
       itemId={ADMIN_ITEM.providersModels}
+      after={<ConfigSectionsOnPage home="providers-web" />}
     >
-      <WebProvidersPanel />
+      {keys ? <WebProvidersPanel /> : null}
     </ModelsSpendPage>
   );
 }

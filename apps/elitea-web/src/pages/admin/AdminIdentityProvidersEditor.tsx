@@ -169,7 +169,7 @@ function IdentityProvidersEditor() {
       <Typography variant="bodySmall" color="text.secondary">
         {t(
           "pages.admin.identityProviders.description",
-          "The identity providers this deployment federates logins through. Each secret is sealed in the platform vault and is never returned by any endpoint. One provider of each protocol can be live at a time.",
+          "The identity providers this deployment federates logins through. Each secret is stored encrypted and is never shown again. One provider of each protocol can be live at a time.",
         )}
       </Typography>
 

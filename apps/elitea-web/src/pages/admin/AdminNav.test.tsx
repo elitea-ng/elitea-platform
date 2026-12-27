@@ -517,7 +517,7 @@ const EXPECTED_VIEWS: Record<string, readonly (readonly [string, number])[]> = {
   super_admin: [['people_projects', 6], ['models_spend', 7], ['agents', 7], ['security', 4], ['platform', 7]],
   admin: [['people_projects', 6], ['models_spend', 7], ['agents', 7], ['security', 4], ['platform', 7]],
   // The gateway tabs are pages of Models and spend since R3.5a (issue 2535).
-  llm_manager: [['people_projects', 1], ['models_spend', 7]],
+  llm_manager: [['people_projects', 1], ['models_spend', 7], ['agents', 1]],
   // SCIM is a page of its own since R3.6 (issue 2537).
   project_administrator: [['people_projects', 3], ['models_spend', 1]],
   // access.roles.view opens Access, at read (R3.6, R3.9a), and the access
@@ -553,6 +553,8 @@ function unroutedItems(items: readonly AdminConsoleNavItem[]): string[] {
  * of their own plan.
  */
 const LINK_ONLY_ROUTES = ['/plans/$planId', '/plans/$planId/slots/$step'];
+// The old address of the circuit breaker only redirects to Agent rules (#4788).
+const REDIRECT_ONLY_ROUTES = ['/models/circuit-breaker'];
 
 describe('the six labelled areas', () => {
   beforeEach(() => {
@@ -575,7 +577,7 @@ describe('the six labelled areas', () => {
   it('offers every page the router serves', () => {
     const covered = new Set(adminConsoleNavItems().flatMap((entry) => [entry.path, ...(entry.alsoOn ?? [])]));
     const routed = Object.keys(createAdminRouter().routesById).filter(
-      (id) => id !== '__root__' && id !== '/' && !LINK_ONLY_ROUTES.includes(id),
+      (id) => id !== '__root__' && id !== '/' && !LINK_ONLY_ROUTES.includes(id) && !REDIRECT_ONLY_ROUTES.includes(id),
     );
     for (const route of routed) expect([...covered], `route "${route}" belongs to no item`).toContain(route);
   });
@@ -606,7 +608,8 @@ describe('the six labelled areas', () => {
     const served = goldenDocument('super_admin').areas.flatMap((area) => area.items.map((entry) => entry.id));
     const placed = adminConsoleNavItems()
       .filter((entry) => entry.available)
-      .flatMap((entry) => [entry.id, ...(entry.standsFor ?? [])]);
+      // `home:<home>` is a level of the setting list, not an item of the table (#4788).
+      .flatMap((entry) => [entry.id, ...(entry.standsFor ?? []).filter((id) => !id.startsWith('home:'))]);
     expect([...placed].sort()).toEqual([...served].sort());
   });
 

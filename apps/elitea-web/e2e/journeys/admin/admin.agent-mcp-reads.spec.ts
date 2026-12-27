@@ -88,7 +88,7 @@ test('MCP reads: the sessions the client kept are in the drawers, its rows are i
     await page.goto(`${BASE_URL}/admin/app/users`, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('admin-users-search').fill(persona.email);
     // The search answers after a pause and moves the buttons of the row: click when only this row is left.
-    await expect(page.getByRole('grid').getByRole('row')).toHaveCount(2, { timeout: 20_000 });
+    await expect(page.getByRole('table').getByRole('row')).toHaveCount(2, { timeout: 20_000 });
     await page.getByRole('row').filter({ hasText: persona.email }).getByRole('button', { name: 'Devices' }).click();
     const row = page.getByTestId(`native-device-row-${session.device_id}`);
     await expect(row, `${persona.role}: the kept session in the drawer`).toBeVisible({ timeout: 15_000 });

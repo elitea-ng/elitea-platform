@@ -1264,7 +1264,7 @@
   "desktop.computerUse.openSettings": "Apri Impostazioni di Sistema",
   "desktop.computerUse.pageTitle": "Uso del computer",
   "desktop.computerUse.permissions": "Permessi",
-  "desktop.computerUse.policyOff": "La tua organizzazione non consente l’uso del computer. Un amministratore lo attiva in Admin › Configurazione › Policy dei client nativi.",
+  "desktop.computerUse.policyOff": "La tua organizzazione non consente l’uso del computer. Un amministratore lo attiva in Admin › Piattaforma › Applicazioni client › Impostazioni.",
   "desktop.computerUse.readOnly": "In questa sessione l’agente può vedere le tue app ma non usarle: {{product}} non può osservare tastiera e puntatore qui, quindi non potrebbe mettersi in pausa quando usi il computer. Accedi a una sessione X11 per consentirgli di agire.",
   "desktop.computerUse.rememberedEmpty": "Nessuna app è sempre consentita. L’agente chiede ogni volta.",
   "desktop.computerUse.rememberedTitle": "App sempre consentite",

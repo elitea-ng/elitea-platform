@@ -110,10 +110,10 @@ async function findUserSecretRow(): Promise<HTMLElement> {
   // Wait for the CELL, not just the grid: the grid element exists before the
   // listing resolves, so finding it first would search an empty body.
   await screen.findByText('shared_marker');
-  const grid = screen.getByRole('grid');
+  const grid = screen.getByRole('table');
   const row = within(grid)
     .getAllByRole('row')
-    .find((candidate) => candidate.getAttribute('data-id') === 'shared_marker');
+    .find((candidate) => candidate.getAttribute('data-row-key') === 'shared_marker');
   if (!row) throw new Error('no grid row for shared_marker');
   return row;
 }
@@ -279,7 +279,7 @@ describe('Admin › Secrets', () => {
 
     renderAdminRoute(<AdminSecrets />);
 
-    const banner = await screen.findByTestId('admin-secrets-unavailable');
+    const banner = await screen.findByTestId('admin-secrets-table-error');
     expect(banner).toHaveTextContent('global vault is unreadable');
     expect(banner).not.toHaveTextContent('Failed to load the global secrets.');
   });
@@ -336,3 +336,26 @@ describe('Admin › Secrets - view only', () => {
     expect(writes()).toEqual([]);
   });
 });
+
+describe('Admin › Secrets, for a caller who reads only the settings of the page', () => {
+  it('shows the settings and asks for no secrets', async () => {
+    serveConsoleLevel('read', 'access');
+    server.use(
+      http.get('*/admin/plugin_config_schemas/administration', () =>
+        HttpResponse.json({
+          sections: [
+            { id: 'default_secrets', title: 'Default secrets', fields: [{ key: 'names', type: 'string', title: 'Names', default: '' }] },
+          ],
+        }),
+      ),
+      http.get('*/admin/plugin_config_values/administration/:section', () => HttpResponse.json({ values: {} })),
+    );
+    renderAdminRoute(<AdminSecrets />);
+    expect(await screen.findByRole('heading', { name: 'Platform secrets' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId('admin-secrets-search')).toBeNull());
+    expect(await screen.findByTestId('admin-section-default_secrets')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId('admin-secrets-search')).toBeNull());
+    expect(screen.queryByRole('grid')).toBeNull();
+  });
+});
+

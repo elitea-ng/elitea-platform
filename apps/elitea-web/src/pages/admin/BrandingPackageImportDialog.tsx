@@ -15,15 +15,11 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import LinearProgress from '@mui/material/LinearProgress';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import type { BrandingPackageReport } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { DataTable, type GridTableColumn } from '@/shared/ui/grid-table';
 
 import { formatDiffValue, formatPackageSize, formatPackageTime } from './brandingPackage';
 import type { BrandingPackageState } from './useBrandingPackage';
@@ -40,7 +36,11 @@ function ProblemList({ report }: { readonly report: BrandingPackageReport }) {
       <Box component="ul" sx={{ margin: '0.25rem 0 0', paddingLeft: '1.25rem' }}>
         {report.problems.map((problem, index) => (
           <li key={`${problem.entry}-${index}`}>
-            <Typography variant="bodySmall" component="span" sx={{ fontFamily: (theme) => theme.typography.fontFamily }}>
+            <Typography
+              variant="bodySmall"
+              component="span"
+              sx={{ fontFamily: (theme) => theme.typography.fontFamily }}
+            >
               {problem.entry}
             </Typography>
             {` — ${problem.reason}`}
@@ -78,7 +78,11 @@ function ManifestSummary({ report }: { readonly report: BrandingPackageReport })
     ],
   ];
   return (
-    <Box component="dl" data-testid="branding-package-manifest" sx={{ margin: 0, display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: '1rem', rowGap: '0.25rem' }}>
+    <Box
+      component="dl"
+      data-testid="branding-package-manifest"
+      sx={{ margin: 0, display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: '1rem', rowGap: '0.25rem' }}
+    >
       {rows.map(([label, value]) => (
         <Box key={label} sx={{ display: 'contents' }}>
           <Typography component="dt" variant="labelSmall" color="text.secondary">
@@ -102,29 +106,35 @@ function DiffTable({ report }: { readonly report: BrandingPackageReport }) {
       </Typography>
     );
   }
+  const columns: GridTableColumn<BrandingPackageReport['diff'][number]>[] = [
+    {
+      field: 'key',
+      label: t('pages.admin.branding.package.diff.column.key', 'Field'),
+      width: 'minmax(8rem, 1fr)',
+      render: (change) => change.key,
+    },
+    {
+      field: 'current',
+      label: t('pages.admin.branding.package.diff.column.current', 'Current'),
+      width: 'minmax(8rem, 1fr)',
+      render: (change) => formatDiffValue(change.current, inherit),
+    },
+    {
+      field: 'incoming',
+      label: t('pages.admin.branding.package.diff.column.incoming', 'Incoming'),
+      width: 'minmax(8rem, 1fr)',
+      render: (change) => formatDiffValue(change.incoming, inherit),
+    },
+  ];
   return (
-    <Box sx={{ overflowX: 'auto' }}>
-      <Table size="small" aria-label={t('pages.admin.branding.package.diff.table', 'Field changes')} data-testid="branding-package-diff">
-        <TableHead>
-          <TableRow>
-            <TableCell>{t('pages.admin.branding.package.diff.column.key', 'Field')}</TableCell>
-            <TableCell>{t('pages.admin.branding.package.diff.column.current', 'Current')}</TableCell>
-            <TableCell>{t('pages.admin.branding.package.diff.column.incoming', 'Incoming')}</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {report.diff.map((change) => (
-            <TableRow key={change.key} data-testid={`branding-package-diff-${change.key}`}>
-              <TableCell component="th" scope="row" sx={{ fontFamily: (theme) => theme.typography.fontFamily }}>
-                {change.key}
-              </TableCell>
-              <TableCell sx={{ overflowWrap: 'anywhere' }}>{formatDiffValue(change.current, inherit)}</TableCell>
-              <TableCell sx={{ overflowWrap: 'anywhere' }}>{formatDiffValue(change.incoming, inherit)}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </Box>
+    <DataTable
+      label={t('pages.admin.branding.package.diff.table', 'Field changes')}
+      columns={columns}
+      rows={report.diff}
+      getRowKey={(change) => change.key}
+      getRowTestId={(change) => `branding-package-diff-${change.key}`}
+      data-testid="branding-package-diff"
+    />
   );
 }
 
@@ -238,11 +248,22 @@ export function BrandingPackageImportDialog({ state }: BrandingPackageImportDial
       </DialogContent>
       <DialogActions sx={{ gap: '0.5rem', flexWrap: 'wrap' }}>
         {state.applyBlockedReason === undefined || state.file === undefined ? null : (
-          <Typography variant="bodySmall" color="text.secondary" data-testid="branding-package-apply-blocked" sx={{ marginRight: 'auto' }}>
+          <Typography
+            variant="bodySmall"
+            color="text.secondary"
+            data-testid="branding-package-apply-blocked"
+            sx={{ marginRight: 'auto' }}
+          >
             {state.applyBlockedReason}
           </Typography>
         )}
-        <Button variant="secondary" size="small" onClick={state.onCloseImport} disabled={busy} data-testid="branding-package-cancel">
+        <Button
+          variant="secondary"
+          size="small"
+          onClick={state.onCloseImport}
+          disabled={busy}
+          data-testid="branding-package-cancel"
+        >
           {t('pages.admin.branding.package.import.cancel', 'Cancel')}
         </Button>
         <Button

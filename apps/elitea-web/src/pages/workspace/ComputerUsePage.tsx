@@ -143,7 +143,7 @@ function DeviceSwitch({ settings, busy, onChange }: DeviceSwitchProps): React.JS
     <Box>
       {allowed || !settings.supported ? null : (
         <Alert severity="info" data-testid="computer-policy-off" sx={{ mb: 2 }}>
-          {t('desktop.computerUse.policyOff', 'Your organisation does not allow computer use. An administrator turns it on in Admin › Configuration › Native client policy.')}
+          {t('desktop.computerUse.policyOff', 'Your organisation does not allow computer use. An administrator turns it on in Admin › Platform › Client applications › Settings.')}
         </Alert>
       )}
       <FormControlLabel

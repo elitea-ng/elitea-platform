@@ -3,7 +3,7 @@ title: "Users and roles"
 description: "Manage every account, see and change who holds which administration role on the Access page, and edit the permission matrix that defines each role."
 ---
 
-Users and Access are two related admin pages of **People and access**: Users acts on individual accounts, and Access shows who holds which administration role, what each role can do, the tokens that carry administration access and the permission matrix that defines each role.
+Users and Access are two related admin pages of **People and projects**: Users acts on individual accounts, and Access shows who holds which administration role, what each role can do, the tokens that carry administration access and the permission matrix that defines each role.
 
 For an access review, **Export entitlements** on the Users page downloads who holds which role on the platform, each project and each agent, with the governance capabilities each role carries. Identity governance tools can read the same data over SCIM. See [Entitlement export](/admin/enterprise-controls/least-privilege-and-trust#entitlement-export-for-access-reviews) for the format.
 
@@ -102,7 +102,7 @@ The same permission is needed to register, enable or change a native client of t
 
 ## The Access page
 
-**People and access › Access** is one page with tabs. The selected tab is in the address (`/admin/app/access?tab=<tab>`), so a tab can be bookmarked. Each tab shows only what your roles let you read; a tab whose read the server refuses says so.
+**People and projects › Access** is one page with tabs. The selected tab is in the address (`/admin/app/access?tab=<tab>`), so a tab can be bookmarked. Each tab shows only what your roles let you read; a tab whose read the server refuses says so.
 
 | Tab | Shows | Who sees it |
 | --- | --- | --- |
@@ -221,7 +221,7 @@ The rows that say **Accepted** are wired on the server. The admin navigation sho
 | `platform.operations.view` | Read system information, tracing status, background jobs and tasks. **Accepted.** | removed |
 | `platform.operations.manage` | Cancel a background job; start the notice run. It does not include reading the list: pair it with `platform.operations.view`. **Accepted.** | removed |
 | `mcp.catalogue.manage` | Read and edit prebuilt MCP servers. **Accepted.** | removed |
-| `agents.governance.view` | Read the agent registry, the delegations awaiting review, the worker egress hosts and the agent governance Configuration sections (Agent Lifecycle, Agents, AI Disclosure, Approval Policy, Approvals, Browser, Catalogue, Code Packages, Credential Review, Delegation, Notifications, Platform Preamble, Proactivity, Remote Agents, Run Caps, Worker Egress). **Accepted.** | removed |
+| `agents.governance.view` | Read the agent registry, the delegations awaiting review, the worker egress hosts and the Agent rules sections (Agent Lifecycle, Agents, AI Disclosure, Approval Policy, Approvals, Browser, Catalogue, Code Packages, Credential Review, Delegation, Notifications, Platform Preamble, Proactivity, Remote Agents, Run Caps, Worker Egress). **Accepted.** | removed |
 | `agents.governance.manage` | Read them too, edit the agent governance sections and run the delegation review scan. **Accepted.** | removed |
 | `projects.members.manage` | Add, change and remove members of any project, without widening your own access. | `configuration.users.users.create`, `.edit` and `.delete` |
 | `projects.settings.view` | Read the guarded settings of any project. | none (new) |
@@ -243,7 +243,7 @@ Six names are not a narrower part of an existing permission. `projects.settings.
 `runtime.plugins` and `configuration.governance` each covered many unrelated subjects. The release of 2026-12-20 removed them: a migration replaced every grant, in the seeded and in custom roles, with the narrow set below, and no route, section or role matrix names them any more.
 
 - `runtime.plugins` became `platform.config.view` and `.manage`, `platform.email.manage`, `platform.maintenance.manage`, `platform.operations.view` and `.manage`, `mcp.catalogue.manage`, `identity.sso.view` and `.settings.manage`, `entitlements.export.manage`, `agents.governance.view` and `.manage`, and `llm.policy.view`, `.manage` and `llm.guardrails.manage`.
-- `configuration.governance` became the `llm.*` names for the gateway (`llm.catalogue.view` and `.manage`, `llm.policy.view` and `.manage`, `llm.guardrails.manage`, `llm.usage.view`, `llm.alerts.manage`) and `agents.governance.view` and `.manage` for the agent registry, the delegation review, the worker egress hosts and the agent governance Configuration sections.
+- `configuration.governance` became the `llm.*` names for the gateway (`llm.catalogue.view` and `.manage`, `llm.policy.view` and `.manage`, `llm.guardrails.manage`, `llm.usage.view`, `llm.alerts.manage`) and `agents.governance.view` and `.manage` for the agent registry, the delegation review, the worker egress hosts and the Agent rules sections.
 
 A role that held only one of the names now holds the whole set of that name, which can be wider than what it used: narrow it on the **Roles** tab. The egress and MCP allowlists and the credential policy of Model limits and rules take `agents.governance.manage` beside the route's own permission.
 

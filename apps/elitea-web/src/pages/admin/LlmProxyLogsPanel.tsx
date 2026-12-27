@@ -22,30 +22,19 @@ import { useDeferredValue } from 'react';
 
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import Chip from '@mui/material/Chip';
 import FormControlLabel from '@mui/material/FormControlLabel';
-import LinearProgress from '@mui/material/LinearProgress';
 import Paper from '@mui/material/Paper';
 import Switch from '@mui/material/Switch';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableContainer from '@mui/material/TableContainer';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { DataTable, type GridTableColumn } from '@/shared/ui/grid-table';
+import { StatusChip, type StatusTone } from '@/shared/ui/status-chip';
 
 import { AdminPager } from './AdminPager';
 import { UsageWindowSelect } from './LlmProxyModelsPanel';
-import {
-  useAdminLlmLogs,
-  type LlmLogPage,
-  type LlmLogSummary,
-  type LlmRequestLogRow,
-} from './api/adminLlmLogsApi';
+import { useAdminLlmLogs, type LlmLogPage, type LlmLogSummary, type LlmRequestLogRow } from './api/adminLlmLogsApi';
 import { USAGE_WINDOWS, type UsageWindow } from './api/usageWindow';
 import { useAdminListUrlState, useClampOffset } from './useAdminListUrlState';
 
@@ -62,8 +51,8 @@ function tokenTotal(row: LlmRequestLogRow): string {
 }
 
 /** The status chip's register. 4xx is the caller's problem, 5xx is ours. */
-function statusColour(status: number): 'success' | 'warning' | 'error' {
-  if (status >= 500) return 'error';
+function statusTone(status: number): StatusTone {
+  if (status >= 500) return 'danger';
   if (status >= 400) return 'warning';
   return 'success';
 }
@@ -78,11 +67,7 @@ function LogSummaryRow({ summary }: { readonly summary: LlmLogSummary }): ReactN
   return (
     <Box sx={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }} data-testid="llm-logs-summary">
       {tiles.map((tile) => (
-        <Paper
-          key={tile.label}
-          variant="outlined"
-          sx={{ padding: '0.75rem 1rem', minWidth: '8rem', flex: '1 1 8rem' }}
-        >
+        <Paper key={tile.label} variant="outlined" sx={{ padding: '0.75rem 1rem', minWidth: '8rem', flex: '1 1 8rem' }}>
           <Typography variant="bodySmall" color="text.secondary">
             {tile.label}
           </Typography>
@@ -105,137 +90,125 @@ function ClientSession({ label }: { readonly label: string | undefined }): React
   );
 }
 
-function LogRows({ rows }: { readonly rows: readonly LlmRequestLogRow[] }): ReactNode {
+function logColumns(): GridTableColumn<LlmRequestLogRow>[] {
+  return [
+    {
+      field: 'when',
+      label: t('pages.admin.llmLogs.column.when', 'When (UTC)'),
+      width: '12rem',
+      render: (row) => row.occurred_at.replace('T', ' ').replace('Z', ''),
+    },
+    {
+      field: 'status',
+      label: t('pages.admin.llmLogs.column.status', 'Status'),
+      width: 'minmax(7rem, 0.8fr)',
+      // The CODE beside the status, because "403" alone does not say whether a
+      // policy or a signature refused it.
+      render: (row) => (
+        <StatusChip
+          variant="chip"
+          tone={statusTone(row.status)}
+          label={row.error_code === '' ? String(row.status) : `${String(row.status)} ${row.error_code}`}
+        />
+      ),
+    },
+    {
+      field: 'route',
+      label: t('pages.admin.llmLogs.column.route', 'Route'),
+      width: 'minmax(10rem, 1.4fr)',
+      render: (row) => (
+        <div>
+          <Typography variant="bodySmall" component="div" sx={{ color: 'role.textMuted' }}>
+            {row.route}
+            {row.streaming ? t('pages.admin.llmLogs.streamed', ' · streamed') : ''}
+          </Typography>
+          <ClientSession label={row.client_session} />
+        </div>
+      ),
+    },
+    {
+      field: 'model',
+      label: t('pages.admin.llmLogs.column.model', 'Model'),
+      width: 'minmax(8rem, 1fr)',
+      hideBelow: 760,
+      render: (row) => (row.model === '' ? '—' : row.model),
+    },
+    {
+      field: 'project',
+      label: t('pages.admin.llmLogs.column.project', 'Project'),
+      width: '7rem',
+      hideBelow: 900,
+      render: (row) => (row.project_id === null ? '—' : String(row.project_id)),
+    },
+    {
+      field: 'tokens',
+      label: t('pages.admin.llmLogs.column.tokens', 'Tokens'),
+      width: '7rem',
+      align: 'right',
+      hideBelow: 640,
+      render: tokenTotal,
+    },
+    {
+      field: 'took',
+      label: t('pages.admin.llmLogs.column.took', 'Took'),
+      width: '7rem',
+      align: 'right',
+      render: (row) => durationLabel(row.duration_ms),
+    },
+  ];
+}
+
+function LogRows({
+  rows,
+  isLoading,
+  isFetching,
+  failure,
+  onRetry,
+  failedOnly,
+}: {
+  readonly rows: readonly LlmRequestLogRow[];
+  readonly isLoading: boolean;
+  readonly isFetching: boolean;
+  /** Why the read failed; an error is never drawn as "no requests". */
+  readonly failure: string | undefined;
+  readonly onRetry: () => void;
+  readonly failedOnly: boolean;
+}): ReactNode {
   return (
-    <TableContainer component={Paper} variant="outlined">
-      <Table size="small" data-testid="llm-logs-table">
-        <TableHead>
-          <TableRow>
-            <TableCell>{t('pages.admin.llmLogs.column.when', 'When (UTC)')}</TableCell>
-            <TableCell>{t('pages.admin.llmLogs.column.status', 'Status')}</TableCell>
-            <TableCell>{t('pages.admin.llmLogs.column.route', 'Route')}</TableCell>
-            <TableCell>{t('pages.admin.llmLogs.column.model', 'Model')}</TableCell>
-            <TableCell>{t('pages.admin.llmLogs.column.project', 'Project')}</TableCell>
-            <TableCell align="right">{t('pages.admin.llmLogs.column.tokens', 'Tokens')}</TableCell>
-            <TableCell align="right">{t('pages.admin.llmLogs.column.took', 'Took')}</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {rows.map((row) => (
-            <TableRow key={row.id}>
-              <TableCell>
-                <Typography variant="bodySmall">{row.occurred_at.replace('T', ' ').replace('Z', '')}</Typography>
-              </TableCell>
-              <TableCell>
-                <Chip
-                  size="small"
-                  variant="outlined"
-                  color={statusColour(row.status)}
-                  // The CODE beside the status, because "403" alone does not
-                  // say whether a policy or a signature refused it.
-                  label={row.error_code === '' ? String(row.status) : `${String(row.status)} ${row.error_code}`}
-                />
-              </TableCell>
-              <TableCell>
-                <Typography variant="bodySmall" color="text.secondary">
-                  {row.route}
-                  {row.streaming ? t('pages.admin.llmLogs.streamed', ' · streamed') : ''}
-                </Typography>
-                <ClientSession label={row.client_session} />
-              </TableCell>
-              <TableCell>
-                <Typography variant="bodySmall">
-                  {row.model === '' ? '—' : row.model}
-                </Typography>
-              </TableCell>
-              <TableCell>
-                <Typography variant="bodySmall" color="text.secondary">
-                  {row.project_id === null ? '—' : String(row.project_id)}
-                </Typography>
-              </TableCell>
-              <TableCell align="right">
-                <Typography variant="bodySmall">{tokenTotal(row)}</Typography>
-              </TableCell>
-              <TableCell align="right">
-                <Typography variant="bodySmall">{durationLabel(row.duration_ms)}</Typography>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
+    <DataTable
+      label={t('pages.admin.llmLogs.tableLabel', 'Gateway request log')}
+      columns={logColumns()}
+      rows={rows}
+      getRowKey={(row) => String(row.id)}
+      isLoading={isLoading}
+      isFetching={isFetching}
+      error={failure === undefined ? undefined : { message: failure, onRetry }}
+      emptyMessage={
+        failedOnly
+          ? t('pages.admin.llmLogs.noFailures', 'No failed requests in this window.')
+          : t('pages.admin.llmLogs.empty', 'No requests in this window.')
+      }
+      data-testid={rows.length === 0 && !isLoading && failure === undefined ? 'llm-logs-empty' : 'llm-logs-table'}
+    />
   );
 }
 
 /**
- * The three ways the log read can be in trouble at once, each its own
- * statement.
- *
- * The transport failure and the server's own refusal are separate because they
- * call for different actions — a 403 on the route and "the log query timed out"
- * are not the same problem. The summary is separate again: the page is still
- * worth showing when only the window totals failed, and a zeroed summary
- * rendered without its reason reads as "no failures in this window".
+ * The summary's own failure. The listing's failures (the transport and the
+ * server's refusal) are the table's error, with "Try again". The summary is
+ * separate: the page is still worth showing when only the window totals
+ * failed, and a zeroed summary rendered without its reason reads as "no
+ * failures in this window".
  */
-function LogAlerts({
-  loadError,
-  page,
-}: {
-  readonly loadError: unknown;
-  readonly page: LlmLogPage | undefined;
-}): ReactNode {
+function LogAlerts({ page }: { readonly page: LlmLogPage | undefined }): ReactNode {
   return (
     <>
-      {loadError != null ? (
-        <Alert severity="warning" data-testid="llm-logs-load-error">
-          {t('pages.admin.llmLogs.loadError', 'Failed to load the request log.')}
-        </Alert>
-      ) : null}
-      {page?.error !== undefined ? (
-        <Alert severity="warning" data-testid="llm-logs-error">
-          {page.error}
-        </Alert>
-      ) : null}
       {page?.summary_error !== undefined ? (
         <Alert severity="warning" data-testid="llm-logs-summary-error">
           {page.summary_error}
         </Alert>
       ) : null}
     </>
-  );
-}
-
-/**
- * The listing's three terminal states.
- *
- * The empty state is suppressed when the read FAILED — "no requests in this
- * window" is the reading that would tell an operator investigating an outage
- * that nothing was even being attempted. It also distinguishes the two empties:
- * with the failures filter on, "no failed requests" is good news, and the
- * general wording would bury it.
- */
-function LogResults({
-  isPending,
-  failed,
-  failedOnly,
-  rows,
-}: {
-  readonly isPending: boolean;
-  readonly failed: boolean;
-  readonly failedOnly: boolean;
-  readonly rows: readonly LlmRequestLogRow[];
-}): ReactNode {
-  if (isPending) {
-    return <LinearProgress aria-label={t('pages.admin.llmLogs.loading', 'Loading the request log')} />;
-  }
-  if (rows.length > 0) return <LogRows rows={rows} />;
-  if (failed) return null;
-  return (
-    <Typography variant="bodyMedium" color="text.secondary" data-testid="llm-logs-empty">
-      {failedOnly
-        ? t('pages.admin.llmLogs.noFailures', 'No failed requests in this window.')
-        : t('pages.admin.llmLogs.empty', 'No requests in this window.')}
-    </Typography>
   );
 }
 
@@ -334,15 +307,19 @@ export function LlmProxyLogsPanel(): ReactNode {
       {/* The transport failure and the server's own refusal are separate
           statements: a 403 on the route and "the log query timed out" call for
           different actions. */}
-      <LogAlerts loadError={query.error} page={page} />
+      <LogAlerts page={page} />
 
       {page !== undefined ? <LogSummaryRow summary={page.summary} /> : null}
 
-      <LogResults
-        isPending={query.isPending}
-        failed={query.error != null || page?.error !== undefined}
-        failedOnly={filters.failed}
+      <LogRows
         rows={rows}
+        isLoading={query.isPending}
+        isFetching={query.isFetching}
+        failure={
+          query.error != null ? t('pages.admin.llmLogs.loadError', 'Failed to load the request log.') : page?.error
+        }
+        onRetry={() => void query.refetch()}
+        failedOnly={filters.failed}
       />
 
       {page === undefined ? null : (

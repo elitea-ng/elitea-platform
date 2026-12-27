@@ -39,7 +39,6 @@ import {
 const USER_TYPES: readonly AdminUserType[] = ['platform', 'system'];
 export const ADMIN_USERS_PAGE_SIZE = 20;
 
-
 /** No roles while the roles API has not answered (the picker then lists what each person holds). */
 const NO_ROLES: readonly AdministrationRole[] = [];
 
@@ -64,6 +63,8 @@ export interface AdminUsersPageState {
   readonly isError: boolean;
   /** What the failed listing says: the server's refusal, or that it failed. */
   readonly loadErrorMessage: string;
+  /** Asks for the list again after a failure. */
+  readonly onRetry: () => void;
   readonly isDeleting: boolean;
   readonly isExporting: boolean;
   readonly pendingIds: ReadonlySet<string>;
@@ -223,10 +224,10 @@ export function useAdminUsersPage(): AdminUsersPageState {
         { isPending: deleteUsers.isPending, variables: deleteUsers.variables?.userIds },
       ),
     [
-    setAdminRole.isPending,
-    setAdminRole.variables,
-    suspendUser.isPending,
-    suspendUser.variables,
+      setAdminRole.isPending,
+      setAdminRole.variables,
+      suspendUser.isPending,
+      suspendUser.variables,
       deleteUsers.isPending,
       deleteUsers.variables,
     ],
@@ -351,6 +352,7 @@ export function useAdminUsersPage(): AdminUsersPageState {
     isFetching: listQuery.isFetching,
     isError: listQuery.isError,
     loadErrorMessage: listingErrorMessage(listQuery.error),
+    onRetry: () => void listQuery.refetch(),
     isDeleting: deleteUsers.isPending,
     isExporting,
     pendingIds,

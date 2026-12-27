@@ -46,6 +46,7 @@ export function isFieldVisible(
 export type ConfigWidget =
   | 'links'
   | 'list'
+  | 'choices'
   | 'projectList'
   | 'toolMap'
   | 'boolean'
@@ -85,6 +86,7 @@ function isProjectWhitelistField(field: AdminConfigField): boolean {
  * operator to type values the consumer will drop on the floor.
  */
 function arrayWidgetFor(field: AdminConfigField): ConfigWidget {
+  if ((field.items?.enum?.length ?? 0) > 0) return 'choices';
   if (isProjectWhitelistField(field)) return 'projectList';
   return listItemTypeFor(field) !== undefined ? 'list' : 'none';
 }

@@ -175,7 +175,7 @@ describe('the old Configuration anchors', () => {
     expect(screen.queryByTestId('llm-proxy-tabs')).not.toBeInTheDocument();
   }, testTimeout(30_000));
 
-  it('turns the Configuration row into a link to the pages under the six areas', async () => {
+  it('lists no Configuration row for the editor that has pages of its own (#4788)', async () => {
     serveDocument(golden('super_admin'));
     server.use(
       http.get('*/admin/plugin_config_schemas/administration', () =>
@@ -188,18 +188,16 @@ describe('the old Configuration anchors', () => {
               unavailable_reason: 'managed elsewhere',
               fields: [],
             },
+            { id: 'maintenance', title: 'Maintenance', level: 'write', fields: [] },
           ],
         }),
       ),
     );
     await mountAdmin('/configuration');
-    const moved = await screen.findByTestId('admin-configuration-moved');
-    expect(moved).toHaveTextContent('Providers and models');
-    expect(screen.queryByTestId('llm-proxy-tabs')).toBeNull();
-    const sections = screen.getByRole('navigation', { name: 'Configuration sections' });
-    expect(within(sections).getByRole('link', { name: /LLM Proxy/ })).toHaveAttribute(
-      'href',
-      '/admin/app/models/providers',
-    );
+    const sections = await screen.findByRole('navigation', { name: 'Configuration sections' });
+    expect(await within(sections).findByRole('button', { name: /Maintenance/ })).toBeInTheDocument();
+    expect(within(sections).queryByText(/LLM Proxy/)).toBeNull();
+    expect(within(sections).queryAllByRole('link')).toHaveLength(0);
+    expect(screen.queryByTestId('admin-configuration-moved')).toBeNull();
   }, testTimeout(30_000));
 });

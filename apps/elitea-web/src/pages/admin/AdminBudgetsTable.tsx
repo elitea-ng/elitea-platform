@@ -21,21 +21,24 @@
  */
 import { memo, useMemo } from 'react';
 
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlineOutlined';
+import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import GroupOutlinedIcon from '@mui/icons-material/GroupOutlined';
 import Box from '@mui/material/Box';
-import Chip from '@mui/material/Chip';
-import IconButton from '@mui/material/IconButton';
-import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
-import type { GridColDef, GridRenderCellParams } from '@mui/x-data-grid';
-import { DataGrid } from '@mui/x-data-grid';
 
 import { t } from '@/shared/i18n';
 import { formatSmallUsd } from '@/shared/lib/money';
+import {
+  DataTable,
+  RowActions,
+  type DataTableError,
+  type GridTableColumn,
+  type RowAction,
+} from '@/shared/ui/grid-table';
+import { StatusChip } from '@/shared/ui/status-chip';
 
-import { AdminWriteControl } from './AdminWritable';
+import { useAdminWriteControl } from './adminWriteAccess';
 import type { ProjectBudgetRow } from './api/adminBudgetsApi';
 
 export interface AdminBudgetsTableProps {
@@ -44,6 +47,8 @@ export interface AdminBudgetsTableProps {
   readonly onEdit: (row: ProjectBudgetRow) => void;
   readonly onClear: (row: ProjectBudgetRow) => void;
   readonly onOpenMembers: (row: ProjectBudgetRow) => void;
+  /** The list failed to load: the message and the way to ask again. */
+  readonly error?: DataTableError | undefined;
 }
 
 const DASH = '—';
@@ -76,26 +81,28 @@ function hasAuthoredBudget(row: ProjectBudgetRow): boolean {
   return row.monthly_limit !== null && row.monthly_limit !== undefined;
 }
 
+const budgetKey = (row: ProjectBudgetRow): string => row.project_id;
+
 export const AdminBudgetsTable = memo(function AdminBudgetsTable({
   rows,
   isLoading,
   onEdit,
   onClear,
   onOpenMembers,
+  error,
 }: AdminBudgetsTableProps) {
-  const columns: GridColDef<ProjectBudgetRow>[] = useMemo(
+  const write = useAdminWriteControl();
+  const columns: GridTableColumn<ProjectBudgetRow>[] = useMemo(
     () => [
       {
         field: 'display_name',
-        headerName: t('pages.admin.budgets.column.project', 'Project'),
-        flex: 1.4,
-        minWidth: 200,
-        sortable: false,
-        renderCell: (params: GridRenderCellParams<ProjectBudgetRow>) => (
-          <Box sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', height: '100%' }}>
-            <Typography variant="bodyMedium">{params.row.display_name}</Typography>
-            {params.row.is_personal ? (
-              <Typography variant="bodySmall" color="text.secondary">
+        label: t('pages.admin.budgets.column.project', 'Project'),
+        width: 'minmax(10rem, 1.4fr)',
+        render: (row) => (
+          <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+            <Typography variant="bodyMedium">{row.display_name}</Typography>
+            {row.is_personal ? (
+              <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }}>
                 {t('pages.admin.budgets.personal', 'Personal project')}
               </Typography>
             ) : null}
@@ -104,42 +111,26 @@ export const AdminBudgetsTable = memo(function AdminBudgetsTable({
       },
       {
         field: 'owner_email',
-        headerName: t('pages.admin.budgets.column.owner', 'Owner'),
-        flex: 1.2,
-        minWidth: 180,
-        sortable: false,
-        renderCell: (params: GridRenderCellParams<ProjectBudgetRow>) => (
-          <Typography variant="bodyMedium" color="text.secondary">
-            {params.row.owner_email !== '' ? params.row.owner_email : params.row.owner_name}
-          </Typography>
-        ),
+        label: t('pages.admin.budgets.column.owner', 'Owner'),
+        width: 'minmax(9rem, 1.2fr)',
+        hideBelow: 760,
+        render: (row) => (row.owner_email !== '' ? row.owner_email : row.owner_name),
       },
       {
         field: 'monthly_limit',
-        headerName: t('pages.admin.budgets.column.limit', 'Limit'),
-        width: 150,
-        sortable: false,
-        renderCell: (params: GridRenderCellParams<ProjectBudgetRow>) => {
-          const authored = money(params.row.monthly_limit);
-          if (authored === DASH) {
-            return (
-              <Typography variant="bodyMedium" color="text.secondary">
-                {t('pages.admin.budgets.unlimited', 'Unlimited')}
-              </Typography>
-            );
-          }
+        label: t('pages.admin.budgets.column.limit', 'Limit'),
+        width: '11rem',
+        align: 'right',
+        render: (row) => {
+          const authored = money(row.monthly_limit);
+          if (authored === DASH) return t('pages.admin.budgets.unlimited', 'Unlimited');
           // An authored ceiling the gateway is NOT applying. Saying so beside
           // the number is the whole reason both columns exist.
           return (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: '0.375rem', height: '100%' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
               <Typography variant="bodyMedium">{authored}</Typography>
-              {isEnforcing(params.row) ? null : (
-                <Chip
-                  size="small"
-                  variant="outlined"
-                  color="warning"
-                  label={t('pages.admin.budgets.exempt', 'Not enforced')}
-                />
+              {isEnforcing(row) ? null : (
+                <StatusChip variant="chip" tone="warning" label={t('pages.admin.budgets.exempt', 'Not enforced')} />
               )}
             </Box>
           );
@@ -147,94 +138,80 @@ export const AdminBudgetsTable = memo(function AdminBudgetsTable({
       },
       {
         field: 'spend',
-        headerName: t('pages.admin.budgets.column.spend', 'Spend this period'),
-        width: 160,
-        sortable: false,
-        renderCell: (params: GridRenderCellParams<ProjectBudgetRow>) => (
-          <Typography variant="bodyMedium">
-            {params.row.spend_available === false ? DASH : money(params.row.spend)}
-          </Typography>
-        ),
+        label: t('pages.admin.budgets.column.spend', 'Spend this period'),
+        width: '10rem',
+        align: 'right',
+        render: (row) => (row.spend_available === false ? DASH : money(row.spend)),
       },
       {
         field: 'percent_used',
-        headerName: t('pages.admin.budgets.column.used', 'Used'),
-        width: 100,
-        sortable: false,
-        renderCell: (params: GridRenderCellParams<ProjectBudgetRow>) => (
-          <Typography variant="bodyMedium">{percent(params.row.percent_used)}</Typography>
-        ),
+        label: t('pages.admin.budgets.column.used', 'Used'),
+        width: '6rem',
+        align: 'right',
+        render: (row) => percent(row.percent_used),
       },
       {
         field: 'actions',
-        headerName: t('pages.admin.budgets.column.actions', 'Actions'),
-        width: 150,
-        sortable: false,
-        renderCell: (params: GridRenderCellParams<ProjectBudgetRow>) => (
-          <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-            <AdminWriteControl label={t('pages.admin.budgets.action.edit', 'Edit budget')}>
-              {(disabled) => (
-                <IconButton
-                  size="small"
-                  disabled={disabled}
-                  aria-label={t('pages.admin.budgets.action.edit', 'Edit budget')}
-                  onClick={() => onEdit(params.row)}
-                  data-testid={`admin-budgets-edit-${params.row.project_id}`}
-                >
-                  <EditOutlinedIcon fontSize="small" />
-                </IconButton>
-              )}
-            </AdminWriteControl>
-            {/* elitea_issues: issue 6079, issue 6008 — a personal project has exactly
-                one member, its owner, so its project budget IS that
-                member's budget; a separate per-member limit here can only
-                duplicate or silently override it (issue 6079's root cause) and
-                issue 6008 requires removing the action for personal projects. */}
-            {params.row.is_personal ? null : (
-              <Tooltip title={t('pages.admin.budgets.action.members', 'Member budgets')}>
-                <IconButton
-                  size="small"
-                  onClick={() => onOpenMembers(params.row)}
-                  data-testid={`admin-budgets-members-${params.row.project_id}`}
-                >
-                  <GroupOutlinedIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
-            )}
-            {/* Clearing is offered only where there is something to clear: a
-                project with no authored row is already at the default. */}
-            {hasAuthoredBudget(params.row) ? (
-              <AdminWriteControl label={t('pages.admin.budgets.action.clear', 'Clear back to default')}>
-                {(disabled) => (
-                  <IconButton
-                    size="small"
-                    disabled={disabled}
-                    aria-label={t('pages.admin.budgets.action.clear', 'Clear back to default')}
-                    onClick={() => onClear(params.row)}
-                    data-testid={`admin-budgets-clear-${params.row.project_id}`}
-                  >
-                    <DeleteOutlineIcon fontSize="small" />
-                  </IconButton>
-                )}
-              </AdminWriteControl>
-            ) : null}
-          </Box>
-        ),
+        label: t('pages.admin.budgets.column.actions', 'Actions'),
+        width: '8.5rem',
+        align: 'right',
+        render: (row) => {
+          const base = { disabled: write.disabled, disabledReason: write.reason } as const;
+          const actions: RowAction[] = [
+            {
+              kind: 'custom',
+              label: t('pages.admin.budgets.action.edit', 'Edit budget'),
+              icon: <EditOutlinedIcon fontSize="small" />,
+              ...base,
+              'data-testid': `admin-budgets-edit-${row.project_id}`,
+              onClick: () => onEdit(row),
+            },
+          ];
+          // elitea_issues: issue 6079, issue 6008 — a personal project has exactly
+          // one member, its owner, so its project budget IS that member's
+          // budget; a separate per-member limit here can only duplicate or
+          // silently override it, and issue 6008 requires removing the action
+          // for personal projects.
+          if (!row.is_personal) {
+            actions.push({
+              kind: 'custom',
+              label: t('pages.admin.budgets.action.members', 'Member budgets'),
+              icon: <GroupOutlinedIcon fontSize="small" />,
+              'data-testid': `admin-budgets-members-${row.project_id}`,
+              onClick: () => onOpenMembers(row),
+            });
+          }
+          // Clearing is offered only where there is something to clear: a
+          // project with no authored row is already at the default.
+          if (hasAuthoredBudget(row)) {
+            actions.push({
+              kind: 'custom',
+              label: t('pages.admin.budgets.action.clear', 'Clear back to default'),
+              icon: <DeleteOutlinedIcon fontSize="small" />,
+              danger: true,
+              ...base,
+              'data-testid': `admin-budgets-clear-${row.project_id}`,
+              onClick: () => onClear(row),
+            });
+          }
+          return <RowActions rowName={row.display_name} actions={actions} />;
+        },
       },
     ],
-    [onEdit, onClear, onOpenMembers],
+    [onEdit, onClear, onOpenMembers, write.disabled, write.reason],
   );
 
   return (
-    <DataGrid
-      rows={rows}
+    <DataTable
+      label={t('pages.admin.budgets.tableLabel', 'Project budgets')}
       columns={columns}
-      loading={isLoading}
-      rowHeight={56}
-      hideFooter
-      disableRowSelectionOnClick
-      getRowId={(row: ProjectBudgetRow) => row.project_id}
-      sx={{ border: 'none', flex: 1, minHeight: '12rem' }}
+      rows={rows}
+      getRowKey={budgetKey}
+      isLoading={isLoading && rows.length === 0}
+      isFetching={isLoading && rows.length > 0}
+      error={error}
+      emptyMessage={t('pages.admin.budgets.empty', 'No projects')}
+      data-testid="admin-budgets-table"
     />
   );
 });

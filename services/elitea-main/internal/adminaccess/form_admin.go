@@ -236,7 +236,7 @@ func checkFormAdminBesideSingleSignOn(ctx context.Context, s PostureSources) (Po
 		" be used. A Form session of an administrator keeps its administration permissions: a local password " +
 		"with no reason, no expiry and no review. Single sign-on owns the sign-in routes, so these are Form " +
 		"sessions issued before the restart that mounted it. Switch on Refuse Form Administration " +
-		"(break_glass.refuse_form_admin) in Configuration, Break-glass: the sealed path is the way in when " +
+		"(break_glass.refuse_form_admin) in Security › Break-glass: the sealed path is the way in when " +
 		"the identity provider is down."
 	return finding, nil
 }

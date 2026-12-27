@@ -59,11 +59,22 @@ export interface AdminConfigField {
   readonly type: string;
   readonly title: string;
   readonly description?: string;
+  /**
+   * The small title this field sits under when its section is long (issue 4788).
+   * Fields that follow each other and share a group show it once.
+   */
+  readonly group?: string;
+  /** The grid this field is a cell of: its name, row, column and the help of its row, shown as a small line under the row's name. */
+  readonly table?: { readonly name: string; readonly row: string; readonly column: string; readonly help?: string };
   readonly format?: string;
   readonly enum?: readonly string[];
   readonly default?: unknown;
   /** The element type of an `array` field, when the schema declares one. */
-  readonly items?: { readonly type?: string; readonly format?: string };
+  readonly items?: { readonly type?: string; readonly format?: string; readonly enum?: readonly string[] };
+  /** The name each value of `enum`, or of the items' `enum`, shows in the form. */
+  readonly enum_labels?: Readonly<Record<string, string>>;
+  /** Values of a closed list that stay chosen, each with the reason. */
+  readonly enum_locked?: Readonly<Record<string, string>>;
   /**
    * The value shape of an `object` field — the two guardrail tool maps declare
    * `{type: 'array', items: {type: 'string'}}`.
@@ -248,6 +259,8 @@ export function useAdminConfigSections(
   return useQuery({
     queryKey: adminConfigKeys.schemas(),
     enabled: options.enabled ?? true,
+    // A caller who holds no section's permission is refused, and asking again does not change the answer.
+    retry: (count, error) => configFailureStatus(error) !== 403 && count < 2,
     queryFn: async (): Promise<readonly AdminConfigSection[]> => {
       // `eliteaFetch` resolves the transport envelope, not the body; peeling it
       // by hand at a call site is what R-A6 exists to prevent, and forgetting to
@@ -283,7 +296,7 @@ export function useAdminConfigValues(
  * page that shows one section, `useQueries` for the Agent rules page that
  * shows a group of them. One query key either way, so a save refreshes both.
  */
-export function adminConfigValuesQuery(sectionId: string) {
+function adminConfigValuesQuery(sectionId: string) {
   return {
     queryKey: adminConfigKeys.values(sectionId),
     queryFn: async (): Promise<AdminConfigSectionData> => {

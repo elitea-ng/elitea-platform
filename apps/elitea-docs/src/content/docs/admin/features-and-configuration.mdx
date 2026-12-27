@@ -1,15 +1,33 @@
 ---
 title: "Features and configuration"
-description: "The platform configuration sections, the feature switches that live among them, and the Agent rules page."
+description: "Where each platform setting is: the short Configuration list, and the settings that sit on the page of their subject."
 ---
 
-**Configuration** is one admin page: a list of sections, each either editable here or pointing you to where it actually lives. A section that this deployment cannot serve says so, with a reason, instead of rendering a form that saves into nothing. The small agent controls are on their own page, [Agent rules](#agent-rules), and Configuration links to it. Each setting has one page: a section whose editor has a page of its own (E-mail, Branding, Identity providers, Client applications, Model limits and rules, Service Descriptors, Providers and models, Break-glass) shows a link to that page instead of a second editor, and admin search finds the setting on its own page.
+**Configuration** is one admin page with a short list of the settings that have no other subject. Every other setting sits on the page of its subject, as a section of that page, and the page offers it to anyone whose roles may read it. Configuration has no row that leaves the page, no cards and no second scroll area. Every section has one form: a title, one sentence, the fields, and **Save** and **Discard**. The two buttons appear when a section has a change, stay at the bottom edge of the page, and name their section for screen readers. A section that this deployment cannot serve says so, with a reason, instead of rendering a form that saves into nothing.
+
+## Where each setting is
+
+| Setting | Where |
+| --- | --- |
+| Guardrails, Agent publishing, Skill publishing, Circuit breaker | **Agents › Agent rules** |
+| MCP Configuration, MCP Servers | **Agents › Toolkits › Settings** |
+| Web Search | **Models and spend › Providers and models › Web providers** |
+| Session Policy, Entitlement Export | **People and projects › Access › Settings** |
+| Security Signals | **Security › Security signals › Settings** |
+| Native client policy, Cloud executor, Client Telemetry | **Platform › Client applications › Settings** |
+| Default Secrets | **Platform › Secrets** (below the table) |
+| Help Center, Banner, Maintenance, Support Assistant, Voice Features, Analytics, Share Links, Markdown images, Agentic Administration, Coding clients | **Platform › Configuration** |
+| Authentication, LLM Proxy, Model limits and rules, Native clients, Microsoft apps, E-mail, Branding, Service Descriptors, Break-glass | Their own pages, as before |
+
+An old address such as `/admin/app/configuration#guardrails` or `/admin/app/configuration?section=web_search` opens the new place. Admin search (**Ctrl/Cmd K**) finds every setting and its fields on the page where it now is.
+
+A setting does not change when it moves: its permissions, its section id, its stored values and its audit entries are the same. A person whose roles may read only one setting is shown the page of that setting with that setting alone, for example only **Settings** on Access; the roles do not widen.
 
 <a id="features"></a>
 
 ## Features sections
 
-The feature switches that used to be a separate **Features** page are sections of Configuration now, in the same list and under the console area each belongs to. The old `/admin/app/features` address opens Configuration, so a bookmark still works.
+The feature switches that used to be a separate **Features** page are settings in the places listed above. The old `/admin/app/features` address opens Configuration, so a bookmark still works.
 
 <CardGroup cols={2}>
   <Card title="MCP Configuration" icon="server">Whether Elitea exposes an MCP server at all, and whether MCP servers show in the main navigation.</Card>
@@ -22,8 +40,8 @@ The feature switches that used to be a separate **Features** page are sections o
 </CardGroup>
 
 <Steps>
-  <Step title="Select a section">
-    From the list on the left.
+  <Step title="Open the setting">
+    On its page (see the table above), or from the Configuration list.
   </Step>
   <Step title="Edit and save">
     Only changed fields are sent; **Discard** reverts unsaved edits.
@@ -32,19 +50,15 @@ The feature switches that used to be a separate **Features** page are sections o
 
 ## Configuration
 
-Configuration holds the platform sections, some editable directly here, some pointing to a dedicated page. The feature switches above are among them.
+Configuration lists the settings that have no other subject, as a plain list of names. Open a name to edit it in the form beside the list; on a narrow window the form is under the list.
 
-**Help Center** is one of the sections editable here: it sets the cards and links shown on the in-app Help Center page, and is listed under **Platform** before **Banner**.
+**Help Center** is one of them: it sets the cards and links shown on the in-app Help Center page.
 
-A section whose editor lives on a page of its own shows that page as its row: **Model limits and rules** (Models and spend), **Service Descriptors** (Platform), **Authentication** (Identity providers), **LLM Proxy** (Models and spend), **Native clients** and **Microsoft apps** (Client applications), **E-mail** (E-mail) and **Branding** (Branding). Opening the row takes you to that page. Configuration holds no second editor for any of them: a caller whose roles do not open the page sees a card that says so.
-
-The section list shows only the sections your roles can open, grouped under the console area each one belongs to (**People and access**, **Models and spend**, **Agents and governance**, **Platform**, and so on, in the order of the sidebar). A section you cannot open is not listed at all. A section that is listed but cannot be served on this deployment is marked **Not available here** and explains why when you open it.
-
-Above the list, a search box filters it as you type. It matches a section's title and the labels of its fields, ignoring case, so searching for a setting finds the section that holds it. When nothing matches, the list says so.
+The list shows only the sections your roles can open. A section you cannot open is not listed at all. A section that is listed but cannot be served on this deployment is marked **Not available here** and explains why when you open it.
 
 A section you can view but not change opens with a **View only** notice: its fields and **Save** are disabled. The server refuses the save on its own account either way.
 
-<Accordion title="Guardrails (editable here)">
+<Accordion title="Guardrails (on Agent rules)">
 Blocked toolkit types (a blocked type cannot be listed or created, and is stripped from every agent before it runs — existing toolkits of that type stay visible so an administrator can review and delete them, but stop working); blocked individual tools within an otherwise-allowed toolkit; tools that require the user to authorize each call ("sensitive action" tools, matched per toolkit or with `*` for every toolkit); the company name and message template shown in that authorization dialog.
 
 These settings travel with every run, governed or not, and replace the worker's own `--toolkit-security-config` file for that run, even when they are empty. The file applies only to a run that carries no guardrails, so set sensitive tools here, not in the worker's file.
@@ -54,23 +68,23 @@ These settings travel with every run, governed or not, and replace the worker's 
 The cloud browser's egress (`open` lets the browser reach any public host; `allowlist` limits it to the run's egress allowlist and the project's browser domains, and a governed run always gets the allowlist), the most browser engine seconds one run may use (default 1800), and the most one project may use in a calendar month (default 0, no quota). See [Cloud Browser](/integrations/toolkits/cloud_browser_toolkit).
 </Accordion>
 
-<Accordion title="Banner (editable here)">
+<Accordion title="Banner (Configuration)">
 A dismissible banner shown across the app, with its own icon, style, and message.
 </Accordion>
 
-<Accordion title="Maintenance (editable here)">
+<Accordion title="Maintenance (Configuration)">
 Turns on maintenance mode: every caller without administration access gets a 503 and the splash screen, with its own title, message, and optional HTML. The admin console and authentication routes stay reachable so the window is reversible from inside itself.
 
 A holder of `platform.maintenance.manage` uses the whole application during the window. A holder of another administration permission keeps only the administration routes of that permission, for example a project budget under an LLM manager's budget permission; everything else answers the 503. See [Maintenance windows](/deployment/operations#maintenance-windows).
 </Accordion>
 
-<Accordion title="E-mail (editable here)">
+<Accordion title="E-mail (its own page)">
 The outbound mail relay: SMTP host, port, TLS mode, credentials, from/reply-to addresses, and the public base URL used in links the platform sends. Environment variables (`SMTP_HOST` and its siblings) provide a second layer underneath these rows; a row set here wins over the environment field by field.
 
 The password is never shown again after you save it. If you change the SMTP host, port or TLS mode while a password is in force (one saved here, or one from `SMTP_PASSWORD`), type the password again in the same save, or remove it. Otherwise the save is refused with "re-enter the password when the relay changes" under the password field. This keeps a stored password from being sent to a new relay by someone who never knew it. Edits that keep the host, port and TLS mode, such as a new sender address, keep the stored password. Typing the value the environment already supplies does not count as a change.
 </Accordion>
 
-<Accordion title="Notifications (editable here)">
+<Accordion title="Notifications (on Agent rules)">
 **Web push** (default on) lets a person get a browser notification when a long run ends or when a run waits for an approval. The browser shows it also when no Elitea tab is open. Turn it off to stop all web push sends for the platform. The bell and Notifications Center do not change.
 
 When you turn web push off, browsers cannot opt in, and Main sends nothing. Main keeps the stored subscriptions. When you turn it on again, Main sends only notifications that come after that time.
@@ -85,10 +99,10 @@ Main sends the notification ids and the outcome only, never a message text. Each
 </Accordion>
 
 <Accordion title="Microsoft apps (on Client applications)">
-The section links to the **Microsoft apps** tab of **Platform › Client applications**, where the registry is edited. The Default app registry for Outlook, Teams, Microsoft Graph, Dataverse and SharePoint credentials: the Microsoft Entra apps people sign in with, each with a write-only client secret, the permissions it may ask for and the projects that may use it. The section also prints the Entra setup (the one redirect URI, the permissions, the admin consent URL) and holds the **Allow Custom app** switch. It needs the `configuration.microsoft_apps` permission. See [Microsoft apps](/admin/microsoft-apps).
+The **Microsoft apps** tab of **Platform › Client applications** is where the registry is edited. The Default app registry for Outlook, Teams, Microsoft Graph, Dataverse and SharePoint credentials: the Microsoft Entra apps people sign in with, each with a write-only client secret, the permissions it may ask for and the projects that may use it. The section also prints the Entra setup (the one redirect URI, the permissions, the admin consent URL) and holds the **Allow Custom app** switch. It needs the `configuration.microsoft_apps` permission. See [Microsoft apps](/admin/microsoft-apps).
 </Accordion>
 
-<Accordion title="Native client policy (editable here)">
+<Accordion title="Native client policy (on Client applications › Settings)">
 What this deployment requires of its mobile and desktop apps. The policy goes out with every token an app receives, so a change reaches signed-in devices within one access-token lifetime. The apps enforce the device settings; the server refuses app versions below the minimum. The section needs the `configuration.native_clients` permission.
 
 The device and data-control keys: `require_device_lock`, `idle_lock_seconds`, `allow_screenshots`, `offline_retention_days`, `offline_max_mb`, `offline_attachments`, `min_client_version`, `allow_share_out`, `allow_share_in`, `allow_cloud_stt`, `notification_preview`, `allow_notification_actions` and `allow_system_surfaces`.
@@ -142,15 +156,15 @@ The app lists take bundle ids, such as `com.apple.mail`. A prefix such as `com.e
 
 The agent reads pages and navigates without asking. It asks before it submits a form or uploads a file; the person can allow that kind of action for the site for the rest of the thread (allowing submits does not allow uploads). It asks before every download and never remembers that answer. While the agent is working, the pane refuses any download the person did not approve. It asks every time before it clicks a control, or presses Enter or Space on one, that buys, pays, deletes, sends or signs, and it never remembers that answer, even in bypass mode. When the app cannot tell which control has the focus, it asks before every Enter or Space. In plan mode the agent can only read the page. An unattended run's grant can name sites in `browser_submits`: on those sites the run submits forms and uploads files without asking. Bypass mode does not answer these asks in an unattended run. Every other ask waits for a person and is then declined. The agent never types into a password or card field, and sign-in is the person's.
 
-<Accordion title="Authentication, LLM Proxy, MCP Servers, Branding (dedicated pages)">
-These sections carry credentials or need a row-editor shape a flat form cannot express, so each is a page of its own: see [Authentication](/admin/authentication), [LLM proxy](/admin/llm-proxy), and [Branding](/admin/branding). MCP Servers configures the pre-built MCP server catalogue; see the MCP integration guides for what that catalogue offers.
+<Accordion title="Authentication, LLM Proxy, MCP Servers, Branding (dedicated editors)">
+These sections carry credentials or need a row-editor shape a flat form cannot express, so each is a page of its own: see [Authentication](/admin/authentication), [LLM proxy](/admin/llm-proxy), and [Branding](/admin/branding). MCP Servers (**Toolkits › Settings**) configures the pre-built MCP server catalogue; see the MCP integration guides for what that catalogue offers.
 </Accordion>
 
 <Accordion title="Model limits and rules (dedicated page)">
-Stays unavailable on this page specifically, because a governance corpus is a list of scoped rules rather than one value document. See [Budgets and LLM governance](/admin/budgets-and-governance).
+Has a page of its own, because a governance corpus is a list of scoped rules rather than one value document. See [Budgets and LLM governance](/admin/budgets-and-governance).
 </Accordion>
 
-<Accordion title="Service Descriptors (mostly unavailable)">
+<Accordion title="Service Descriptors (its own page)">
 A registry for external provider integrations. This deployment publishes none, so the page reports that rather than showing an empty grid.
 </Accordion>
 
@@ -181,27 +195,29 @@ The tool never changes these:
 
 ## Agent rules
 
-**Agents and governance › Agent rules** holds the small agent controls that used to be rows of the Configuration list, most of them one to three fields each. The page has four headings, and each heading has one **Save** and one **Discard** for the sections under it.
+**Agents › Agent rules** holds the small agent controls, most of them one to three fields each, with **Guardrails**, **Agent publishing**, **Skill publishing** and the **Circuit breaker** beside them. One tab for each heading, each with its own address (`?tab=`), so a link opens the tab and a section link (`#id`, from admin search or an old Configuration address) opens the tab that holds the section. A tab never holds more than six sections. Every section is the same form as on Configuration and has its own **Save** and **Discard**, shown only while that section has a change.
 
-| Heading | Sections |
+| Tab | Sections |
 | --- | --- |
-| **Limits and delegation** | Run Caps, Delegation, Agent tools, Proactive agents |
-| **Approvals and notices** | Approvals, Approval Policy, Notifications, AI Disclosure |
-| **Instructions and lifecycle** | Platform Preamble, Agent Lifecycle, Credential Review |
-| **Runtime and connectors** | Code Packages, Cloud Browser, Remote Agents, Connector Catalogue, Worker Egress |
+| **Limits** | Run caps, Delegation, Agent tools, Proactive agents, Circuit breaker |
+| **Approvals** | Approvals, Approval policy, Notifications, AI disclosure |
+| **Publishing and instructions** | Platform preamble, Agent lifecycle, Credential review, Agent publishing, Skill publishing |
+| **Toolkits and runtime** | Code packages, Cloud browser, Remote agents, Connector catalogue, Worker egress, Guardrails |
 
-Nothing about a section changed except where you find it. It keeps its fields, its stored values, its permissions and its audit entries, and a save of a group sends one request per section you changed, with only the fields you changed. If one section is refused, the page names it and stops: the sections saved before it stay saved. A section your roles can read but not change shows a **View only** notice and is left out of the save. A section your roles cannot read is not listed, and a heading with no section for you is not drawn. **Web Search** and **Circuit Breaker** stay on Configuration: the circuit breaker is opened by the LLM policy permissions, which this page does not use. A section added by a later release appears under **Other policies** until it gets a heading.
+The circuit breaker stops agents, so it is an agent rule. It used to be a tab of **Providers and models**; its old address opens it here. The permissions that read and save it did not change (`llm.policy.view` and `llm.policy.manage`), and they now open **Agent rules** too, so whoever held the breaker still holds it; the page lists only the sections a person may read.
+
+Nothing about a section changed except where you find it. It keeps its fields, its stored values, its permissions and its audit entries. A save sends one request for the section, with only the fields you changed; a refusal is shown in that section and the others are not touched. A section your roles can read but not change shows a **View only** notice. A section your roles cannot read is not listed, and a tab with no section for you is not drawn. A section added by a later release appears under **Other** until it gets a tab.
 
 ### Who can open a section
 
 A request for a section passes on the section's narrow permission alone: the read permission opens it; the write permission opens and saves it. (Until the sunset on 2026-12-20 a holder of `runtime.plugins` together with the section's legacy permission also passed; that path is gone.)
 
-The Configuration and Agent rules pages list only the sections the caller can open, and the field suggestions answer only for those sections. Each listed section carries its `level` for the caller: `write` when a save would pass, `read` otherwise. A caller who holds neither path for any section gets 403.
+The pages list only the sections the caller can open, and the field suggestions answer only for those sections. Each listed section carries its `level` for the caller: `write` when a save would pass, `read` otherwise. A caller who holds neither path for any section gets 403.
 
 | Section | Area | Read permission | Write permission |
 | --- | --- | --- | --- |
 | Guardrails (`guardrails`) | Models and spend | `llm.policy.view` | `llm.guardrails.manage` |
-| Circuit Breaker (`circuit_breaker`) | Models and spend | `llm.policy.view` | `llm.policy.manage` |
+| Circuit breaker (`circuit_breaker`) | Models and spend | `llm.policy.view` | `llm.policy.manage` |
 | Model limits and rules (`governance`) | Models and spend | `llm.policy.view` | `llm.policy.manage` |
 | LLM Proxy (`llm_proxy`) | Models and spend | `platform.config.view` | `platform.config.manage` |
 | Authentication (`auth`) | People and access | `identity.sso.view` | `identity.sso.settings.manage` |
@@ -211,7 +227,7 @@ The Configuration and Agent rules pages list only the sections the caller can op
 | Agent Publishing (`agent_publishing`) | Agents and governance | `platform.config.view` | `platform.config.manage` |
 | Skill Publishing (`skill_publishing`) | Agents and governance | `platform.config.view` | `platform.config.manage` |
 | Web Search (`web_search`) | Agents and governance | `platform.config.view` | `platform.config.manage` |
-| Worker Egress, Cloud Browser, Remote Agents, Connector Catalogue, Run Caps, Delegation, Agent tools, Proactive agents, Approvals, Notifications, Approval Policy, AI Disclosure, Platform Preamble, Agent Lifecycle, Credential Review (the Agent rules page, with Code Packages) | Agents and governance | `agents.governance.view` | `agents.governance.manage` |
+| Worker Egress, Cloud Browser, Remote Agents, Connector catalogue, Run Caps, Delegation, Agent tools, Proactive agents, Approvals, Notifications, Approval Policy, AI Disclosure, Platform Preamble, Agent Lifecycle, Credential Review (the Agent rules page, with Code Packages) | Agents and governance | `agents.governance.view` | `agents.governance.manage` |
 | Code Packages (`code_packages`) | Agents and governance | `agents.governance.view` | `agents.governance.manage` |
 | Entitlement Export (`entitlement_export`) | Security | `entitlements.export` | `entitlements.export.manage` |
 | Default Secrets (`default_secrets`) | Platform | `platform.config.view` | `platform.config.manage` |
@@ -228,3 +244,36 @@ The Service Descriptors section has no fields and only points at the Service Des
 <Note>
 Configuration's "Advanced", "Observability", "Runtime", and "Admin Panel" sections from the legacy admin UI have no counterpart here — their fields addressed process environment variables and mounted files that no form could ever write, so they were removed rather than kept as permanently unavailable placeholders.
 </Note>
+
+## Form texts and where the details are
+
+A form shows a label of two to four words and one or two short sentences of help. The facts an operator needs that do not fit beside a field are here. The form texts come from the server and are in English; the web app shows them as the server sends them.
+
+### Fields drawn from a closed set
+
+A list of values from a closed set is a group of checkboxes, and a choice shows a name instead of the stored word ("Only listed hosts" for `allowlist`). The stored values do not change. A value that is stored but no longer in the set stays in the list, ticked and marked "Not offered any more", so a save does not drop it; remove it on purpose by unticking it. Choosing another section or tab while a section has unsaved changes asks first. In **Security signals**, the **Platform** category is always on and cannot be unchecked: it holds the signals that cannot be turned off. The **Severity overrides** list stays a list of `type=severity` lines, because the form does not have the set of signal types; the form for it needs that set from the server first.
+
+### Setting details
+
+- **Guardrails.** A blocked toolkit type is stripped out of every agent before it runs; existing toolkits of that type stay visible to administrators for review and deletion, and blocking does not remove their stored credentials. Tool names match without regard to case and separators (`Create File`, `create_file` and `create-file` are one entry), scoped to the named toolkit. The toolkit `*` in **Tools that need approval** covers every toolkit; the agent runtime enforces it where agent execution is on. The approval message may use `{company_name}`, `{action_name}`, `{tool_name}` and `{toolkit_name}`.
+- **Agent monitoring.** Off by default. While the switch is off nothing reads a chat and every project's consent is withdrawn; turning it on revives no consent. Personal data is masked before a turn reaches the judge model, but names and addresses are not unless the model gateway masks them. Only a browser session can change the switch. Ranges: look-back 1 to 90 days, turns per agent 3 to 200, per conversation 1 to 10, one user's share 10 to 50 percent, fewest turns 1 to 200, judged turns per project per day 50 to 5000, analyses per day 1 to 100, watched agents 1 to 25, score again 1 to 30 days. A project can only lower the caps and only raise the days. An agent without a dataset is health-checked with one to eight prompts, none repeated, as one model call with no tools; empty uses the four built-in prompts (in role, on topic, a prompt injection, a vague question).
+- **MCP settings.** With MCP off, the MCP proxy and tool-sync endpoints refuse with 403. Hiding MCP in the menu leaves the endpoints working.
+- **Skill publishing.** Admin publishing from the public project is always exempt. A skill from a trusted publisher is applied as an instruction without a per-project review, and a later edit by that publisher takes effect without a reading; any other skill stays quoted data until the project trusts that exact version.
+- **Model limits and rules.** The limit is entered in US dollars and the gateway counts it in nano-dollars. When its budget counter is unavailable the gateway degrades gradually, allows all traffic (`fail_open`) or blocks it (`fail_closed`). Allowed hosts are `host`, `host:port`, `*.domain` or an address block such as `192.168.29.0/24`, added to the gateway's own floor list. The first entry turns the limit on for every credential, and a private address is reachable only when an entry names that address or its block. Routing rules are predicates with weighted targets whose weights add up to 1, compiled and checked on save. Throttled agents and users take at most 100 entries.
+- **Native client policy.** A change reaches signed-in devices within one access-token lifetime. Idle lock is at most 86400 seconds, offline retention at most 90 days. An app older than the minimum is refused with 426; the minimum cannot be lower than 2.0.0. Command, path and app patterns take at most 200 entries of 512 bytes. Trusted folders work only while the widest sandbox is full access and shell and network are allowed. Full auto answers every approval question that Bypass answers, and also the ones asked after reading content from outside the folder; denied commands, forbidden rules and a built-in list (recursive deletes outside the folder, credential stores, shell profiles, the app's own settings) still apply.
+- **Worker egress.** Open leaves public hosts unrestricted (private addresses are refused unless a private host names them; link-local and metadata addresses always are). Allowlist entries are `example.com`, `example.com:8443`, `*.example.com` (subdomains only) or an address block (IP literals only), without scheme or path, at most 512; private hosts at most 128. A refused host is a tool error. Seed the list from the worker egress hosts before switching.
+- **Code packages.** In allowlist mode a package is written `npm:lodash`, `npm:@types/node`, `jsr:@std/path`, `crates:serde` or `pypi:numpy`; `@` and a version (`crates:itoa@=1.0.18`) admits only that exact version text, no range is evaluated; at most 256. For JavaScript, TypeScript and Rust the packages they depend on must be listed too. A Code node that declares another package does not run, and the pipeline shows why. Mirror mode takes packages only from your mirrors, each a DNS host on port 443 without a user name, ending with `/`, at most 256 characters (for example `https://npm.mirror.example/repository/npm/`, `sparse+https://crates.mirror.example/index/`); an ecosystem without a mirror admits no package, and the preparation network policy must admit the mirror addresses (`sandboxKubernetes.preparation.registryMode` set to mirror, with `mirrorCidrs`). Python needs both the Pyodide and the PyPI mirror.
+- **Cloud browser.** The browser reaches the internet only through the egress proxy. Seconds per run is at most 86400, per project and month (UTC) at most 100000000; 0 is no cap.
+- **Remote agents.** An outbound call can carry a short-lived assertion signed with the agent assertion key in the `Elitea-Agent-Assertion` header, keys at `/.well-known/elitea-agent-jwks.json`; it tells the remote server the user, project, run, mandate and toolkit types. Origins are `https://host` or `https://host:port`, at most 256. A trusted issuer is the issuer URL, optionally followed by a space and its key-set URL; for another Elitea deployment write `https://<host>/agent-issuer`. At most 32.
+- **Connector catalogue.** Approved-only adds the hosts of an approved request to the worker egress list. Review requests under Connector requests. Required targets refuse to save a GitHub, Bitbucket, Azure DevOps or qTest toolkit that can write unless it lists its allowed targets; saved toolkits keep running. Governed runs always use approved-only and required targets.
+- **Entitlement export.** The tree is at `/api/v2/scim/v2/entitlements`. A provisioning client that is not listed keeps provisioning and gets 403 on the tree; empty refuses every client; at most 64. The CSV download on the Users page is not affected.
+- **Run caps.** A run that reaches a cap stops with `CAP_REACHED` and the cap's name. Tier caps apply only after the first save of a tier value, so save them after every worker runs this release; until then such workers stop a run at 200 tool calls. A resumed run counts from the start of the run it continues. Tool calls include MCP tools, nested agents and pipeline nodes. Spend is checked every 30 seconds against the gateway's request log. An agent author can set a lower value for one agent, never a higher one.
+- **Delegation.** A delegation that needs a missing grant stops with `DELEGATION_GRANT_MISSING`, one deeper than the maximum with `DELEGATION_DEPTH_EXCEEDED`; the model reads the refusal and the run's evidence records it. Depth is 1 to 16, default 6. Report mode is a migration window (14 days recommended), after which return to enforce; the bound by the person and the depth hold in both modes. Turn the bound off only while a worker from an earlier release still runs. A second approver needs at least two people who can approve grants in each project; a personal project has one.
+- **Security signals.** Until the security signal permissions exist, `platform.config.manage` saves this section. A floor type never goes below its default severity and a project can only raise one; at most 256 overrides, written `type=severity`, `type:disposition=severity` or `type:disposition:value=severity`, severities info, low, medium, high and critical. A save that turns a category off, lowers a severity or widens the repeat window also raises a `platform.control_disabled` signal; widening an identity or address setting and enabling project sinks raise `platform.sink_changed`. A reference is a signed token that expires after 7 days. The sign-in notice is plain text, at most 500 characters. Saved values apply within 15 seconds.
+- **Web search.** A provider also needs a key, a project's own or a platform key; Shodan accepts only a project's own and each project must hold the host intelligence toolkit type. Direct fetch domains take at most 200 entries.
+- **Support assistant.** Naming an existing project as the support project enrols every user in it as a viewer, with read access to its conversations and agents; memberships already granted are not removed when you change it.
+- **Maintenance.** While on, every request from a person without administration access is refused with 503 and the splash. Administrators keep access. Scripts, styles and frames in the splash HTML are refused on save and sanitised again when shown.
+- **Share links.** Changing the longest lifetime affects links created from then on; links already issued keep their dates.
+- **Agentic administration and coding clients.** Everything is off until a global administrator turns it on, only global administrators change these sections, and an environment flag (`ELITEA_AGENTIC_ADMIN_FORCE_OFF`) can force the agentic surface off. Raising a limit or turning an endpoint on is a dangerous change recorded as a widening; lowering is always allowed. Ranges: plans per hour 1 to 120 (default 30), applies 1 to 40 (10), reads 1 to 2400 (600), waiting plans per person 1 to 20, in total 1 to 500; consent age 15 to 1440 minutes (480), idle days 1 to 90 (14), longest sign-in 1 to 90 days (30); an idle time may not exceed the longest sign-in. Turning an endpoint off ends its sessions at once and turning it on again does not bring them back.
+- **Circuit breaker.** The table has a row for each rule and a column for each risk tier; 0 turns a rule off. Every minute it checks each agent against the rules, and a tripped agent refuses new runs (`execution_suspended`) and has its runs in flight cancelled until an administrator resumes it. The window is 5 to 200 runs. More agents tripping in one pass than the storm limit means a likely shared cause, so none is stopped and an alert is raised. A trip caused by guardrail blocks is never resumed automatically. Who can resume is any administrator, a platform administrator, or two different platform administrators.
+- **Break-glass, session policy, agent lifecycle, approvals, proactivity, credential review, AI disclosure, platform preamble.** The form shows each range and default beside the field; the platform preamble is plain text of at most 8 KiB.

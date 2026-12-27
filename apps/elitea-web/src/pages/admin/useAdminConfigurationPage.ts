@@ -23,10 +23,13 @@
 import { useCallback, useMemo, useState } from 'react';
 
 import type { AdminReason } from './adminDangerousAction';
+import { justAgreedToLeave, UNSAVED_QUESTION } from './UnsavedChangesGuard';
 import { useAdminDeepLink } from './adminDeepLink';
+import { homeOf, isOwnPage, type SectionHome } from './configurationPlacement';
 import { codingClientsWidens } from './codingClientsSave';
+import { agenticSave, maintenanceSave } from './sectionSaveKinds';
 import { ADMIN_ITEM } from './adminItemIds';
-import { useAdminWritable } from './adminWriteAccess';
+import { useAdminWritable, type AdminWriteAccess } from './adminWriteAccess';
 import { withoutBlankLinks, type ConfigLink } from './ConfigurationLinksEditor';
 import { withoutBlankListEntries } from './ConfigurationListEditor';
 import { listItemTypeFor } from './ConfigurationSectionForm';
@@ -94,52 +97,6 @@ export interface AdminConfigurationPageState {
   readonly onDismissError: () => void;
 }
 
-/**
- * The outcome of saving the draft of the Maintenance section, as the
- * server's `MaintenanceAction` names it: `on` when the switch is off (or
- * unset) before and on after.
- */
-function maintenanceSave(
-  section: AdminConfigSection | undefined,
-  stored: Readonly<Record<string, unknown>> | undefined,
-  draft: Readonly<Record<string, unknown>>,
-): 'on' | 'other' | undefined {
-  if (section?.id !== MAINTENANCE_SECTION) return undefined;
-  const turnsOn = stored?.[MAINTENANCE_ENABLED_KEY] !== true && draft[MAINTENANCE_ENABLED_KEY] === true;
-  return turnsOn ? 'on' : 'other';
-}
-
-/**
- * What a draft of the Agentic Administration section widens, as the server's
- * `AgenticAdministrationAction` names it. A switch is widened when it was not
- * on and is on; a limit when the edited value is above the stored one (or the
- * stored one cannot be read, which errs toward asking).
- */
-function agenticSave(
-  section: AdminConfigSection | undefined,
-  stored: Readonly<Record<string, unknown>> | undefined,
-  draft: Readonly<Record<string, unknown>>,
-): 'widen' | 'widen_critical' | undefined {
-  if (section?.id !== AGENTIC_SECTION) return undefined;
-  const widened = Object.entries(draft).filter(([key, value]) => agenticWidens(key, value, stored?.[key]));
-  if (widened.length === 0) return undefined;
-  return widened.some(([key]) => AGENTIC_CRITICAL_KEYS.includes(key)) ? 'widen_critical' : 'widen';
-}
-
-/** Whether one edited key allows more than its stored value did. */
-function agenticWidens(key: string, value: unknown, before: unknown): boolean {
-  if (typeof value === 'boolean') return value && before !== true;
-  if (typeof value !== 'number' || !AGENTIC_LIMIT_PREFIXES.some((prefix) => key.startsWith(prefix))) return false;
-  return typeof before !== 'number' || value > before;
-}
-
-const AGENTIC_SECTION = 'agentic_administration';
-const AGENTIC_CRITICAL_KEYS: readonly string[] = ['writes_enabled', 'critical_in_client'];
-const AGENTIC_LIMIT_PREFIXES: readonly string[] = ['rate_limit_', 'pending_plans_'];
-
-const MAINTENANCE_SECTION = 'maintenance';
-const MAINTENANCE_ENABLED_KEY = 'maintenance_enabled';
-
 /** View-only of the page (its item) or of the open section alone (its `level`). */
 function writeFlags(
   pageWritable: boolean,
@@ -160,7 +117,7 @@ function writeFlags(
  * the way `_links` is keyed, would have made the behaviour depend on what the
  * schema happened to call the field.
  */
-export function cleanForSave(
+function cleanForSave(
   draft: Record<string, unknown>,
   fields: readonly AdminConfigField[],
 ): Record<string, unknown> {
@@ -212,28 +169,17 @@ function useAdminConfigSectionsPage(
     () => (sectionsQuery.data ?? []).filter(belongs),
     [sectionsQuery.data, belongs],
   );
-
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
-  const [draft, setDraft] = useState<Record<string, unknown>>({});
-  const [saveError, setSaveError] = useState<string | undefined>(undefined);
-  const [savedAt, setSavedAt] = useState<number | undefined>(undefined);
 
   // The FIRST AVAILABLE section is the default, not simply the first. Opening on
-  // a pane that can only display a refusal reads as a broken page, and on this
-  // deployment the first section in schema order is one of the unavailable ones.
+  // a pane that can only display a refusal reads as a broken page. A section
+  // with a dedicated surface counts as available for this purpose (the test is
+  // the SERVER-declared `managed_surface`, not this build's editor registry).
   const activeSection = useMemo((): AdminConfigSection | undefined => {
     if (selectedId !== undefined) {
       const chosen = sections.find((section) => section.id === selectedId);
       if (chosen !== undefined) return chosen;
     }
-    // A section with a dedicated surface counts as available for this purpose,
-    // even though it keeps its `unavailable_reason` for the plugin-config value
-    // endpoints. Otherwise the page would open on a refusal while a fully
-    // working editor sat one click away.
-    //
-    // The test is the SERVER-declared `managed_surface`, not the view's editor
-    // registry: this file is behaviour and must not acquire a second copy of
-    // which surfaces this build can render.
     return (
       sections.find((section) => section.unavailable_reason === undefined) ??
       sections.find((section) => (section.managed_surface ?? '') !== '') ??
@@ -241,9 +187,62 @@ function useAdminConfigSectionsPage(
     );
   }, [sections, selectedId]);
 
-  const isAvailable =
-    activeSection !== undefined && (activeSection.unavailable_reason ?? '') === '';
+  const one = useConfigSectionState(activeSection, access);
 
+  // Edits belong to the section they were made in. Carrying them across would
+  // send another section's keys, which the server refuses as unknown.
+  const { reset, isDirty } = one;
+  const shownId = activeSection?.id;
+  const onSelectSection = useCallback(
+    (sectionId: string) => {
+      // Another section (a click, or a jump from search) would drop the edits made here: ask first.
+      if (isDirty && sectionId !== shownId && !justAgreedToLeave() && !window.confirm(UNSAVED_QUESTION())) return;
+      setSelectedId(sectionId);
+      reset();
+    },
+    [reset, isDirty, shownId],
+  );
+
+  // A deep link (`#<section id>`) selects the section.
+  useAdminDeepLink(({ hash }) => {
+    if (hash !== '') onSelectSection(hash);
+  });
+
+  return {
+    ...one,
+    sections,
+    isLoadingSections: sectionsQuery.isLoading,
+    sectionsError:
+      sectionsQuery.error == null
+        ? undefined
+        : (configFailureReason(sectionsQuery.error) ?? 'load'),
+    activeSection,
+    onSelectSection,
+  };
+}
+
+/** The state of one section's form: its values, its draft, its save and its guards. */
+export type ConfigSectionState = Omit<
+  AdminConfigurationPageState,
+  'sections' | 'isLoadingSections' | 'sectionsError' | 'activeSection' | 'onSelectSection'
+> & { readonly activeSection: AdminConfigSection | undefined; readonly reset: () => void };
+
+/**
+ * One section's form state. Every page that shows a section uses this: the
+ * Configuration page (one section at a time) and the pages that host the
+ * settings of their subject. `access.writable` is the page's own write level;
+ * the section's `level` (the server's answer for its own permission pair) is
+ * applied on top of it.
+ */
+export function useConfigSectionState(
+  activeSection: AdminConfigSection | undefined,
+  access: Pick<AdminWriteAccess, 'writable' | 'guard'>,
+): ConfigSectionState {
+  const [draft, setDraft] = useState<Record<string, unknown>>({});
+  const [saveError, setSaveError] = useState<string | undefined>(undefined);
+  const [savedAt, setSavedAt] = useState<number | undefined>(undefined);
+
+  const isAvailable = activeSection !== undefined && (activeSection.unavailable_reason ?? '') === '';
   const valuesQuery = useAdminConfigValues(activeSection?.id, isAvailable);
   const serverValues = valuesQuery.data?.values;
 
@@ -254,21 +253,11 @@ function useAdminConfigSectionsPage(
 
   const saveMutation = access.guard(useSaveAdminConfigValues());
 
-  const onSelectSection = useCallback((sectionId: string) => {
-    setSelectedId(sectionId);
-    // Edits belong to the section they were made in. Carrying them across would
-    // send another section's keys, which the server refuses as unknown — an
-    // accurate refusal for a request the operator never meant to make.
+  const reset = useCallback(() => {
     setDraft({});
     setSaveError(undefined);
     setSavedAt(undefined);
   }, []);
-
-  // A hit of the command palette opens its section (issue 4202); an id the page
-  // does not list falls back to the default section, as a stale selection does.
-  useAdminDeepLink(({ hash }) => {
-    if (hash !== '') onSelectSection(hash);
-  });
 
   const onFieldChange = useCallback((key: string, next: unknown) => {
     setDraft((previous) => ({ ...previous, [key]: next }));
@@ -300,11 +289,6 @@ function useAdminConfigSectionsPage(
     );
   }, [activeSection, draft, saveMutation]);
 
-  // A 501 on the VALUES read is the server saying the section is unavailable, so
-  // it is reported as the reason rather than as a load failure. It should not
-  // normally be reachable — the query is disabled for a section that declared
-  // one — and reaching it means the schema and the value endpoint disagree,
-  // which the operator is better told than shown as a spinner.
   const valuesError = useMemo((): string | undefined => {
     const error = valuesQuery.error;
     if (error == null) return undefined;
@@ -312,14 +296,8 @@ function useAdminConfigSectionsPage(
   }, [valuesQuery.error]);
 
   return {
-    sections,
-    isLoadingSections: sectionsQuery.isLoading,
-    sectionsError:
-      sectionsQuery.error == null
-        ? undefined
-        : (configFailureReason(sectionsQuery.error) ?? 'load'),
     activeSection,
-    onSelectSection,
+    reset,
     unavailableReason:
       activeSection?.unavailable_reason ??
       (configFailureStatus(valuesQuery.error) === 501
@@ -357,13 +335,18 @@ function useAdminConfigSectionsPage(
  * placement lands on the general page, not on the one that is about product
  * feature switches.
  */
-export function useAdminConfigurationPage(): AdminConfigurationPageState {
-  return useAdminConfigSectionsPage(onConfigurationPage, ADMIN_ITEM.configuration);
+export function useAdminConfigurationPage(homes: readonly SectionHome[] = ON_CONFIGURATION): AdminConfigurationPageState {
+  const belongs = useCallback(
+    (section: AdminConfigSection): boolean => {
+      const place = homeOf(section);
+      return !isOwnPage(place) && homes.includes(place);
+    },
+    [homes],
+  );
+  return useAdminConfigSectionsPage(belongs, ADMIN_ITEM.configuration);
 }
 
-function onConfigurationPage(section: AdminConfigSection): boolean {
-  return (section.page ?? '') === '';
-}
+const ON_CONFIGURATION: readonly SectionHome[] = ['configuration'];
 
 /** The one `break_glass` section: its policy editor is on Security > Break-glass (issue 4200). */
 function isBreakGlassPolicy(section: AdminConfigSection): boolean {
@@ -371,7 +354,7 @@ function isBreakGlassPolicy(section: AdminConfigSection): boolean {
 }
 
 /** The id of the break-glass policy section, which Configuration lists as a link to its one editor. */
-export const BREAK_GLASS_SECTION = 'break_glass';
+const BREAK_GLASS_SECTION = 'break_glass';
 
 /**
  * The state of the break-glass policy section alone, for its editor on the

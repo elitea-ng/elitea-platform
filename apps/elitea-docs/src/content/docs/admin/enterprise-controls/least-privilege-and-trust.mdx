@@ -40,7 +40,7 @@ A connector request records the requester, the target (toolkit type, prebuilt MC
     A custom MCP server whose tools were never loaded gets a request with no tools: approving it pins nothing, so all its tools stay hidden. Run **Load tools** on it first. Hosts are read from URL fields in the toolkit's own settings; add hosts that come from a referenced configuration to the request by hand. A connector used in more than 64 uncovered projects is requested platform-wide.
   </Step>
   <Step title="Switch the mode">
-    Open **Agent rules › Connector Catalogue** and set **Mode** to `approved_only`. The page warns you how many connectors in use still have no approved request; each of them stops working at once. (The warning needs `connector.approve` to read the count; without it the save goes through with no warning.)
+    Open **Agent rules › Toolkits and runtime › Connector catalogue** and set **Mode** to **Approved requests only**. The page warns you how many connectors in use still have no approved request; each of them stops working at once. (The warning needs `connector.approve` to read the count; without it the save goes through with no warning.)
   </Step>
   <Step title="Request a connector (project members)">
     When a toolkit or MCP server is refused, select **Request connector**. For MCP, **Load tools** prefills the discovered tools and their schemas. Enter the projects, hosts, data classes and justification, and submit. Follow the request on the toolkit page.
@@ -66,7 +66,7 @@ Each state change of a request (created, submitted, withdrawn, approved, rejecte
 
 ### Require a list of allowed targets
 
-A GitHub, Bitbucket, Azure DevOps or qTest toolkit can have a list of allowed targets (see the toolkit pages). The setting **Agent rules › Connector Catalogue › Toolkit Target Scope** says whether the list is required when a toolkit is saved.
+A GitHub, Bitbucket, Azure DevOps or qTest toolkit can have a list of allowed targets (see the toolkit pages). The setting **Agent rules › Toolkits and runtime › Connector catalogue › Toolkit targets** says whether the list is required when a toolkit is saved.
 
 - `open` (the default) saves a toolkit with or without a list. A new install and an upgrade start here.
 - `required` refuses to save a toolkit of these types that can write unless its list is not empty. The answer is `400` with the code `toolkit.allowed_targets_required`, on the field **Allowed Targets**. A toolkit that can only read is not judged.
@@ -147,7 +147,7 @@ If the allowlist for a run cannot be built, the run fails at once. It is not ret
 The run fails with the code `EGRESS_POLICY_INVALID`. Its message names the bad entry and who must correct it, for example:
 
 ```text
-The platform's worker egress allowlist entry "https://jira.example.com" is not a valid host, host:port, *.domain or CIDR block (...). A platform administrator must correct it under Configuration, Worker Egress.
+The platform's worker egress allowlist entry "https://jira.example.com" is not a valid host, host:port, *.domain or CIDR block (...). A platform administrator must correct it under Agent rules, Worker egress.
 ```
 
 A chat answer shows this as `error_code: egress_policy_invalid`. A synchronous toolkit tool call answers HTTP 422 with `reason: egress_policy_invalid`, and nothing is admitted. Configuration validation makes no network call, so it is never refused for its policy. If the main service only could not read a source (for example, the database was briefly unavailable), the dispatch is retried until the run's deadline.
@@ -383,7 +383,7 @@ What people see:
 
 - **One notification per calling agent.** The agent's business and technical owners and the authors of its recent versions get one notification, `delegation_legacy_pending`, that lists the agents it calls and need approval. It is not repeated.
 - **A banner on the calling agent.** The Tools panel of the calling agent (web and desktop) and the delegations screen of the agent (mobile) count the delegations from before this release that await review. Each row shows **Delegation not approved** with **Review delegation**, where an editor approves what the attached agent will be able to use.
-- **The page Delegations awaiting review.** In the admin console (permission `agents.governance.manage`), the page lists every project that has delegations to review: how many await a first approval, how many of them the migration wrote, how many need re-approval because the attached agent changed, and the calling agents to open. The **Delegation** section of **Configuration** shows the same count. **Scan compositions again** repeats the migration for every project and writes a pending grant for any edge that holds more than its caller and has none (an edge written by a path the migration did not see, or a project restored from a backup). It approves nothing, writes nothing for an edge that already has a grant, and does not propose again a migrated grant that an owner rejected.
+- **The page Delegations awaiting review.** In the admin console (permission `agents.governance.manage`), the page lists every project that has delegations to review: how many await a first approval, how many of them the migration wrote, how many need re-approval because the attached agent changed, and the calling agents to open. The **Delegation** section of **Agent rules** shows the same count. **Scan compositions again** repeats the migration for every project and writes a pending grant for any edge that holds more than its caller and has none (an edge written by a path the migration did not see, or a project restored from a backup). It approves nothing, writes nothing for an edge that already has a grant, and does not propose again a migrated grant that an owner rejected.
 
 What the mode does while owners review:
 
@@ -551,10 +551,10 @@ The SCIM tree uses the same SCIM client credential as provisioning (see [Authent
 
 <Steps>
   <Step title="Create or choose a SCIM client">
-    Create a SCIM client for the governance tool on **People and access › SCIM**, or choose an existing one. Note its id.
+    Create a SCIM client for the governance tool on **People and projects › SCIM**, or choose an existing one. Note its id.
   </Step>
   <Step title="Allow the client">
-    Open **Configuration › Entitlement Export** (permission `entitlements.export` to read it, `entitlements.export.manage` to save it; both administrator roles hold both) and add the client id to **SCIM Clients Allowed** (`scim_client_ids`). The list is empty by default, and every client that is not on it gets `403` with a SCIM error on every path of the tree. Provisioning is not affected.
+    Open **Access › Settings › Entitlement Export** (permission `entitlements.export` to read it, `entitlements.export.manage` to save it; both administrator roles hold both) and add the client id to **SCIM Clients Allowed** (`scim_client_ids`). The list is empty by default, and every client that is not on it gets `403` with a SCIM error on every path of the tree. Provisioning is not affected.
   </Step>
   <Step title="Point the governance tool at the tree">
     Configure the tool with the base URL `https://<host>/api/v2/scim/v2/entitlements` and the client's credential.

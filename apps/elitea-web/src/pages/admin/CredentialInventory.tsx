@@ -11,17 +11,8 @@
  */
 import { useState, type ReactNode } from 'react';
 
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
-import LinearProgress from '@mui/material/LinearProgress';
 import MenuItem from '@mui/material/MenuItem';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
@@ -30,18 +21,15 @@ import type { CredentialInventoryCredential, CredentialKind } from '@/shared/api
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
-import {
-  EMPTY_INVENTORY_FILTERS,
-  useCredentialInventory,
-  type InventoryFilters,
-} from './api/adminCredentialReviewApi';
-import { AdminPager } from './AdminPager';
+import { EMPTY_INVENTORY_FILTERS, useCredentialInventory, type InventoryFilters } from './api/adminCredentialReviewApi';
+import { useItemTabs } from './AdminItemTabs';
+import { AdminTable } from './AdminTable';
+import { credentialKindLabel, inventoryColumns } from './CredentialInventoryColumns';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminWriteControl } from './adminWriteAccess';
 import { CredentialRevokeDialog } from './CredentialRevokeDialog';
 import { useAdminListUrlState, useClampOffset } from './useAdminListUrlState';
-import type { AgentId, ProjectId } from '@elitea/client-core/ids';
 
 /** Rows per page when the address names no size. */
 const DEFAULT_PAGE_SIZE = 100;
@@ -57,32 +45,6 @@ const KINDS: readonly CredentialKind[] = [
 
 const FILTER_VALUES = { kind: ['', ...KINDS], stale: ['any', 'stale', 'fresh'] } as const;
 
-function credentialKindLabel(kind: CredentialKind): string {
-  switch (kind) {
-    case 'pat':
-      return t('pages.admin.credentialInventory.kind.pat', 'Personal access token');
-    case 'toolkit_secret':
-      return t('pages.admin.credentialInventory.kind.toolkitSecret', 'Toolkit secret');
-    case 'mcp_oauth_token':
-      return t('pages.admin.credentialInventory.kind.mcpOauthToken', 'MCP OAuth token');
-    case 'provider_oauth_grant':
-      return t('pages.admin.credentialInventory.kind.providerOauthGrant', 'Provider OAuth grant');
-    case 'credential_reference':
-      return t('pages.admin.credentialInventory.kind.credentialReference', 'Credential reference');
-    case 'credential_grant':
-      return t('pages.admin.credentialInventory.kind.credentialGrant', 'Credential use grant');
-  }
-}
-
-function when(value: string | null | undefined): string {
-  return value === null || value === undefined ? '—' : new Date(value).toLocaleDateString();
-}
-
-/** The owning agent in the main app; the `/:projectId/` prefix switches to its project first (ROUTE-070). */
-function agentHref(projectId: ProjectId, applicationId: AgentId): string {
-  return `/${projectId}/agents/all/${applicationId}`;
-}
-
 export function AdminCredentialInventory(): ReactNode {
   return (
     <AdminWritable itemId={ADMIN_ITEM.credentialInventory}>
@@ -92,12 +54,14 @@ export function AdminCredentialInventory(): ReactNode {
 }
 
 function CredentialInventoryPage(): ReactNode {
+  const itemTabs = useItemTabs();
   const { filters, setFilter, offset, setOffset, pageSize, setPageSize } = useAdminListUrlState(
     EMPTY_INVENTORY_FILTERS,
     DEFAULT_PAGE_SIZE,
     FILTER_VALUES,
   );
   const [revoking, setRevoking] = useState<CredentialInventoryCredential>();
+  const viewOnly = useAdminWriteControl().disabled;
   const list = useCredentialInventory(filters, { limit: pageSize, offset });
   const rows = list.data?.rows ?? [];
   const total = list.data?.total ?? 0;
@@ -127,167 +91,90 @@ function CredentialInventoryPage(): ReactNode {
 
       <AdminViewOnlyNotice />
 
-      <Box sx={toolbarSx} data-testid="credential-inventory-filters">
-        <TextField
-          select
-          size="small"
-          label={t('pages.admin.credentialInventory.filter.kind', 'Kind')}
-          value={filters.kind}
-          onChange={(event) => setFilter('kind', event.target.value as CredentialKind | '')}
-          sx={selectSx}
-          slotProps={{
-            htmlInput: { 'data-testid': 'credential-inventory-filter-kind' },
-          }}
-        >
-          <MenuItem value="">{t('pages.admin.credentialInventory.any', 'Any')}</MenuItem>
-          {KINDS.map((kind) => (
-            <MenuItem key={kind} value={kind}>
-              {credentialKindLabel(kind)}
-            </MenuItem>
-          ))}
-        </TextField>
-        <TextField
-          size="small"
-          label={t('pages.admin.credentialInventory.filter.project', 'Project id')}
-          value={filters.projectId}
-          onChange={(event) => setFilter('projectId', event.target.value)}
-          slotProps={{
-            htmlInput: {
-              inputMode: 'text',
-              'data-testid': 'credential-inventory-filter-project',
-            },
-          }}
-          sx={idSx}
-        />
-        <TextField
-          select
-          size="small"
-          label={t('pages.admin.credentialInventory.filter.stale', 'Stale')}
-          value={filters.stale}
-          onChange={(event) => setFilter('stale', event.target.value as InventoryFilters['stale'])}
-          sx={selectSx}
-          slotProps={{
-            htmlInput: { 'data-testid': 'credential-inventory-filter-stale' },
-          }}
-        >
-          <MenuItem value="any">{t('pages.admin.credentialInventory.any', 'Any')}</MenuItem>
-          <MenuItem value="stale">{t('pages.admin.credentialInventory.staleOnly', 'Stale only')}</MenuItem>
-          <MenuItem value="fresh">{t('pages.admin.credentialInventory.freshOnly', 'In use')}</MenuItem>
-        </TextField>
-      </Box>
+      {itemTabs}
 
-      {list.isFetching && <LinearProgress data-testid="credential-inventory-loading" />}
-      {list.isError && (
-        <Alert severity="error">
-          {t('pages.admin.credentialInventory.loadError', 'Could not read the credential inventory.')}
-        </Alert>
-      )}
-
-      <Table size="small" sx={tableSx} data-testid="credential-inventory-table">
-        <TableHead>
-          <TableRow>
-            <TableCell>{t('pages.admin.credentialInventory.column.kind', 'Kind')}</TableCell>
-            <TableCell>{t('pages.admin.credentialInventory.column.name', 'Credential')}</TableCell>
-            <TableCell>{t('pages.admin.credentialInventory.column.owner', 'Owner')}</TableCell>
-            <TableCell>{t('pages.admin.credentialInventory.column.project', 'Project')}</TableCell>
-            <TableCell>{t('pages.admin.credentialInventory.column.scope', 'Scope')}</TableCell>
-            <TableCell>{t('pages.admin.credentialInventory.column.created', 'Created')}</TableCell>
-            <TableCell>{t('pages.admin.credentialInventory.column.expires', 'Expires')}</TableCell>
-            <TableCell>{t('pages.admin.credentialInventory.column.lastUsed', 'Last used')}</TableCell>
-            <TableCell>{t('pages.admin.credentialInventory.column.agents', 'Agents')}</TableCell>
-            <TableCell />
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {rows.length === 0 && !list.isLoading && (
-            <TableRow>
-              <TableCell colSpan={10}>
-                {t('pages.admin.credentialInventory.empty', 'No credential matches these filters.')}
-              </TableCell>
-            </TableRow>
-          )}
-          {rows.map((row) => (
-            <InventoryRow key={`${row.kind}:${row.credential_id}`} row={row} onRevoke={setRevoking} />
-          ))}
-        </TableBody>
-      </Table>
-
-      <AdminPager
-        offset={offset}
-        pageSize={pageSize}
-        shown={rows.length}
-        total={total}
-        onOffset={setOffset}
-        onPageSize={setPageSize}
-        testId="credential-inventory-pager"
+      <AdminTable
+        label={t('pages.admin.credentialInventory.tableLabel', 'Credential inventory')}
+        columns={inventoryColumns(viewOnly, setRevoking)}
+        rows={rows}
+        getRowKey={(row) => `${row.kind}:${row.credential_id}`}
+        getRowTestId={(row) => `credential-inventory-row-${row.kind}-${row.credential_id}`}
+        isLoading={list.isLoading}
+        isFetching={list.isFetching}
+        error={
+          list.isError
+            ? {
+                message: t('pages.admin.credentialInventory.loadError', 'Could not read the credential inventory.'),
+                onRetry: () => void list.refetch(),
+              }
+            : undefined
+        }
+        emptyMessage={t('pages.admin.credentialInventory.empty', 'No credential matches these filters.')}
+        data-testid="credential-inventory-table"
+        bar={{
+          filters: (
+            <Box sx={toolbarSx} data-testid="credential-inventory-filters">
+              <TextField
+                select
+                size="small"
+                label={t('pages.admin.credentialInventory.filter.kind', 'Kind')}
+                value={filters.kind}
+                onChange={(event) => setFilter('kind', event.target.value as CredentialKind | '')}
+                sx={selectSx}
+                slotProps={{
+                  htmlInput: { 'data-testid': 'credential-inventory-filter-kind' },
+                }}
+              >
+                <MenuItem value="">{t('pages.admin.credentialInventory.any', 'Any')}</MenuItem>
+                {KINDS.map((kind) => (
+                  <MenuItem key={kind} value={kind}>
+                    {credentialKindLabel(kind)}
+                  </MenuItem>
+                ))}
+              </TextField>
+              <TextField
+                size="small"
+                label={t('pages.admin.credentialInventory.filter.project', 'Project id')}
+                value={filters.projectId}
+                onChange={(event) => setFilter('projectId', event.target.value)}
+                slotProps={{
+                  htmlInput: {
+                    inputMode: 'text',
+                    'data-testid': 'credential-inventory-filter-project',
+                  },
+                }}
+                sx={idSx}
+              />
+              <TextField
+                select
+                size="small"
+                label={t('pages.admin.credentialInventory.filter.stale', 'Stale')}
+                value={filters.stale}
+                onChange={(event) => setFilter('stale', event.target.value as InventoryFilters['stale'])}
+                sx={selectSx}
+                slotProps={{
+                  htmlInput: { 'data-testid': 'credential-inventory-filter-stale' },
+                }}
+              >
+                <MenuItem value="any">{t('pages.admin.credentialInventory.any', 'Any')}</MenuItem>
+                <MenuItem value="stale">{t('pages.admin.credentialInventory.staleOnly', 'Stale only')}</MenuItem>
+                <MenuItem value="fresh">{t('pages.admin.credentialInventory.freshOnly', 'In use')}</MenuItem>
+              </TextField>
+            </Box>
+          ),
+        }}
+        pager={{
+          offset,
+          pageSize,
+          shown: rows.length,
+          total,
+          onOffset: setOffset,
+          onPageSize: setPageSize,
+          testId: 'credential-inventory-pager',
+        }}
       />
       <CredentialRevokeDialog row={revoking} onClose={() => setRevoking(undefined)} />
     </DrawerPage>
-  );
-}
-
-function InventoryRow({
-  row,
-  onRevoke,
-}: {
-  readonly row: CredentialInventoryCredential;
-  readonly onRevoke: (row: CredentialInventoryCredential) => void;
-}): ReactNode {
-  const viewOnly = useAdminWriteControl().disabled;
-  return (
-    <TableRow data-testid={`credential-inventory-row-${row.kind}-${row.credential_id}`}>
-      <TableCell>{credentialKindLabel(row.kind)}</TableCell>
-      <TableCell>
-        {row.name}
-        {row.stale && (
-          <Chip
-            size="small"
-            color="warning"
-            label={t('pages.admin.credentialInventory.stale', 'Stale')}
-            sx={chipSx}
-            data-testid="credential-inventory-stale"
-          />
-        )}
-        {row.state !== '' && row.state !== 'active' && (
-          <Typography variant="bodySmall" component="div" color="text.secondary">
-            {row.state}
-          </Typography>
-        )}
-      </TableCell>
-      <TableCell>{row.owner_id ?? '—'}</TableCell>
-      <TableCell>{row.project_id ?? '—'}</TableCell>
-      <TableCell>{row.scope === '' ? '—' : row.scope}</TableCell>
-      <TableCell>{when(row.created_at)}</TableCell>
-      <TableCell>{when(row.expires_at)}</TableCell>
-      <TableCell>{when(row.last_used_at)}</TableCell>
-      <TableCell>
-        {row.agents.length === 0
-          ? '—'
-          : row.agents.map((agent, index) => (
-              <span key={`${agent.project_id}:${agent.application_id}`}>
-                {index > 0 && ', '}
-                <a href={agentHref(agent.project_id, agent.application_id)}>{agent.name}</a>
-              </span>
-            ))}
-      </TableCell>
-      <TableCell align="right">
-        {row.revocable ? (
-          <Button
-            size="small"
-            color="error"
-            disabled={viewOnly}
-            onClick={() => onRevoke(row)}
-            data-testid={`credential-inventory-revoke-${row.kind}-${row.credential_id}`}
-          >
-            {t('pages.admin.credentialInventory.revoke', 'Revoke')}
-          </Button>
-        ) : (
-          <Typography variant="bodySmall" color="text.secondary">
-            {t('pages.admin.credentialInventory.flagOnly', 'Flag only')}
-          </Typography>
-        )}
-      </TableCell>
-    </TableRow>
   );
 }
 
@@ -297,9 +184,6 @@ const toolbarSx: SxProps<Theme> = {
   display: 'flex',
   flexWrap: 'wrap',
   gap: '0.75rem',
-  marginBottom: '0.75rem',
 };
 const selectSx: SxProps<Theme> = { minWidth: '12rem' };
 const idSx: SxProps<Theme> = { width: '9rem' };
-const chipSx: SxProps<Theme> = { marginLeft: '0.5rem' };
-const tableSx: SxProps<Theme> = { marginBottom: 1 };

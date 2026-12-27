@@ -143,7 +143,7 @@ Each identity is `dns:<name>` or a `spiffe://` URI. elitea-main refuses to start
 
 ## Identity: OIDC, SAML, SCIM
 
-Configure identity providers under **People and access › Identity providers** in the admin console — see [Authentication](/admin/authentication) for the click-through. What matters at the deployment level:
+Configure identity providers under **People and projects › Identity providers** in the admin console — see [Authentication](/admin/authentication) for the click-through. What matters at the deployment level:
 
 - **Sign-in is OIDC or SAML.** The local username/password (Form) sign-in is **off by default**: `main.env.ELITEA_FORM_LOGIN_ENABLED` must be `"true"` for the Form users file to be a sign-in path. With it off, the authentication document is still read (the gateway edge and the runtime depend on it), but no Form login page is mounted and no configured password is accepted. Every Form user needs a real address (`email`, or `attributes.email`); one without is refused at sign-in. See `docs/UPGRADING.md` in the platform repository.
 - **The first global admin** is a chart/environment setting, not a console one — `identity.initial_global_admins` in the auth document, or `main.env.ELITEA_INITIAL_GLOBAL_ADMINS`. See the Helm install guide.
@@ -948,7 +948,7 @@ Off by default. `main.env.ELITEA_ENTERPRISE_CREDENTIAL_GOVERNANCE_ENABLED` pins 
 
 ## Break-glass policy
 
-The durations, caps and approval switch of break-glass elevations are console settings, not chart values: **Security › Break-glass › Policy** (the **Break-glass** section of **Configuration** links there), which only a holder of `access.breakglass.manage` sees. The caps stop at ceilings in code that no setting can raise: 480 minutes online and 240 minutes with the sealed credential. Switching approval off needs a standing `super_admin`, takes effect after a delay (24 hours by default) and is recorded in the security audit at once. See [Break-glass access](/admin/break-glass#settings) for every setting and its default.
+The durations, caps and approval switch of break-glass elevations are console settings, not chart values: **Security › Break-glass › Policy** (the old Configuration address opens it), which only a holder of `access.breakglass.manage` sees. The caps stop at ceilings in code that no setting can raise: 480 minutes online and 240 minutes with the sealed credential. Switching approval off needs a standing `super_admin`, takes effect after a delay (24 hours by default) and is recorded in the security audit at once. See [Break-glass access](/admin/break-glass#settings) for every setting and its default.
 
 ### The out-of-band notice webhook
 

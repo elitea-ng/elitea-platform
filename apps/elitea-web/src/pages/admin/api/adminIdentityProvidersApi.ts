@@ -56,13 +56,6 @@ function providerUrl(key: string): string {
   return `${PROVIDERS_URL}/${encodeURIComponent(key)}`;
 }
 
-/**
- * The `managed_surface` value the server declares on the section this editor
- * owns. Exported so the page's registry keys on the SERVER's word rather than
- * on a section id this app chose to recognise.
- */
-export const IDENTITY_PROVIDERS_MANAGED_SURFACE = 'identity_providers';
-
 /** The protocols this service has a login path for. */
 export type AdminIdentityProviderKind = 'oidc' | 'saml';
 

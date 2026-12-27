@@ -27,7 +27,7 @@ import type { ToolkitTargetReport } from '@/shared/api/generated/model/toolkitTa
 import type { ToolkitTargetReportRow } from '@/shared/api/generated/model/toolkitTargetReportRow.zod';
 import { unwrapBody } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
-import { GridTable, GridTableBody, GridTableHeader, GridTableRow, type GridTableColumn } from '@/shared/ui/grid-table';
+import { DataTable, type GridTableColumn } from '@/shared/ui/grid-table';
 import { shortId } from '@/shared/ui/IdText';
 import { StatusChip } from '@/shared/ui/status-chip';
 
@@ -73,41 +73,39 @@ function ScopeLine({ report }: { readonly report: ToolkitTargetReport }) {
       />
       <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }}>
         {report.governed_profile
-          ? t('pages.admin.toolkitTargets.scope.governed', 'The governed profile requires a list for every toolkit that can write.')
-          : t('pages.admin.toolkitTargets.scope.setting', 'Set under Agent rules › Connector Catalogue › Toolkit Target Scope.')}
+          ? t(
+              'pages.admin.toolkitTargets.scope.governed',
+              'The governed profile requires a list for every toolkit that can write.',
+            )
+          : t(
+              'pages.admin.toolkitTargets.scope.setting',
+              'Set under Agent rules › Toolkits and runtime › Connector catalogue › Toolkit targets.',
+            )}
       </Typography>
     </Stack>
   );
 }
 
 function ReportBody({ report }: { readonly report: ToolkitTargetReport }) {
-  const template = columns()
-    .map((column) => column.width ?? '1fr')
-    .join(' ');
   return (
     <Stack spacing={1}>
       <ScopeLine report={report} />
       {report.toolkits.length === 0 ? (
         <Alert severity="success" data-testid="toolkit-targets-empty">
-          {t('pages.admin.toolkitTargets.empty', 'Every toolkit that can write has a list of allowed targets. Turning the setting on refuses none of them.')}
+          {t(
+            'pages.admin.toolkitTargets.empty',
+            'Every toolkit that can write has a list of allowed targets. Turning the setting on refuses none of them.',
+          )}
         </Alert>
       ) : (
-        <Box component="section" tabIndex={0} aria-label={t('pages.admin.toolkitTargets.tableLabel', 'Toolkits with no list of allowed targets')} sx={{ overflowX: 'auto' }}>
-          <GridTable data-testid="toolkit-targets-table">
-            <GridTableHeader columns={columns()} gridTemplateColumns={template} />
-            <GridTableBody>
-              {report.toolkits.map((row) => (
-                <GridTableRow
-                  key={`${row.project_id}:${row.toolkit_id}`}
-                  row={row}
-                  columns={columns()}
-                  gridTemplateColumns={template}
-                  data-testid={`toolkit-targets-row-${row.toolkit_id}`}
-                />
-              ))}
-            </GridTableBody>
-          </GridTable>
-        </Box>
+        <DataTable
+          label={t('pages.admin.toolkitTargets.tableLabel', 'Toolkits with no list of allowed targets')}
+          columns={columns()}
+          rows={report.toolkits}
+          getRowKey={(row) => `${row.project_id}:${row.toolkit_id}`}
+          getRowTestId={(row) => `toolkit-targets-row-${row.toolkit_id}`}
+          data-testid="toolkit-targets-table"
+        />
       )}
       {report.notes.map((note) => (
         <Typography key={note} variant="bodySmall" sx={{ color: 'role.textMuted' }}>
@@ -123,12 +121,20 @@ export function ToolkitTargetReportPanel() {
   const query = useGetToolkitTargetReport({ query: { enabled: requested } });
   const report = unwrapBody(query.data) as ToolkitTargetReport | undefined;
   return (
-    <Stack spacing={1} component="section" aria-label={t('pages.admin.toolkitTargets.title', 'Allowed targets')} data-testid="toolkit-targets-panel">
+    <Stack
+      spacing={1}
+      component="section"
+      aria-label={t('pages.admin.toolkitTargets.title', 'Allowed targets')}
+      data-testid="toolkit-targets-panel"
+    >
       <Typography variant="headingSmall" component="h2">
         {t('pages.admin.toolkitTargets.title', 'Allowed targets')}
       </Typography>
       <Typography variant="bodyMedium" component="p" sx={{ color: 'role.textMuted' }}>
-        {t('pages.admin.toolkitTargets.intro', 'Toolkits that can write and have no list of allowed targets. Read this before you require a list: each of them is refused at the next save.')}
+        {t(
+          'pages.admin.toolkitTargets.intro',
+          'Toolkits that can write and have no list of allowed targets. Read this before you require a list: each of them is refused at the next save.',
+        )}
       </Typography>
       {requested ? null : (
         <Box>

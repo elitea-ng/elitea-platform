@@ -25,9 +25,9 @@ import {
   MAINTENANCE_ON_ACTION,
 } from './api/adminConfigurationApi';
 import { useAdminDangerousConfirm } from './useAdminDangerousConfirm';
-import type { AdminConfigurationPageState } from './useAdminConfigurationPage';
+import type { ConfigSectionState } from './useAdminConfigurationPage';
 
-export function ConfigurationSectionActions({ state }: { readonly state: AdminConfigurationPageState }): ReactNode {
+export function ConfigurationSectionActions({ state }: { readonly state: Omit<ConfigSectionState, 'reset'> }): ReactNode {
   const dangerous = useAdminDangerousConfirm();
   const save = (): void => {
     if (state.agenticSave !== undefined) {
@@ -87,25 +87,58 @@ export function ConfigurationSectionActions({ state }: { readonly state: AdminCo
     });
   };
   const guard = useCatalogueModeGuard(state.activeSection?.id, state.values, state.isDirty, save);
-  const idle = state.readOnly || !state.isDirty || state.isSaving;
+  // The bar is there only while the section has changes (issue 4788): an untouched
+  // page shows no Save buttons, and a view-only section never shows one.
+  const shown = !state.readOnly && !state.sectionReadOnly && (state.isDirty || state.isSaving);
+  const subject = state.activeSection?.title ?? '';
+  // Composed outside `t`, so the section is named whatever the bundle holds.
+  const named = (label: string): string => (subject === '' ? label : `${label} — ${subject}`);
+  const saveText = t('pages.admin.configuration.save', 'Save');
+  const discardText = t('pages.admin.configuration.discard', 'Discard');
   return (
     <>
       {guard.warning}
-      <Box sx={{ display: 'flex', gap: '0.5rem' }}>
-        <Button size="small" variant="secondary" disabled={idle} onClick={state.onDiscard} sx={{ textTransform: 'none' }}>
-          {t('pages.admin.configuration.discard', 'Discard')}
-        </Button>
-        <Button
-          size="small"
-          variant="elitea"
-          color="primary"
-          disabled={idle}
-          onClick={guard.onSave}
-          sx={{ textTransform: 'none' }}
+      {shown ? (
+        <Box
+          data-testid="admin-configuration-actions"
+          sx={{
+            display: 'flex',
+            gap: 1,
+            position: 'sticky',
+            // The pages pad their scroll area by 2: the bar sticks to the very edge, with nothing under it.
+            bottom: (theme) => theme.spacing(-2),
+            marginBottom: -2,
+            paddingBottom: 2,
+            zIndex: 1,
+            paddingY: 1,
+            backgroundColor: 'role.surface',
+            borderTop: '1px solid',
+            borderColor: 'role.border',
+          }}
         >
-          {state.isSaving ? t('pages.admin.configuration.saving', 'Saving…') : t('pages.admin.configuration.save', 'Save')}
-        </Button>
-      </Box>
+          <Button
+            size="small"
+            variant="secondary"
+            disabled={state.isSaving}
+            aria-label={named(discardText)}
+            onClick={state.onDiscard}
+            sx={{ textTransform: 'none' }}
+          >
+            {discardText}
+          </Button>
+          <Button
+            size="small"
+            variant="elitea"
+            color="primary"
+            disabled={state.isSaving}
+            aria-label={named(saveText)}
+            onClick={guard.onSave}
+            sx={{ textTransform: 'none' }}
+          >
+            {state.isSaving ? t('pages.admin.configuration.saving', 'Saving…') : saveText}
+          </Button>
+        </Box>
+      ) : null}
       {guard.dialog}
       {dangerous.dialog}
     </>

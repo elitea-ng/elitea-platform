@@ -20,7 +20,7 @@
  *
  * `./AdminConsoleOutlet` mounts the strip.
  */
-import type { ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, type ReactNode } from 'react';
 
 import { Link } from '@tanstack/react-router';
 
@@ -50,6 +50,19 @@ export interface ItemTabStrip {
 
 const ITEM_TAB_STRIPS: readonly ItemTabStrip[] = [
   {
+    id: 'toolkits',
+    label: () => t('pages.admin.nav.toolkitTypes', 'Toolkits'),
+    tabs: [
+      { path: '/toolkits', key: 'types', itemId: 'toolkits', label: () => t('pages.admin.toolkitSettings.tab.types', 'Toolkits') },
+      {
+        path: '/toolkits/settings',
+        key: 'settings',
+        itemId: 'home:toolkits',
+        label: () => t('pages.admin.toolkitSettings.tab.settings', 'Settings'),
+      },
+    ],
+  },
+  {
     id: 'schedules-tasks',
     label: () => t('pages.admin.console.item.schedules-tasks', 'Schedules and tasks'),
     tabs: [
@@ -61,10 +74,16 @@ const ITEM_TAB_STRIPS: readonly ItemTabStrip[] = [
     id: 'providers-models',
     label: () => t('pages.admin.console.item.providers-models', 'Providers and models'),
     tabs: [
-      { path: '/models/providers', key: 'llm', label: () => t('pages.admin.providersModels.tab.llm', 'LLM providers and models') },
+      {
+        path: '/models/providers',
+        key: 'llm',
+        itemId: 'providers-models',
+        label: () => t('pages.admin.providersModels.tab.llm', 'LLM providers and models'),
+      },
       {
         path: '/models/web-providers',
         key: 'web',
+        itemId: 'any:providers-models+home:providers-web',
         label: () => t('pages.admin.providersModels.tab.web', 'Search and web providers'),
       },
     ],
@@ -121,8 +140,16 @@ const ITEM_TAB_STRIPS: readonly ItemTabStrip[] = [
     label: () => t('pages.admin.nav.agentRegistry', 'Agent registry'),
     tabs: [
       { path: '/agent-registry', key: 'registry', label: () => t('pages.admin.nav.agentRegistry', 'Agent registry') },
-      { path: '/agent-governance', key: 'overview', label: () => t('pages.admin.nav.agentGovernanceOverview', 'Overview') },
-      { path: '/agent-identities', key: 'identities', label: () => t('pages.admin.nav.agentIdentities', 'Agent identities') },
+      {
+        path: '/agent-governance',
+        key: 'overview',
+        label: () => t('pages.admin.nav.agentGovernanceOverview', 'Overview'),
+      },
+      {
+        path: '/agent-identities',
+        key: 'identities',
+        label: () => t('pages.admin.nav.agentIdentities', 'Agent identities'),
+      },
       { path: '/credential-grants', key: 'grants', label: () => t('pages.admin.nav.credentialGrants', 'Grants') },
       { path: '/agent-mandates', key: 'mandates', label: () => t('pages.admin.nav.agentMandates', 'Mandates') },
     ],
@@ -139,12 +166,48 @@ export function itemTabStripFor(leaf: string | undefined): ItemTabStrip | undefi
   return ITEM_TAB_STRIPS.find((strip) => strip.tabs.some((tab) => tab.path === leaf));
 }
 
+/**
+ * Where the strip stands. By default the outlet draws it above the page; a page
+ * that draws its own title claims the strip with `useItemTabs()` and puts it
+ * where the rule says: title, description, tabs, content.
+ */
+interface ItemTabsSlot {
+  readonly claimed: boolean;
+  readonly setClaimed: (claimed: boolean) => void;
+  readonly strip: ReactNode;
+}
+
+export const ItemTabsSlotContext = createContext<ItemTabsSlot | null>(null);
+
+/**
+ * The item's tab strip, for a page to draw under its title and description;
+ * nothing until the page has claimed it (the outlet draws it meanwhile), and
+ * nothing on a page that has no strip.
+ */
+export function useItemTabs(): ReactNode {
+  const slot = useContext(ItemTabsSlotContext);
+  const setClaimed = slot?.setClaimed;
+  useLayoutEffect(() => {
+    if (setClaimed === undefined) return;
+    setClaimed(true);
+    return () => setClaimed(false);
+  }, [setClaimed]);
+  return slot?.claimed === true ? slot.strip : null;
+}
+
+/** The strip where it stands in a page: place it under the title and description. */
+export function ItemTabsHere(): ReactNode {
+  return useItemTabs();
+}
+
 export interface AdminItemTabsProps {
   readonly strip: ItemTabStrip;
   /** The matched leaf route: the selected tab. */
   readonly current: string;
   /** The document's answer per item: a tab whose item does not open is left out. */
   readonly itemLevel?: ConsoleItemLevel;
+  /** Padding at the edge of a strip the outlet draws above the page; none inside a page's own frame. */
+  readonly inset?: boolean;
 }
 
 const tabSx = { textTransform: 'none', minHeight: '2.5rem' } as const;
@@ -154,13 +217,13 @@ function shownTabs(strip: ItemTabStrip, itemLevel: ConsoleItemLevel | undefined)
   return strip.tabs.filter((tab) => tab.itemId === undefined || itemLevel(tab.itemId) !== null);
 }
 
-export function AdminItemTabs({ strip, current, itemLevel }: AdminItemTabsProps): ReactNode {
+export function AdminItemTabs({ strip, current, itemLevel, inset = true }: AdminItemTabsProps): ReactNode {
   return (
     <Tabs
       value={current}
       aria-label={strip.label()}
       data-testid={`admin-${strip.id}-tabs`}
-      sx={{ minHeight: '2.5rem', flexShrink: 0, paddingInline: '1.5rem' }}
+      sx={{ minHeight: '2.5rem', flexShrink: 0, ...(inset ? { paddingInline: '1.5rem' } : {}) }}
     >
       {shownTabs(strip, itemLevel).map((tab) => (
         <Tab

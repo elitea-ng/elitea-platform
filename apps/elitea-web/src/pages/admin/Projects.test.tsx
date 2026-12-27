@@ -165,9 +165,9 @@ function writes(): RecordedRequest[] {
 }
 
 function dataRows(): HTMLElement[] {
-  return within(screen.getByRole('grid'))
+  return within(screen.getByRole('table'))
     .getAllByRole('row')
-    .filter((row) => row.getAttribute('data-id'));
+    .filter((row) => row.getAttribute('data-row-key'));
 }
 
 beforeEach(() => {
@@ -190,7 +190,7 @@ describe('Admin › Projects', () => {
     expect(await screen.findByText('atlas')).toBeInTheDocument();
     expect(dataRows()).toHaveLength(3);
 
-    const grid = screen.getByRole('grid');
+    const grid = screen.getByRole('table');
     // `owner_name` and `admin_names` are the two fields the pre-A14 server did
     // not send at all — it emitted a bare `owner_id`. If either were dropped,
     // the columns would render blank and the row count alone would not notice.
@@ -245,7 +245,7 @@ describe('Admin › Projects', () => {
     renderAdminRoute(<AdminProjects />);
     await screen.findByText('atlas');
 
-    await user.click(screen.getAllByRole('button', { name: 'Suspend project' })[0]!);
+    await user.click(screen.getAllByRole('button', { name: /^Suspend project:/ })[0]!);
 
     await waitFor(() => expect(writes()).toHaveLength(1));
     const request = writes()[0]!;
@@ -261,7 +261,7 @@ describe('Admin › Projects', () => {
     renderAdminRoute(<AdminProjects />);
     await screen.findByText('borealis');
 
-    await user.click(screen.getByRole('button', { name: 'Unsuspend project' }));
+    await user.click(screen.getByRole('button', { name: /^Unsuspend project:/ }));
 
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]!.body).toEqual({ suspended: false });
@@ -278,7 +278,7 @@ describe('Admin › Projects', () => {
     renderAdminRoute(<AdminProjects />);
     await screen.findByText('atlas');
 
-    await user.click(screen.getAllByRole('button', { name: 'Suspend project' })[0]!);
+    await user.click(screen.getAllByRole('button', { name: /^Suspend project:/ })[0]!);
 
     // The reference swallows every failure, so a 403 there is indistinguishable
     // from "nothing happened" — and suspension's whole feedback is a row's
@@ -643,12 +643,12 @@ describe('Admin › Projects', () => {
       await findViewOnlyNotice();
       await waitFor(() => expect(screen.getByRole('button', { name: 'Create project' })).toBeDisabled());
       expect(screen.getByRole('button', { name: 'Delete projects' })).toBeDisabled();
-      expect(screen.getAllByRole('button', { name: 'Suspend project' })[0]).toBeDisabled();
-      expect(screen.getAllByRole('button', { name: 'Manage project member' })[0]).toBeDisabled();
+      expect(screen.getAllByRole('button', { name: /^Suspend project:/ })[0]).toBeDisabled();
+      expect(screen.getAllByRole('button', { name: /^Manage project member:/ })[0]).toBeDisabled();
       expect(enabledWriteControls()).toEqual([]);
 
       // Reading is still reading: the activity drawer and the tabs work.
-      expect(screen.getAllByRole('button', { name: 'Project activity' })[0]).toBeEnabled();
+      expect(screen.getAllByRole('button', { name: /^Project activity:/ })[0]).toBeEnabled();
       await user.click(screen.getByRole('tab', { name: /Personal/ }));
       expect(recorded.filter((entry) => entry.method !== 'GET')).toEqual([]);
     });
@@ -663,8 +663,8 @@ describe('Admin › Projects', () => {
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Create project' })).toBeEnabled());
     expect(screen.getByRole('button', { name: 'Delete projects' })).toBeDisabled();
-    expect(screen.getAllByRole('button', { name: 'Suspend project' })[0]).toBeDisabled();
-    expect(screen.getAllByRole('button', { name: 'Manage project member' })[0]).toBeDisabled();
+    expect(screen.getAllByRole('button', { name: /^Suspend project:/ })[0]).toBeDisabled();
+    expect(screen.getAllByRole('button', { name: /^Manage project member:/ })[0]).toBeDisabled();
     expect(screen.queryByTestId('admin-view-only')).toBeNull();
   });
 
@@ -674,7 +674,7 @@ describe('Admin › Projects', () => {
       renderAdminRoute(<AdminProjects />);
       await screen.findByText('atlas');
 
-      await user.click(screen.getAllByRole('button', { name: 'Manage project member' })[0]!);
+      await user.click(screen.getAllByRole('button', { name: /^Manage project member:/ })[0]!);
 
       await waitFor(() =>
         expect(recorded.some((entry) => entry.url.includes('/admin/roles/administration/00000041-0000-4000-8001-000000000000'))).toBe(
@@ -689,7 +689,7 @@ describe('Admin › Projects', () => {
       const user = userEvent.setup();
       renderAdminRoute(<AdminProjects />);
       await screen.findByText('atlas');
-      await user.click(screen.getAllByRole('button', { name: 'Manage project member' })[0]!);
+      await user.click(screen.getAllByRole('button', { name: /^Manage project member:/ })[0]!);
 
       await user.type(await screen.findByRole('textbox', { name: 'User email' }), 'new@example.com');
       await waitFor(() =>
@@ -707,7 +707,7 @@ describe('Admin › Projects', () => {
       const user = userEvent.setup();
       renderAdminRoute(<AdminProjects />);
       await screen.findByText('atlas');
-      await user.click(screen.getAllByRole('button', { name: 'Manage project member' })[0]!);
+      await user.click(screen.getAllByRole('button', { name: /^Manage project member:/ })[0]!);
 
       // Deliberately a different case from the seeded member: the server
       // lower-cases before comparing, so this IS the same person and an "Add"
@@ -730,7 +730,7 @@ describe('Admin › Projects', () => {
       const user = userEvent.setup();
       renderAdminRoute(<AdminProjects />);
       await screen.findByText('atlas');
-      await user.click(screen.getAllByRole('button', { name: 'Manage project member' })[0]!);
+      await user.click(screen.getAllByRole('button', { name: /^Manage project member:/ })[0]!);
 
       // No Remove for an address that names no member.
       await user.type(await screen.findByRole('textbox', { name: 'User email' }), 'new@example.com');
@@ -755,7 +755,7 @@ describe('Admin › Projects', () => {
       const user = userEvent.setup();
       renderAdminRoute(<AdminProjects />);
       await screen.findByText('atlas');
-      await user.click(screen.getAllByRole('button', { name: 'Manage project member' })[0]!);
+      await user.click(screen.getAllByRole('button', { name: /^Manage project member:/ })[0]!);
 
       await user.type(await screen.findByRole('textbox', { name: 'User email' }), 'not-an-address');
 
@@ -772,7 +772,7 @@ describe('Admin › Projects', () => {
       const user = userEvent.setup();
       renderAdminRoute(<AdminProjects />);
       await screen.findByText('atlas');
-      await user.click(screen.getAllByRole('button', { name: 'Manage project member' })[0]!);
+      await user.click(screen.getAllByRole('button', { name: /^Manage project member:/ })[0]!);
 
       await user.type(await screen.findByRole('textbox', { name: 'User email' }), 'new@example.com');
       await waitFor(() => expect(screen.getByRole('button', { name: 'Add user' })).toBeEnabled());

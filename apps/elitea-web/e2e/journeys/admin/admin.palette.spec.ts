@@ -102,7 +102,8 @@ test.describe('Admin › command palette (security auditor)', () => {
     const asked: string[] = [];
     page.on('request', (request) => {
       const url = request.url();
-      if (/\/admin\/(auth_users|gateway\/models|plugin_config_schemas)\b/.test(url)) asked.push(url);
+      // The auditor opens Access, which carries a Settings tab, so the section list is asked once for it (#4788).
+      if (/\/admin\/(auth_users|gateway\/models)\b/.test(url)) asked.push(url);
     });
     await page.goto(`${BASE_URL}/admin/app/audit`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 30_000 });

@@ -23,7 +23,7 @@
  * No fixture value here is or resembles a real credential.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
@@ -76,9 +76,7 @@ interface RecordedRequest {
 
 let recorded: RecordedRequest[] = [];
 
-function useCatalogueHandlers(
-  options: { saveStatus?: number; saveBody?: Record<string, string> } = {},
-): void {
+function useCatalogueHandlers(options: { saveStatus?: number; saveBody?: Record<string, string> } = {}): void {
   server.use(
     http.get('*/admin/mcp_prebuilt_servers/administration', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
@@ -126,13 +124,7 @@ async function openEditFor(name: string): Promise<void> {
   await screen.findByText(name);
   const row = screen.getByText(name).closest('tr');
   if (!row) throw new Error(`no row for ${name}`);
-  const edit = row.querySelector('button');
-  // The first button in the actions cell is Edit; find it by name to avoid
-  // depending on order.
-  const buttons = Array.from(row.querySelectorAll('button'));
-  const editButton = buttons.find((button) => button.textContent === 'Edit') ?? edit;
-  if (!editButton) throw new Error(`no edit button for ${name}`);
-  await user.click(editButton);
+  await user.click(within(row).getByRole('button', { name: /^Edit:/ }));
 }
 
 describe('Admin › MCP Servers catalogue', () => {
@@ -369,16 +361,11 @@ describe('Admin › MCP Servers catalogue', () => {
     await screen.findByText('GitHub Copilot');
 
     const row = screen.getByText('GitHub Copilot').closest('tr');
-    const remove = Array.from(row?.querySelectorAll('button') ?? []).find(
-      (button) => button.textContent === 'Remove',
-    );
-    await user.click(remove as HTMLElement);
+    await user.click(within(row as HTMLElement).getByRole('button', { name: /^Remove:/ }));
 
     // Nothing is sent until the confirmation is accepted.
     expect(writes()).toHaveLength(0);
-    expect(await screen.findByTestId('admin-mcp-server-delete-dialog')).toHaveTextContent(
-      /cannot be recovered/,
-    );
+    expect(await screen.findByTestId('admin-mcp-server-delete-dialog')).toHaveTextContent(/cannot be recovered/);
 
     await user.click(screen.getByTestId('admin-mcp-server-delete-confirm'));
     await waitFor(() => {
@@ -398,10 +385,7 @@ describe('Admin › MCP Servers catalogue', () => {
     queryClient.setQueryData(catalogue, { data: {} });
 
     const row = screen.getByText('GitHub Copilot').closest('tr');
-    const remove = Array.from(row?.querySelectorAll('button') ?? []).find(
-      (button) => button.textContent === 'Remove',
-    );
-    await user.click(remove as HTMLElement);
+    await user.click(within(row as HTMLElement).getByRole('button', { name: /^Remove:/ }));
     await user.click(screen.getByTestId('admin-mcp-server-delete-confirm'));
 
     await waitFor(() => {
@@ -411,9 +395,7 @@ describe('Admin › MCP Servers catalogue', () => {
 
   it('shows an empty catalogue as a statement, not as a blank pane', async () => {
     server.use(
-      http.get('*/admin/mcp_prebuilt_servers/administration', () =>
-        HttpResponse.json({ servers: [], total: 0 }),
-      ),
+      http.get('*/admin/mcp_prebuilt_servers/administration', () => HttpResponse.json({ servers: [], total: 0 })),
     );
     renderAdminRoute(<AdminMcpServersEditor />);
 
@@ -460,7 +442,13 @@ describe('validateTokenUrl', () => {
     expect(validateTokenUrl('', 'https://a.example/mcp', true)).toBeUndefined();
     expect(validateTokenUrl('https://idp.example/token', 'https://{w}.example/mcp', true)).toBeUndefined();
     expect(validateTokenUrl('http://localhost:8080/token', '', true)).toBeUndefined();
-    for (const bad of ['http://idp.example/token', 'https://{t}.example/token', 'https://idp.example/a/../token', 'https://u:p@idp.example/t', 'not a url']) {
+    for (const bad of [
+      'http://idp.example/token',
+      'https://{t}.example/token',
+      'https://idp.example/a/../token',
+      'https://u:p@idp.example/t',
+      'not a url',
+    ]) {
       expect(validateTokenUrl(bad, '', true)).toBeDefined();
     }
     expect(validateTokenUrl('', 'https://{w}.example/mcp', true)).toContain('token endpoint');

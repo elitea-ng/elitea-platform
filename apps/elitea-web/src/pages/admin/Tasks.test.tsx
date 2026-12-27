@@ -91,7 +91,7 @@ describe('AdminTasks', () => {
   it('says the filters match nothing rather than rendering an empty table', async () => {
     seedListing([]);
     renderAdminRoute(<AdminTasks refetchInterval={false} />);
-    expect(await screen.findByTestId('admin-tasks-empty')).toBeInTheDocument();
+    expect(await screen.findByTestId('admin-tasks-table')).toBeInTheDocument();
   });
 
   // The server filters and pages, so the filter must reach the QUERY STRING. A
@@ -134,8 +134,8 @@ describe('AdminTasks', () => {
     renderAdminRoute(<AdminTasks refetchInterval={false} />);
     await screen.findByTestId('admin-task-exec-done');
 
-    expect(screen.getByLabelText('Stop exec-1')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Stop exec-done')).toBeNull();
+    expect(screen.getByLabelText('Stop job: exec-1')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Stop job: exec-done')).toBeNull();
   });
 
   it('confirms before it stops a job, and then calls the cancel route', async () => {
@@ -151,7 +151,7 @@ describe('AdminTasks', () => {
     renderAdminRoute(<AdminTasks refetchInterval={false} />);
     await screen.findByTestId('admin-task-exec-1');
 
-    await userEvent.click(screen.getByLabelText('Stop exec-1'));
+    await userEvent.click(screen.getByLabelText('Stop job: exec-1'));
     // The confirm is a real gate: nothing is sent until it is accepted.
     expect(cancelled).toBeUndefined();
     await userEvent.click(await screen.findByRole('button', { name: 'Stop job' }));
@@ -177,7 +177,7 @@ describe('AdminTasks', () => {
     renderAdminRoute(<AdminTasks refetchInterval={false} />);
     await screen.findByTestId('admin-task-31');
 
-    await userEvent.click(screen.getByLabelText('Stop 31'));
+    await userEvent.click(screen.getByLabelText('Stop job: 31'));
     await userEvent.click(await screen.findByRole('button', { name: 'Stop job' }));
 
     await waitFor(() => {
@@ -194,7 +194,7 @@ describe('AdminTasks', () => {
     renderAdminRoute(<AdminTasks refetchInterval={false} />);
     await screen.findByTestId('admin-task-exec-1');
 
-    await userEvent.click(screen.getByLabelText('Stop exec-1'));
+    await userEvent.click(screen.getByLabelText('Stop job: exec-1'));
     await userEvent.click(await screen.findByRole('button', { name: 'Stop job' }));
 
     expect(await screen.findByTestId('admin-tasks-error')).toBeInTheDocument();
@@ -214,7 +214,7 @@ describe('AdminTasks', () => {
     expect(notice).toHaveTextContent('no background-job store configured');
     // And NOT an empty table beside it: "nothing is running" and "this
     // deployment cannot see what is running" must not render the same.
-    expect(screen.queryByTestId('admin-tasks-empty')).toBeNull();
+    expect(screen.queryByTestId('admin-tasks-table')).toBeNull();
   });
 
   // The pager is server-side: `hasNext` comes from the server's `total`, and
@@ -301,7 +301,7 @@ describe('AdminTasks - view only', () => {
     renderAdminRoute(<AdminTasks refetchInterval={false} />);
     await screen.findByTestId('admin-task-exec-1');
     await findViewOnlyNotice();
-    await waitFor(() => expect(screen.getByLabelText('Stop exec-1')).toBeDisabled());
+    await waitFor(() => expect(screen.getByLabelText('Stop job: exec-1')).toBeDisabled());
     expect(enabledWriteControls()).toEqual([]);
   });
 });

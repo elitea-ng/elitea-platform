@@ -19,6 +19,7 @@ import { PageFrame, PageHeader } from '@/shared/ui/page-frame';
 import { BaseModal } from '@/shared/ui/BaseModal/BaseModal';
 
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
+import { ItemTabsHere } from './AdminItemTabs';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ITEM } from './adminItemIds';
 import { governanceFailure } from './api/adminAgentGovernanceApi';
@@ -265,6 +266,7 @@ function OverviewPage(): ReactNode {
           'The runtime mode of credential governance: Off, Audit only or Enforce. Audit only records what Enforce would refuse, and refuses nothing.',
         )}
       />
+      <ItemTabsHere />
       <ReaderNotice access={access} />
       {state.isLoading ? (
         <LinearProgress aria-label={t('pages.admin.credentialGovernance.loading', 'Loading the mode')} />

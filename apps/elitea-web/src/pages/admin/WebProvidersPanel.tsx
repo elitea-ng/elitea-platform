@@ -15,13 +15,12 @@
 import type { ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
-import LinearProgress from '@mui/material/LinearProgress';
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
-import { GridTable, GridTableBody, GridTableHeader, GridTableRow } from '@/shared/ui/grid-table';
+import { DataTable } from '@/shared/ui/grid-table';
 
 import { WebProviderKeyDialog } from './WebProviderKeyDialog';
 import { webProviderColumns, type WebProviderRowActions } from './WebProviderRow';
@@ -36,7 +35,8 @@ const NO_ITEMS: readonly WebProvider[] = [];
 /** The providers the default search provider can be: enabled, with a platform key, and able to be a default. */
 function defaultCandidates(items: readonly WebProvider[], enabled: readonly string[]): readonly WebProvider[] {
   return items.filter(
-    (provider) => provider.key_set && !provider.keyless && !provider.per_project_only && enabled.includes(provider.provider_id),
+    (provider) =>
+      provider.key_set && !provider.keyless && !provider.per_project_only && enabled.includes(provider.provider_id),
   );
 }
 
@@ -80,7 +80,7 @@ function DefaultProviderSelect({
 }
 
 export function WebProvidersPanel(): ReactNode {
-  const { data, isPending, error } = useAdminWebProviders();
+  const { data, isPending, isFetching, error, refetch } = useAdminWebProviders();
   const policy = useWebSearchPolicy();
   const keys = useWebProviderKeyActions();
 
@@ -100,7 +100,6 @@ export function WebProvidersPanel(): ReactNode {
     testResultOf: (provider) => keys.results[provider.type],
     actions,
   });
-  const template = columns.map((column) => column.width ?? '1fr').join(' ');
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }} data-testid="web-providers-panel">
@@ -111,26 +110,28 @@ export function WebProvidersPanel(): ReactNode {
         )}
       </Typography>
 
-      <WebProvidersAlerts loadError={error} removeError={keys.removeKeyError} policy={policy} />
+      <WebProvidersAlerts removeError={keys.removeKeyError} policy={policy} />
 
-      {isPending ? <LinearProgress /> : null}
-
-      <Box component="section" tabIndex={0} sx={{ overflowX: 'auto', flexShrink: 0 }} aria-label={t('pages.admin.webProviders.tableLabel', 'Web search providers')}>
-        <GridTable data-testid="web-providers-table">
-          <GridTableHeader columns={columns} gridTemplateColumns={template} />
-          <GridTableBody>
-            {items.map((provider) => (
-              <GridTableRow
-                key={provider.type}
-                row={provider}
-                columns={columns}
-                gridTemplateColumns={template}
-                data-testid={`web-provider-row-${provider.type}`}
-              />
-            ))}
-          </GridTableBody>
-        </GridTable>
-      </Box>
+      <DataTable
+        label={t('pages.admin.webProviders.tableLabel', 'Web search providers')}
+        columns={columns}
+        rows={items}
+        getRowKey={(provider) => provider.type}
+        getRowTestId={(provider) => `web-provider-row-${provider.type}`}
+        isLoading={isPending}
+        isFetching={isFetching}
+        error={
+          error == null
+            ? undefined
+            : {
+                message:
+                  configFailureReason(error) ??
+                  t('pages.admin.webProviders.loadError', 'Failed to load the web providers.'),
+                onRetry: () => void refetch(),
+              }
+        }
+        data-testid="web-providers-table"
+      />
 
       <DefaultProviderSelect
         candidates={defaultCandidates(items, policy.enabled)}
@@ -141,7 +142,12 @@ export function WebProvidersPanel(): ReactNode {
 
       <WebProviderKeyDialog
         provider={keys.editing}
-        serverError={keys.setKeyError == null ? undefined : (configFailureReason(keys.setKeyError) ?? t('pages.admin.webProviders.writeError', 'Failed to change the key.'))}
+        serverError={
+          keys.setKeyError == null
+            ? undefined
+            : (configFailureReason(keys.setKeyError) ??
+              t('pages.admin.webProviders.writeError', 'Failed to change the key.'))
+        }
         onClose={keys.closeKeyDialog}
         onSubmit={keys.submitKey}
       />

@@ -62,8 +62,8 @@ function probeName(projectName: string): string {
 async function openAdminSecrets(page: Page): Promise<void> {
   const response = await page.goto(BASE_URL + '/admin/app/secrets', { waitUntil: 'domcontentloaded' });
   expect(response?.status(), 'the admin SPA must serve the secrets route, not 404').toBeLessThan(400);
-  await expect(page.getByRole('grid')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId('admin-secrets-unavailable')).toHaveCount(0);
+  await expect(page.getByRole('table')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('admin-secrets-table-error')).toHaveCount(0);
 }
 
 /** Removes the probe if a previous run left it behind, so the run is repeatable. */
@@ -142,7 +142,7 @@ adminTest('J32b: creating a global secret survives a reload, and does not touch 
   await expect(page.getByText('Secret created.')).toBeVisible();
 
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('grid')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('table')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(PROBE_NAME, { exact: true })).toBeVisible();
 
   // ── the value is the one that was written ────────────────────────────────
@@ -183,7 +183,7 @@ adminTest('J32b: creating a global secret survives a reload, and does not touch 
   expect(updated.status(), 'the update must be authorised server-side').toBe(200);
 
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('grid')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('table')).toBeVisible({ timeout: 20_000 });
   row = page.getByRole('row').filter({ hasText: PROBE_NAME });
   await row.getByRole('button', { name: /show|reveal/i }).click();
   await expect(row.getByText(PROBE_UPDATED, { exact: true })).toBeVisible();
@@ -191,7 +191,7 @@ adminTest('J32b: creating a global secret survives a reload, and does not touch 
   // ── delete, and confirm it is gone after a reload ────────────────────────
   await deleteProbeIfPresent(page, PROBE_NAME);
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('grid')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('table')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(PROBE_NAME, { exact: true })).toHaveCount(0);
 
   // …and the five seeded entries are still there. Every write above edited the

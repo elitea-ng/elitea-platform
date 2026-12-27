@@ -119,17 +119,17 @@ function adminVolatileRegions(page: Page): Locator[] {
   return [
     ...volatileRegions(page),
     // `Last login` — `new Date(value).toLocaleString()` in the browser's locale
-    // and timezone (`AdminUsersTable.tsx`'s `formatLastLogin`). The value moves
+    // and timezone (`formatDateTime`). The value moves
     // every time a persona authenticates, and `e2e/auth.setup.ts` authenticates
     // both personas at the start of every run, so this cell is different on
-    // each execution by construction. Scoped to `.MuiDataGrid-cell` so the
+    // each execution by construction. Scoped to the cells of the table so the
     // column HEADER stays compared — masking the header would hide the column
     // disappearing.
-    page.locator('.MuiDataGrid-cell[data-field="last_login"]'),
+    page.locator('[data-testid$="-column-value-last_login"]'),
     // `Requested At` on App Requests — same formatter, and the seed stamps the
     // probe rows at seed time, so it is the wall clock of whenever the stack
     // was provisioned.
-    page.locator('.MuiDataGrid-cell[data-field="created_at"]'),
+    page.locator('[data-testid$="-column-value-created_at"]'),
     // `Last run` and `Next run` on Schedules - wall-clock times of the
     // routines elitea-main registers, which move with every start of the stack.
     page.getByTestId('admin-schedules-time'),
@@ -198,6 +198,8 @@ interface AdminVisualRoute {
   readonly path: string;
   /** A landmark a loading state cannot render. Measured, never chosen. */
   readonly landmark: (page: Page) => Locator;
+  /** The landmark must be in the first screen: the address scrolls to it, and the picture shows it. */
+  readonly inView?: boolean;
   /** Also capture a light-scheme variant. */
   readonly light?: boolean;
   /** Regions of this page only that move between two runs of the same code. */
@@ -401,27 +403,10 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // @covers /admin/app/configuration
     name: 'admin-configuration',
     path: '/admin/app/configuration',
-    // The Guardrails form's own Save control.
-    //
-    // This used to be `admin-configuration-unavailable`, the 501 refusal Alert,
-    // because the page's first section (`guardrails`, order 1) had no backend.
-    // It has one now, so the landing screen is a FORM and that testid no longer
-    // exists anywhere on it — which is why this landmark had to move rather
-    // than the baseline simply being regenerated.
-    //
-    // Save is the right replacement for the same reason the Alert was: it
-    // renders only once the section's values have loaded, so it cannot be
-    // mistaken for a loading state. NOT the "This deployment publishes no
-    // configuration sections." text: `activeSection` is `undefined` while
-    // `sections` is still `[]`, so that string is the LOADING state as well as
-    // the empty one.
-    // Measured: loaded YES, stalled no.
-    //
-    // NOT the MCP catalogue editor, even though the MCP Servers section also
-    // became editable. The landing section is the first one the page can serve
-    // and `guardrails` is order 1, so Guardrails keeps the slot; the catalogue
-    // is one click away and journey J34e covers it.
-    landmark: (page) => page.getByRole('button', { name: 'Save' }),
+    // The Banner section's switch (#4788): the list opens on Banner, the first of the settings
+    // people use often. The switch renders only once the section's values have loaded, so it
+    // cannot be mistaken for a loading state. The Save bar is not here: it shows with a change.
+    landmark: (page) => page.getByRole('switch', { name: 'Show banner' }),
     light: true,
   },
   {
@@ -430,9 +415,9 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     path: '/admin/app/features',
     // Features is merged into Configuration (#4201): the address redirects, so
     // this shot is Configuration reached through it, kept the way `/roles` keeps
-    // its shot. The Guardrails form's Save control renders only once the first
-    // section's values have loaded, as in `admin-configuration`.
-    landmark: (page) => page.getByRole('button', { name: 'Save' }),
+    // its shot. The form's Save bar renders only once the first section's
+    // values have loaded, as in `admin-configuration`.
+    landmark: (page) => page.getByRole('switch', { name: 'Show banner' }),
   },
   {
     // @covers /admin/app/agent-policies
@@ -443,7 +428,57 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // resolved (until then the block reads `Loading configuration…`), so the
     // loading state cannot render it. NOT a group heading or a Save button:
     // both render as soon as the section list resolves.
-    landmark: (page) => page.getByRole('spinbutton', { name: 'Maximum Run Time (seconds)' }),
+    landmark: (page) => page.getByRole('spinbutton', { name: 'Longest run' }),
+    light: true,
+  },
+  {
+    // @covers /admin/app/agent-policies
+    name: 'admin-agent-policies-approvals',
+    path: '/admin/app/agent-policies?tab=approvals',
+    // The categories of the approval policy are checkboxes, not text (#4788).
+    landmark: (page) => page.getByRole('checkbox', { name: 'Payment' }).first(),
+  },
+  {
+    // @covers /admin/app/models/circuit-breaker
+    name: 'admin-circuit-breaker',
+    path: '/admin/app/models/circuit-breaker',
+    // The circuit breaker is one table of rules by risk tier, under Limits (#4788).
+    landmark: (page) => page.getByRole('table', { name: 'Limits by risk tier' }),
+    inView: true,
+    light: true,
+  },
+  {
+    // @covers /admin/app/access
+    name: 'admin-access-settings',
+    path: '/admin/app/access?tab=settings',
+    // The Settings tab of Access (#4788): the session policy form, which renders once the
+    // section's values loaded.
+    landmark: (page) => page.getByTestId('admin-section-session_policy').getByRole('spinbutton', { name: 'Idle limit' }),
+    light: true,
+  },
+  {
+    // @covers /admin/app/toolkits/settings
+    name: 'admin-toolkits-settings',
+    path: '/admin/app/toolkits/settings',
+    // The MCP switch of the Settings tab of Toolkits: it renders once the
+    // section's values have loaded.
+    landmark: (page) => page.getByRole('switch', { name: 'Enable MCP' }),
+    light: true,
+  },
+  {
+    // @covers /admin/app/models/web-providers
+    name: 'admin-web-providers-settings',
+    path: '/admin/app/models/web-providers',
+    // The Web search policy under the provider keys (#4788): its provider checkboxes.
+    landmark: (page) => page.getByTestId('admin-section-web_search').getByRole('checkbox', { name: 'Tavily' }),
+    light: true,
+  },
+  {
+    // @covers /admin/app/security/signals/settings
+    name: 'admin-security-signal-settings',
+    path: '/admin/app/security/signals/settings',
+    landmark: (page) => page.getByRole('checkbox', { name: 'Platform' }),
+    light: true,
   },
   {
     // @covers /admin/app/governance
@@ -460,7 +495,7 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     //
     // A cell of a seeded row is the one thing here that proves the list query
     // RESOLVED. Measured: loaded YES, stalled no.
-    landmark: (page) => page.getByRole('gridcell', { name: 'global', exact: true }),
+    landmark: (page) => page.getByRole('cell', { name: 'global', exact: true }),
   },
   {
     // @covers /admin/app/branding
@@ -611,7 +646,7 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // registered" here would mean the admission plane never heard from the
     // facades this deployment composes.
     landmark: (page) =>
-      page.getByRole('grid', { name: 'Registered service descriptors' }).getByRole('row').nth(2),
+      page.getByRole('table', { name: 'Registered service descriptors' }).getByRole('row').nth(2),
   },
   {
     // @covers /admin/app/toolkits
@@ -629,7 +664,8 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // is the state a fresh install has, and the one the absence rule protects.
     // Measured: loaded YES, stalled no.
     landmark: (page) =>
-      page.getByRole('grid', { name: 'Toolkit types this platform can serve' }),
+      page.getByRole('table', { name: 'Toolkit types this platform can serve' }),
+    light: true,
   },
   {
     // @covers /admin/app/connector-requests
@@ -686,6 +722,7 @@ for (const route of ADMIN_ROUTES) {
     await page.goto(BASE_URL + route.path, { waitUntil: 'domcontentloaded' });
     await adminShellSettled(page);
     await expect(route.landmark(page).first()).toBeVisible({ timeout: 20_000 });
+    if (route.inView === true) await expect(route.landmark(page).first()).toBeInViewport({ timeout: 10_000 });
     await noProgressBar(page);
     await settle(page);
 
@@ -751,6 +788,7 @@ for (const route of ADMIN_ROUTES.filter((r) => r.light)) {
     await adminShellSettled(page);
     await useLightScheme(page);
     await expect(route.landmark(page).first()).toBeVisible({ timeout: 20_000 });
+    if (route.inView === true) await expect(route.landmark(page).first()).toBeInViewport({ timeout: 10_000 });
     // Re-asserted after the landmark rather than only after the click: a
     // re-render that reset the scheme would otherwise produce a second dark
     // baseline under a light name, and it would look correct.
@@ -1423,6 +1461,21 @@ for (const persona of PERSONA_HOMES) {
     });
   });
 }
+
+/*
+ * A narrow window (issue 4789): `DataTable` drops a column below its
+ * `hideBelow` width instead of scrolling the page sideways, so one list page
+ * at a phone-like width shows the same table with fewer columns.
+ */
+test.describe('narrow window', () => {
+  test.use({ viewport: { width: 640, height: 800 } });
+
+  test('@visual admin-users-narrow', async ({ page }) => {
+    await openUsers(page);
+    await expect(page.getByTestId('admin-users-table')).toBeVisible();
+    await shootAdmin(page, 'admin-users-narrow');
+  });
+});
 
 test.describe('short window', () => {
   test.use({ viewport: { width: 1024, height: 600 } });

@@ -1,6 +1,8 @@
 /** A cron text stays on one line in the Schedule column (issue 4652). */
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+
+import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
 import type { AdminRoutineRow } from './api/adminSchedulesApi';
 import { SchedulesTable } from './SchedulesTable';
@@ -24,7 +26,7 @@ describe('SchedulesTable cron text', () => {
     ['text', undefined],
     ['editor link', () => undefined],
   ])('is not wrapped (%s)', (_name, onScheduleChange) => {
-    render(
+    renderWithTheme(
       <SchedulesTable
         rows={[ROW]}
         sort={{ field: 'id', direction: 'asc' } as never}

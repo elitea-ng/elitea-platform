@@ -41,7 +41,7 @@ If your roles open **Kill switch**, a red outlined link **Open Kill switch** sta
 
 **Agent registry** is one item for four pages, as tabs: the registry, **Agent identities**, **Grants** and **Mandates**. The last three manage the [governed agents](/admin/enterprise-controls/governed-agents) of a deployment with credential governance on.
 
-**Access** shows who holds which administration role and changes it, what each role opens, the tokens with administration access and the permission matrix, each as a tab; a holder of `access.breakglass.manage` also sees a card that links to **Security › Break-glass**, the one home of break-glass (see [Users and roles](/admin/users-and-roles#the-access-page)). The old matrix address, `/admin/app/roles`, opens the Matrix tab. **Identity providers**, **SCIM** and **Client applications** are the editors that used to be sections of **Configuration**; their Configuration sections now link to these pages. The LLM gateway tabs that were in **Configuration › LLM Proxy** are the pages of **Models and spend** (see [LLM proxy](/admin/llm-proxy#where-the-pages-were)).
+**Access** shows who holds which administration role and changes it, what each role opens, the tokens with administration access and the permission matrix, each as a tab; a holder of `access.breakglass.manage` also sees a card that links to **Security › Break-glass**, the one home of break-glass (see [Users and roles](/admin/users-and-roles#the-access-page)). The old matrix address, `/admin/app/roles`, opens the Matrix tab. **Identity providers**, **SCIM** and **Client applications** are the editors that used to be sections of **Configuration**; each is a page of its own, and Configuration has no row for them (see [Where each setting is](/admin/features-and-configuration#where-each-setting-is)). The LLM gateway tabs that were in **Configuration › LLM Proxy** are the pages of **Models and spend** (see [LLM proxy](/admin/llm-proxy#where-the-pages-were)).
 
 ## What a narrow role sees
 
@@ -128,6 +128,18 @@ If your roles open only one view, the console skips Home and opens that view's f
 If you type the address of a page your roles do not open, the console shows an access-denied page for that item instead. It names the item, lists the roles that open it, and says whom to ask: the IT support contact your deployment has set, or otherwise the people who manage the deployment. It never names an administrator. If the roles cannot be read, the page says so rather than claiming that no role opens the item.
 
 The sidebar only decides what to show. The server checks every request, so a control on a page you can open may still be refused.
+
+## Every list is the same table
+
+Every list in the console is drawn by one table, so a list you have not seen before reads like the ones you know.
+
+- The header stays in place while the rows scroll. A column you can sort has a button in its header, and the header says which way it is sorted. Sorting and paging of a long list (users, projects) happen on the server: the console asks for one page, never for the whole list.
+- While a list loads, the table shows that it is loading. When there is nothing to show, it says so in words. When the list cannot be read, it says that instead, with a **Try again** button, and never shows an empty table in its place.
+- A person's or a project's actions are buttons at the right end of the row: **Edit** first, a dangerous action last: **Remove** ends a link and leaves the thing itself (a binding, a provider entry, an override), **Delete** removes something for good, **Revoke** ends a credential. Every button is named after its row, for example "Edit: Research team", so a screen reader tells the buttons of two rows apart. A button you may not use is shown but disabled, and its tooltip, which a screen reader also reads, says why. A column that does not fit the window moves under the first cell as "Label: value"; nothing disappears.
+- Dates and times read the same everywhere, in your language and time zone. Amounts and counts are right-aligned. An id is cut short with a button that copies it.
+- In a narrow window the less important columns leave and the page does not scroll sideways.
+
+Two lists keep their own form: the permission matrix, which is a grid of roles and permissions, and the audit traces, whose rows open to show their spans.
 
 ## Page through a long list
 

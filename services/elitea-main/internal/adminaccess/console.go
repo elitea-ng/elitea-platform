@@ -104,9 +104,13 @@ var consoleItems = []ConsoleItem{
 	// People and access.
 	consoleItem("users", AreaPeopleAccess, AdminAuthUsers, ModesUsers),
 	// Administrators, roles, tokens and the raw matrix as a tab (R3.6, R3.9).
+	// The entitlement export is the Settings tab of Access (#4788): its two names
+	// open this item, and the tabs of the page are gated by the document's actions,
+	// so a holder of them alone sees only that tab.
 	consoleItem("access", AreaPeopleAccess,
 		AccessRolesView, ConfigurationRolesPermissionsView, ConfigurationRolesPermissionsEdit,
-		ConfigurationRolesRolesCreate, ConfigurationRolesRolesEdit, ConfigurationRolesRolesDelete),
+		ConfigurationRolesRolesCreate, ConfigurationRolesRolesEdit, ConfigurationRolesRolesDelete,
+		EntitlementsExport, EntitlementsExportManage),
 	consoleItem("identity-providers", AreaPeopleAccess,
 		IdentitySSOView, IdentitySSOSettingsManage, IdentitySSOTrustManage),
 	// The trust half of identity setup (#2558, R0.4c): the trust fields of an
@@ -157,12 +161,14 @@ var consoleItems = []ConsoleItem{
 	// The Agent rules page (#4201): the small agent sections of the
 	// Configuration list, each still opened by its own permission pair. The
 	// item maps the narrow agent governance pair only, as agent-registry does
-	// (no legacy runtime.plugins name: the ADR-0059 sunset removes it), so no persona's
-	// reach moves with the placement (the circuit breaker's LLM policy pair
-	// opens no page here, as before). Features is not an item any more: its
-	// sections are Configuration sections.
+	// (no legacy runtime.plugins name: the ADR-0059 sunset removes it). The
+	// circuit breaker stops agents, so it is an agent rule (issue 4788), and the
+	// LLM policy pair that reads and saves it opens this page as well: whoever
+	// held the breaker on Providers and models still holds it, here. The page
+	// lists only the sections a caller may read. Features is not an item any
+	// more: its sections are Configuration sections.
 	consoleItem("agent-policies", AreaAgentsGovernance,
-		AgentsGovernanceView, AgentsGovernanceManage),
+		AgentsGovernanceView, AgentsGovernanceManage, LLMPolicyView, LLMPolicyManage),
 
 	// Security, the auditor's home (R3.12): the five items of decision 6.
 	// The Overview, Signals, Rules and Export pages of ADR-0058 as tabs of
@@ -187,14 +193,13 @@ var consoleItems = []ConsoleItem{
 	consoleItem("data-retention", AreaSecurity, RetentionManage, LegalHoldManage),
 
 	// Platform.
-	// The break_glass section (R2.2a) is a section of this page, so its
-	// permission opens it: the Break-glass page (R3.10a) has no editor of
-	// the section. The
-	// entitlement_export section is one too: entitlements.export reads it and
-	// entitlements.export.manage saves it (#3026).
+	// Configuration lists only the settings that have no other subject (#4788):
+	// the platform pair and the maintenance switch. The break_glass section is the
+	// Break-glass page's (its item holds access.breakglass.manage) and the
+	// entitlement_export section is the Settings tab of Access, so neither name
+	// opens this page, which would show a holder of them an empty list.
 	consoleItem("configuration", AreaPlatform,
-		PlatformConfigView, PlatformConfigManage, PlatformMaintenanceManage,
-		AccessBreakglassManage, EntitlementsExport, EntitlementsExportManage),
+		PlatformConfigView, PlatformConfigManage, PlatformMaintenanceManage),
 	consoleItem("branding", AreaPlatform, ConfigurationBranding),
 	consoleItem("email", AreaPlatform, PlatformEmailManage),
 	// "Tasks" and "Schedules & Tasks" are one item.

@@ -872,19 +872,14 @@ export const shots: readonly Shot[] = [
   },
   {
     id: "mcp-prebuilt-admin",
-    route: "/admin/app/configuration",
+    route: "/admin/app/toolkits/settings",
     viewport: DEFAULT_VIEWPORT,
-    // No `[data-testid='admin-mcp-servers-section']` exists (confirmed live:
-    // it timed out) — Configuration.tsx's sections are a plain sidebar List of
-    // ListItemButtons with no per-section testid; the section is reached by
-    // clicking its title text (config_schemas.go's `"title": "MCP Servers"`),
-    // same fix as admin-llm-proxy-models/admin-configuration-banner below.
-    actions: [{ type: "click", selector: "text=MCP Servers" }],
+    // The MCP Servers section is a setting of the Toolkits page (#4788): the
+    // Settings tab shows it under its title, with no click needed.
     mask: ["client secret cells"],
     persona: "admin",
     notes:
-      "Admin Configuration page, MCP Servers section (reached by clicking its " +
-      "sidebar entry — no dedicated container testid exists). Seed one " +
+      "Admin Toolkits page, Settings tab, MCP Servers section. Seed one " +
       "prebuilt entry first via PUT /admin/mcp_prebuilt_servers/administration/{key}.",
   },
   {
@@ -953,13 +948,11 @@ export const shots: readonly Shot[] = [
   },
   {
     id: "admin-llm-proxy-models",
-    route: "/admin/app/configuration",
+    route: "/admin/app/models/providers",
     viewport: DEFAULT_VIEWPORT,
-    actions: [{ type: "click", selector: "text=LLM Proxy" }],
     persona: "admin",
     notes:
-      "LLM Proxy section (reached by clicking its sidebar entry — no dedicated " +
-      "container testid exists), Models sub-tab; needs a global provider " +
+      "Providers and models page (the former LLM Proxy section), Models sub-tab; needs a global provider " +
       "(public project shared=true) and gateway_models rows.",
   },
   {

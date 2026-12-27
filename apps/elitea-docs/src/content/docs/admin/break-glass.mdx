@@ -51,7 +51,7 @@ Break-glass has two paths. Both end in an elevation of one session, both run out
 
 ## Settings
 
-The policy is edited in one place, **Security › Break-glass › Policy**. The **Break-glass** section of **Configuration** keeps its row, and the row opens that page; it has no second form. Only a holder of `access.breakglass.manage` sees the policy or changes it. Changing it is a `critical` action: it is refused under an elevation and refused to every personal access token.
+The policy is edited in one place, **Security › Break-glass › Policy**. Configuration has no row for it, and the old `/admin/app/configuration#break_glass` address opens that page. Only a holder of `access.breakglass.manage` sees the policy or changes it. Changing it is a `critical` action: it is refused under an elevation and refused to every personal access token.
 
 | Setting | Default | Range |
 |---|---|---|
@@ -83,7 +83,7 @@ Switching approval back on needs only the section, takes effect at once, cancels
 
 ### Form sign-in beside single sign-on
 
-A deployment can enable Form sign-in (`ELITEA_FORM_LOGIN_ENABLED=true`) and an identity provider at the same time. An identity provider is configured when OIDC is set in the environment (`OIDC_ISSUER_URL`), or when a provider in **Configuration**, **Authentication** is enabled. The Form session of a person who holds an administration role then gives administration through a local password, with no reason, no expiry and no review. It keeps working on upgrade, so that nobody is locked out.
+A deployment can enable Form sign-in (`ELITEA_FORM_LOGIN_ENABLED=true`) and an identity provider at the same time. An identity provider is configured when OIDC is set in the environment (`OIDC_ISSUER_URL`), or when a provider on **Identity providers** is enabled. The Form session of a person who holds an administration role then gives administration through a local password, with no reason, no expiry and no review. It keeps working on upgrade, so that nobody is locked out.
 
 Main selects the sign-in plane when it starts. If an identity provider is configured at start, single sign-on owns the sign-in routes and the Form sign-in page is not served. Only Form sessions issued before that restart still authenticate, until they expire or sign out. If Main starts with Form only and you enable a provider later in the console, Form keeps serving sign-ins, and single sign-on serves sign-ins only after a restart. Mounting Form sign-in beside single sign-on is not part of this release.
 
@@ -253,7 +253,7 @@ The people are decided from **standing** roles when the event happens: an elevat
 Each e-mail names the person and the reason code. The reason text is in the e-mail only for a recipient who may read it in the console (a holder of `access.breakglass.approve` or `access.breakglass.review`), and never in a subject. The link to the approval page is built from the deployment's public address (`DEPLOYMENT_URL`), or from the public base URL of the e-mail settings when that is not set.
 
 <Note>
-Break-glass notices need outbound e-mail. Configure it (the **E-mail** section of [Configuration](/admin/features-and-configuration#configuration), or the [SMTP environment](/deployment/configuration#e-mail-smtp-bootstrap-defaults)) before you rely on break-glass. A notice is never dropped: while no mail server is configured, or while it refuses a message, the notice waits and is retried (after a minute at first, then at most every hour) by the `main.access_notice_sender` routine (see [Schedules and tasks](/admin/schedules-and-tasks#access-notice-sender)). A mail server that is down never blocks or ends an elevation. Waiting notices are rows of `elitea_auth.admin_access_notices` with no `sent_at`; the `attempts` and `last_error` columns say what was tried.
+Break-glass notices need outbound e-mail. Configure it (the **E-mail** page of the console, or the [SMTP environment](/deployment/configuration#e-mail-smtp-bootstrap-defaults)) before you rely on break-glass. A notice is never dropped: while no mail server is configured, or while it refuses a message, the notice waits and is retried (after a minute at first, then at most every hour) by the `main.access_notice_sender` routine (see [Schedules and tasks](/admin/schedules-and-tasks#access-notice-sender)). A mail server that is down never blocks or ends an elevation. Waiting notices are rows of `elitea_auth.admin_access_notices` with no `sent_at`; the `attempts` and `last_error` columns say what was tried.
 </Note>
 
 A deployment can also send these notices to an out-of-band webhook, for when e-mail is down: see [The out-of-band notice webhook](/deployment/configuration#the-out-of-band-notice-webhook). Every event of the table but the request makes one webhook call, with ids, a type and a time only; it names nobody.

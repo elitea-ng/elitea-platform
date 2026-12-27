@@ -110,7 +110,7 @@ adminTest.describe('Admin › Tasks', () => {
     await page.getByLabel('Status').click();
     await page.getByRole('option', { name: 'SUCCEEDED' }).click();
     await expect(page.getByTestId(`admin-task-${settled?.task_id}`)).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByLabel(`Stop ${settled?.task_id}`)).toHaveCount(0);
+    await expect(page.getByLabel(`Stop job: ${settled?.task_id}`)).toHaveCount(0);
   });
 
   adminTest('the cancel route refuses a job that has already settled', async ({ request }) => {

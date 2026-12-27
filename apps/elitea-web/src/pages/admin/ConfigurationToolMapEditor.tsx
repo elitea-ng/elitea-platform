@@ -298,11 +298,12 @@ export function ConfigurationToolMapEditor({
             variant="elitea" color="tertiary"
           size="small"
           disabled={disabled}
+          aria-label={`${t('pages.admin.configuration.toolMap.add', 'Add toolkit')} — ${label}`}
           onClick={() => {
             onChange([...rows, { toolkit: '', tools: [] }]);
           }}
         >
-          {`${t('pages.admin.configuration.toolMap.add', 'Add toolkit')} — ${label}`}
+          {t('pages.admin.configuration.list.add', 'Add')}
         </Button>
       </Box>
     </Box>
