@@ -336,3 +336,26 @@ describe('Admin › Secrets - view only', () => {
     expect(writes()).toEqual([]);
   });
 });
+
+describe('Admin › Secrets, for a caller who reads only the settings of the page', () => {
+  it('shows the settings and asks for no secrets', async () => {
+    serveConsoleLevel('read', 'access');
+    server.use(
+      http.get('*/admin/plugin_config_schemas/administration', () =>
+        HttpResponse.json({
+          sections: [
+            { id: 'default_secrets', title: 'Default secrets', fields: [{ key: 'names', type: 'string', title: 'Names', default: '' }] },
+          ],
+        }),
+      ),
+      http.get('*/admin/plugin_config_values/administration/:section', () => HttpResponse.json({ values: {} })),
+    );
+    renderAdminRoute(<AdminSecrets />);
+    expect(await screen.findByRole('heading', { name: 'Platform secrets' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId('admin-secrets-search')).toBeNull());
+    expect(await screen.findByTestId('admin-section-default_secrets')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId('admin-secrets-search')).toBeNull());
+    expect(screen.queryByRole('grid')).toBeNull();
+  });
+});
+

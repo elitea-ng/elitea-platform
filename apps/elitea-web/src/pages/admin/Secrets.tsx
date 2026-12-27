@@ -56,6 +56,7 @@ import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { ConfigSectionsOnPage } from './ConfigSectionsOnPage';
+import { useAdminItemAccess } from './adminWriteAccess';
 
 import { AdminSecretDialog } from './AdminSecretDialog';
 import { AdminSecretsTable } from './AdminSecretsTable';
@@ -109,6 +110,18 @@ function SecretsBody({ state }: { readonly state: AdminSecretsPageState }) {
 }
 
 export function AdminSecrets() {
+  // A caller who may read only the settings of this page gets them without the secrets list (issue 4788).
+  const secrets = useAdminItemAccess(ADMIN_ITEM.secrets) !== 'none';
+  if (!secrets) {
+    return (
+      <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }}>
+        <Typography variant="headingLarge" component="h1">
+          {t('pages.admin.nav.platformSecrets', 'Platform secrets')}
+        </Typography>
+        <ConfigSectionsOnPage home="secrets" />
+      </DrawerPage>
+    );
+  }
   return (
     <AdminWritable itemId={ADMIN_ITEM.secrets}>
       <SecretsPage />
