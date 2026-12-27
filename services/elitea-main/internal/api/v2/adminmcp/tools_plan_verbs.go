@@ -195,10 +195,15 @@ func writesOff() error {
 }
 
 // missingWriteScopes lists the write scopes of the areas of a plan's steps that
-// the token lacks.
+// the token lacks. A step marked console only needs none: no client applies it,
+// so the call is answered with the console link whatever scopes the token holds,
+// and its permission may be one that no scope opens (identity trust).
 func missingWriteScopes(granted []string, plan plans.Plan) []string {
 	var missing []string
 	for _, step := range plan.Steps {
+		if step.ConsoleOnly {
+			continue
+		}
 		for _, permission := range step.Permissions {
 			if adminaccess.AgentScopeOpens(granted, permission, adminaccess.ScopeWrite) {
 				continue
@@ -361,7 +366,10 @@ func (f *PlanFailure) HTTPStatus() int { return f.Status }
 func planFailureOf(err error) error {
 	var capErr *plans.CapError
 	var rate *plans.RateError
+	var approval *plans.ApprovalError
 	switch {
+	case errors.As(err, &approval):
+		return &PlanFailure{Code: approval.Code, Status: approval.Status}
 	case errors.Is(err, plans.ErrNotFound):
 		return &PlanFailure{Code: faults.AdminMcpPlanNotFound, Status: http.StatusNotFound}
 	case errors.Is(err, plans.ErrStale):

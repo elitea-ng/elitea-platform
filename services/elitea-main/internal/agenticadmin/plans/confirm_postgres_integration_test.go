@@ -262,7 +262,7 @@ func TestACriticalPlanIsAppliedInTheConsoleWithARecentSignIn(t *testing.T) {
 	}
 	h.exec(`INSERT INTO elitea_auth.admin_plan_confirmations (plan_id, person_id, client_id, token_id, method, plan_digest, reason_code)
 	        VALUES ($1, $2, $3, $4, 'page', $5, 'maintenance')`, plan.ID, plan.PersonID, plan.ClientID, plan.TokenID, plan.Digest)
-	if _, err := h.apply(p, plan.ID); !errors.Is(err, plans.ErrConfirmationRequired) {
+	if _, err := h.apply(p, plan.ID); !isApprovalRefusal(err, plans.ReasonApprovalOff) {
 		t.Fatalf("a client applied a critical plan: %v", err)
 	}
 

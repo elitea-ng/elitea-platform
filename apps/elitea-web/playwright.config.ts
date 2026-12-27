@@ -371,6 +371,14 @@ const SEALED_BREAK_GLASS_JOURNEY = /journeys\/admin\/break-glass\.sealed\.spec\.
  * ci-web-e2e.yml runs it on the smoke leg after the sealed journey. Both
  * engine projects ignore the directory, so nothing runs it without the verb.
  */
+/**
+ * The approval of a critical plan with a real fresh sign-in (issues 3836, 3837):
+ * it turns `critical_in_client` on while it plans and applies, so no other
+ * journey may plan then. Both engine projects ignore it; the `agent-approval`
+ * project runs it alone, after the leg's own run.
+ */
+const AGENT_APPROVAL_JOURNEY = /journeys\/admin\/admin\.agent-plan-approval\.real\.spec\.ts/;
+
 const SAML_JOURNEYS = /journeys\/admin\/saml\/.+\.spec\.ts/;
 
 /**
@@ -381,8 +389,12 @@ const SAML_JOURNEYS = /journeys\/admin\/saml\/.+\.spec\.ts/;
  * administrator's drawer and the agent rows in the Audit Trail. Without the
  * evidence there is nothing to show, so no engine project runs it: ci-web-e2e.yml
  * runs the Go client, then this project, on the smoke leg.
+ *
+ * The writes journey (issue 3828) is in the same project: the person confirms a
+ * plan, enters a key and applies a plan on the pages of the console, and the
+ * Go client's own write journeys, which run before it, drive the same routes.
  */
-const ADMIN_MCP_READS_JOURNEY = /journeys\/admin\/admin\.agent-mcp-reads\.spec\.ts/;
+const ADMIN_MCP_READS_JOURNEY = /journeys\/admin\/admin\.agent-mcp-(reads|writes)\.spec\.ts/;
 
 const PLATFORM_FLAG_JOURNEYS = [
   /journeys\/admin\/admin\.agent-publishing-guardrails\.spec\.ts/,
@@ -643,6 +655,7 @@ export default defineConfig({
         SEALED_BREAK_GLASS_JOURNEY,
         SAML_JOURNEYS,
         ADMIN_MCP_READS_JOURNEY,
+        AGENT_APPROVAL_JOURNEY,
         ...PLATFORM_FLAG_JOURNEYS,
       ],
       use: {
@@ -670,6 +683,7 @@ export default defineConfig({
         SEALED_BREAK_GLASS_JOURNEY,
         SAML_JOURNEYS,
         ADMIN_MCP_READS_JOURNEY,
+        AGENT_APPROVAL_JOURNEY,
         ...PLATFORM_FLAG_JOURNEYS,
       ],
       use: {
@@ -733,6 +747,29 @@ export default defineConfig({
       },
       dependencies: ['setup', 'toolkits-empty'],
       testMatch: PLATFORM_FLAG_JOURNEYS,
+      workers: 1,
+      fullyParallel: false,
+    },
+
+    /*
+     * ── agent-approval (issues 3836, 3837) ────────────────────────────────
+     *
+     * One journey, Chromium, one worker: it turns `critical_in_client` on for
+     * its length, which the console-path journeys of the engine projects must
+     * not see. Both engine projects ignore it; ci-web-e2e.yml runs this
+     * project on the smoke leg AFTER the leg's own run, so nothing else plans
+     * on that stack then. No `dependencies` and no storage state: the journey
+     * signs itself in, and the `setup` states of the leg are already saved.
+     */
+    {
+      name: 'agent-approval',
+      use: {
+        ...devices['Desktop Chrome'],
+        ...JOURNEY_MOTION,
+        storageState: { cookies: [], origins: [] },
+        launchOptions: CHROMIUM_LAUNCH_OPTIONS,
+      },
+      testMatch: AGENT_APPROVAL_JOURNEY,
       workers: 1,
       fullyParallel: false,
     },

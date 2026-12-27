@@ -24,7 +24,7 @@ export const getStyles = (theme: Theme): {
     width: '100%',
     border: 'none',
     borderBottom: '1px solid',
-    borderBottomColor: theme.vars.palette.border.lines,
+    borderBottomColor: theme.vars.palette.role.border,
     padding: '0.5rem 0',
     fontSize: ({ typography }) => typography.headingMedium.fontSize,
     outline: 'none',
@@ -41,10 +41,10 @@ export const getStyles = (theme: Theme): {
     headerRight: {
       display: 'flex',
       alignItems: 'center',
-      gap: '0.5rem',
+      gap: 1,
     },
     content: {
-      padding: '1.5rem',
+      padding: 3,
       display: 'flex',
       justifyContent: 'center',
       alignItems: 'flex-start',
@@ -68,7 +68,7 @@ export const getStyles = (theme: Theme): {
       display: 'flex',
       flexDirection: 'row',
       alignItems: 'flex-end',
-      gap: '1rem',
+      gap: 2,
       width: '17.875rem',
     },
     measureField: {
@@ -79,7 +79,7 @@ export const getStyles = (theme: Theme): {
       paddingTop: '0.125rem',
     },
     loadingIndicator: {
-      marginLeft: '0.5rem',
+      marginLeft: 1,
     },
     input: baseInput,
     // The open list is the browser's popup: inherited light text on its light
@@ -88,11 +88,11 @@ export const getStyles = (theme: Theme): {
       ...baseInput,
       cursor: 'pointer',
       appearance: 'auto',
-      color: theme.vars.palette.text.primary,
+      color: theme.vars.palette.role.textMuted,
       colorScheme: 'light',
       ...theme.applyStyles('dark', { colorScheme: 'dark' }),
       '& option': {
-        color: theme.vars.palette.text.primary,
+        color: theme.vars.palette.role.textMuted,
         backgroundColor: theme.vars.palette.background.paper,
       },
     },
@@ -102,7 +102,7 @@ export const getStyles = (theme: Theme): {
       textAlign: 'center',
     },
     helperText: {
-      marginTop: '0.25rem',
+      marginTop: 0.5,
       fontSize: ({ typography }) => typography.bodySmall.fontSize,
     },
   };

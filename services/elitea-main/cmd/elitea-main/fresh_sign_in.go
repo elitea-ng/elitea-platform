@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -12,6 +13,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	v2auth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/authcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/freshauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 )
@@ -109,4 +112,19 @@ func startFreshSignInHousekeeping(
 		}
 		return routines.OutcomeOK, nil
 	})
+}
+
+// freshSessionsOf answers the browser sessions a request presents, for the
+// approval page of a critical plan: the single sign-on session cookie and, when
+// the Form plane serves, its own.
+func freshSessionsOf(graph *authcomposition.FormGraph) func(*http.Request) []string {
+	return func(r *http.Request) []string {
+		presented := freshauth.PresentedSessions(r, browsersession.CookieName)
+		if graph != nil {
+			if sessions := graph.FormSessions(); sessions != nil {
+				presented = append(presented, sessions.PresentedSessions(r)...)
+			}
+		}
+		return presented
+	}
 }

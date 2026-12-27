@@ -29,6 +29,7 @@ import (
 	v2budgets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/budgets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/freshauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 )
@@ -134,8 +135,10 @@ func mountAdminMCP(
 		onboardDeps := adminmcp.OnboardDeps{Runner: runner, Facts: facts, Routes: caller, Budgets: budgetDeps.Budgets, Writes: writes}
 		accessDeps := adminmcp.AccessDeps{Runner: runner, Facts: facts, Routes: caller, Writes: writes}
 		providerDeps := adminmcp.ProviderDeps{Runner: runner, Facts: facts, Routes: caller, Writes: writes}
+		ssoDeps := adminmcp.SSODeps{Runner: runner, Facts: facts, Routes: caller, Writes: writes}
 		allKinds := append(adminmcp.BudgetKinds(budgetDeps), adminmcp.OnboardKinds(onboardDeps)...)
 		allKinds = append(append(allKinds, adminmcp.AccessKinds(accessDeps)...), adminmcp.ProviderKinds(providerDeps)...)
+		allKinds = append(allKinds, adminmcp.SSOKinds(ssoDeps)...)
 		kinds, err := plans.NewKinds(allKinds...)
 		if err != nil {
 			panic(err) // the kinds are constants of this binary
@@ -150,7 +153,7 @@ func mountAdminMCP(
 			panic(err) // the dependencies are those of this function
 		}
 		budgetDeps.Plans = planStore
-		onboardDeps.Plans, accessDeps.Plans, providerDeps.Plans = planStore, planStore, planStore
+		onboardDeps.Plans, accessDeps.Plans, providerDeps.Plans, ssoDeps.Plans = planStore, planStore, planStore, planStore
 		verbTools = append(adminmcp.PlanVerbTools(adminmcp.PlanDeps{
 			Runner: runner, Plans: planStore, Writes: writes, Elicitations: elicitation.Store{Pool: cfg.Pool},
 		}),
@@ -158,6 +161,7 @@ func mountAdminMCP(
 		verbTools = append(verbTools, adminmcp.OnboardTools(onboardDeps)...)
 		verbTools = append(verbTools, adminmcp.AccessTools(accessDeps)...)
 		verbTools = append(verbTools, adminmcp.ProviderTools(providerDeps)...)
+		verbTools = append(verbTools, adminmcp.SSOTools(ssoDeps)...)
 	}
 	tools, err := adminmcp.NewTools(append(append(adminmcp.HandTools(adminmcp.HandDeps{
 		Runner: runner,
@@ -215,11 +219,18 @@ func mountAdminMCP(
 // adminPlanPages is the handler of the plan pages over the store of the MCP
 // endpoint: one store, so the page and the agent decide on the same plan. A
 // deployment with no endpoint has no plans, and the routes answer 503.
-func adminPlanPages(store *plans.Service, resolver auth.PermissionResolver) *adminplans.Handler {
+func adminPlanPages(
+	store *plans.Service, resolver auth.PermissionResolver, fresh *freshauth.Service, sessions func(*http.Request) []string,
+) *adminplans.Handler {
 	if store == nil {
 		return adminplans.New(nil, resolver)
 	}
-	return adminplans.New(store, resolver)
+	handler := adminplans.New(store, resolver)
+	if fresh != nil && sessions != nil {
+		// The approval of a critical plan: the person signs in again on the page.
+		handler.WithApproval(adminplans.Approval{Store: store, Fresh: fresh, Sessions: sessions})
+	}
+	return handler
 }
 
 // brandProductName is the product name of the deployment's brand, for the text

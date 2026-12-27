@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -33,8 +34,10 @@ import (
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminmcp"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/identityproviders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
 )
 
 var errRouteNotDeclared = errors.New("admin mcp: the route is not one that a write tool declares")
@@ -241,6 +244,44 @@ SELECT state, updated_at, target_kind, target, toolkit_type, platform_wide, proj
 	}
 	state.Changed = changed.UTC().Format(time.RFC3339Nano)
 	return state, err == nil, err
+}
+
+// IdentityProviders are the stored identity providers. No secret is read: the row
+// holds the name of a sealed value, not the value.
+func (f planFacts) IdentityProviders(ctx context.Context) ([]identityproviders.Provider, error) {
+	return identityproviders.NewStore(f.pool).List(ctx)
+}
+
+// GroupBinding is the stored binding of a group name. The members of the group
+// are not read: a push changes them all the time and no step depends on them.
+func (f planFacts) GroupBinding(ctx context.Context, name string) (scimdirectory.Group, bool, error) {
+	var group scimdirectory.Group
+	err := f.pool.QueryRow(ctx, `
+SELECT binding.id, binding.display_name,
+       COALESCE(binding.project_id, '00000000-0000-0000-0000-000000000000'::uuid), binding.role_name, binding.mode,
+       COALESCE(project.name, '')
+  FROM elitea_auth.scim_group_bindings AS binding
+  LEFT JOIN centry.project AS project ON project.id = binding.project_id
+ WHERE lower(binding.display_name) = lower($1)`, name).Scan(
+		&group.ID, &group.DisplayName, &group.ProjectID, &group.RoleName, &group.Mode, &group.ProjectName)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return scimdirectory.Group{}, false, nil
+	}
+	return group, err == nil, err
+}
+
+func (f planFacts) ProjectRoleNames(ctx context.Context, project objectids.ProjectID) ([]string, error) {
+	return scimdirectory.NewStore(f.pool).ProjectRoleNames(ctx, project)
+}
+
+func (f planFacts) BindableAdministrationRole(ctx context.Context, name string) (bool, error) {
+	options, err := scimdirectory.AdministrationRoleOptions(ctx, f.pool)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(options, func(option scimdirectory.AdministrationRoleOption) bool {
+		return option.Name == name && option.Bindable
+	}), nil
 }
 
 func (f planFacts) schema() (string, error) {

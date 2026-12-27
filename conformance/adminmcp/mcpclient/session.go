@@ -28,10 +28,15 @@ type Session struct {
 	// DeviceID is the session's id in the person's device list.
 	DeviceID string
 	// Scopes are what the person granted.
-	Scopes  []string
-	access  string
-	refresh string
-	nextID  int
+	Scopes []string
+	// Capabilities are what the client declares of itself: in every request
+	// of 2026-07-28 and in `initialize` of 2025-06-18. The default declares
+	// nothing, so the endpoint answers every person step with the console
+	// link; a client that shows forms or opens pages says so here.
+	Capabilities map[string]any
+	access       string
+	refresh      string
+	nextID       int
 	// Found is the discovery the session was made from.
 	Found Discovery
 }

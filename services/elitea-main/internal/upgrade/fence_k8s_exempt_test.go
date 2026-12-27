@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -256,4 +257,51 @@ func TestKubeStopsADeploymentOfOurOwnChartThatIsNoLongerRendered(t *testing.T) {
 	require.NoError(t, fe.Stop(ctx, env, WaveOne))
 	require.NoError(t, fe.Stop(ctx, env, WaveTwo))
 	require.Equal(t, 0, f.replicas("elitea-retired"))
+}
+
+// Every part of the platform chart names itself in the helm.sh/chart label. A
+// name that is missing in ownCharts makes the job refuse an upgrade that also
+// switches that part off, as if it belonged to somebody else.
+func TestOwnChartsHoldsEveryLabelOfThePlatformChart(t *testing.T) {
+	var (
+		included = regexp.MustCompile(`include "([a-z-]+)\.name"`)
+		literal  = regexp.MustCompile(`printf "%s-%s" "([a-z-]+)"`)
+		provider = regexp.MustCompile(`"elitea\.provider\.labels" \(dict "ctx" \. "provider" "([a-z]+)"\)`)
+		names    = map[string]string{}
+	)
+	root := filepath.Join("..", "..", "..", "..", "deploy", "helm", "elitea", "templates")
+	require.NoError(t, filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || filepath.Ext(path) != ".tpl" {
+			return err
+		}
+		text, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		for _, match := range provider.FindAllStringSubmatch(string(text), -1) {
+			names["elitea-"+match[1]] = path
+		}
+		for line := range strings.Lines(string(text)) {
+			if !strings.Contains(line, "helm.sh/chart:") {
+				continue
+			}
+			switch {
+			case strings.Contains(line, `include "elitea.provider.name"`):
+				// Its values are the providers found above.
+			case included.MatchString(line):
+				names[included.FindStringSubmatch(line)[1]] = path
+			case literal.MatchString(line):
+				names[literal.FindStringSubmatch(line)[1]] = path
+			case strings.Contains(line, "Chart.Name"):
+				names["elitea"] = path
+			default:
+				t.Errorf("%s: this test cannot read the chart name of %q", path, strings.TrimSpace(line))
+			}
+		}
+		return nil
+	}))
+	require.GreaterOrEqual(t, len(names), 11, "found only %v", names)
+	for name, path := range names {
+		require.True(t, ownCharts[name], "%s labels a workload with the chart %q, which ownCharts does not hold", path, name)
+	}
 }

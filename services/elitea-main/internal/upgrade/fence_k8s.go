@@ -204,6 +204,7 @@ var ownCharts = map[string]bool{
 	"nats": true, "qdrant": true, "keda": true, "prometheus-adapter": true,
 	"elitea-main": true, "elitea-web": true, "elitea-scheduler": true, "elitea-llm-gateway": true,
 	"otel-collector": true, "nats-bootstrap": true,
+	"elitea-deepwiki": true, "elitea-inventory": true, "elitea-worker-python": true, "elitea-pgbouncer": true,
 }
 
 var chartVersion = regexp.MustCompile(`^(.+?)-v?\d+\.\d+`)

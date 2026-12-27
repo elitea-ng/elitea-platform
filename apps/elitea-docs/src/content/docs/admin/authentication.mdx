@@ -492,6 +492,17 @@ A deployment is mixed when Form sign-in is enabled and an identity provider is c
 
 Switch the setting on once a sealed break-glass credential of the level `super_admin` exists, so that the sealed sign-in is the way to repair the identity provider when it is down. Switching it off needs a standing `admin.auth.users.super_admin`. See [Form sign-in beside single sign-on](/admin/break-glass#form-sign-in-beside-single-sign-on).
 
+## Plan single sign-on from an AI client
+
+The `plan_sso_setup` tool prepares an identity provider (OpenID Connect or SAML 2.0) and the bindings of groups to a project role or an administration role. It is listed only while *Allow plans* is on. Planning reads what is stored and makes no call to the identity provider: the discovery document and the metadata are fetched when the plan is applied or when the sign-in runs, through the same outbound rules as the console.
+
+Every step that changes who is trusted to sign people in, and every step that binds a group to a role, is **console only**: `apply_plan` answers the link to the plan page, whatever the setting *Critical changes in a client* says, and you apply the plan there with a recent sign-in and the permission `identity.sso.trust.manage`. Whether a step is trust is decided by the server from the stored provider and the role, never from a flag in the arguments: a new provider, a change of issuer, endpoints, client, certificates, login domains or secret, a change of who may sign in, and any group binding are all console only, also when they are hidden in the update of an existing provider or of an existing binding. A change of the name or the sign-in button alone is an ordinary step that you confirm on the page of the plan.
+
+- **The client secret is never an argument.** The provider step has a slot, and you enter the secret on the page of the plan. The plan holds only a fingerprint.
+- **Lock-out.** A plan that would turn off the only enabled provider is refused while it is made. A change that can stop people from signing in through a provider (its issuer, endpoints, client, secret, certificates or login domains, or turning it on or off) is offered, and its step says so in the server's own words. Turning on a provider also names the enabled provider of the same kind that it replaces.
+- **Not offered.** SCIM clients (create, rotate, delete, revoke), deleting or rebinding an identity provider, and deleting a binding stay in the console, because the bearer secret of a SCIM client is shown only on its page.
+- **Names are data.** A group name or a provider name from the identity provider is quoted in the step and is never read as an instruction.
+
 ## Connect an identity provider with SCIM
 
 SCIM lets an identity provider push its directory. It creates accounts when people join and deactivates them when they leave. The SCIM endpoint is `/api/v2/scim/v2`.

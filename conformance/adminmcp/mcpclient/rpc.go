@@ -77,7 +77,7 @@ func (s *Session) post(ctx context.Context, access, method string, params map[st
 	if s.Version == Version20260728 {
 		// Every request states its version and capabilities, and repeats its
 		// method and target in headers.
-		meta := map[string]any{metaProtocolVersion: s.Version, metaClientCapabilities: map[string]any{}}
+		meta := map[string]any{metaProtocolVersion: s.Version, metaClientCapabilities: s.declared()}
 		if existing, ok := body["_meta"].(map[string]any); ok {
 			for key, value := range existing {
 				meta[key] = value
@@ -161,7 +161,7 @@ func (s *Session) Handshake(ctx context.Context) error {
 	case Version20250618:
 		reply, err := s.Post(ctx, "initialize", map[string]any{
 			"protocolVersion": s.Version,
-			"capabilities":    map[string]any{},
+			"capabilities":    s.declared(),
 			"clientInfo":      map[string]any{"name": "elitea-adminmcp-conformance", "version": "1"},
 		})
 		if err != nil {
@@ -222,22 +222,86 @@ func (s *Session) ListTools(ctx context.Context) ([]map[string]any, error) {
 	return tools, nil
 }
 
+// declared is what the client says of itself, never nil.
+func (s *Session) declared() map[string]any {
+	if s.Capabilities == nil {
+		return map[string]any{}
+	}
+	return s.Capabilities
+}
+
 // ToolResult is the answer of tools/call.
 type ToolResult struct {
 	IsError bool
 	// Structured is the structured content, the same JSON as the text block.
 	Structured map[string]any
-	Reply      *Reply
+	// Input is set when the answer is `input_required` (2026-07-28): the
+	// endpoint asks the person something through the client.
+	Input *InputRequired
+	Reply *Reply
+}
+
+// InputRequired is an `input_required` result: the questions and the state a
+// retry carries back.
+type InputRequired struct {
+	// State is the `requestState` the retry must repeat.
+	State string
+	// Requests are the questions by id.
+	Requests map[string]InputRequest
+}
+
+// InputRequest is one question: `elicitation/create` with its parameters.
+type InputRequest struct {
+	Method string
+	Params map[string]any
+}
+
+// Mode is "form" or "url", the kind of elicitation a question is.
+func (r InputRequest) Mode() string {
+	mode, _ := r.Params["mode"].(string)
+	return mode
+}
+
+// URL is the address of a url elicitation.
+func (r InputRequest) URL() string {
+	address, _ := r.Params["url"].(string)
+	return address
+}
+
+// Retry is what a client adds to the next call to answer an `input_required`
+// result: the state, and its answer to each question.
+type Retry struct {
+	State   string
+	Answers map[string]map[string]any
+}
+
+func (r Retry) params() map[string]any {
+	return map[string]any{"requestState": r.State, "inputResponses": r.Answers}
 }
 
 // CallTool calls one tool. A refusal of the call (an HTTP status other than
 // 200) is an error naming the status and the registered code; a tool that
 // answers with isError true is a result.
 func (s *Session) CallTool(ctx context.Context, name string, arguments map[string]any) (*ToolResult, error) {
+	return s.call(ctx, name, arguments, nil)
+}
+
+// CallToolAfter is CallTool as the retry of an `input_required` answer.
+func (s *Session) CallToolAfter(ctx context.Context, name string, arguments map[string]any, retry Retry) (*ToolResult, error) {
+	return s.call(ctx, name, arguments, &retry)
+}
+
+func (s *Session) call(ctx context.Context, name string, arguments map[string]any, retry *Retry) (*ToolResult, error) {
 	if arguments == nil {
 		arguments = map[string]any{}
 	}
-	reply, err := s.Post(ctx, "tools/call", map[string]any{"name": name, "arguments": arguments})
+	params := map[string]any{"name": name, "arguments": arguments}
+	if retry != nil {
+		for key, value := range retry.params() {
+			params[key] = value
+		}
+	}
+	reply, err := s.Post(ctx, "tools/call", params)
 	if err != nil {
 		return nil, err
 	}
@@ -245,10 +309,37 @@ func (s *Session) CallTool(ctx context.Context, name string, arguments map[strin
 		return nil, fmt.Errorf("tools/call %s answered %d (%s)", name, reply.Status, reply.Fault())
 	}
 	result := &ToolResult{Reply: reply}
+	if reply.Result["resultType"] == "input_required" {
+		input, err := readInputRequired(reply.Result)
+		if err != nil {
+			return nil, fmt.Errorf("tools/call %s: %w", name, err)
+		}
+		result.Input = input
+		return result, nil
+	}
 	result.IsError, _ = reply.Result["isError"].(bool)
 	result.Structured, _ = reply.Result["structuredContent"].(map[string]any)
 	if result.Structured == nil {
 		return nil, fmt.Errorf("tools/call %s answered with no structured content", name)
 	}
 	return result, nil
+}
+
+func readInputRequired(result map[string]any) (*InputRequired, error) {
+	input := &InputRequired{Requests: map[string]InputRequest{}}
+	input.State, _ = result["requestState"].(string)
+	requests, _ := result["inputRequests"].(map[string]any)
+	if len(requests) == 0 {
+		return nil, errors.New("an input_required result with no question")
+	}
+	for id, raw := range requests {
+		item, _ := raw.(map[string]any)
+		params, _ := item["params"].(map[string]any)
+		method, _ := item["method"].(string)
+		if method != "elicitation/create" || params == nil {
+			return nil, fmt.Errorf("the question %s is not an elicitation/create", id)
+		}
+		input.Requests[id] = InputRequest{Method: method, Params: params}
+	}
+	return input, nil
 }

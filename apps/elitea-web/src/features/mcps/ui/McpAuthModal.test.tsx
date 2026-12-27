@@ -15,7 +15,8 @@ import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
-import { renderWithTheme as renderWithThemeImpl } from '@/shared/ui/lib/testTheme';
+import { renderWithTheme as renderWithThemeImpl, spacingStep } from '@/shared/ui/lib/testTheme';
+import { rulesOf } from '@/test/rulesOf';
 
 import { server } from '../../../test/setup';
 import { getSavedCredentials } from '../lib/storage';
@@ -299,7 +300,7 @@ describe('McpAuthModal', () => {
     await waitFor(() => expect(popup.location.href).toContain('https://as.example.com/authorize?'));
     deliverAuthResult({ code: 'real-auth-code' }, stateFromPopupUrl(popup));
 
-    expect(await screen.findByText(/Authorization successful/i)).toBeInTheDocument();
+    expect(getComputedStyle(await screen.findByText(/Authorization successful/i)).marginTop).toBe(spacingStep(2));
     expect(exchangeBody).toMatchObject({ code: 'real-auth-code', client_id: 'dcr-client' });
   });
 
@@ -315,7 +316,7 @@ describe('McpAuthModal', () => {
     await waitFor(() => expect(popup.location.href).toContain('https://as.example.com/authorize?'));
     deliverAuthResult({ error: 'Authorization cancelled by user' }, stateFromPopupUrl(popup));
 
-    expect(await screen.findByText('Authorization cancelled by user')).toBeInTheDocument();
+    expect(getComputedStyle(await screen.findByText('Authorization cancelled by user')).marginTop).toBe(spacingStep(2));
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -422,5 +423,11 @@ describe('McpAuthModal', () => {
       />,
     );
     expect(screen.getByPlaceholderText('Enter OAuth scopes (space-separated)')).toHaveValue('issues:write');
+  });
+
+  it('keeps two steps under the description and paints the server line in the text role', () => {
+    renderWithTheme(<McpAuthModal {...baseProps()} />);
+    expect(getComputedStyle(screen.getByText(/requires OAuth authorization/)).marginBottom).toBe(spacingStep(2));
+    expect(rulesOf(screen.getByText('Server:'))).toContain('color: var(--el-palette-role-text)');
   });
 });

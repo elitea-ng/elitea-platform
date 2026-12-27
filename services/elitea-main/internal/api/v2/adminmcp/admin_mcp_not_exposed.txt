@@ -46,7 +46,7 @@ DELETE /api/v2/admin/gateway/governance/{id} | write_console | Deletes one gatew
 DELETE /api/v2/admin/gateway/models/{id} | write_console | Removes one model from the gateway catalogue; the provider plan only adds models, so a person removes one in the console
 DELETE /api/v2/admin/gateway/platform_models/{configID} | write_console | Removes a platform model entry (dangerous, since agents may still name it); the provider plan only adds models, so a person does it in the console
 DELETE /api/v2/admin/gateway/providers/{configID} | write_console | Deletes a global provider with its endpoint and credential slot (dangerous); the provider plan only adds one, so a person removes it in the console
-DELETE /api/v2/admin/identity_providers/administration/{key} | console_only | Removes a sign-in identity provider: a change of identity trust, marked console_only and sealed against elevation, so no plan applies it from a client
+DELETE /api/v2/admin/identity_providers/administration/{key} | console_only | Removes a sign-in identity provider: a change of identity trust, marked console_only and sealed against elevation, so no plan applies it from a client; plan_sso_setup does not offer a delete
 DELETE /api/v2/admin/mandate_attachments/index_schedules/{projectID}/{toolkitID}/{indexName} | write_console | Detaches a mandate from one index schedule of a project toolkit; mandates have no plan tool in the first set
 DELETE /api/v2/admin/mandate_attachments/pipeline_schedules/{projectID}/{versionID} | write_console | Detaches a mandate from the schedule of one pipeline version; mandates have no plan tool in the first set
 DELETE /api/v2/admin/mcp_prebuilt_servers/administration/{key} | write_console | Removes a pre-built MCP server from the catalogue of allowed servers; the toolkit access plan only allows servers, so a person removes one in the console
@@ -56,7 +56,7 @@ DELETE /api/v2/admin/native_devices/administration/{deviceID} | write_console | 
 DELETE /api/v2/admin/retention/policies/{dataClass}/projects/{projectID} | write_console | Removes a project's retention override; shortening retention is critical with token: never, so no client applies it
 DELETE /api/v2/admin/roles/{scope}/{mode} | role_matrix | Deletes a role definition: an edit of the role matrix, which no tool does in any phase
 DELETE /api/v2/admin/scim_clients/administration/{id} | console_only | Deletes a SCIM provisioning client, which changes who the deployment trusts to create accounts; identity trust is console_only
-DELETE /api/v2/admin/scim_group_bindings/administration/{id} | console_only | Removes the binding of an identity group to a role; group-to-role bindings are console_only, critical and refused under elevation
+DELETE /api/v2/admin/scim_group_bindings/administration/{id} | console_only | Removes the binding of an identity group to a role; group-to-role bindings are console_only, critical and refused under elevation, and plan_sso_setup does not offer a delete
 DELETE /api/v2/admin/security_signal_routes/{route_id} | write_console | Deletes a notification route of security signals, which can silence an alert path; refused under elevation and no tool changes signal routing
 DELETE /api/v2/admin/toolkit_types/administration/{type}/projects/{projectID} | write_console | Withdraws a toolkit type from one project; the toolkit access plan only grants, so a person withdraws in the console
 DELETE /api/v2/admin/users/administration/{projectID} | write_console | Removes a member from a project in administration mode; the onboarding plan only adds members, so a person removes one in the console
@@ -132,7 +132,7 @@ GET /api/v2/admin/retention/policies | read_pending | Lists the retention policy
 GET /api/v2/admin/roles/administration/{projectID} | no_contract_operation | The roles of one project in administration mode
 GET /api/v2/admin/roles/{mode}/{projectID} | no_contract_operation | The roles of one project through the mode route
 GET /api/v2/admin/scim_clients/administration | no_contract_operation | SCIM clients are identity trust, and a view must leave the credential prefix out
-GET /api/v2/admin/scim_group_bindings/administration | no_contract_operation | The group-to-role bindings are read with the identity setup tool, plan_sso_setup
+GET /api/v2/admin/scim_group_bindings/administration | no_contract_operation | The listing of the group-to-role bindings has no view yet; plan_sso_setup reads the stored binding of a group name itself while planning
 GET /api/v2/admin/scim_group_bindings/administration/administration_roles | no_contract_operation | It lists the administration roles a group may be bound to
 GET /api/v2/admin/scim_group_bindings/administration/project_roles/{projectID} | no_contract_operation | It lists the project roles a group may be bound to
 GET /api/v2/admin/security_signal_responses | read_pending | Lists the security signal responses that restrict a person; the security reads of the first catalogue cover signals and the audit trail, not responses
@@ -217,7 +217,7 @@ POST /api/v2/admin/gateway/governance | write_console | Creates a gateway govern
 POST /api/v2/admin/gateway/governance/validate-cel | write_console | Evaluates a draft expression of a governance rule and stores nothing; it belongs to editing a rule, which is a console task
 POST /api/v2/admin/gateway/providers/{configID}/models | write_console | Registers the models of one provider by listing them at the provider, which calls out; the provider plan adds models by name and never lists them, so a person does it in the console
 POST /api/v2/admin/gateway/providers/{configID}/revalidate | write_console | Revalidates a provider's credential against the provider, a credentialed probe that planning never makes
-POST /api/v2/admin/identity_providers/administration/{key}/rebind | console_only | Rebinds an identity provider key, a repair of identity trust: console_only, critical, sealed against elevation
+POST /api/v2/admin/identity_providers/administration/{key}/rebind | console_only | Rebinds an identity provider key, a repair of identity trust: console_only, critical, sealed against elevation; plan_sso_setup does not offer it
 POST /api/v2/admin/invites_bulk/administration | write_console | Adds many users to many projects with one role (dangerous, access-granting); the onboarding plan invites through the member route of each project, so the bulk form stays in the console
 POST /api/v2/admin/legal_holds | write_console | Places a legal hold, which freezes deletion of matching data; legal holds have no plan tool
 POST /api/v2/admin/legal_holds/{id}/release | write_console | Releases a legal hold, which lets held data be deleted; critical, token: never and refused under elevation
@@ -233,10 +233,9 @@ POST /api/v2/admin/modes/administration | console_only | Gives a person one more
 POST /api/v2/admin/permission_trimming/remove | write_console | Removes one unused permission from the people who hold it; permission removal has no plan tool, and the report that feeds it is not listed either
 POST /api/v2/admin/permissions/{scope}/{mode} | role_matrix | Adds a permission to a role: an edit of the role matrix, critical, console_only and refused under elevation
 POST /api/v2/admin/roles/{scope}/{mode} | role_matrix | Creates a role: an edit of the role matrix, console_only and refused under elevation
-POST /api/v2/admin/scim_clients/administration | console_only | Registers a SCIM provisioning client and returns its bearer secret: identity trust and a minted token, console_only and sealed against elevation
+POST /api/v2/admin/scim_clients/administration | console_only | Registers a SCIM provisioning client and returns its bearer secret: identity trust and a minted token, console_only and sealed against elevation; plan_sso_setup does not offer it, because the secret is shown only by the console page and a step has no safe place to show it
 POST /api/v2/admin/scim_clients/administration/{id}/revoke | write_console | Revokes a SCIM client's token (dangerous); the way back is a new client, which only the console can create
-POST /api/v2/admin/scim_clients/administration/{id}/rotate | token_scopes | Rotates a SCIM client's bearer secret, which mints a new token; minting tokens is never a tool, and the entry is console_only
-POST /api/v2/admin/scim_group_bindings/administration | console_only | Binds an identity group to a role: a binding to an administration role is console_only, critical and refused under elevation
+POST /api/v2/admin/scim_clients/administration/{id}/rotate | token_scopes | Rotates a SCIM client's bearer secret, which mints a new token; minting tokens is never a tool, the entry is console_only, and plan_sso_setup does not offer a rotation
 POST /api/v2/admin/security_signal_responses/{response_id}:end | write_console | Ends a security signal response early, which lifts a restriction placed on a person; flagged for the elevation review and no tool does it
 POST /api/v2/admin/security_signal_routes | write_console | Creates a security signal notification route to an outside recipient; refused under elevation and no tool changes signal routing
 POST /api/v2/admin/security_signal_rules/{rule_id}/reset | write_console | Resets one security signal rule to its code defaults; tuning detection is a console task
@@ -261,7 +260,6 @@ PUT /api/v2/admin/gateway/governance/{id} | write_console | Changes one gateway 
 PUT /api/v2/admin/gateway/metered-prices | write_console | Sets the metered prices of models; the provider plan sets prices through the model price route, so this one stays in the console
 PUT /api/v2/admin/gateway/platform_models/{configID} | write_console | Changes a platform model entry; the provider plan only adds models, so a person changes one in the console
 PUT /api/v2/admin/gateway/providers/{configID} | write_console | Changes a provider's route (critical, token: never) or its settings; the provider plan only creates, and the critical part needs the console either way
-PUT /api/v2/admin/identity_providers/administration/{key} | console_only | Changes an identity provider: its trust values and its disable switch are console_only and critical, its settings are flagged for review
 PUT /api/v2/admin/maintenance/{mode} | write_console | Sets the maintenance window, which shuts people out of the platform; a platform operation with no plan tool
 PUT /api/v2/admin/mandate_attachments/index_schedules/{projectID}/{toolkitID}/{indexName} | write_console | Attaches a mandate to one index schedule of a project toolkit; mandates have no plan tool
 PUT /api/v2/admin/mandate_attachments/pipeline_schedules/{projectID}/{versionID} | write_console | Attaches a mandate to the schedule of one pipeline version; mandates have no plan tool
@@ -277,7 +275,6 @@ PUT /api/v2/admin/project_suspend/{mode}/{projectID} | write_console | Suspends 
 PUT /api/v2/admin/retention/policies/{dataClass} | write_console | Sets the retention of a data class; shortening it is critical with token: never, so the route is not reachable by a token for that case
 PUT /api/v2/admin/retention/policies/{dataClass}/projects/{projectID} | write_console | Sets a project's retention override; shortening it is critical with token: never
 PUT /api/v2/admin/roles/{scope}/{mode} | role_matrix | Edits a role definition: an edit of the role matrix, console_only
-PUT /api/v2/admin/scim_group_bindings/administration/{id} | console_only | Changes the role a group is bound to: group-to-role bindings are console_only, critical and refused under elevation
 PUT /api/v2/admin/security_signal_routes/{route_id} | write_console | Replaces one security signal notification route, which can redirect alerts to an outside recipient; refused under elevation
 PUT /api/v2/admin/security_signal_rules/{rule_id} | write_console | Tunes one security signal rule, which can weaken detection; refused under elevation
 PUT /api/v2/admin/security_signals/{signal_id}/review | write_console | Sets the triage state of one security signal; the review decision stays with a person and is flagged for the elevation review

@@ -132,12 +132,12 @@ const tourCompleteCardStyles = (): Record<string, SxProps<Theme>> => ({
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'stretch',
-    gap: '0.75rem',
+    gap: 1.5,
     width: '100%',
-    paddingTop: '0.25rem',
+    paddingTop: 0.5,
   },
   keepExploringLabel: (theme) => ({
-    color: (theme.vars.palette.text.secondary as string | undefined) ?? undefined,
+    color: (theme.vars.palette.role.text as string | undefined) ?? undefined,
     textAlign: 'center',
   }),
   keepExploringList: {
@@ -156,7 +156,7 @@ const tourCompleteCardStyles = (): Record<string, SxProps<Theme>> => ({
   footer: {
     display: 'flex',
     justifyContent: 'center',
-    paddingTop: '0.75rem',
+    paddingTop: 1.5,
     width: '100%',
   },
 }) as Record<string, SxProps<Theme>>;
