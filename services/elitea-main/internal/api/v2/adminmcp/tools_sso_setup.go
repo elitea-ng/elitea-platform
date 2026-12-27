@@ -441,7 +441,7 @@ func (d SSODeps) providerChangeOf(ctx context.Context, params ssoParams) (provid
 			break
 		}
 	}
-	change.risk, change.replaces = ssoRisk(change)
+	change.risk, change.replaces = ssoRisk(change, params.KeySlot)
 	return change, nil
 }
 
@@ -462,7 +462,7 @@ var signInFields = []string{
 
 // ssoRisk says whether the change can stop people from signing in, and which
 // enabled provider of the same kind turning this one on replaces.
-func ssoRisk(change providerChange) (risk bool, replaces string) {
+func ssoRisk(change providerChange, secret bool) (risk bool, replaces string) {
 	if !change.found {
 		if change.merged.Enabled {
 			return true, change.otherOfKind
@@ -478,7 +478,7 @@ func ssoRisk(change providerChange) (risk bool, replaces string) {
 	if !change.merged.Enabled {
 		return false, ""
 	}
-	for _, field := range changedFields(change) {
+	for _, field := range changedFieldsOrSecret(change, secret) {
 		if slices.Contains(signInFields, field) {
 			return true, ""
 		}
