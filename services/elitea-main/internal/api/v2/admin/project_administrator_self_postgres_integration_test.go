@@ -78,7 +78,7 @@ func TestAProjectAdministratorCannotAddItselfThroughTheBulkInvite(t *testing.T) 
 	env := newEscalationEnvironment(t)
 	self := withProjectAdministrator(t, env)
 	router, recorded := audited(env.as(escalationProjectAdministrator))
-	const path = "/b/admin/invites_bulk/console"
+	const path = "/b/console/invites_bulk/console"
 
 	expectRefusal(t, adminDo(t, router, http.MethodPost, path, map[string]any{
 		"users": []objectids.UserID{self}, "projects": projectsOf(2), "role": "admin",
@@ -112,7 +112,7 @@ SELECT $2::uuid, $1, id FROM public.auth_core__project_role WHERE project_id = $
 		t.Fatal(err)
 	}
 	router := env.as(escalationProjectAdministrator)
-	const path = "/p/admin/user_project_permissions/console"
+	const path = "/p/console/user_project_permissions/console"
 
 	expectRefusal(t, adminDo(t, router, http.MethodPut, path,
 		map[string]any{"viewer": []string{"models.gamma.delete", "models.beta.edit"}}), adminaccess.CodeSelfEscalation)

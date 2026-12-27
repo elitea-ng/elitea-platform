@@ -327,6 +327,12 @@ The table lists every action whose value is not `allow`, reads included (reading
 
 | Action | Route | Under an elevation |
 |---|---|---|
+| `-` | `DELETE /api/v2/configurations/configuration/{mode}/{projectID}/{configID}` | allowed and flagged (`flag`) |
+| `-` | `PUT /api/v2/configurations/configuration/{mode}/{projectID}/{configID}` | allowed and flagged (`flag`) |
+| `-` | `DELETE /api/v2/configurations/configuration/{projectID}/{configID}` | allowed and flagged (`flag`) |
+| `-` | `PUT /api/v2/configurations/configuration/{projectID}/{configID}` | allowed and flagged (`flag`) |
+| `-` | `POST /api/v2/configurations/configurations/{mode}/{projectID}` | allowed and flagged (`flag`) |
+| `-` | `POST /api/v2/configurations/configurations/{projectID}` | allowed and flagged (`flag`) |
 | `-` | `POST /api/v2/console/access/elevations` | refused (`deny`) |
 | `-` | `POST /api/v2/console/access/elevations/{elevationID}/acknowledge` | refused (`deny`) |
 | `-` | `POST /api/v2/console/access/elevations/{elevationID}/approve` | refused (`deny`) |
@@ -412,12 +418,6 @@ The table lists every action whose value is not `allow`, reads included (reading
 | `-` | `POST /api/v2/console/users/{mode}/{projectID}` | allowed and flagged (`flag`) |
 | `-` | `PUT /api/v2/console/users/{mode}/{projectID}` | allowed and flagged (`flag`) |
 | `-` | `PUT /api/v2/console/web-providers/{provider}` | allowed and flagged (`flag`) |
-| `-` | `DELETE /api/v2/configurations/configuration/{mode}/{projectID}/{configID}` | allowed and flagged (`flag`) |
-| `-` | `PUT /api/v2/configurations/configuration/{mode}/{projectID}/{configID}` | allowed and flagged (`flag`) |
-| `-` | `DELETE /api/v2/configurations/configuration/{projectID}/{configID}` | allowed and flagged (`flag`) |
-| `-` | `PUT /api/v2/configurations/configuration/{projectID}/{configID}` | allowed and flagged (`flag`) |
-| `-` | `POST /api/v2/configurations/configurations/{mode}/{projectID}` | allowed and flagged (`flag`) |
-| `-` | `POST /api/v2/configurations/configurations/{projectID}` | allowed and flagged (`flag`) |
 
 {/* elevation-table:end */}
 

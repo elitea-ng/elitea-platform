@@ -69,7 +69,7 @@ func roleExists(t *testing.T, pool *pgxpool.Pool, name string) bool {
 	return exists
 }
 
-const centralRoles = "/r/admin/roles/console/console"
+const centralRoles = "/r/console/roles/console/console"
 
 func TestABuiltInRoleCannotBeRenamed(t *testing.T) {
 	env := newEscalationEnvironment(t)

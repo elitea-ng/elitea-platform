@@ -114,7 +114,7 @@ func TestTheRouteCallerRefusesARouteNoToolDeclares(t *testing.T) {
 // Onboarding: the project, then its members, by the console's own routes.
 func TestOnboardRoutesCreateAProjectAndAddMembersAsThePerson(t *testing.T) {
 	e := newWritesE2E(t, permissionsOfDecls()...)
-	status, body := e.call(http.MethodPost, createProjectRoute(), map[string]string{"mode": "administration"}, map[string]string{"name": "e2e team"})
+	status, body := e.call(http.MethodPost, createProjectRoute(), map[string]string{"mode": consolemode.URLModeAdministration}, map[string]string{"name": "e2e team"})
 	if status != http.StatusCreated && status != http.StatusOK {
 		t.Fatalf("create: %d %s", status, body)
 	}

@@ -86,7 +86,7 @@ SELECT id, $1 FROM public.auth_core__role WHERE mode = 'administration' AND name
 	requireSignal(t, env.pool, securitysignal.TypeAdminRoleChanged, securitysignal.SeverityMedium)
 
 	// A bulk invite by a non-member: high (bulk).
-	expectStatus(t, adminDo(t, router, http.MethodPost, "/b/admin/invites_bulk/console",
+	expectStatus(t, adminDo(t, router, http.MethodPost, "/b/console/invites_bulk/console",
 		map[string]any{"users": []objectids.UserID{target}, "projects": projectsOf(2), "role": "viewer"}), http.StatusOK)
 	s := requireSignal(t, env.pool, securitysignal.TypeAdminMembershipGranted, securitysignal.SeverityHigh)
 	if s.ProjectID != projectOf(2) {
@@ -112,7 +112,7 @@ func TestAProvisionalGrantDerivesACriticalSignal(t *testing.T) {
 		t.Fatalf("labels %v name no elevation", s.Labels)
 	}
 
-	expectStatus(t, adminDo(t, router, http.MethodPost, "/b/admin/invites_bulk/console",
+	expectStatus(t, adminDo(t, router, http.MethodPost, "/b/console/invites_bulk/console",
 		map[string]any{"users": []objectids.UserID{plain}, "projects": projectsOf(2), "role": "editor"}), http.StatusOK)
 	requireSignal(t, env.pool, securitysignal.TypeAdminMembershipGranted, securitysignal.SeverityCritical)
 }

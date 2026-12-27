@@ -88,7 +88,7 @@ func TestAnElevatedRoleAssignmentIsProvisional(t *testing.T) {
 
 	// The modes route gives provisionally too.
 	other := env.ids[escalationUsersAdmin]
-	recorder = adminDo(t, router, http.MethodPost, "/o/admin/modes/console",
+	recorder = adminDo(t, router, http.MethodPost, "/o/console/modes/console",
 		map[string]any{"user_id": other, "mode": "administration", "role": "editor"})
 	expectStatus(t, recorder, http.StatusOK)
 	var modes struct {
@@ -131,7 +131,7 @@ func TestAnElevatedBulkInviteIsProvisional(t *testing.T) {
 	router := env.asSession(escalationAdmin, elevatedSessionRef)
 	plain := env.ids[escalationPlainTarget]
 
-	recorder := adminDo(t, router, http.MethodPost, "/b/admin/invites_bulk/console",
+	recorder := adminDo(t, router, http.MethodPost, "/b/console/invites_bulk/console",
 		map[string]any{"users": []objectids.UserID{plain}, "projects": projectsOf(2), "role": "editor"})
 	expectStatus(t, recorder, http.StatusOK)
 	var summary struct {

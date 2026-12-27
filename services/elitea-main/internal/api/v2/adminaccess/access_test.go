@@ -45,13 +45,13 @@ func TestSecurityAuditorReadsTheAdministratorsAndNotTheUserDirectory(t *testing.
 			t.Errorf("GET %s as security_auditor: %d, want the gate to admit it", pattern, status)
 		}
 	}
-	if status := send("/api/v2/console/auth_users/{mode}", map[string]string{"mode": "administration"}); status != http.StatusForbidden {
+	if status := send("/api/v2/console/auth_users/{mode}", map[string]string{"mode": consolemode.URLModeAdministration}); status != http.StatusForbidden {
 		t.Errorf("GET /api/v2/console/auth_users/console as security_auditor: %d, want 403", status)
 	}
 	// The control: the user directory admits its own name.
 	if status := adminsurface.Send(composed.Handler,
 		adminsurface.Route{Method: http.MethodGet, Pattern: "/api/v2/console/auth_users/{mode}"},
-		adminsurface.Variant{Params: map[string]string{"mode": "administration"}, OtherModes: []string{}},
+		adminsurface.Variant{Params: map[string]string{"mode": consolemode.URLModeAdministration}, OtherModes: []string{}},
 		opts, []string{registry.AdminAuthUsers}).Status; status == http.StatusForbidden {
 		t.Errorf("GET /api/v2/console/auth_users/console with admin.auth.users: 403")
 	}

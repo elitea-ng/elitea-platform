@@ -8,6 +8,7 @@ package middleware
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -69,7 +70,7 @@ func reasonRequestPath(entry adminaccess.Action) string {
 		name := match[1 : len(match)-1]
 		switch {
 		case name == "mode":
-			return "administration"
+			return consolemode.URLModeAdministration
 		case entry.Selector.In == adminaccess.SelectPath && name == entry.Selector.Field:
 			return entry.Selector.Value
 		}
