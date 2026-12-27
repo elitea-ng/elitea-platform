@@ -110,7 +110,7 @@ test('MCP reads: the sessions the client kept are in the drawers, its rows are i
   );
   await page.getByRole('button', { name: 'Apply', exact: true }).click();
   expect((await filtered).status()).toBe(200);
-  const rows = page.getByTestId('audit-span-row').filter({ hasText: 'Client: E2E Agent' });
+  const rows = page.getByTestId('audit-span-row').filter({ hasText: 'Client: e2e.admin.agent' });
   await expect(rows.first(), 'a row of the client in the trail').toBeVisible({ timeout: 20_000 });
   await expect(rows.filter({ hasText: 'Tool: whoami' }).first()).toBeVisible();
   // Every row of the filtered list names the client: a row of a person has no agent details.
