@@ -23,6 +23,7 @@
 import { useCallback, useMemo, useState } from 'react';
 
 import type { AdminReason } from './adminDangerousAction';
+import { justAgreedToLeave, UNSAVED_QUESTION } from './UnsavedChangesGuard';
 import { useAdminDeepLink } from './adminDeepLink';
 import { homeOf, isOwnPage, type SectionHome } from './configurationPlacement';
 import { codingClientsWidens } from './codingClientsSave';
@@ -190,13 +191,16 @@ function useAdminConfigSectionsPage(
 
   // Edits belong to the section they were made in. Carrying them across would
   // send another section's keys, which the server refuses as unknown.
-  const { reset } = one;
+  const { reset, isDirty } = one;
+  const shownId = activeSection?.id;
   const onSelectSection = useCallback(
     (sectionId: string) => {
+      // Another section (a click, or a jump from search) would drop the edits made here: ask first.
+      if (isDirty && sectionId !== shownId && !justAgreedToLeave() && !window.confirm(UNSAVED_QUESTION())) return;
       setSelectedId(sectionId);
       reset();
     },
-    [reset],
+    [reset, isDirty, shownId],
   );
 
   // A deep link (`#<section id>`) selects the section.

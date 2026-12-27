@@ -9,7 +9,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { ConfigurationSectionForm, fieldsWithGroupTitles } from './ConfigurationSectionForm';
-import { chosenOptions, choiceLabel, splitUnit } from './ConfigurationChoiceFields';
+import { ChoiceListField, chosenOptions, choiceLabel, splitUnit } from './ConfigurationChoiceFields';
 import type { AdminConfigField } from './api/adminConfigurationApi';
 import { widgetFor } from './configurationFields';
 
@@ -145,5 +145,34 @@ describe('group titles', () => {
     const six = [field('a', 'One'), field('b', 'One'), field('c', 'Two'), field('d', 'Two'), field('e', 'Two'), field('f', 'One')];
     expect(fieldsWithGroupTitles(six).map((entry) => entry.title)).toEqual(['One', undefined, 'Two', undefined, undefined, 'One']);
     expect(fieldsWithGroupTitles(six.slice(0, 5)).map((entry) => entry.title)).toEqual([undefined, undefined, undefined, undefined, undefined]);
+  });
+});
+
+describe('a stored entry the closed set no longer offers', () => {
+  const field = {
+    key: 'cats',
+    type: 'array',
+    title: 'Categories',
+    items: { type: 'string', enum: ['platform', 'payment'] },
+    enum_locked: { platform: 'Always on.' },
+  } as never;
+
+  it('is kept by a save and shown as a ticked entry the person can remove', async () => {
+    const changes: unknown[] = [];
+    render(
+      <ChoiceListField field={field} value={['platform', 'old_kind']} disabled={false} onChange={(_key, next) => changes.push(next)} />,
+    );
+    const old = screen.getByRole('checkbox', { name: 'old_kind' });
+    expect(old).toBeChecked();
+    expect(old).toHaveAccessibleDescription('Not offered any more');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Payment' }));
+    expect(changes.at(-1)).toEqual(['platform', 'payment', 'old_kind']);
+    await userEvent.click(old);
+    expect(changes.at(-1)).toEqual(['platform']);
+  });
+
+  it('gives the locked entry its reason as a description', () => {
+    render(<ChoiceListField field={field} value={[]} disabled={false} onChange={() => undefined} />);
+    expect(screen.getByRole('checkbox', { name: 'Platform' })).toHaveAccessibleDescription('Always on.');
   });
 });

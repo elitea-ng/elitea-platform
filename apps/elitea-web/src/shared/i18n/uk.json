@@ -11048,6 +11048,7 @@
   "pages.admin.configuration.form": "Налаштування розділу",
   "pages.admin.configuration.noneForYou": "Ваші ролі не відкривають жодного з цих налаштувань.",
   "pages.admin.configuration.unsaved": "У вас є незбережені зміни. Залишити сторінку й втратити їх?",
+  "pages.admin.configuration.choice.notOffered": "Більше не пропонується",
   "features.agentLifecycle.registry.ownerInvalid": "Це не ідентифікатор користувача. Вставте ідентифікатор зі сторінки «Користувачі» або залиште поле порожнім.",
   "pages.admin.identityProviders.error.rebind": "Не вдалося перепривʼязати облікові записи.",
   "pages.admin.identityProviders.rebind.action": "Перепривʼязати облікові записи",

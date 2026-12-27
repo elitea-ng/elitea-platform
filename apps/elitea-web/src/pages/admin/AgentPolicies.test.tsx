@@ -177,6 +177,26 @@ describe('the Agent rules page', () => {
     expect(screen.queryAllByRole('button', { name: /^(Save|Discard)/ })).toEqual([]);
   });
 
+  it('asks once before a tab change drops edits, and "stay" keeps the tab and both drafts', async () => {
+    serve(POLICIES);
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const view = await renderAdminRouteAt(<AdminAgentPolicies />, '/agent-policies');
+    for (const title of ['Run Caps', 'Delegation']) {
+      const field = await within(await screen.findByTestId(`admin-section-${title === 'Run Caps' ? 'run_caps' : 'delegation'}`)).findByLabelText(`${title} value`);
+      await userEvent.clear(field);
+      await userEvent.type(field, '9');
+    }
+    await userEvent.click(screen.getByRole('tab', { name: 'Approvals' }));
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(view.location().search).not.toContain('tab=approvals');
+    expect(screen.getByLabelText('Run Caps value')).toHaveValue(9);
+    expect(screen.getByLabelText('Delegation value')).toHaveValue(9);
+    ask.mockReturnValue(true);
+    await userEvent.click(screen.getByRole('tab', { name: 'Approvals' }));
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(await screen.findByRole('heading', { name: 'Approval Policy' })).toBeInTheDocument();
+  });
+
   it('saves one section at a time, with only its changed key', async () => {
     serve(POLICIES);
     await renderAdminRouteAt(<AdminAgentPolicies />, '/agent-policies');

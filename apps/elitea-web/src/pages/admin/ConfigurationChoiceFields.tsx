@@ -5,6 +5,8 @@
  * group of checkboxes, with the values the server locks checked and fixed; a
  * number is as wide as its digits, with its unit beside it.
  */
+import { useId } from 'react';
+
 import Box from '@mui/material/Box';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import FormGroup from '@mui/material/FormGroup';
@@ -13,6 +15,7 @@ import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 
+import { t } from '@/shared/i18n';
 import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 
 import type { AdminConfigField } from './api/adminConfigurationApi';
@@ -57,19 +60,26 @@ export function SelectField({ field, value, disabled, onChange }: ChoiceProps) {
   );
 }
 
-/** The options of a list drawn from a closed set, in the server's order, with the locked ones always in. */
+/** The stored entries the closed set no longer offers: they stay in the list until the person removes them. */
+function leftOver(field: AdminConfigField, value: unknown): string[] {
+  const offered = new Set(field.items?.enum ?? []);
+  return (Array.isArray(value) ? value : []).filter((entry): entry is string => typeof entry === 'string' && !offered.has(entry));
+}
+
+/** The options of a list drawn from a closed set, in the server's order, with the locked ones always in and the stored ones the set no longer offers kept. */
 export function chosenOptions(field: AdminConfigField, value: unknown, option: string, on: boolean): string[] {
   const held = new Set(Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : []);
   for (const locked of Object.keys(field.enum_locked ?? {})) held.add(locked);
   if (on) held.add(option);
   else held.delete(option);
   for (const locked of Object.keys(field.enum_locked ?? {})) held.add(locked);
-  return (field.items?.enum ?? []).filter((entry) => held.has(entry));
+  return [...(field.items?.enum ?? []).filter((entry) => held.has(entry)), ...[...held].filter((entry) => !(field.items?.enum ?? []).includes(entry))];
 }
 
 export function ChoiceListField({ field, value, disabled, onChange }: ChoiceProps) {
   const held = new Set(Array.isArray(value) ? value : []);
   const locked = field.enum_locked ?? {};
+  const idBase = useId();
   return (
     <Box component="fieldset" sx={{ border: 0, padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '0.375rem' }}>
       <Typography variant="headingSmall" component="legend">
@@ -83,6 +93,7 @@ export function ChoiceListField({ field, value, disabled, onChange }: ChoiceProp
       <FormGroup sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(12rem, 1fr))' }}>
         {(field.items?.enum ?? []).map((option) => {
           const reason = locked[option];
+          const reasonId = `${idBase}-${option}`;
           return (
             <Box key={option}>
               <FormControlLabel
@@ -91,6 +102,7 @@ export function ChoiceListField({ field, value, disabled, onChange }: ChoiceProp
                     size="small"
                     checked={held.has(option) || reason !== undefined}
                     disabled={disabled || reason !== undefined}
+                    slotProps={reason === undefined ? undefined : { input: { 'aria-describedby': reasonId } }}
                     onChange={(event) => {
                       onChange(field.key, chosenOptions(field, value, option, event.target.checked));
                     }}
@@ -99,13 +111,34 @@ export function ChoiceListField({ field, value, disabled, onChange }: ChoiceProp
                 label={choiceLabel(field, option)}
               />
               {reason === undefined ? null : (
-                <Typography variant="bodySmall" color="text.secondary" component="div" sx={{ paddingLeft: 4 }}>
+                <Typography id={reasonId} variant="bodySmall" color="text.secondary" component="div" sx={{ paddingLeft: 4 }}>
                   {reason}
                 </Typography>
               )}
             </Box>
           );
         })}
+        {leftOver(field, value).map((entry) => (
+          <Box key={entry}>
+            <FormControlLabel
+              control={
+                <BaseCheckbox
+                  size="small"
+                  checked
+                  disabled={disabled}
+                  slotProps={{ input: { 'aria-describedby': `${idBase}-gone-${entry}` } }}
+                  onChange={(event) => {
+                    onChange(field.key, chosenOptions(field, value, entry, event.target.checked));
+                  }}
+                />
+              }
+              label={entry}
+            />
+            <Typography id={`${idBase}-gone-${entry}`} variant="bodySmall" color="text.secondary" component="div" sx={{ paddingLeft: 4 }}>
+              {t('pages.admin.configuration.choice.notOffered', 'Not offered any more')}
+            </Typography>
+          </Box>
+        ))}
       </FormGroup>
     </Box>
   );

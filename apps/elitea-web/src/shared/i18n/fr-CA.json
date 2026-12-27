@@ -11045,6 +11045,7 @@
   "pages.admin.configuration.form": "Paramètres de la section",
   "pages.admin.configuration.noneForYou": "Vos rôles n’ouvrent aucun de ces paramètres.",
   "pages.admin.configuration.unsaved": "Vous avez des modifications non enregistrées. Quitter cette page et les perdre ?",
+  "pages.admin.configuration.choice.notOffered": "N’est plus proposé",
   "pages.admin.appRequests.projectCreatedLabel": "Projet créé :",
   "shared.ui.idText.copy": "Copier l’ID",
   "shared.ui.idText.copyAria": "Copier l’ID {{id}}",

@@ -11048,6 +11048,7 @@
   "pages.admin.configuration.form": "セクションの設定",
   "pages.admin.configuration.noneForYou": "あなたのロールでは、これらの設定をどれも開けません。",
   "pages.admin.configuration.unsaved": "保存していない変更があります。このページを離れると変更は失われます。離れますか？",
+  "pages.admin.configuration.choice.notOffered": "現在は選択肢にありません",
   "features.agentLifecycle.registry.ownerInvalid": "ユーザー ID ではありません。ユーザーページの ID を貼り付けるか、空のままにしてください。",
   "pages.admin.identityProviders.error.rebind": "アカウントを再紐付けできませんでした。",
   "pages.admin.identityProviders.rebind.action": "アカウントを再紐付け",

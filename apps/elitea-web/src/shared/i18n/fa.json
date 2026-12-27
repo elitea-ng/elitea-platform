@@ -11045,6 +11045,7 @@
   "pages.admin.configuration.form": "تنظیمات بخش",
   "pages.admin.configuration.noneForYou": "نقش‌های شما هیچ‌یک از این تنظیمات را باز نمی‌کنند.",
   "pages.admin.configuration.unsaved": "تغییرات ذخیره‌نشده دارید. از این صفحه خارج شوید و آن‌ها را از دست بدهید؟",
+  "pages.admin.configuration.choice.notOffered": "دیگر ارائه نمی‌شود",
   "pages.admin.appRequests.projectCreatedLabel": "پروژه ایجاد شد:",
   "shared.ui.idText.copy": "کپی شناسه",
   "shared.ui.idText.copyAria": "کپی شناسه {{id}}",

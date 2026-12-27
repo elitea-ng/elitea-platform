@@ -11045,6 +11045,7 @@
   "pages.admin.configuration.form": "Sectie-instellingen",
   "pages.admin.configuration.noneForYou": "Je rollen openen geen van deze instellingen.",
   "pages.admin.configuration.unsaved": "Je hebt wijzigingen die niet zijn opgeslagen. Deze pagina verlaten en ze kwijtraken?",
+  "pages.admin.configuration.choice.notOffered": "Wordt niet meer aangeboden",
   "pages.admin.appRequests.projectCreatedLabel": "Project gemaakt:",
   "shared.ui.idText.copy": "ID kopiëren",
   "shared.ui.idText.copyAria": "ID {{id}} kopiëren",

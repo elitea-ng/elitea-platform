@@ -11048,6 +11048,7 @@
   "pages.admin.configuration.form": "سیکشن کی ترتیبات",
   "pages.admin.configuration.noneForYou": "آپ کے کردار ان میں سے کوئی ترتیب نہیں کھولتے۔",
   "pages.admin.configuration.unsaved": "آپ کی کچھ تبدیلیاں محفوظ نہیں ہیں۔ یہ صفحہ چھوڑ کر انہیں کھو دیں؟",
+  "pages.admin.configuration.choice.notOffered": "اب پیش نہیں کیا جاتا",
   "features.agentLifecycle.registry.ownerInvalid": "صارف id نہیں۔ صارفین کے صفحے سے id چسپاں کریں، یا فیلڈ خالی چھوڑیں۔",
   "pages.admin.identityProviders.error.rebind": "اکاؤنٹس دوبارہ بائنڈ نہیں ہو سکے۔",
   "pages.admin.identityProviders.rebind.action": "اکاؤنٹس دوبارہ بائنڈ کریں",

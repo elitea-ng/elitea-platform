@@ -11045,6 +11045,7 @@
   "pages.admin.configuration.form": "הגדרות המקטע",
   "pages.admin.configuration.noneForYou": "התפקידים שלכם אינם פותחים אף אחת מההגדרות האלה.",
   "pages.admin.configuration.unsaved": "יש לכם שינויים שלא נשמרו. לעזוב את הדף ולאבד אותם?",
+  "pages.admin.configuration.choice.notOffered": "כבר לא מוצע",
   "pages.admin.appRequests.projectCreatedLabel": "הפרויקט נוצר:",
   "shared.ui.idText.copy": "העתקת מזהה",
   "shared.ui.idText.copyAria": "העתקת המזהה {{id}}",

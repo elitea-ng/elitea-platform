@@ -11048,6 +11048,7 @@
   "pages.admin.configuration.form": "Ustawienia sekcji",
   "pages.admin.configuration.noneForYou": "Twoje role nie otwierają żadnego z tych ustawień.",
   "pages.admin.configuration.unsaved": "Masz niezapisane zmiany. Opuścić tę stronę i je utracić?",
+  "pages.admin.configuration.choice.notOffered": "Już niedostępne",
   "features.agentLifecycle.registry.ownerInvalid": "To nie jest identyfikator użytkownika. Wklej identyfikator ze strony Użytkownicy albo zostaw pole puste.",
   "pages.admin.identityProviders.error.rebind": "Nie udało się ponownie powiązać kont.",
   "pages.admin.identityProviders.rebind.action": "Powiąż konta ponownie",

@@ -11045,6 +11045,7 @@
   "pages.admin.configuration.form": "Abschnittseinstellungen",
   "pages.admin.configuration.noneForYou": "Ihre Rollen öffnen keine dieser Einstellungen.",
   "pages.admin.configuration.unsaved": "Sie haben nicht gespeicherte Änderungen. Diese Seite verlassen und die Änderungen verlieren?",
+  "pages.admin.configuration.choice.notOffered": "Wird nicht mehr angeboten",
   "pages.admin.appRequests.projectCreatedLabel": "Projekt erstellt:",
   "shared.ui.idText.copy": "ID kopieren",
   "shared.ui.idText.copyAria": "ID {{id}} kopieren",

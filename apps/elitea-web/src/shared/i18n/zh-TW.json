@@ -11045,6 +11045,7 @@
   "pages.admin.configuration.form": "區段設定",
   "pages.admin.configuration.noneForYou": "您的角色無法開啟其中任何設定。",
   "pages.admin.configuration.unsaved": "您有尚未儲存的變更。要離開此頁面並捨棄這些變更嗎？",
+  "pages.admin.configuration.choice.notOffered": "已不再提供",
   "pages.admin.appRequests.projectCreatedLabel": "專案已建立：",
   "shared.ui.idText.copy": "複製 ID",
   "shared.ui.idText.copyAria": "複製 ID {{id}}",

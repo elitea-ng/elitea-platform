@@ -11045,6 +11045,7 @@
   "pages.admin.configuration.form": "Настройки раздела",
   "pages.admin.configuration.noneForYou": "Ваши роли не открывают ни одной из этих настроек.",
   "pages.admin.configuration.unsaved": "У вас есть несохранённые изменения. Покинуть страницу и потерять их?",
+  "pages.admin.configuration.choice.notOffered": "Больше не предлагается",
   "pages.admin.appRequests.projectCreatedLabel": "Проект создан:",
   "shared.ui.idText.copy": "Копировать ID",
   "shared.ui.idText.copyAria": "Копировать ID {{id}}",

@@ -11045,6 +11045,7 @@
   "pages.admin.configuration.form": "إعدادات القسم",
   "pages.admin.configuration.noneForYou": "لا تفتح أدوارك أيًا من هذه الإعدادات.",
   "pages.admin.configuration.unsaved": "لديك تغييرات غير محفوظة. هل تريد مغادرة هذه الصفحة وفقدانها؟",
+  "pages.admin.configuration.choice.notOffered": "لم يعد معروضًا",
   "pages.admin.appRequests.projectCreatedLabel": "أُنشئ المشروع:",
   "shared.ui.idText.copy": "نسخ المعرّف",
   "shared.ui.idText.copyAria": "نسخ المعرّف {{id}}",

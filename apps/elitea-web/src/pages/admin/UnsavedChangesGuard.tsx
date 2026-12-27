@@ -6,16 +6,45 @@
  */
 import type { ReactNode } from 'react';
 
+import { useEffect, useRef } from 'react';
+
 import { useBlocker, useRouter } from '@tanstack/react-router';
 
 import { t } from '@/shared/i18n';
 
+/** The question every place that would drop edits asks. */
+export const UNSAVED_QUESTION = (): string =>
+  t('pages.admin.configuration.unsaved', 'You have changes that are not saved. Leave this page and lose them?');
+
+/**
+ * The forms with edits, oldest first. Two changed sections on one page ask once:
+ * only the oldest asks, the others let the answer stand.
+ */
+const changedForms = new Set<symbol>();
+
+let confirmedAt = 0;
+
+/** True just after a person agreed to lose edits, so a jump that follows does not ask the same question again. */
+export function justAgreedToLeave(): boolean {
+  return Date.now() - confirmedAt < 1500;
+}
+
 function Blocker({ dirty }: { readonly dirty: boolean }): null {
+  const me = useRef(Symbol('form')).current;
+  useEffect(() => {
+    if (!dirty) return undefined;
+    changedForms.add(me);
+    return () => {
+      changedForms.delete(me);
+    };
+  }, [dirty, me]);
   useBlocker({
-    shouldBlockFn: () =>
-      !window.confirm(
-        t('pages.admin.configuration.unsaved', 'You have changes that are not saved. Leave this page and lose them?'),
-      ),
+    shouldBlockFn: () => {
+      if (changedForms.values().next().value !== me) return false;
+      const stay = !window.confirm(UNSAVED_QUESTION());
+      if (!stay) confirmedAt = Date.now();
+      return stay;
+    },
     disabled: !dirty,
     enableBeforeUnload: dirty,
   });

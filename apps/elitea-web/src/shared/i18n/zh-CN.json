@@ -11045,6 +11045,7 @@
   "pages.admin.configuration.form": "部分设置",
   "pages.admin.configuration.noneForYou": "您的角色无法打开其中任何设置。",
   "pages.admin.configuration.unsaved": "您有尚未保存的更改。要离开此页面并丢弃这些更改吗？",
+  "pages.admin.configuration.choice.notOffered": "已不再提供",
   "pages.admin.appRequests.projectCreatedLabel": "已创建项目：",
   "shared.ui.idText.copy": "复制 ID",
   "shared.ui.idText.copyAria": "复制 ID {{id}}",
