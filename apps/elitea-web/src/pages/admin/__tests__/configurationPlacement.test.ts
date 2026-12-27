@@ -116,8 +116,15 @@ describe('every built-in role keeps every setting', () => {
     }
   });
 
+  it.each(GOLDEN.roles.map((role) => [role.name, role] as const))('%s is not offered an empty Configuration page', (_name, role) => {
+    if (role.items['configuration'] === undefined) return;
+    const stays = Object.keys(role.sections).filter((id) => homeOf({ id }) === 'configuration');
+    expect(stays.length, `${role.name} opens Configuration but may read no setting that stays on it`).toBeGreaterThan(0);
+  });
+
   it.each(GOLDEN.roles.map((role) => [role.name, role] as const))('%s is asked for the section list whenever it may read a setting', (_name, role) => {
-    if (Object.keys(role.sections).length === 0) return;
+    // A setting that is a page of its own needs no section list.
+    if (!Object.keys(role.sections).some((id) => !isOwnPage(homeOf({ id })))) return;
     expect(SETTING_CONSOLE_ITEMS.some((id) => role.items[id] !== undefined), role.name).toBe(true);
   });
 

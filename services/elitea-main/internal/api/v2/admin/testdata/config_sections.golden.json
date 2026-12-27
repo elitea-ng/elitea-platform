@@ -434,6 +434,160 @@
       }
     },
     {
+      "name": "only access.breakglass.manage",
+      "sections": {
+        "break_glass": "write"
+      },
+      "items": {
+        "break-glass": "write"
+      }
+    },
+    {
+      "name": "only agents.governance.view",
+      "sections": {
+        "agent_lifecycle": "read",
+        "agent_monitoring": "read",
+        "agents": "read",
+        "ai_disclosure": "read",
+        "approval_policy": "read",
+        "approvals": "read",
+        "browser": "read",
+        "catalogue": "read",
+        "code_packages": "read",
+        "credential_review": "read",
+        "delegation": "read",
+        "notifications": "read",
+        "platform_preamble": "read",
+        "proactivity": "read",
+        "remote_agents": "read",
+        "run_caps": "read",
+        "worker_egress": "read"
+      },
+      "items": {
+        "agent-policies": "read",
+        "agent-registry": "read",
+        "delegation-review": "read"
+      }
+    },
+    {
+      "name": "only configuration.native_clients",
+      "sections": {
+        "cloud_executor": "write",
+        "native_client_policy": "write",
+        "native_clients": "write"
+      },
+      "items": {
+        "client-applications": "write"
+      }
+    },
+    {
+      "name": "only entitlements.export",
+      "sections": {
+        "entitlement_export": "read"
+      },
+      "items": {
+        "access": "read"
+      }
+    },
+    {
+      "name": "only entitlements.export.manage",
+      "sections": {
+        "entitlement_export": "write"
+      },
+      "items": {
+        "access": "write"
+      }
+    },
+    {
+      "name": "only identity.sso.settings.manage",
+      "sections": {
+        "auth": "write",
+        "session_policy": "write"
+      },
+      "items": {
+        "identity-providers": "write",
+        "scim": "write"
+      }
+    },
+    {
+      "name": "only identity.sso.view",
+      "sections": {
+        "auth": "read",
+        "session_policy": "read"
+      },
+      "items": {
+        "identity-providers": "read",
+        "scim": "read"
+      }
+    },
+    {
+      "name": "only llm.guardrails.manage",
+      "sections": {
+        "guardrails": "write"
+      },
+      "items": {
+        "llm-governance": "write"
+      }
+    },
+    {
+      "name": "only llm.policy.view",
+      "sections": {
+        "circuit_breaker": "read",
+        "governance": "read",
+        "guardrails": "read"
+      },
+      "items": {
+        "llm-governance": "read"
+      }
+    },
+    {
+      "name": "only mcp.catalogue.manage",
+      "sections": {
+        "mcp_servers": "write"
+      },
+      "items": {
+        "toolkits": "write"
+      }
+    },
+    {
+      "name": "only platform.config.view",
+      "sections": {
+        "agent_publishing": "read",
+        "analytics": "read",
+        "client_telemetry": "read",
+        "dedicated_banner": "read",
+        "default_secrets": "read",
+        "markdown_images": "read",
+        "mcp_configuration": "read",
+        "resources": "read",
+        "security_signals": "read",
+        "share_links": "read",
+        "skill_publishing": "read",
+        "support_assistant": "read",
+        "voice_features": "read",
+        "web_search": "read"
+      },
+      "items": {
+        "configuration": "read"
+      }
+    },
+    {
+      "name": "only platform.maintenance.manage",
+      "sections": {
+        "maintenance": "write"
+      },
+      "items": {
+        "configuration": "write"
+      }
+    },
+    {
+      "name": "only security.signals.view",
+      "sections": {},
+      "items": {
+        "security-signals": "read"
+      }
+    },
+    {
       "name": "project_administrator",
       "sections": {},
       "items": {

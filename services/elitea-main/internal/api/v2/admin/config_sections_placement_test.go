@@ -50,29 +50,14 @@ func placementDocumentNow() placementDocument {
 		})
 	}
 	for _, role := range adminaccess.BuiltInRoles() {
-		if !role.DeclaresSet() {
-			continue
+		if role.DeclaresSet() {
+			doc.Roles = append(doc.Roles, placementRoleOf(sections, role.Name, role.Set()))
 		}
-		held := role.Set()
-		entry := placementRole{Name: role.Name, Sections: map[string]string{}, Items: map[string]string{}}
-		for _, section := range sections {
-			switch {
-			case section.writableBy(held):
-				entry.Sections[section.id] = sectionLevelWrite
-			case section.readableBy(held):
-				entry.Sections[section.id] = sectionLevelRead
-			}
-		}
-		set := adminaccess.Set{}
-		for _, name := range held {
-			set[name] = true
-		}
-		for _, area := range adminaccess.ConsoleAccess(set) {
-			for _, item := range area.Items {
-				entry.Items[item.Item.ID] = string(item.Level)
-			}
-		}
-		doc.Roles = append(doc.Roles, entry)
+	}
+	// A person who holds one permission alone must find its setting on the page
+	// that now shows it, and no page that would show them nothing.
+	for _, name := range placementSingles {
+		doc.Roles = append(doc.Roles, placementRoleOf(sections, "only "+name, []string{name}))
 	}
 	slices.SortFunc(doc.Roles, func(a, b placementRole) int {
 		switch {
@@ -84,6 +69,45 @@ func placementDocumentNow() placementDocument {
 		return 0
 	})
 	return doc
+}
+
+// placementSingles are the permissions that open a setting and little else.
+var placementSingles = []string{
+	"access.breakglass.manage",
+	"agents.governance.view",
+	"configuration.native_clients",
+	"entitlements.export",
+	"entitlements.export.manage",
+	"identity.sso.settings.manage",
+	"identity.sso.view",
+	"llm.guardrails.manage",
+	"llm.policy.view",
+	"mcp.catalogue.manage",
+	"platform.config.view",
+	"platform.maintenance.manage",
+	"security.signals.view",
+}
+
+func placementRoleOf(sections []configSection, name string, held []string) placementRole {
+	entry := placementRole{Name: name, Sections: map[string]string{}, Items: map[string]string{}}
+	for _, section := range sections {
+		switch {
+		case section.writableBy(held):
+			entry.Sections[section.id] = sectionLevelWrite
+		case section.readableBy(held):
+			entry.Sections[section.id] = sectionLevelRead
+		}
+	}
+	set := adminaccess.Set{}
+	for _, permission := range held {
+		set[permission] = true
+	}
+	for _, area := range adminaccess.ConsoleAccess(set) {
+		for _, item := range area.Items {
+			entry.Items[item.Item.ID] = string(item.Level)
+		}
+	}
+	return entry
 }
 
 // TestConfigSectionsGolden: the golden is the sections of the server and what
