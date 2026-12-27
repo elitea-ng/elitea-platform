@@ -20,12 +20,17 @@ use crate::agents::graph::{
     ParallelCheckpointAuthority, ParallelChildCheckpoint, ParallelChildCheckpointerFactory,
     ParallelChildRequest, ParentHead, ParentSaveProbe, PreparedChildCheckpoint,
 };
+use elitea_agent_runtime::graph::fanout::run_budget::{RunFanoutBudget, ThreadReservationGuard};
 
 pub(crate) struct ApplicationCheckpointers {
     /// The family's own root: the run root or one fan-out member's thread.
     root_thread: String,
     threads: BTreeMap<String, PostgresCheckpointer>,
     branch_paths: ApplicationBranchCatalog,
+    /// Shared run-wide live thread, depth, interrupt, and Code demand budget.
+    run_budget: Arc<RunFanoutBudget>,
+    /// RAII lease keeping this family's threads live until it drops.
+    _thread_lease: ThreadReservationGuard,
     /// FU-291: the nested pipeline threads this family's Agents admitted. The
     /// one set the member's event projector reads (C1).
     tool_threads: Arc<ToolPipelineThreads>,
@@ -109,18 +114,66 @@ impl PostgresCheckpointer {
         self,
         paths: &[String],
     ) -> Result<ApplicationCheckpointers, PostgresCheckpointError> {
+        self.with_application_paths_in_budget(paths, None).await
+    }
+
+    async fn with_application_paths_in_budget(
+        self,
+        paths: &[String],
+        run_budget: Option<Arc<RunFanoutBudget>>,
+    ) -> Result<ApplicationCheckpointers, PostgresCheckpointError> {
         // Validate all derived authorities before the first activation write.
         let (catalog, mut authorities) =
             self.application_family(self.scope.authority.thread_id.clone(), paths)?;
+        let budget = run_budget.unwrap_or_else(|| Arc::new(RunFanoutBudget::new()));
+        let lease = budget
+            .reserve_threads_guarded(
+                authorities
+                    .iter()
+                    .map(|authority| authority.thread_id.as_str()),
+            )
+            .map_err(|_| {
+                PostgresCheckpointError::ResourceExhausted(
+                    "the run's child thread limit is exceeded",
+                )
+            })?;
         authorities.remove(0);
+        let origin = self.budget_origin_execution_id.clone();
         let descendants = if authorities.is_empty() {
             Vec::new()
         } else {
-            self.activate_children(authorities).await?
+            self.activate_children_for_origin(authorities, origin.as_deref())
+                .await?
         };
         Ok(ApplicationCheckpointers::assemble(
             std::iter::once(self).chain(descendants),
             catalog,
+            budget,
+            lease,
+        ))
+    }
+
+    async fn with_application_paths_reserved(
+        self,
+        paths: &[String],
+        run_budget: Arc<RunFanoutBudget>,
+        lease: ThreadReservationGuard,
+    ) -> Result<ApplicationCheckpointers, PostgresCheckpointError> {
+        let (catalog, mut authorities) =
+            self.application_family(self.scope.authority.thread_id.clone(), paths)?;
+        authorities.remove(0);
+        let origin = self.budget_origin_execution_id.clone();
+        let descendants = if authorities.is_empty() {
+            Vec::new()
+        } else {
+            self.activate_children_for_origin(authorities, origin.as_deref())
+                .await?
+        };
+        Ok(ApplicationCheckpointers::assemble(
+            std::iter::once(self).chain(descendants),
+            catalog,
+            run_budget,
+            lease,
         ))
     }
 
@@ -197,6 +250,8 @@ impl ApplicationCheckpointers {
     fn assemble(
         writers: impl IntoIterator<Item = PostgresCheckpointer>,
         branch_paths: ApplicationBranchCatalog,
+        run_budget: Arc<RunFanoutBudget>,
+        thread_lease: ThreadReservationGuard,
     ) -> Self {
         let mut root_thread = None;
         let threads = writers
@@ -209,7 +264,12 @@ impl ApplicationCheckpointers {
             .collect::<BTreeMap<_, _>>();
         Self {
             root_thread: root_thread.unwrap_or_default(),
-            tool_threads: Arc::new(ToolPipelineThreads::new(threads.len())),
+            tool_threads: Arc::new(ToolPipelineThreads::with_run_budget(
+                threads.len(),
+                Arc::clone(&run_budget),
+            )),
+            run_budget,
+            _thread_lease: thread_lease,
             tool_ledger: tokio::sync::OnceCell::new(),
             threads,
             branch_paths,
@@ -347,11 +407,30 @@ impl ParallelChildCheckpointerFactory for ApplicationCheckpointers {
             .for_child(activation, branch.node(), false)?;
         // The compiler admits the branch identity and frozen definition first.
         // The parent adapter adds its opaque claim scope to the hashed lineage.
+        let predicted_thread =
+            parent.branch_thread_id(activation, branch, ordinal, input_digest, origin)?;
+        let (_, predicted_family) = parent.application_family(predicted_thread, paths)?;
+        let branch_lease = self
+            .run_budget
+            .reserve_threads_guarded(
+                predicted_family
+                    .iter()
+                    .map(|authority| authority.thread_id.as_str()),
+            )
+            .map_err(|_| {
+                PostgresCheckpointError::ResourceExhausted(
+                    "the run's child thread limit is exceeded",
+                )
+            })?;
         let child = parent
             .activate_parallel_branch(activation, branch, ordinal, input_digest, origin)
             .await?;
         let thread_id = child.scope.authority.thread_id.clone();
-        let child = Arc::new(child.with_application_paths(paths).await?);
+        let child = Arc::new(
+            child
+                .with_application_paths_reserved(paths, Arc::clone(&self.run_budget), branch_lease)
+                .await?,
+        );
         let admitted_threads = child.threads.keys().cloned().collect();
         Ok(ParallelChildCheckpoint {
             thread_id,
@@ -372,6 +451,7 @@ impl ParallelChildCheckpointerFactory for ApplicationCheckpointers {
         origin: &crate::agents::graph::ParallelChildOrigin,
     ) -> Result<Vec<PreparedChildCheckpoint>, GraphError> {
         let parent = self.for_thread(&activation.root_thread_id)?;
+        let effective_origin = parent.effective_budget_origin(origin)?;
         let mut catalogs = Vec::with_capacity(children.len());
         let mut sizes = Vec::with_capacity(children.len());
         let mut authorities = Vec::new();
@@ -393,7 +473,29 @@ impl ParallelChildCheckpointerFactory for ApplicationCheckpointers {
             sizes.push(family.len());
             authorities.extend(family);
         }
-        let mut writers = parent.activate_children(authorities).await?.into_iter();
+        let mut groups = Vec::with_capacity(sizes.len());
+        let mut cursor = 0;
+        for &size in &sizes {
+            groups.push(
+                authorities[cursor..cursor + size]
+                    .iter()
+                    .map(|authority| authority.thread_id.as_str())
+                    .collect::<Vec<_>>(),
+            );
+            cursor += size;
+        }
+        let leases = self
+            .run_budget
+            .reserve_thread_groups(&groups)
+            .map_err(|_| {
+                PostgresCheckpointError::ResourceExhausted(
+                    "the run's child thread limit is exceeded",
+                )
+            })?;
+        let mut writers = parent
+            .activate_children_for_origin(authorities, Some(effective_origin))
+            .await?
+            .into_iter();
         let families = sizes
             .into_iter()
             .map(|size| writers.by_ref().take(size).collect::<Vec<_>>())
@@ -411,12 +513,18 @@ impl ParallelChildCheckpointerFactory for ApplicationCheckpointers {
             .into_iter()
             .zip(catalogs)
             .zip(latest)
-            .map(|((family, catalog), latest)| {
+            .zip(leases)
+            .map(|(((family, catalog), latest), lease)| {
                 let thread_id = family
                     .first()
                     .map(|root| root.scope.authority.thread_id.clone())
                     .unwrap_or_default();
-                let child = Arc::new(ApplicationCheckpointers::assemble(family, catalog));
+                let child = Arc::new(ApplicationCheckpointers::assemble(
+                    family,
+                    catalog,
+                    Arc::clone(&self.run_budget),
+                    lease,
+                ));
                 let admitted_threads = child.threads.keys().cloned().collect();
                 PreparedChildCheckpoint {
                     child: ParallelChildCheckpoint {
@@ -433,7 +541,11 @@ impl ParallelChildCheckpointerFactory for ApplicationCheckpointers {
     }
 }
 
-impl ParallelCheckpointAuthority for ApplicationCheckpointers {}
+impl ParallelCheckpointAuthority for ApplicationCheckpointers {
+    fn run_fanout_budget(&self) -> Option<Arc<RunFanoutBudget>> {
+        Some(Arc::clone(&self.run_budget))
+    }
+}
 
 #[async_trait]
 impl crate::agents::graph::node_recovery_runtime::NodeRecoveryFactory for ApplicationCheckpointers {
@@ -549,13 +661,15 @@ impl ApplicationCheckpointers {
         &self,
         thread: &str,
         definition_sha256: Option<[u8; 32]>,
-    ) -> Result<Option<[u8; 32]>, GraphError> {
+    ) -> Result<(Option<[u8; 32]>, Option<ThreadReservationGuard>), GraphError> {
         let ledger_thread = format!("{}{TOOL_LEDGER_SEGMENT}", self.root_thread);
         let ledger = self
             .tool_ledger
             .get_or_try_init(|| async {
                 let root = self.for_thread(&self.root_thread)?;
-                root.activate_fanout_child(ledger_thread.clone()).await
+                let origin = root.budget_origin_execution_id.clone();
+                root.activate_fanout_child(ledger_thread.clone(), origin.as_deref())
+                    .await
             })
             .await?;
         // Each conflict means another admission appended; at most the bound
@@ -564,9 +678,11 @@ impl ApplicationCheckpointers {
             let latest = ledger.load(&ledger_thread).await?;
             let entries = ledger_entries(&self.root_thread, latest.as_ref())?;
             if let Some((_, stamp)) = entries.iter().find(|(admitted, _)| admitted == thread) {
-                return Ok(*stamp);
+                let lease = self.tool_threads.reserve_in_run_budget(thread)?;
+                return Ok((*stamp, lease));
             }
             self.tool_threads.check_room_for(entries.len())?;
+            let lease = self.tool_threads.reserve_in_run_budget(thread)?;
             let mut entries = entries
                 .into_iter()
                 .map(|(thread, stamp)| LedgerEntry {
@@ -591,7 +707,7 @@ impl ApplicationCheckpointers {
             match ParallelCheckpointAppender::append_after(ledger, latest.as_ref(), &candidate)
                 .await
             {
-                Ok(_) => return Ok(definition_sha256),
+                Ok(_) => return Ok((definition_sha256, lease)),
                 Err(error)
                     if crate::state::checkpoint_error_code(&error)
                         .is_some_and(|(code, _)| code == "checkpoint.conflict") => {}
@@ -637,20 +753,26 @@ impl ToolPipelineAdmission for ApplicationCheckpointers {
         if let Some(admitted) = self.tool_threads.admitted(&thread_id, agent_thread) {
             return Ok(admitted);
         }
-        let stamp = self
+        let (stamp, lease) = self
             .reserve_in_ledger(&thread_id, definition_sha256)
             .await?;
         // The slot and its stamp are durable before the writer: a crash in
         // between leaves a reserved thread the same call re-admits, never an
         // unledgered or unstamped row.
-        let writer = agent.activate_fanout_child(thread_id.clone()).await?;
+        let writer = agent
+            .activate_fanout_child(
+                thread_id.clone(),
+                Some(agent.effective_execution_budget_origin()),
+            )
+            .await?;
         let admitted = AdmittedToolPipeline {
             thread_id,
             agent_thread: agent_thread.to_owned(),
             writer: Arc::new(writer),
             definition_sha256: stamp,
         };
-        self.tool_threads.register(admitted.clone());
+        self.tool_threads
+            .register_with_lease(admitted.clone(), lease);
         Ok(admitted)
     }
 }

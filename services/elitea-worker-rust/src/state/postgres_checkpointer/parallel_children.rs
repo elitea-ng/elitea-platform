@@ -82,7 +82,10 @@ impl ParallelChildCheckpointerFactory for PostgresCheckpointer {
             )?;
             authorities.push(self.scope.authority.for_thread(thread_id)?);
         }
-        let writers = self.activate_children(authorities).await?;
+        let effective_origin = self.effective_budget_origin(origin)?;
+        let writers = self
+            .activate_children_for_origin(authorities, Some(effective_origin))
+            .await?;
         let latest = self
             .load_children_latest(&writers.iter().collect::<Vec<_>>())
             .await?;
@@ -141,7 +144,9 @@ impl PostgresCheckpointer {
         self.check_parallel_root(activation)?;
         let ordinal = branch_ordinal(ordinal)?;
         let thread_id = child_thread_id(self, activation, branch, ordinal, input_digest, origin)?;
-        self.activate_fanout_child(thread_id).await
+        let effective_origin = self.effective_budget_origin(origin)?;
+        self.activate_fanout_child(thread_id, Some(effective_origin))
+            .await
     }
 }
 
