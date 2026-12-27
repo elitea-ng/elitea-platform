@@ -62,7 +62,7 @@ describe('AdminConfiguration — catalogue mode guard', () => {
     await chooseApprovedOnly(user);
 
     expect(await screen.findByTestId('catalogue-guard-warning')).toHaveTextContent('2 connector(s) in use have no approved request');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     expect(writes).toHaveLength(0);
     await user.click(await screen.findByTestId('catalogue-guard-confirm'));
     await waitFor(() => expect(writes).toHaveLength(1));
@@ -74,7 +74,7 @@ describe('AdminConfiguration — catalogue mode guard', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
     await chooseApprovedOnly(user);
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(screen.queryByTestId('catalogue-guard-warning')).not.toBeInTheDocument();
   });

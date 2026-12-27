@@ -178,7 +178,7 @@ describe('AdminConfiguration — the unavailable sections', () => {
     // No control from that section is drawn — a disabled field would still read
     // as "this is configurable, just not right now".
     expect(screen.queryByRole('textbox', { name: 'Blocked Toolkits' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Save/ })).not.toBeInTheDocument();
   });
 
   it('offers no save control at all on an unavailable section', async () => {
@@ -187,8 +187,8 @@ describe('AdminConfiguration — the unavailable sections', () => {
     await userEvent.click(screen.getByRole('button', { name: /Support Assistant/ }));
 
     await screen.findByTestId('admin-configuration-unavailable');
-    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Discard' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Save/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Discard/ })).not.toBeInTheDocument();
   });
 });
 
@@ -222,7 +222,7 @@ describe('AdminConfiguration — the save', () => {
     const title = screen.getByRole('textbox', { name: 'Documentation Card Title' });
     await userEvent.clear(title);
     await userEvent.type(title, 'Platform Handbook');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
 
     await waitFor(() => {
       expect(writes()).toHaveLength(1);
@@ -235,22 +235,22 @@ describe('AdminConfiguration — the save', () => {
     expect(writes()[0]?.url).toContain('/administration/resources');
   });
 
-  it('is disabled until something changes, and again after a successful save', async () => {
+  it('shows no Save until something changes, and none again after a successful save', async () => {
     renderAdminRoute(<AdminConfiguration />);
     await waitForResources();
 
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull();
 
     await userEvent.type(
       screen.getByRole('textbox', { name: 'Documentation Card Title' }),
       '!',
     );
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /^Save/ })).toBeEnabled();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
     await screen.findByTestId('admin-configuration-saved');
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+      expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull();
     });
   });
 
@@ -259,7 +259,7 @@ describe('AdminConfiguration — the save', () => {
     await waitForResources();
 
     await userEvent.click(screen.getByRole('button', { name: /Add link/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
 
     await waitFor(() => {
       expect(writes()).toHaveLength(1);
@@ -285,7 +285,7 @@ describe('AdminConfiguration — the save', () => {
     renderAdminRoute(<AdminConfiguration />);
     await waitForResources();
     await userEvent.type(screen.getByRole('textbox', { name: 'Documentation Card Title' }), '!');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
 
     const alert = await screen.findByTestId('admin-configuration-error');
     // Every refusal from this endpoint names an input the operator can act on.
@@ -307,7 +307,7 @@ describe('AdminConfiguration — the save', () => {
     // Carrying them would post another section's keys, which the server refuses
     // as unknown — an accurate refusal for a request nobody meant to make.
     expect(screen.getByRole('textbox', { name: 'Documentation Card Title' })).toHaveValue('Handbook');
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull();
   });
 
   it('restores the server value on Discard', async () => {
@@ -316,7 +316,7 @@ describe('AdminConfiguration — the save', () => {
 
     await userEvent.clear(screen.getByRole('textbox', { name: 'Documentation Card Title' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Documentation Card Title' }), 'Draft');
-    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Discard/ }));
 
     expect(screen.getByRole('textbox', { name: 'Documentation Card Title' })).toHaveValue('Handbook');
     expect(writes()).toHaveLength(0);
@@ -450,7 +450,7 @@ describe('AdminConfiguration — view only', () => {
     await waitFor(() =>
       expect(screen.getByRole('textbox', { name: 'Documentation Card Title' })).toBeDisabled(),
     );
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull();
     expect(enabledWriteControls()).toEqual([]);
     expect(writes()).toEqual([]);
   });
@@ -543,7 +543,7 @@ describe('AdminConfiguration — the list of names (#4788)', () => {
     await waitForResources();
     expect(await screen.findByTestId('admin-configuration-section-view-only')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Documentation Card Title' })).toBeDisabled());
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull();
     expect(screen.queryByTestId('admin-view-only')).not.toBeInTheDocument();
     expect(writes()).toEqual([]);
   });
@@ -554,7 +554,7 @@ describe('AdminConfiguration — the list of names (#4788)', () => {
     renderAdminRoute(<AdminConfiguration />);
     await waitForResources();
     await userEvent.type(screen.getByRole('textbox', { name: 'Documentation Card Title' }), ' v2');
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /^Save/ })).toBeEnabled();
     expect(screen.queryByTestId('admin-configuration-section-view-only')).not.toBeInTheDocument();
   });
 });
@@ -593,7 +593,7 @@ describe('AdminConfiguration — turning maintenance on', () => {
     const toggle = await screen.findByLabelText('Maintenance Mode');
     await waitFor(() => expect(toggle).toBeEnabled());
     await user.click(toggle);
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     expect(writes()).toEqual([]);
     await confirmDangerousAction(user, 'maintenance', { code: 'maintenance', text: 'upgrade window' });
     await waitFor(() => expect(writes()).toHaveLength(1));
@@ -610,7 +610,7 @@ describe('AdminConfiguration — turning maintenance on', () => {
     const title = await screen.findByRole('textbox', { name: 'Splash Title' });
     await waitFor(() => expect(title).toBeEnabled());
     await user.type(title, '!');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     expect(await screen.findByRole('heading', { name: 'Save the maintenance settings' })).toBeInTheDocument();
     await confirmDangerousAction(user, 'maintenance', { code: 'correction', text: 'typo' });
     await waitFor(() => expect(writes()).toHaveLength(1));
@@ -627,7 +627,7 @@ describe('AdminConfiguration — turning maintenance on', () => {
     renderAdminRoute(<AdminConfiguration />);
     await waitForResources();
     await user.type(screen.getByRole('textbox', { name: 'Documentation Card Title' }), '!');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(screen.queryByTestId('admin-dangerous-dialog')).not.toBeInTheDocument();
     expect(writes()[0]!.body).not.toHaveProperty('reason_code');
@@ -671,7 +671,7 @@ describe('AdminConfiguration — widening agentic administration', () => {
     const toggle = await screen.findByLabelText('Allow plans (writes)');
     await waitFor(() => expect(toggle).toBeEnabled());
     await user.click(toggle);
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     expect(writes()).toEqual([]);
     await confirmDangerousAction(user, 'agentic_administration', { code: 'request', text: 'pilot' });
     await waitFor(() => expect(writes()).toHaveLength(1));
@@ -689,7 +689,7 @@ describe('AdminConfiguration — widening agentic administration', () => {
     await waitFor(() => expect(reads).toBeEnabled());
     await user.clear(reads);
     await user.type(reads, '900');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     expect(await screen.findByRole('heading', { name: 'Widen agentic administration' })).toBeInTheDocument();
     expect(writes()).toEqual([]);
   });
@@ -700,7 +700,7 @@ describe('AdminConfiguration — widening agentic administration', () => {
     const toggle = await screen.findByLabelText('Enable agentic administration');
     await waitFor(() => expect(toggle).toBeEnabled());
     await user.click(toggle);
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(screen.queryByTestId('admin-dangerous-dialog')).not.toBeInTheDocument();
     expect(writes()[0]!.body).toEqual({ values: { enabled: false } });
@@ -713,7 +713,7 @@ describe('AdminConfiguration — widening agentic administration', () => {
     await waitFor(() => expect(reads).toBeEnabled());
     await user.clear(reads);
     await user.type(reads, '100');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]!.body).not.toHaveProperty('reason_code');
   });
@@ -758,7 +758,7 @@ describe('AdminConfiguration — widening coding clients', () => {
     const toggle = await screen.findByLabelText('Project MCP server sign-in');
     await waitFor(() => expect(toggle).toBeEnabled());
     await user.click(toggle);
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     expect(writes()).toEqual([]);
     expect(await screen.findByRole('heading', { name: 'Widen coding clients' })).toBeInTheDocument();
     await confirmDangerousAction(user, 'coding_clients', { code: 'request', text: 'pilot' });
@@ -777,7 +777,7 @@ describe('AdminConfiguration — widening coding clients', () => {
     await waitFor(() => expect(days).toBeEnabled());
     await user.clear(days);
     await user.type(days, '60');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     expect(await screen.findByRole('heading', { name: 'Widen coding clients' })).toBeInTheDocument();
     expect(writes()).toEqual([]);
   });
@@ -788,7 +788,7 @@ describe('AdminConfiguration — widening coding clients', () => {
     const toggle = await screen.findByLabelText('Model endpoint sign-in');
     await waitFor(() => expect(toggle).toBeEnabled());
     await user.click(toggle);
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(screen.queryByTestId('admin-dangerous-dialog')).not.toBeInTheDocument();
     expect(writes()[0]!.body).toEqual({ values: { llm_enabled: false } });
@@ -801,7 +801,7 @@ describe('AdminConfiguration — widening coding clients', () => {
     await waitFor(() => expect(days).toBeEnabled());
     await user.clear(days);
     await user.type(days, '7');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]!.body).not.toHaveProperty('reason_code');
   });

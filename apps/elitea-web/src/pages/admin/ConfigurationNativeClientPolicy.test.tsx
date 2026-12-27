@@ -107,7 +107,7 @@ describe('AdminConfiguration — native client data controls (client contract 1.
     const options = within(screen.getByRole('listbox')).getAllByRole('option');
     expect(options.map((option) => option.textContent)).toEqual(['none', 'title']);
     await user.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'title' }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
 
     await waitFor(() => {
       expect(writes).toHaveLength(1);

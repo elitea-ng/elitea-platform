@@ -78,7 +78,7 @@ describe('Guardrails map fields — adding a toolkit row on the page', () => {
     await user.type(toolkitInputs[0] as HTMLElement, 'mcp');
     await user.type(screen.getAllByLabelText('Tools')[0] as HTMLElement, 'echo{Enter}');
 
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => {
       expect(puts).toHaveLength(1);
     });
@@ -104,7 +104,7 @@ describe('Guardrails map fields — adding a toolkit row on the page', () => {
     ]);
     await user.type(screen.getAllByLabelText('Tools')[1] as HTMLElement, 'delete_page{Enter}');
 
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => {
       expect(puts).toHaveLength(1);
     });
@@ -125,7 +125,7 @@ describe('Guardrails map fields — adding a toolkit row on the page', () => {
     expect(screen.queryByText(/Another row already covers this toolkit/)).not.toBeInTheDocument();
 
     await user.type(screen.getAllByLabelText('Toolkit type')[1] as HTMLElement, 'jira');
-    await user.click(screen.getByRole('button', { name: 'Discard' }));
+    await user.click(screen.getByRole('button', { name: /^Discard/ }));
     await waitFor(() => {
       expect(screen.getAllByLabelText('Toolkit type')).toHaveLength(1);
     });
@@ -143,7 +143,7 @@ describe('Guardrails map fields — adding a toolkit row on the page', () => {
     await user.type(screen.getAllByLabelText('Toolkit type')[1] as HTMLElement, 'atlassian');
     expect(screen.getAllByLabelText('Toolkit type')).toHaveLength(3);
 
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => {
       expect(screen.getAllByLabelText('Toolkit type')).toHaveLength(2);
     });

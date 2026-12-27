@@ -61,7 +61,7 @@ func TestCloudExecutorSectionShowsTheEncryptionAnswer(t *testing.T) {
 	}
 }
 
-// "Default for Projects" sits right after the platform switch, is a boolean
+// "Default for projects" sits right after the platform switch, is a boolean
 // that is off by default, and is a key the section's save accepts.
 func TestCloudExecutorSectionOffersTheProjectDefault(t *testing.T) {
 	section, ok := findConfigSection(platformconfig.SectionCloudExecutor)
@@ -71,7 +71,7 @@ func TestCloudExecutorSectionOffersTheProjectDefault(t *testing.T) {
 	first, second := section.fields[0], section.fields[1]
 	if first["key"] != platformconfig.KeyCloudExecutorEnabled ||
 		second["key"] != platformconfig.KeyCloudExecutorProjectDefaultEnabled ||
-		second["type"] != "boolean" || second["default"] != false || second["title"] != "Default for Projects" {
+		second["type"] != "boolean" || second["default"] != false || second["title"] != "Default for projects" {
 		t.Fatalf("first fields = %v, %v", first, second)
 	}
 	if reason := validateSectionValues(section, map[string]any{

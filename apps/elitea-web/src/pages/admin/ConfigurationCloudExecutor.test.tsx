@@ -93,7 +93,7 @@ describe('AdminConfiguration — cloud executor default for projects', () => {
     renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
 
     await user.click(await screen.findByRole('switch', { name: 'Default for Projects' }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
 
     await waitFor(() => {
       expect(writes).toHaveLength(1);

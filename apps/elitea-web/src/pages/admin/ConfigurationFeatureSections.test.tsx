@@ -357,8 +357,8 @@ describe('AdminConfiguration (the sections of the retired Features page) — a s
     expect(notice).toHaveTextContent(STAND_IN_REASON);
     // A DISABLED control would still read as "configurable, just not now".
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Discard' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Save/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Discard/ })).not.toBeInTheDocument();
   });
 });
 
@@ -380,7 +380,9 @@ describe('AdminConfiguration (the sections of the retired Features page) — a f
     // And the section is otherwise live — withholding the whole section to
     // disclose one field would have taken three working controls away.
     expect(screen.getByRole('switch', { name: 'Block Agent Publishing' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull();
+    await userEvent.click(screen.getByRole('switch', { name: 'Block Agent Publishing' }));
+    expect(screen.getByRole('button', { name: /^Save/ })).toBeInTheDocument();
   });
 
   it('an unavailable spec never resolves to an editable widget, whatever its type', () => {
@@ -404,7 +406,7 @@ describe('AdminConfiguration (the sections of the retired Features page) — the
     await waitForMcpSection();
 
     await userEvent.click(screen.getByRole('switch', { name: 'Enable MCP' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
 
     expect(writes()).toHaveLength(1);
     expect(writes()[0]?.url).toContain('/administration/mcp_configuration');
@@ -423,7 +425,7 @@ describe('AdminConfiguration (the sections of the retired Features page) — the
 
     // Nothing to save: the other section's edit was dropped, not carried into a
     // body the server would refuse as an unknown key.
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull();
   });
 
   it('shows the SERVER’s refusal sentence rather than a generic failure', async () => {
@@ -436,7 +438,7 @@ describe('AdminConfiguration (the sections of the retired Features page) — the
     await waitForMcpSection();
 
     await userEvent.click(screen.getByRole('switch', { name: 'Enable MCP' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
 
     const error = await screen.findByTestId('admin-configuration-error');
     expect(error).toHaveTextContent('must be a string');
@@ -460,7 +462,7 @@ describe('AdminConfiguration (the sections of the retired Features page) — the
     expect(rows).toHaveLength(2);
 
     await userEvent.type(rows[1] as HTMLElement, 'Compliance');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
 
     expect(lastWriteValues()).toEqual({ agent_categories: ['Security Review', 'Compliance'] });
   });
@@ -472,7 +474,7 @@ describe('AdminConfiguration (the sections of the retired Features page) — the
 
     const editor = await screen.findByTestId('admin-config-list-agent_categories');
     await userEvent.click(within(editor).getByRole('button', { name: /Add entry/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
 
     expect(lastWriteValues()).toEqual({ agent_categories: ['Security Review'] });
   });
@@ -496,7 +498,7 @@ describe('AdminConfiguration (the sections of the retired Features page) — the
 
     await userEvent.click(within(editor).getByRole('combobox', { name: /Publishing Allowed Projects/ }));
     await userEvent.click(await screen.findByRole('option', { name: 'Marketing Team' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
 
     // The NAME was picked; the wire carries the project's GUID text, the
     // only form the server accepts for this field.
@@ -535,7 +537,7 @@ describe('AdminConfiguration (the sections of the retired Features page) — the
 
     const editor = await screen.findByTestId('admin-config-list-agent_categories');
     await userEvent.click(within(editor).getByRole('button', { name: /Remove entry 1/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
 
     expect(lastWriteValues()).toEqual({ agent_categories: [] });
   });
@@ -602,7 +604,7 @@ describe('AdminConfiguration (the sections of the retired Features page) — vie
     await waitForMcpSection();
     await findViewOnlyNotice();
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Enable MCP' })).toBeDisabled());
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull();
     expect(enabledWriteControls()).toEqual([]);
     expect(writes()).toEqual([]);
   });

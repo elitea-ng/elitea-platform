@@ -1,22 +1,29 @@
 /**
  * Admin › Agent rules (#4201, #4788).
  *
- * The rules that govern every agent: limits, approvals, notices, connectors,
- * guardrails and the publishing rules. Under four headings, each section is the
- * shared form (`ConfigSectionView`) with its own Save and Discard.
+ * The rules that govern every agent: limits, approvals, instructions and
+ * publishing, toolkits and runtime. One tab for each server group, the chosen
+ * tab in the address (`?tab=`), and in a tab each section is the shared form
+ * (`ConfigSectionView`) with its own Save and Discard, which show only while
+ * that section has changes. A tab holds about six sections at most.
  *
  * What did not move: a section keeps its id, its keys, its storage and its
  * permission pair. The server lists a section for a caller only when the
  * caller may read it, and each carries the caller's `level`. Placement is
  * `configurationPlacement.ts` plus the server's `page: "agent_policies"` tag. A
- * section whose group this build has no heading for is listed under "Other
- * rules" rather than dropped.
+ * section whose group this build has no tab for is listed under "Other"
+ * rather than dropped. A link to a section (`#id`, from the palette or an old
+ * Configuration address) opens the tab that holds it.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+
+import { useNavigate, useSearch } from '@tanstack/react-router';
 
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import LinearProgress from '@mui/material/LinearProgress';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
@@ -43,11 +50,11 @@ const GROUP_OF_MOVED: Readonly<Record<string, string>> = {
 /** The headings, in page order, with the server's group word each answers to. */
 function groupHeadings(): readonly { readonly id: string; readonly label: string }[] {
   return [
-    { id: 'limits', label: t('pages.admin.agentPolicies.group.limits', 'Limits and delegation') },
-    { id: 'approvals', label: t('pages.admin.agentPolicies.group.approvals', 'Approvals and notices') },
-    { id: 'content', label: t('pages.admin.agentPolicies.group.content', 'Instructions and lifecycle') },
-    { id: 'runtime', label: t('pages.admin.agentPolicies.group.runtime', 'Runtime and connectors') },
-    { id: OTHER_GROUP, label: t('pages.admin.agentPolicies.group.other', 'Other policies') },
+    { id: 'limits', label: t('pages.admin.agentPolicies.group.limits', 'Limits') },
+    { id: 'approvals', label: t('pages.admin.agentPolicies.group.approvals', 'Approvals') },
+    { id: 'content', label: t('pages.admin.agentPolicies.group.content', 'Publishing and instructions') },
+    { id: 'runtime', label: t('pages.admin.agentPolicies.group.runtime', 'Toolkits and runtime') },
+    { id: OTHER_GROUP, label: t('pages.admin.agentPolicies.group.other', 'Other') },
   ];
 }
 
@@ -66,20 +73,36 @@ export function groupPolicySections(
     .filter((group) => group.sections.length > 0);
 }
 
+/** The group of a section, as the tabs know it. */
+function groupIdOf(section: AdminConfigSection, known: ReadonlySet<string>): string {
+  const word = section.group ?? GROUP_OF_MOVED[section.id];
+  return word !== undefined && known.has(word) ? word : OTHER_GROUP;
+}
+
 export function AdminAgentPolicies() {
   const query = useAdminConfigSections();
   const sections = useMemo(() => sectionsAt(query.data ?? [], 'agent-rules'), [query.data]);
   const groups = useMemo(() => groupPolicySections(sections), [sections]);
-  // A hit of the command palette scrolls to its section (issue 4202), once the list is drawn.
+  const navigate = useNavigate();
+  const search: { readonly tab?: unknown } = useSearch({ strict: false });
+  // A link to a section (`#id`) opens its tab, and scrolls to it once drawn (issue 4202).
   const [anchor, setAnchor] = useState('');
   useAdminDeepLink(({ hash }) => setAnchor(hash));
-  // Once per link: a refetch that redraws the groups must not pull the page back mid-edit.
+  const anchorGroup = useMemo(() => {
+    const known = new Set(groups.map((group) => group.id));
+    const target = sections.find((section) => section.id === anchor);
+    return target === undefined ? undefined : groupIdOf(target, known);
+  }, [anchor, groups, sections]);
+  const selected =
+    groups.find((group) => group.id === anchorGroup) ?? groups.find((group) => group.id === search.tab) ?? groups[0];
+  // Once per link: a refetch that redraws the tab must not pull the page back mid-edit.
   const scrolledTo = useRef('');
+  const shown = selected?.id ?? '';
   useEffect(() => {
-    if (anchor === '' || groups.length === 0 || scrolledTo.current === anchor) return;
+    if (anchor === '' || anchorGroup !== shown || scrolledTo.current === anchor) return;
     scrolledTo.current = anchor;
-    document.getElementById(`admin-agent-policy-${anchor}`)?.scrollIntoView({ block: 'start' });
-  }, [anchor, groups]);
+    document.getElementById(`admin-section-${anchor}`)?.scrollIntoView?.({ block: 'start' });
+  }, [anchor, anchorGroup, shown]);
   const failure = query.error == null ? undefined : (configFailureReason(query.error) ?? 'load');
 
   return (
@@ -106,24 +129,40 @@ export function AdminAgentPolicies() {
           {t('pages.admin.agentPolicies.empty', 'Your roles open none of the agent policies.')}
         </Typography>
       ) : null}
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {groups.map((group) => (
+      {selected === undefined ? null : (
+        <>
+          <Tabs
+            value={selected.id}
+            onChange={(_event, next: string) => {
+              setAnchor('');
+              void navigate({ to: '/agent-policies' as never, search: { tab: next } as never });
+            }}
+            variant="scrollable"
+            aria-label={t('pages.admin.agentPolicies.title', 'Agent rules')}
+            data-testid="admin-agent-policies-tabs"
+            sx={{ minHeight: '2.5rem', flexShrink: 0 }}
+          >
+            {groups.map((group) => (
+              <Tab
+                key={group.id}
+                value={group.id}
+                label={group.label}
+                data-testid={`admin-agent-policies-tab-${group.id}`}
+                sx={{ textTransform: 'none', minHeight: '2.5rem' }}
+              />
+            ))}
+          </Tabs>
           <Box
-            key={group.id}
-            component="section"
-            aria-labelledby={`admin-agent-policies-group-${group.id}`}
-            data-testid={`admin-agent-policies-group-${group.id}`}
+            role="tabpanel"
+            data-testid={`admin-agent-policies-group-${selected.id}`}
             sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}
           >
-            <Typography id={`admin-agent-policies-group-${group.id}`} variant="headingMedium" component="h2">
-              {group.label}
-            </Typography>
-            {group.sections.map((section) => (
-              <ConfigSectionEditor key={section.id} section={section} heading="h3" />
+            {selected.sections.map((section) => (
+              <ConfigSectionEditor key={section.id} section={section} />
             ))}
           </Box>
-        ))}
-      </Box>
+        </>
+      )}
     </DrawerPage>
   );
 }

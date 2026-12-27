@@ -59,6 +59,11 @@ export interface AdminConfigField {
   readonly type: string;
   readonly title: string;
   readonly description?: string;
+  /**
+   * The small title this field sits under when its section is long (issue 4788).
+   * Fields that follow each other and share a group show it once.
+   */
+  readonly group?: string;
   readonly format?: string;
   readonly enum?: readonly string[];
   readonly default?: unknown;

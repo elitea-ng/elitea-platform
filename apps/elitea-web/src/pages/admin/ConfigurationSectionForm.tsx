@@ -84,7 +84,12 @@ function FieldHeading({ field }: { readonly field: AdminConfigField }) {
   );
 }
 
+/**
+ * A switch with its label beside it and its help below the label. The switch's
+ * accessible name is the label alone; the help is a sentence under it.
+ */
 function BooleanField({ field, value, disabled, onChange }: FieldProps) {
+  const help = field.description ?? '';
   return (
     <FormControlLabel
       control={
@@ -99,10 +104,15 @@ function BooleanField({ field, value, disabled, onChange }: FieldProps) {
       }
       label={
         <Box>
-          <FieldHeading field={field} />
+          <Typography variant="bodyMedium">{fieldLabel(field)}</Typography>
+          {help === '' ? null : (
+            <Typography variant="bodySmall" color="text.secondary" component="div">
+              {help}
+            </Typography>
+          )}
         </Box>
       }
-      sx={{ alignItems: 'flex-start', margin: 0, gap: '0.5rem' }}
+      sx={{ alignItems: 'flex-start', margin: 0, gap: 1 }}
     />
   );
 }
@@ -326,6 +336,23 @@ function FieldRow(props: FieldProps) {
   return WIDGET_RENDERERS[widgetFor(props.field)](props);
 }
 
+/** A section with more fields than this shows its group titles. */
+const GROUPED_FROM = 5;
+
+/** The fields the section shows, each with the group title that opens its run (or none). */
+export function fieldsWithGroupTitles(
+  fields: readonly AdminConfigField[],
+): readonly { readonly field: AdminConfigField; readonly title: string | undefined }[] {
+  const grouped = fields.length > GROUPED_FROM;
+  let previous: string | undefined;
+  return fields.map((field) => {
+    const group = grouped ? field.group : undefined;
+    const title = group !== undefined && group !== previous ? group : undefined;
+    previous = group;
+    return { field, title };
+  });
+}
+
 export function ConfigurationSectionForm({
   fields,
   values,
@@ -337,19 +364,19 @@ export function ConfigurationSectionForm({
   readonly disabled: boolean;
   readonly onChange: (key: string, next: unknown) => void;
 }) {
+  const visible = fields.filter((field) => isFieldVisible(field, values));
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-      {fields
-        .filter((field) => isFieldVisible(field, values))
-        .map((field) => (
-          <FieldRow
-            key={field.key}
-            field={field}
-            value={values[field.key]}
-            disabled={disabled}
-            onChange={onChange}
-          />
-        ))}
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+      {fieldsWithGroupTitles(visible).map(({ field, title }) => (
+        <Box key={field.key} sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+          {title === undefined ? null : (
+            <Typography variant="headingSmall" component="h3" sx={{ marginTop: 1 }}>
+              {title}
+            </Typography>
+          )}
+          <FieldRow field={field} value={values[field.key]} disabled={disabled} onChange={onChange} />
+        </Box>
+      ))}
     </Box>
   );
 }

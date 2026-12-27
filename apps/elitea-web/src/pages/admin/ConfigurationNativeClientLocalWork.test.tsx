@@ -119,7 +119,7 @@ describe('AdminConfiguration — native client local work (client contract 1.5)'
     // A row added and left blank is dropped at save.
     await user.click(addDeny);
 
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
 
     await waitFor(() => {
       expect(writes).toHaveLength(1);

@@ -105,7 +105,7 @@ export function ConfigSectionView({ section, state, heading = 'h2' }: ConfigSect
       id={`admin-section-${section.id}`}
       aria-labelledby={titleId}
       data-testid={`admin-section-${section.id}`}
-      sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: '44rem', minWidth: 0 }}
+      sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: '45rem', minWidth: 0 }}
     >
       <UnsavedChangesGuard dirty={state.isDirty} />
       <Typography id={titleId} variant={heading === 'h2' ? 'headingMedium' : 'headingSmall'} component={heading}>
