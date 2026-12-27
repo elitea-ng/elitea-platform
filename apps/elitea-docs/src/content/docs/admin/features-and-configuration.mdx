@@ -156,6 +156,14 @@ A registry for external provider integrations. This deployment publishes none, s
 
 <Screenshot id="admin-configuration-banner" alt="Configuration page with the Banner section open" />
 
+## Plan the e-mail settings from an AI client
+
+The `plan_branding_and_email` tool also prepares a change of the **E-mail** settings. It needs the permission of the E-mail page (`platform.email.manage`) and nothing else: a person who holds only that permission can plan the relay and enter its login secret. Planning reads the stored settings and runs the page's checks. It never connects to the relay and sends nothing.
+
+The relay is an outside endpoint, so a plan that changes the e-mail settings is **always** confirmed by you on the plan page, whichever fields it changes. The login secret of the relay is never given to the client: the plan says that you enter it, and you type it in a slot on the plan page, where it is sealed as on the E-mail page. A secret you keep does not follow the relay to a new host, port or TLS mode: the plan is refused while it is planned, as the page refuses the save, and you choose to enter the secret again or clear it. A user name goes with a login secret, and a login secret with a user name.
+
+A plan can end with one test message to an address you name. It is sent after the settings are saved, and only together with a change of the settings. If the message cannot be sent, the settings stay saved and the plan reports that its last step failed.
+
 ## Change a section from an AI client
 
 The `plan_update_configuration_section` tool prepares a change of the values of one Configuration section. It is listed only while *Allow plans* is on. You give it the section and the fields to change; the other fields of the section stay as they are. It reads the stored section, runs the checks the page runs, and shows each field with the value now and the value after. It changes nothing and calls nothing outside the platform.
@@ -166,7 +174,7 @@ The tool never changes these:
 
 - the **Break-glass** policy and the **Agentic administration** switches, which no tool changes, at plan or at apply;
 - the **Coding clients** section, which no client may apply;
-- a section whose editor is a page of its own (authentication, e-mail, native clients, Microsoft apps and the others the page marks), which are planned by their own tools or made in the console;
+- a section whose editor is a page of its own (authentication, e-mail, native clients, Microsoft apps and the others the page marks), which are planned by their own tools or made in the console, and the **Branding** section, which `plan_branding_and_email` plans;
 - a field that holds a credential. A secret is never an argument, a plan row, a diff or an audit row.
 
 <a id="agent-policies"></a>

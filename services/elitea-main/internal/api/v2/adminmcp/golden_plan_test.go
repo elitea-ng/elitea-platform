@@ -41,6 +41,7 @@ func toolsListGoldenWithWritesOn(t *testing.T, roleName string) {
 	all = append(all, AccessTools(AccessDeps{})...)
 	all = append(all, SSOTools(SSODeps{})...)
 	all = append(all, ConfigTools(ConfigDeps{})...)
+	all = append(all, BrandingEmailTools(BrandingEmailDeps{})...)
 	all = append(all, ProviderTools(ProviderDeps{})...)
 	cfg, _ := testConfig(t, all...)
 	cfg.Authenticator = fakeAuthenticator{user: person(scopes...)}

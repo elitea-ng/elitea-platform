@@ -238,6 +238,16 @@ func RelayChanged(before, after Settings) bool {
 		!strings.EqualFold(strings.TrimSpace(before.TLS), strings.TrimSpace(after.TLS))
 }
 
+// KeptPasswordFollowsRelay reports whether a save of `settings` that leaves the
+// password alone would carry the password in force to another relay. It is the
+// question the save route asks before it writes (#2944), asked on the current
+// resolution: the plan tool of an AI client asks the same function while it plans,
+// so the two cannot disagree about which saves need the password typed again.
+func KeptPasswordFollowsRelay(current Resolution, settings Settings) bool {
+	next := Layered(current.Environment, settings.Trim())
+	return current.PasswordSet && RelayChanged(current.Effective, next)
+}
+
 // Layered merges two layers, with `over` winning FIELD BY FIELD.
 func Layered(under, over Settings) Settings {
 	merged := under

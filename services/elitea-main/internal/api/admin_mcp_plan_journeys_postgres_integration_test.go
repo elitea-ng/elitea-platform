@@ -76,7 +76,7 @@ type journey struct {
 	defaults *memoryDefaults
 }
 
-func newJourney(t *testing.T) *journey {
+func newJourney(t *testing.T, extra ...func(*RouterConfig)) *journey {
 	t.Helper()
 	t.Setenv("ELITEA_AI_PROJECT_ID", objectids.ProjectIDFromTestNumber(2).String())
 	ring, err := vaultkey.New("v1", map[string][]byte{"v1": []byte(base64.URLEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)))})
@@ -103,6 +103,9 @@ func newJourney(t *testing.T) *journey {
 			t.Fatal(err)
 		}
 		cfg.PlatformModelDefaults = service
+		for _, option := range extra {
+			option(cfg)
+		}
 	})
 	f.enableWrites()
 	f.grant(f.person, "journey-manager", permissionsOfDecls()...)

@@ -40,7 +40,6 @@
 # The text of a reason never names a person, a customer or a value.
 DELETE /api/v2/admin/agent_identities/{id}/toolkits/{toolkitID} | write_console | Removes one toolkit from an agent identity binding, which narrows or breaks what the agent identity may call; the first plan tools do not cover agent identity bindings, so a person does it in the console
 DELETE /api/v2/admin/audit_export/sinks/{sink_id} | write_console | Deletes a SIEM export sink and with it the delivery of the audit trail to that destination; the route is refused under elevation and no plan tool owns export sinks
-DELETE /api/v2/admin/branding/administration | plan_pending | Resets the brand pack's database layer to the file defaults, a dangerous change the plan_branding_and_email tool will plan with a reason; no write tool exists yet
 DELETE /api/v2/admin/gateway/default_model | write_console | Clears the default model of the gateway; the plan tool for a provider sets a default but never clears one, so a person does it in the console
 DELETE /api/v2/admin/gateway/governance/{id} | write_console | Deletes one gateway governance rule, and for a guardrail rule the action table says token: never, so no agent token may change it; the console is the only way
 DELETE /api/v2/admin/gateway/models/{id} | write_console | Removes one model from the gateway catalogue; the provider plan only adds models, so a person removes one in the console
@@ -203,7 +202,6 @@ POST /api/v2/admin/credential_references/{id}:detach | write_console | Detaches 
 POST /api/v2/admin/credential_references/{id}:retire | write_console | Retires a credential reference for good; part of the credential lifecycle with no tool
 POST /api/v2/admin/credential_references/{id}:rotate | write_console | Rotates the secret of an active credential reference, which stages a new secret value; secrets are entered on the secret slot page only
 POST /api/v2/admin/delegation_review/scan | write_console | Scans the compositions again for delegations that need a grant; starts a scan job, which no tool does
-POST /api/v2/admin/email/test/administration | write_console | Sends a test e-mail through the configured SMTP host, a call to an outside system that planning never makes
 POST /api/v2/admin/evidence_references/administration/resolve | evidence_resolve | Follows an evidence reference of any signal, with a reason, and returns the stored evidence; an evidence resolve is never a tool
 POST /api/v2/admin/execution_suspensions | write_console | Suspends execution of an agent, a project, a toolkit type or the whole platform; the platform scope is dangerous, and the kill switch has no plan tool
 POST /api/v2/admin/execution_suspensions/{suspension_id}:resume | write_console | Resumes a suspension, which lets suspended runs start again; the kill switch has no plan tool
@@ -254,8 +252,6 @@ POST /api/v2/elitea_core/register_descriptor/{projectID}/deactivate | write_cons
 POST /api/v2/secrets/secret/administration/{name} | secrets | Creates one secret value in administration mode; a secret is never typed into a tool call
 PUT /api/v2/admin/agent_identities/{id}/toolkits/{toolkitID} | write_console | Attaches a toolkit to an agent identity binding, which widens what the agent identity may call; bindings have no plan tool
 PUT /api/v2/admin/audit_export/sinks/{sink_id} | export_destinations | Changes an export sink, including where the audit trail is sent; refused under elevation and done in the console
-PUT /api/v2/admin/branding/administration | plan_pending | Writes the brand pack's database layer; the main step of plan_branding_and_email, not built yet
-PUT /api/v2/admin/email/administration | plan_pending | Writes the e-mail settings and the SMTP host, an outside endpoint, so it always needs confirmation; a step of plan_branding_and_email, not built yet
 PUT /api/v2/admin/gateway/governance/{id} | write_console | Changes one gateway governance rule; for a guardrail rule the entry is critical with token: never
 PUT /api/v2/admin/gateway/metered-prices | write_console | Sets the metered prices of models; the provider plan sets prices through the model price route, so this one stays in the console
 PUT /api/v2/admin/gateway/platform_models/{configID} | write_console | Changes a platform model entry; the provider plan only adds models, so a person changes one in the console

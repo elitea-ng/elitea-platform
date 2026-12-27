@@ -382,7 +382,9 @@ func (d ConfigDeps) changeOf(ctx context.Context, section string, values map[str
 		return change, &ArgumentError{Argument: "section"}
 	}
 	info, found := d.Facts.Section(section)
-	if !found || info.Elsewhere || len(entries) == 0 {
+	// The branding has a plan tool of its own (plan_branding_and_email): the same
+	// routes, with the reset and the e-mail sender beside it.
+	if !found || info.Elsewhere || len(entries) == 0 || section == platformconfig.SectionBranding {
 		return change, &ArgumentError{Argument: "section"}
 	}
 	byKey := map[string]ConfigField{}
