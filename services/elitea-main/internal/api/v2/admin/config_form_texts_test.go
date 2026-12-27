@@ -123,3 +123,36 @@ func TestClosedSetsNameEveryValue(t *testing.T) {
 		}
 	}
 }
+
+// The help of a field with a closed set speaks the shown names. It does not use
+// a stored word that the form shows as something else (the text would name a
+// choice the person cannot find).
+func TestHelpUsesTheShownNames(t *testing.T) {
+	t.Parallel()
+	for _, section := range configSections() {
+		id, _ := section["id"].(string)
+		fields, _ := section["fields"].([]map[string]any)
+		for _, field := range fields {
+			key, _ := field["key"].(string)
+			choice, ok := formChoices[id+"."+key]
+			if !ok {
+				continue
+			}
+			help, _ := field["description"].(string)
+			rest := help
+			for _, label := range choice.labels {
+				rest = regexp.MustCompile(`(?i)`+regexp.QuoteMeta(label)).ReplaceAllString(rest, " ")
+			}
+			for value, label := range choice.labels {
+				words := strings.NewReplacer("_", " ", "-", " ").Replace(strings.ToLower(value))
+				if strings.Contains(strings.ToLower(strings.ReplaceAll(label, "-", " ")), words) {
+					continue
+				}
+				pattern := regexp.MustCompile(`(?i)(^|[^A-Za-z])` + strings.NewReplacer(" ", `[_ -]`).Replace(regexp.QuoteMeta(words)) + `([^A-Za-z]|$)`)
+				if pattern.MatchString(rest) {
+					t.Errorf("%s.%s help names the stored word %q, which the form shows as %q", id, key, value, label)
+				}
+			}
+		}
+	}
+}
