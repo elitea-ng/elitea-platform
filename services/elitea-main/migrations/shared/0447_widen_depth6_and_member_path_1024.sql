@@ -6,9 +6,9 @@
 -- agents.subagents_max_depth). Existing rows stay valid with no backfill.
 --
 -- Both changes only LOOSEN a CHECK, so every row already satisfies the new
--- one. The new constraints are added NOT VALID (no scan while the exclusive
--- lock is held) and validated afterwards (SHARE UPDATE EXCLUSIVE, which does
--- not block reads or writes). The primary key of the member_path table is
+-- one. The runner applies a history in one transaction, so the table locks are
+-- held until its commit and adding the CHECK reads the table once; a NOT VALID
+-- step would not shorten that. The primary key of the member_path table is
 -- (execution_id, generation, scope_id, member_path): with member_path at 1024
 -- bytes the entry stays far below the btree row limit of about 2700 bytes,
 -- like the existing UNIQUE over graph_thread_id (also 1024).
@@ -37,9 +37,7 @@ BEGIN
 
     ALTER TABLE elitea_runtime.execution_saved_child_definitions
         ADD CONSTRAINT execution_saved_child_definitions_member_path_check
-        CHECK (octet_length(member_path) <= 1024) NOT VALID;
-    ALTER TABLE elitea_runtime.execution_saved_child_definitions
-        VALIDATE CONSTRAINT execution_saved_child_definitions_member_path_check;
+        CHECK (octet_length(member_path) <= 1024);
 END
 $$;
 
@@ -54,9 +52,7 @@ BEGIN
             (depth = 1 AND parent_agent_id IS NULL)
             OR (depth BETWEEN 2 AND 6 AND parent_agent_id IS NOT NULL
                 AND parent_agent_id ~ '^a_[0-9a-f]{8}$' AND parent_agent_id <> agent_id)
-        ) NOT VALID;
-    ALTER TABLE elitea_runtime.ephemeral_agents
-        VALIDATE CONSTRAINT ephemeral_agents_depth;
+        );
 END
 $$;
 
