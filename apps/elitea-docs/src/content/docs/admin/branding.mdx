@@ -45,6 +45,12 @@ Branding is a runtime setting, not a build step: changes reach every user on the
 An unsaved draft is respected by the import and restore controls — neither silently discards edits you have not saved yet.
 </Note>
 
+## Plan a branding change from an AI client
+
+The `plan_branding_and_email` tool prepares a change of the branding for an AI client. It is listed only while *Allow plans* is on, and it needs the permission of the Branding page. The plan names the fields to change, with the value now and the value after; the fields it does not name stay as they are. The page's own checks run while planning, so a value that the page refuses is refused before there is a plan.
+
+A save is an ordinary plan: the client applies it when you ask it to. A **reset** deletes every stored field, so each inherits its default again. It is dangerous: the plan lists every field that goes, and you confirm it on its page before the client applies it. The same tool plans the e-mail settings; see [E-mail](/admin/features-and-configuration#plan-the-e-mail-settings-from-an-ai-client).
+
 ## What is inherited by default
 
 Every branding field defaults to the platform's own look unless you override it. This means a fresh deployment already looks complete without any editing here — Branding is where you replace that default with your organization's identity, one field at a time, not something you must fully populate before it is usable.
