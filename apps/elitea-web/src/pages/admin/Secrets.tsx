@@ -61,7 +61,6 @@ import { ADMIN_ITEM } from './adminItemIds';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { useAdminSecretsPage, type AdminSecretsPageState } from './useAdminSecretsPage';
 
-
 /**
  * A header action keeps its label on one line and does not give up width:
  * the search field beside it shrinks first. Without this the 28px pill
@@ -84,14 +83,6 @@ function errorText(message: string): string {
 }
 
 function SecretsBody({ state }: { readonly state: AdminSecretsPageState }) {
-  if (state.isError) {
-    return (
-      <Alert severity="warning" data-testid="admin-secrets-unavailable">
-        {state.unavailableReason ??
-          t('pages.admin.secrets.error.load', 'Failed to load the global secrets.')}
-      </Alert>
-    );
-  }
   return (
     <AdminSecretsTable
       secrets={state.rows}
@@ -102,6 +93,15 @@ function SecretsBody({ state }: { readonly state: AdminSecretsPageState }) {
       onDelete={state.onDelete}
       editDisabled={state.editDisabled}
       deleteDisabled={state.deleteDisabled}
+      error={
+        state.isError
+          ? {
+              message:
+                state.unavailableReason ?? t('pages.admin.secrets.error.load', 'Failed to load the global secrets.'),
+              onRetry: state.onRetry,
+            }
+          : undefined
+      }
     />
   );
 }
@@ -157,7 +157,7 @@ function SecretsPage() {
       <Typography variant="bodySmall" color="text.secondary">
         {t(
           'pages.admin.secrets.subtitleDisambiguated',
-          'Platform secrets are shared across every project on this deployment. A project\'s own secrets are managed in that project, under Settings › Secrets.',
+          "Platform secrets are shared across every project on this deployment. A project's own secrets are managed in that project, under Settings › Secrets.",
         )}
       </Typography>
 

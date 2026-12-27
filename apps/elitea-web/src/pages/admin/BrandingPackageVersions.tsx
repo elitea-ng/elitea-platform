@@ -5,17 +5,13 @@
  */
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
+import RestoreOutlinedIcon from '@mui/icons-material/RestoreOutlined';
 import LinearProgress from '@mui/material/LinearProgress';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import type { BrandingPackageVersion } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { DataTable, RowActions, type GridTableColumn } from '@/shared/ui/grid-table';
 
 import { formatPackageSize, formatPackageTime, shortDigest } from './brandingPackage';
 
@@ -28,67 +24,99 @@ export interface BrandingPackageVersionsProps {
   readonly onRestore: (version: BrandingPackageVersion) => void;
 }
 
-function VersionsTable({
-  versions,
+function versionColumns({
   restoringDigest,
   disabled,
   onRestore,
-}: Omit<BrandingPackageVersionsProps, 'isLoading' | 'error'>) {
+}: Omit<BrandingPackageVersionsProps, 'isLoading' | 'error' | 'versions'>): GridTableColumn<BrandingPackageVersion>[] {
+  return [
+    {
+      field: 'product',
+      label: t('pages.admin.branding.package.versions.column.product', 'Product'),
+      width: 'minmax(8rem, 1fr)',
+      render: (version) =>
+        version.product === undefined || version.product === ''
+          ? t('pages.admin.branding.package.versions.unnamed', 'Unnamed')
+          : version.product,
+    },
+    {
+      field: 'exported_at',
+      label: t('pages.admin.branding.package.versions.column.exportedAt', 'Exported'),
+      width: '11rem',
+      hideBelow: 760,
+      render: (version) => formatPackageTime(version.exported_at),
+    },
+    {
+      field: 'stored_at',
+      label: t('pages.admin.branding.package.versions.column.storedAt', 'Stored'),
+      width: '11rem',
+      render: (version) => formatPackageTime(version.stored_at),
+    },
+    {
+      field: 'size',
+      label: t('pages.admin.branding.package.versions.column.size', 'Size'),
+      width: '6rem',
+      align: 'right',
+      hideBelow: 640,
+      render: (version) => formatPackageSize(version.size),
+    },
+    {
+      field: 'digest',
+      label: t('pages.admin.branding.package.versions.column.digest', 'Digest'),
+      width: '9rem',
+      hideBelow: 900,
+      render: (version) => <span title={version.digest}>{shortDigest(version.digest)}</span>,
+    },
+    {
+      field: 'actions',
+      label: t('pages.admin.branding.package.versions.column.actions', 'Actions'),
+      width: '5rem',
+      align: 'right',
+      render: (version) => (
+        <RowActions
+          rowName={
+            version.product === undefined || version.product === '' ? shortDigest(version.digest) : version.product
+          }
+          actions={[
+            {
+              kind: 'custom',
+              label:
+                restoringDigest === version.digest
+                  ? t('pages.admin.branding.package.versions.restoring', 'Restoring…')
+                  : t('pages.admin.branding.package.versions.restore', 'Restore'),
+              icon: <RestoreOutlinedIcon fontSize="small" />,
+              disabled: disabled || restoringDigest !== undefined,
+              onClick: () => onRestore(version),
+              'data-testid': `branding-package-restore-${shortDigest(version.digest)}`,
+            },
+          ]}
+        />
+      ),
+    },
+  ];
+}
+
+function VersionsTable({ versions, ...rest }: Omit<BrandingPackageVersionsProps, 'isLoading' | 'error'>) {
   return (
-    <Box sx={{ overflowX: 'auto' }}>
-      <Table size="small" aria-label={t('pages.admin.branding.package.versions.table', 'Kept branding packages')}>
-        <TableHead>
-          <TableRow>
-            <TableCell>{t('pages.admin.branding.package.versions.column.product', 'Product')}</TableCell>
-            <TableCell>{t('pages.admin.branding.package.versions.column.exportedAt', 'Exported')}</TableCell>
-            <TableCell>{t('pages.admin.branding.package.versions.column.storedAt', 'Stored')}</TableCell>
-            <TableCell>{t('pages.admin.branding.package.versions.column.size', 'Size')}</TableCell>
-            <TableCell>{t('pages.admin.branding.package.versions.column.digest', 'Digest')}</TableCell>
-            <TableCell align="right">{t('pages.admin.branding.package.versions.column.actions', 'Actions')}</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {versions.map((version) => {
-            const restoring = restoringDigest === version.digest;
-            return (
-              <TableRow key={version.digest} data-testid={`branding-package-version-${shortDigest(version.digest)}`}>
-                <TableCell component="th" scope="row">
-                  {version.product === undefined || version.product === ''
-                    ? t('pages.admin.branding.package.versions.unnamed', 'Unnamed')
-                    : version.product}
-                </TableCell>
-                <TableCell>{formatPackageTime(version.exported_at)}</TableCell>
-                <TableCell>{formatPackageTime(version.stored_at)}</TableCell>
-                <TableCell>{formatPackageSize(version.size)}</TableCell>
-                <TableCell sx={{ fontFamily: (theme) => theme.typography.fontFamily }} title={version.digest}>
-                  {shortDigest(version.digest)}
-                </TableCell>
-                <TableCell align="right">
-                  <Button
-                    size="small"
-                    variant="secondary"
-                    disabled={disabled || restoringDigest !== undefined}
-                    onClick={() => onRestore(version)}
-                    data-testid={`branding-package-restore-${shortDigest(version.digest)}`}
-                  >
-                    {restoring
-                      ? t('pages.admin.branding.package.versions.restoring', 'Restoring…')
-                      : t('pages.admin.branding.package.versions.restore', 'Restore')}
-                  </Button>
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-    </Box>
+    <DataTable
+      label={t('pages.admin.branding.package.versions.table', 'Kept branding packages')}
+      columns={versionColumns(rest)}
+      rows={versions}
+      getRowKey={(version) => version.digest}
+      getRowTestId={(version) => `branding-package-version-${shortDigest(version.digest)}`}
+    />
   );
 }
 
 export function BrandingPackageVersions(props: BrandingPackageVersionsProps) {
   const { versions, isLoading, error } = props;
   return (
-    <Box component="section" aria-labelledby="branding-package-versions-heading" data-testid="branding-package-versions" sx={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+    <Box
+      component="section"
+      aria-labelledby="branding-package-versions-heading"
+      data-testid="branding-package-versions"
+      sx={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}
+    >
       <Typography id="branding-package-versions-heading" variant="headingSmall" component="h2">
         {t('pages.admin.branding.package.versions.title', 'Previous packages')}
       </Typography>

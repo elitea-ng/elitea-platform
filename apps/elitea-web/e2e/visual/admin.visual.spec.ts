@@ -119,17 +119,17 @@ function adminVolatileRegions(page: Page): Locator[] {
   return [
     ...volatileRegions(page),
     // `Last login` — `new Date(value).toLocaleString()` in the browser's locale
-    // and timezone (`AdminUsersTable.tsx`'s `formatLastLogin`). The value moves
+    // and timezone (`formatDateTime`). The value moves
     // every time a persona authenticates, and `e2e/auth.setup.ts` authenticates
     // both personas at the start of every run, so this cell is different on
-    // each execution by construction. Scoped to `.MuiDataGrid-cell` so the
+    // each execution by construction. Scoped to the cells of the table so the
     // column HEADER stays compared — masking the header would hide the column
     // disappearing.
-    page.locator('.MuiDataGrid-cell[data-field="last_login"]'),
+    page.locator('[data-testid60"-column-value-last_login"]'),
     // `Requested At` on App Requests — same formatter, and the seed stamps the
     // probe rows at seed time, so it is the wall clock of whenever the stack
     // was provisioned.
-    page.locator('.MuiDataGrid-cell[data-field="created_at"]'),
+    page.locator('[data-testid60"-column-value-created_at"]'),
     // `Last run` and `Next run` on Schedules - wall-clock times of the
     // routines elitea-main registers, which move with every start of the stack.
     page.getByTestId('admin-schedules-time'),
@@ -460,7 +460,7 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     //
     // A cell of a seeded row is the one thing here that proves the list query
     // RESOLVED. Measured: loaded YES, stalled no.
-    landmark: (page) => page.getByRole('gridcell', { name: 'global', exact: true }),
+    landmark: (page) => page.getByRole('cell', { name: 'global', exact: true }),
   },
   {
     // @covers /admin/app/branding
@@ -611,7 +611,7 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // registered" here would mean the admission plane never heard from the
     // facades this deployment composes.
     landmark: (page) =>
-      page.getByRole('grid', { name: 'Registered service descriptors' }).getByRole('row').nth(2),
+      page.getByRole('table', { name: 'Registered service descriptors' }).getByRole('row').nth(2),
   },
   {
     // @covers /admin/app/toolkits
@@ -629,7 +629,7 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // is the state a fresh install has, and the one the absence rule protects.
     // Measured: loaded YES, stalled no.
     landmark: (page) =>
-      page.getByRole('grid', { name: 'Toolkit types this platform can serve' }),
+      page.getByRole('table', { name: 'Toolkit types this platform can serve' }),
   },
   {
     // @covers /admin/app/connector-requests

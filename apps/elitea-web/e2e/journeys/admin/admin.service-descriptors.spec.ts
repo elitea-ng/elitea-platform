@@ -68,7 +68,7 @@ adminTest('J35: the page renders the listing the server returned', async ({ page
   // The GRID, which this page renders only on success. During load it shows its
   // title and a progress bar and nothing else, so the grid's presence is the
   // statement that the query resolved.
-  await expect(page.getByRole('grid', { name: 'Registered service descriptors' })).toBeVisible({
+  await expect(page.getByRole('table', { name: 'Registered service descriptors' })).toBeVisible({
     timeout: 20_000,
   });
 
@@ -138,7 +138,7 @@ adminTest('J35b: the rows on screen are the rows the endpoint returned', async (
     expected.set(name, (expected.get(name) ?? 0) + 1);
   }
   for (const [name, count] of expected) {
-    await expect(page.getByRole('gridcell', { name, exact: true })).toHaveCount(count);
+    await expect(page.getByRole('cell', { name, exact: true })).toHaveCount(count);
   }
 
   // `healthy` is THREE-STATE and the column must be able to say so. A row the
@@ -156,7 +156,7 @@ adminTest('J35c: none of the invented rows is rendered, and no row offers a dele
   page,
 }) => {
   await openServiceDescriptors(page);
-  await expect(page.getByRole('grid', { name: 'Registered service descriptors' })).toBeVisible({
+  await expect(page.getByRole('table', { name: 'Registered service descriptors' })).toBeVisible({
     timeout: 20_000,
   });
 
