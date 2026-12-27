@@ -308,7 +308,10 @@ func (s *Service) Create(ctx context.Context, in NewPlan) (Plan, bool, error) {
 			infos[i].Slot = &SlotInfo{Sealer: kind.Slot.Sealer, Label: kind.Slot.Label, TakesReference: kind.Slot.Reference != nil}
 			state = StatePendingSlots
 		}
-		if !adminaccess.HoldsEntryPermission(resolution.Permissions, step.Entries) {
+		// The permission a step is planned under: for an identity trust step, the
+		// settings permission, since no scope opens the trust permission itself
+		// (adminaccess.PlanPermission). The console apply asks for the entry's own.
+		if !adminaccess.HoldsEntryPermission(resolution.Permissions, adminaccess.PlannedAs(step.Entries)) {
 			return Plan{}, false, ErrNoAccess
 		}
 	}

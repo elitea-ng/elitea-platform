@@ -197,7 +197,7 @@ func Admit(ctx context.Context, req AdmissionRequest) *Refusal {
 	}
 	decided := entries
 	if req.Plan {
-		decided = plannedAs(entries)
+		decided = PlannedAs(entries)
 	}
 	if refusal := req.administrationSet(decided); refusal != nil {
 		return refusal

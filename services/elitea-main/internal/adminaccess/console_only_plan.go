@@ -33,9 +33,9 @@ func PlanPermission(entry Action) string {
 	return entry.Permission
 }
 
-// plannedAs is the entries as the scope and the permission gates see them while
+// PlannedAs is the entries as the scope and the permission gates see them while
 // a step is only being planned.
-func plannedAs(entries []Action) []Action {
+func PlannedAs(entries []Action) []Action {
 	planned := make([]Action, len(entries))
 	for i, entry := range entries {
 		planned[i] = entry
