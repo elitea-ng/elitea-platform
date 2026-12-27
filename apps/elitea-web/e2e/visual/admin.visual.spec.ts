@@ -401,12 +401,10 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // @covers /admin/app/configuration
     name: 'admin-configuration',
     path: '/admin/app/configuration',
-    // The form's own Save and Discard bar (#4788). It renders only once the
-    // opened section's values have loaded, so it cannot be mistaken for a
-    // loading state. The page lands on its first available section: the list
-    // keeps only the settings that have no other subject, so Guardrails (which
-    // used to land here) is a section of Agent rules now.
-    landmark: (page) => page.getByTestId('admin-configuration-actions'),
+    // The Banner section's switch (#4788): the list opens on Banner, the first of the settings
+    // people use often. The switch renders only once the section's values have loaded, so it
+    // cannot be mistaken for a loading state. The Save bar is not here: it shows with a change.
+    landmark: (page) => page.getByRole('switch', { name: 'Show banner' }),
     light: true,
   },
   {
@@ -417,7 +415,7 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // this shot is Configuration reached through it, kept the way `/roles` keeps
     // its shot. The form's Save bar renders only once the first section's
     // values have loaded, as in `admin-configuration`.
-    landmark: (page) => page.getByTestId('admin-configuration-actions'),
+    landmark: (page) => page.getByRole('switch', { name: 'Show banner' }),
   },
   {
     // @covers /admin/app/agent-policies
@@ -428,16 +426,31 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // resolved (until then the block reads `Loading configuration…`), so the
     // loading state cannot render it. NOT a group heading or a Save button:
     // both render as soon as the section list resolves.
-    landmark: (page) => page.getByRole('spinbutton', { name: 'Maximum Run Time (seconds)' }),
+    landmark: (page) => page.getByRole('spinbutton', { name: 'Longest run' }),
+    light: true,
+  },
+  {
+    // @covers /admin/app/agent-policies
+    name: 'admin-agent-policies-approvals',
+    path: '/admin/app/agent-policies?tab=approvals',
+    // The categories of the approval policy are checkboxes, not text (#4788).
+    landmark: (page) => page.getByRole('checkbox', { name: 'Payment' }).first(),
+  },
+  {
+    // @covers /admin/app/agent-policies
+    name: 'admin-circuit-breaker',
+    path: '/admin/app/agent-policies?tab=limits#circuit_breaker',
+    // The circuit breaker is one table of rules by risk tier, under Limits (#4788).
+    landmark: (page) => page.getByRole('table', { name: 'Limits by risk tier' }),
     light: true,
   },
   {
     // @covers /admin/app/access
     name: 'admin-access-settings',
     path: '/admin/app/access?tab=settings',
-    // The Settings tab of Access (#4788): the session policy form, with its
-    // Save and Discard bar, which renders once the section's values loaded.
-    landmark: (page) => page.getByTestId('admin-section-session_policy').getByTestId('admin-configuration-actions'),
+    // The Settings tab of Access (#4788): the session policy form, which renders once the
+    // section's values loaded.
+    landmark: (page) => page.getByTestId('admin-section-session_policy').getByRole('spinbutton', { name: 'Idle limit' }),
     light: true,
   },
   {
@@ -453,22 +466,15 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // @covers /admin/app/models/web-providers
     name: 'admin-web-providers-settings',
     path: '/admin/app/models/web-providers',
-    // The Web Search policy under the provider keys (#4788): its Save bar.
-    landmark: (page) => page.getByTestId('admin-section-web_search').getByTestId('admin-configuration-actions'),
-    light: true,
-  },
-  {
-    // @covers /admin/app/models/circuit-breaker
-    name: 'admin-circuit-breaker',
-    path: '/admin/app/models/circuit-breaker',
-    landmark: (page) => page.getByTestId('admin-section-circuit_breaker').getByTestId('admin-configuration-actions'),
+    // The Web search policy under the provider keys (#4788): its provider checkboxes.
+    landmark: (page) => page.getByTestId('admin-section-web_search').getByRole('checkbox', { name: 'Tavily' }),
     light: true,
   },
   {
     // @covers /admin/app/security/signals/settings
     name: 'admin-security-signal-settings',
     path: '/admin/app/security/signals/settings',
-    landmark: (page) => page.getByTestId('admin-section-security_signals').getByTestId('admin-configuration-actions'),
+    landmark: (page) => page.getByRole('checkbox', { name: 'Platform' }),
     light: true,
   },
   {

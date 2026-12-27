@@ -60,10 +60,10 @@ const RUN_ID = `${AUTOTEST_PREFIX}rc_${Date.now()}`;
 const ALL_CARD_TITLES = [
   'Information',
   'Documentation',
-  'Release Notes',
-  'Video Library',
+  'Release notes',
+  'Video library',
   'Tutorials',
-  'Interactive Tours',
+  'Interactive tours',
 ] as const;
 
 async function putResources(
@@ -100,9 +100,9 @@ async function openHelpCenter(page: Page): Promise<void> {
   // header for the section's page-placement history.
   const response = await page.goto(BASE_URL + '/admin/app/configuration', { waitUntil: 'domcontentloaded' });
   expect(response?.status(), 'the admin SPA must serve the configuration route, not 404').toBeLessThan(400);
-  await expect(page.getByRole('button', { name: /Guardrails/ })).toBeVisible({ timeout: 20_000 });
-  await page.getByRole('button', { name: /Help Center/ }).click();
-  await expect(page.getByRole('switch', { name: 'Information Card Enabled' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('button', { name: /^Banner/ })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: /Help center/ }).click();
+  await expect(page.getByRole('switch', { name: 'Show Information card' })).toBeVisible({ timeout: 15_000 });
 }
 
 /**
@@ -134,7 +134,7 @@ adminTest('ELITEA-0030: every card configuration block is present on the Help Ce
   await openHelpCenter(page);
   for (const title of ALL_CARD_TITLES) {
     await expect(
-      page.getByRole('switch', { name: `${title} Card Enabled` }),
+      page.getByRole('switch', { name: `Show ${title} card` }),
       `the ${title} card block must be present`,
     ).toBeVisible();
   }
@@ -157,7 +157,7 @@ adminTest(
         expect(saved.status, saved.body).toBe(200);
 
         await openHelpCenter(page);
-        const versionField = page.getByRole('textbox', { name: 'Information Card - ELITEA Version Value' });
+        const versionField = page.getByRole('textbox', { name: 'Version shown' });
         await expect(versionField).toBeVisible();
         await expect(versionField).toHaveValue(probeVersion);
 
@@ -166,7 +166,7 @@ adminTest(
         await page.reload({ waitUntil: 'domcontentloaded' });
         await openHelpCenter(page);
         await expect(
-          page.getByRole('textbox', { name: 'Information Card - ELITEA Version Value' }),
+          page.getByRole('textbox', { name: 'Version shown' }),
         ).toHaveValue(probeVersion);
 
         // …and the public, user-facing Help Center page shows it.
@@ -200,12 +200,12 @@ adminTest(
         expect(disabled.status, disabled.body).toBe(200);
 
         await openHelpCenter(page);
-        await expect(page.getByRole('switch', { name: 'Release Notes Card Enabled' })).not.toBeChecked();
+        await expect(page.getByRole('switch', { name: 'Show Release notes card' })).not.toBeChecked();
 
         // 0029: persists across a reload.
         await page.reload({ waitUntil: 'domcontentloaded' });
         await openHelpCenter(page);
-        await expect(page.getByRole('switch', { name: 'Release Notes Card Enabled' })).not.toBeChecked();
+        await expect(page.getByRole('switch', { name: 'Show Release notes card' })).not.toBeChecked();
 
         // 0031: the card is gone from the public page.
         await page.goto(BASE_URL + '/app/help-center', { waitUntil: 'domcontentloaded' });
@@ -224,7 +224,7 @@ adminTest(
         expect(reenabled.status, reenabled.body).toBe(200);
 
         await openHelpCenter(page);
-        await expect(page.getByRole('switch', { name: 'Release Notes Card Enabled' })).toBeChecked();
+        await expect(page.getByRole('switch', { name: 'Show Release notes card' })).toBeChecked();
 
         await page.goto(BASE_URL + '/app/help-center', { waitUntil: 'domcontentloaded' });
         await expect(page.getByText('Release notes', { exact: true })).toBeVisible({ timeout: 20_000 });
@@ -240,15 +240,15 @@ adminTest(
  * page, before Banner — a pure page-placement/ordering read, no write, so
  * it does not need `withPlatformFlagLock`.
  */
-adminTest('ELITEA-0032: Help Center appears on Configuration, before Banner', async ({ page }) => {
+adminTest('ELITEA-0032: Help center appears on Configuration, after Banner and Maintenance', async ({ page }) => {
   const response = await page.goto(BASE_URL + '/admin/app/configuration', { waitUntil: 'domcontentloaded' });
   expect(response?.status(), 'the admin SPA must serve the configuration route, not 404').toBeLessThan(400);
-  await expect(page.getByRole('button', { name: /Guardrails/ })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: /^Banner/ })).toBeVisible({ timeout: 20_000 });
 
   // On Configuration at all — the schema declares no `page` for this
   // section, which `useAdminConfigurationPage.ts`'s own doc comment states
   // is what puts a section here.
-  const helpCenterButton = page.getByRole('button', { name: /Help Center/ });
+  const helpCenterButton = page.getByRole('button', { name: /Help center/ });
   await expect(helpCenterButton).toBeVisible();
 
   // The old Features address redirects here (#4201): one page holds every
@@ -256,20 +256,22 @@ adminTest('ELITEA-0032: Help Center appears on Configuration, before Banner', as
   const featuresResponse = await page.goto(BASE_URL + '/admin/app/features', { waitUntil: 'domcontentloaded' });
   expect(featuresResponse?.status()).toBeLessThan(400);
   await page.waitForURL((url) => url.pathname === '/admin/app/configuration', { timeout: 20_000 });
-  await expect(page.getByRole('button', { name: /Help Center/ })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /Help center/ })).toHaveCount(1);
 
   // Before Banner, in the Configuration SIDEBAR'S OWN rendered order — not
   // just both present, which page placement alone would not distinguish.
   await page.goto(BASE_URL + '/admin/app/configuration', { waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('button', { name: /Guardrails/ })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: /^Banner/ })).toBeVisible({ timeout: 20_000 });
   const sidebarButtons = page.getByRole('navigation').getByRole('button');
   const labels = await sidebarButtons.allTextContents();
-  const helpCenterIndex = labels.findIndex((label) => label.includes('Help Center'));
+  const helpCenterIndex = labels.findIndex((label) => label.includes('Help center'));
   const bannerIndex = labels.findIndex((label) => label.includes('Banner'));
   expect(helpCenterIndex, `Help Center must be present in the sidebar: ${JSON.stringify(labels)}`).toBeGreaterThanOrEqual(0);
   expect(bannerIndex, `Banner must be present in the sidebar: ${JSON.stringify(labels)}`).toBeGreaterThanOrEqual(0);
+  // What people use often comes first (#4788): Banner, Maintenance, then Help center.
+  const maintenanceIndex = labels.findIndex((label) => label.includes('Maintenance'));
   expect(
-    helpCenterIndex,
-    `Help Center (index ${helpCenterIndex}) must sort before Banner (index ${bannerIndex}): ${JSON.stringify(labels)}`,
-  ).toBeLessThan(bannerIndex);
+    [bannerIndex, maintenanceIndex, helpCenterIndex],
+    `the order must be Banner, Maintenance, Help center: ${JSON.stringify(labels)}`,
+  ).toEqual([0, 1, 2].map((offset) => bannerIndex + offset));
 });

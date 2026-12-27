@@ -112,6 +112,8 @@ adminTest('an LLM manager reaches Providers and models through the navigation an
         'llm-governance',
         'budgets-alerts',
       ],
+      // Guardrails and the circuit breaker are agent rules, and the role's own permissions open them (#4788).
+      agents: ['agent-policies'],
     });
     await expect(page.getByTestId('admin-nav-open-kill-switch')).toHaveCount(0);
 

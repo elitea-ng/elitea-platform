@@ -34,7 +34,7 @@ import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 test.use({ storageState: STORAGE_STATE.personas.admin });
 
 const SECTION_URL = `${API_BASE}/admin/plugin_config_values/administration/credential_review`;
-const FIELD = 'Stale After (days)';
+const FIELD = 'Stale after';
 /** The section's code default (`platformconfig.DefaultStaleAfterDays`). */
 const DEFAULT_STALE_AFTER_DAYS = 90;
 
@@ -62,24 +62,24 @@ test('the platform administrator reaches Home and changes an Agent rules section
     await page.getByTestId('admin-home-view-link-agents').click();
     await clickNavItem(page, 'agent-policies');
     await expect(page).toHaveURL(/\/admin\/app\/agent-policies/);
-    // Credential Review is a section of the "content" group of Agent rules
-    // (#4201): its field, and the group's one Save, are scoped to them.
-    const block = page.getByTestId('admin-agent-policy-credential_review');
-    const group = page.getByTestId('admin-agent-policies-group-content');
+    // Credential review is a section of the "Publishing and instructions" tab of Agent rules
+    // (#4201, #4788): its field, and its own Save, are scoped to it.
+    await page.getByTestId('admin-agent-policies-tab-content').click();
+    const block = page.getByTestId('admin-section-credential_review');
     const field = block.getByLabel(FIELD);
     await expect(field).toBeVisible({ timeout: 20_000 });
     await field.fill(String(changed));
     const [saved] = await Promise.all([
       page.waitForResponse((r) => r.url().startsWith(SECTION_URL) && r.request().method() === 'PUT'),
-      group.getByRole('button', { name: 'Save', exact: true }).click(),
+      block.getByRole('button', { name: 'Save — Credential review' }).click(),
     ]);
     expect(saved.status(), await saved.text()).toBe(200);
-    await expect(page.getByTestId('admin-agent-policies-saved-content')).toBeVisible();
+    await expect(block.getByTestId('admin-configuration-saved')).toBeVisible();
 
     // From the store, not from the form state that wrote it.
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(
-      page.getByTestId('admin-agent-policy-credential_review').getByLabel(FIELD),
+      page.getByTestId('admin-section-credential_review').getByLabel(FIELD),
     ).toHaveValue(String(changed), { timeout: 20_000 });
   } finally {
     // Saves are per-key upserts with no delete, so a key that was never

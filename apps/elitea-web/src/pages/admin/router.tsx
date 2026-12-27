@@ -41,12 +41,13 @@
  * being navigated away from does not trigger TanStack's reload (which would
  * replace that navigation). See that module's header.
  */
-import { createRootRoute, createRoute, createRouter, Navigate, type AnyRouter } from '@tanstack/react-router';
+import { createRootRoute, createRoute, createRouter, type AnyRouter } from '@tanstack/react-router';
 
 import { t } from '@/shared/i18n';
 import { lazyRouteComponent } from '@/shared/lib/chunk-load-guard';
 
 import { AdminLayout } from './AdminLayout';
+import { CircuitBreakerMoved } from './CircuitBreakerMoved';
 import { AdminRolesRedirect } from './AdminRolesRedirect'; // `/roles` opens the Matrix tab of Access
 import { securitySignalsRoute } from './securityRoutes'; // Security signals and its tabs (ADR-0058 E5.3)
 
@@ -75,11 +76,6 @@ const AdminProjects = lazyRouteComponent(() => import('./Projects'), 'AdminProje
 const AdminSecrets = lazyRouteComponent(() => import('./Secrets'), 'AdminSecrets');
 const AdminConfiguration = lazyRouteComponent(() => import('./Configuration'), 'AdminConfiguration');
 const AdminFeaturesRedirect = lazyRouteComponent(() => import('./AdminFeaturesRedirect'), 'AdminFeaturesRedirect');
-/** The circuit breaker is an agent rule now: its old address opens it there. */
-function CircuitBreakerMoved() {
-  return <Navigate to={"/agent-policies" as never} hash="circuit_breaker" replace />;
-}
-
 const AdminAgentPolicies = lazyRouteComponent(() => import('./AgentPolicies'), 'AdminAgentPolicies');
 const AdminToolkitSettings = lazyRouteComponent(() => import('./ConfigHomePages'), 'AdminToolkitSettings');
 const AdminSchedulesTasks = lazyRouteComponent(

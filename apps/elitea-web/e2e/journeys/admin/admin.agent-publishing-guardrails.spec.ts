@@ -131,9 +131,9 @@ async function attemptPublish(
 
 async function openFeatures(page: Page): Promise<void> {
   // Agent Publishing is a setting of the Agent rules page (#4788).
-  const response = await page.goto(BASE_URL + '/admin/app/agent-policies', { waitUntil: 'domcontentloaded' });
+  const response = await page.goto(BASE_URL + '/admin/app/agent-policies?tab=content', { waitUntil: 'domcontentloaded' });
   expect(response?.status(), 'the admin SPA must serve the Agent rules route, not 404').toBeLessThan(400);
-  await expect(page.getByRole('switch', { name: 'Block Agent Publishing' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('switch', { name: 'Block publishing' })).toBeVisible({ timeout: 15_000 });
 }
 
 adminTest.afterEach(async ({ request }) => {
@@ -159,7 +159,7 @@ adminTest(
       await restoreAgentPublishing(request);
       await openFeatures(page);
 
-      const toggle = page.getByRole('switch', { name: 'Block Agent Publishing' });
+      const toggle = page.getByRole('switch', { name: 'Block publishing' });
       await expect(toggle).toBeVisible();
       await expect(toggle, 'the default-restored state is OFF').not.toBeChecked();
       await expect(page.getByTestId('admin-config-list-publish_whitelist_project_ids')).toHaveCount(0);
@@ -183,7 +183,7 @@ adminTest(
       try {
         await restoreAgentPublishing(request);
         await openFeatures(page);
-        await page.getByRole('switch', { name: 'Block Agent Publishing' }).click();
+        await page.getByRole('switch', { name: 'Block publishing' }).click();
 
         const editor = page.getByTestId('admin-config-list-publish_whitelist_project_ids');
         await expect(editor).toBeVisible();
@@ -191,13 +191,13 @@ adminTest(
         // No raw-integer text row anywhere — the reference's own defect this
         // control replaces (a bare id list an operator has to look up
         // elsewhere, with no name and no way to filter by project type).
-        await expect(editor.getByRole('textbox', { name: /Publishing Allowed Projects/ })).toHaveCount(0);
+        await expect(editor.getByRole('textbox', { name: /Allowed projects/ })).toHaveCount(0);
 
         // 90500 ('e2e-publish-author') is a real, seeded, admin-visible team
         // project this file's own ELITEA-0015 test already relies on — the
         // one non-default project this admin persona holds publish
         // permission on.
-        const combobox = editor.getByRole('combobox', { name: /Publishing Allowed Projects/ });
+        const combobox = editor.getByRole('combobox', { name: /Allowed projects/ });
         await combobox.fill('e2e-publish-author');
         await page.getByRole('option', { name: 'e2e-publish-author' }).click();
         // `disableCloseOnSelect` (module doc) keeps the popper OPEN after a
@@ -215,7 +215,7 @@ adminTest(
         await page.keyboard.press('Escape');
         await expect(page.getByRole('listbox')).toHaveCount(0);
 
-        await page.getByTestId('admin-section-agent_publishing').getByRole('button', { name: 'Save' }).click();
+        await page.getByTestId('admin-section-agent_publishing').getByRole('button', { name: /^Save/ }).click();
         await expect(page.getByTestId('admin-configuration-saved')).toBeVisible({ timeout: 10_000 });
 
         // The NAME was picked; the wire still carries the plain project id —
@@ -321,7 +321,7 @@ adminTest(
         expect(saved.status, saved.body).toBe(200);
 
         await openFeatures(page);
-        await expect(page.getByRole('switch', { name: 'Block Agent Publishing' })).toBeChecked();
+        await expect(page.getByRole('switch', { name: 'Block publishing' })).toBeChecked();
         // F5/ELITEA-0016: the row editor is gone — `ProjectListEditor`'s
         // Autocomplete renders one chip per stored id (its real name when the
         // admin projects listing resolves it, else `Project {id}` — either
@@ -336,7 +336,7 @@ adminTest(
         // amount to: a fresh load of the same server-stored section.
         await page.reload({ waitUntil: 'domcontentloaded' });
         await openFeatures(page);
-        await expect(page.getByRole('switch', { name: 'Block Agent Publishing' })).toBeChecked();
+        await expect(page.getByRole('switch', { name: 'Block publishing' })).toBeChecked();
         await expect(editor.locator('.MuiChip-root')).toHaveCount(2);
       } finally {
         await restoreAgentPublishing(request);

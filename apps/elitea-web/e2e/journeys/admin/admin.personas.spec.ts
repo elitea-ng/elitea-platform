@@ -96,7 +96,8 @@ const EVERY_AREA: Readonly<Record<string, readonly string[]>> = {
 const PERSONA_AREAS: Readonly<Record<BuiltInAdminRole, Readonly<Record<string, readonly string[]>>>> = {
   super_admin: EVERY_AREA,
   admin: EVERY_AREA,
-  llm_manager: { projects: ['projects'], models_spend: EVERY_AREA['models_spend'] ?? [] },
+  // llm.guardrails.manage and llm.policy.* open Agent rules, which holds Guardrails and the circuit breaker (#4788).
+  llm_manager: { projects: ['projects'], models_spend: EVERY_AREA['models_spend'] ?? [], agents_governance: ['agent-policies'] },
   project_administrator: {
     people_access: ['scim'],
     projects: ['projects', 'app-requests'],

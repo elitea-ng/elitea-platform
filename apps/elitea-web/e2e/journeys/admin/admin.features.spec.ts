@@ -125,15 +125,15 @@ function ownedCard(projectName: string): {
 } {
   return projectName === 'chromium'
     ? {
-        title: 'Documentation Card Title',
-        linksLabel: 'Documentation Links',
+        title: 'Documentation card title',
+        linksLabel: 'Documentation card links',
         cardName: 'Documentation',
         titleKey: 'resources_documentation_title',
         linksKey: 'resources_documentation_links',
       }
     : {
-        title: 'Tutorials Card Title',
-        linksLabel: 'Tutorials Links',
+        title: 'Tutorials card title',
+        linksLabel: 'Tutorials card links',
         cardName: 'Tutorials',
         titleKey: 'resources_tutorials_title',
         linksKey: 'resources_tutorials_links',
@@ -167,13 +167,13 @@ const FEATURE_SECTION_IDS = [
  * Where each setting of the former Features page is shown (#4788): the MCP settings are a tab of
  * Toolkits, the publishing rules sit on Agent rules, and the others stay in the Configuration list.
  */
-const SETTING_PAGES: Record<string, { path: string; id: string }> = {
-  'MCP Configuration': { path: '/admin/app/toolkits/settings', id: 'mcp_configuration' },
-  'Agent Publishing': { path: '/admin/app/agent-policies', id: 'agent_publishing' },
-  'Skill Publishing': { path: '/admin/app/agent-policies', id: 'skill_publishing' },
-  'Support Assistant': { path: '/admin/app/configuration', id: 'support_assistant' },
-  'Voice Features': { path: '/admin/app/configuration', id: 'voice_features' },
-  'Help Center': { path: '/admin/app/configuration', id: 'resources' },
+const SETTING_PAGES: Record<string, { path: string; id: string; tab?: string }> = {
+  'MCP settings': { path: '/admin/app/toolkits/settings', id: 'mcp_configuration' },
+  'Agent publishing': { path: '/admin/app/agent-policies', id: 'agent_publishing', tab: 'content' },
+  'Skill publishing': { path: '/admin/app/agent-policies', id: 'skill_publishing', tab: 'content' },
+  'Support assistant': { path: '/admin/app/configuration', id: 'support_assistant' },
+  'Voice features': { path: '/admin/app/configuration', id: 'voice_features' },
+  'Help center': { path: '/admin/app/configuration', id: 'resources' },
 };
 
 async function openFeatures(page: Page): Promise<void> {
@@ -194,7 +194,7 @@ async function openSection(page: Page, name: string): Promise<void> {
   const place = SETTING_PAGES[name];
   if (place === undefined) throw new Error(`no page is known for the setting ${name}`);
   if (new URL(page.url()).pathname !== place.path) {
-    await page.goto(BASE_URL + place.path, { waitUntil: 'domcontentloaded' });
+    await page.goto(BASE_URL + place.path + (place.tab === undefined ? '' : `?tab=${place.tab}`), { waitUntil: 'domcontentloaded' });
   }
   if (place.path === '/admin/app/configuration') {
     await page.getByRole('button', { name: new RegExp(name) }).click();
@@ -204,7 +204,7 @@ async function openSection(page: Page, name: string): Promise<void> {
 
 /** The Save of one section: the Agent rules page holds one form for each. */
 function saveOf(page: Page, id: string) {
-  return page.getByTestId(`admin-section-${id}`).getByRole('button', { name: 'Save' });
+  return page.getByTestId(`admin-section-${id}`).getByRole('button', { name: /^Save/ });
 }
 
 /*
@@ -449,11 +449,11 @@ adminTest(
     });
     // Per setting, on its own page: the marker is the server's reason beside the form.
     const rows: [string, string][] = [
-      ['MCP Configuration', 'mcp_configuration'],
-      ['Agent Publishing', 'agent_publishing'],
-      ['Skill Publishing', 'skill_publishing'],
-      ['Support Assistant', 'support_assistant'],
-      ['Voice Features', 'voice_features'],
+      ['MCP settings', 'mcp_configuration'],
+      ['Agent publishing', 'agent_publishing'],
+      ['Skill publishing', 'skill_publishing'],
+      ['Support assistant', 'support_assistant'],
+      ['Voice features', 'voice_features'],
     ];
     for (const [title, id] of rows) {
       await openSection(page, title);
@@ -571,8 +571,8 @@ adminTest(
 
 adminTest('J36c: blocking publishing is enforced by the publish endpoint', async ({ page }) => {
   await openFeatures(page);
-  await openSection(page, 'Agent Publishing');
-  await expect(page.getByRole('switch', { name: 'Block Agent Publishing' })).toBeVisible();
+  await openSection(page, 'Agent publishing');
+  await expect(page.getByRole('switch', { name: 'Block publishing' })).toBeVisible();
 
   await withPlatformFlags(async () => {
     try {
@@ -611,7 +611,7 @@ adminTest(
   'J36d: a field the server cannot honour is read-only and refuses its write',
   async ({ page }) => {
     await openFeatures(page);
-    await openSection(page, 'Agent Publishing');
+    await openSection(page, 'Agent publishing');
 
     // Rendered, read-only, with the server's own sentence — not hidden, which
     // would read as a page that lost a control, and not live, which would let a
@@ -686,8 +686,8 @@ adminTest(
   'J36f: the voice switches reach the platform settings the chat button reads',
   async ({ page }) => {
     await openFeatures(page);
-    await openSection(page, 'Voice Features');
-    await expect(page.getByRole('switch', { name: 'Voice Features Enabled' })).toBeVisible();
+    await openSection(page, 'Voice features');
+    await expect(page.getByRole('switch', { name: 'Enable voice' })).toBeVisible();
 
     const settings = async (): Promise<Record<string, unknown>> =>
       page.evaluate(async () => {
@@ -707,18 +707,18 @@ adminTest(
           ),
           (async () => {
             await page
-              .getByRole('switch', { name: 'Disable Voice Controls but Keep Them Visible' })
+              .getByRole('switch', { name: 'Show but disable' })
               .click();
-            await page.getByRole('button', { name: 'Save' }).click();
+            await page.getByRole('button', { name: /^Save/ }).click();
           })(),
         ]);
         expect(saved.status()).toBe(200);
 
         await page.reload({ waitUntil: 'domcontentloaded' });
         await openFeatures(page);
-        await openSection(page, 'Voice Features');
+        await openSection(page, 'Voice features');
         await expect(
-          page.getByRole('switch', { name: 'Disable Voice Controls but Keep Them Visible' }),
+          page.getByRole('switch', { name: 'Show but disable' }),
         ).toBeChecked();
 
         // The flag the product reads. `widgets/chat`'s VoiceButton renders it as
@@ -903,7 +903,7 @@ adminTest.describe('the Help Center round trip', () => {
       });
       await page.reload({ waitUntil: 'domcontentloaded' });
       await openConfigurationForResources(page);
-      await openSection(page, 'Help Center');
+      await openSection(page, 'Help center');
 
       const title = page.getByRole('textbox', { name: card.title });
       // From here the baseline IS the schema default, on a fresh stack and on a
@@ -926,13 +926,13 @@ adminTest.describe('the Help Center round trip', () => {
             r.url().includes('/admin/plugin_config_values/administration/resources') &&
             r.request().method() === 'PUT',
         ),
-        page.getByRole('button', { name: 'Save' }).click(),
+        page.getByRole('button', { name: /^Save/ }).click(),
       ]);
       expect(saved.status(), 'the configuration write must be authorised server-side').toBe(200);
 
       await page.reload({ waitUntil: 'domcontentloaded' });
       await openConfigurationForResources(page);
-      await openSection(page, 'Help Center');
+      await openSection(page, 'Help center');
       await expect(page.getByRole('textbox', { name: card.title })).toHaveValue(
         probeTitle(testInfo.project.name),
       );
@@ -987,7 +987,7 @@ adminTest.describe('the Help Center round trip', () => {
     'J36j: the probe values are restored so the run is repeatable',
     async ({ page }, testInfo) => {
       await openConfigurationForResources(page);
-      await openSection(page, 'Help Center');
+      await openSection(page, 'Help center');
       const card = ownedCard(testInfo.project.name);
 
       await page.getByRole('textbox', { name: card.title }).fill(card.cardName);
@@ -1004,13 +1004,13 @@ adminTest.describe('the Help Center round trip', () => {
             r.url().includes('/admin/plugin_config_values/administration/resources') &&
             r.request().method() === 'PUT',
         ),
-        page.getByRole('button', { name: 'Save' }).click(),
+        page.getByRole('button', { name: /^Save/ }).click(),
       ]);
       expect(saved.status()).toBe(200);
 
       await page.reload({ waitUntil: 'domcontentloaded' });
       await openConfigurationForResources(page);
-      await openSection(page, 'Help Center');
+      await openSection(page, 'Help center');
       await expect(page.getByRole('textbox', { name: card.title })).toHaveValue(card.cardName);
     },
   );
@@ -1081,7 +1081,7 @@ adminTest(
     // (services/elitea-main/internal/api/v2/skillpublish) — so the assertion
     // that matters is the opposite one: the section renders a form, and its
     // write is accepted rather than refused.
-    await openSection(page, 'Skill Publishing');
+    await openSection(page, 'Skill publishing');
     await expect(page.getByTestId('admin-section-skill_publishing').getByTestId('admin-configuration-unavailable')).toHaveCount(0);
     await expect(saveOf(page, 'skill_publishing')).toBeVisible();
     const accepted = await putValues(page, 'skill_publishing', {

@@ -6,13 +6,14 @@
  * number is as wide as its digits, with its unit beside it.
  */
 import Box from '@mui/material/Box';
-import Checkbox from '@mui/material/Checkbox';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import FormGroup from '@mui/material/FormGroup';
 import InputAdornment from '@mui/material/InputAdornment';
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+
+import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 
 import type { AdminConfigField } from './api/adminConfigurationApi';
 import { fieldLabel } from './configurationFields';
@@ -86,7 +87,7 @@ export function ChoiceListField({ field, value, disabled, onChange }: ChoiceProp
             <Box key={option}>
               <FormControlLabel
                 control={
-                  <Checkbox
+                  <BaseCheckbox
                     size="small"
                     checked={held.has(option) || reason !== undefined}
                     disabled={disabled || reason !== undefined}

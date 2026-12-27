@@ -80,8 +80,10 @@ adminTest('J34: Configuration is one plain list and one form, with the Save in v
   await sections.getByRole('button', { name: /^Banner/ }).click();
 
   const form = page.getByTestId('admin-section-dedicated_banner');
-  await expect(form.getByRole('heading', { name: /Banner/ })).toBeVisible();
-  // Save and Discard stay in view however long the form is.
+  await expect(form.getByRole('heading', { name: 'Banner', exact: true })).toBeVisible();
+  // Save and Discard appear with the first change, and stay in view however long the form is.
+  await expect(page.getByTestId('admin-configuration-actions')).toHaveCount(0);
+  await form.getByRole('textbox', { name: 'Message' }).fill('Planned work tonight');
   await expect(page.getByTestId('admin-configuration-actions')).toBeInViewport({ ratio: 1 });
   // The row that was chosen is still on screen.
   await expect(sections.getByRole('button', { name: /^Banner/ })).toBeInViewport({ ratio: 1 });
@@ -106,9 +108,9 @@ adminTest('J34: the list marks what this deployment cannot configure', async ({ 
     ).toHaveCount(0);
   }
   for (const gone of [
-    'Guardrails', 'Agent Publishing', 'Skill Publishing', 'MCP Configuration', 'MCP Servers', 'Web Search',
-    'Circuit Breaker', 'Session Policy', 'Entitlement Export', 'Security Signals', 'Authentication',
-    'Native clients', 'Microsoft apps', 'LLM Proxy', 'Model limits and rules', 'Service Descriptors',
+    'Guardrails', 'Agent publishing', 'Skill publishing', 'MCP settings', 'MCP servers', 'Web search',
+    'Circuit breaker', 'Session policy', 'Entitlement export', 'Security signals', 'Authentication',
+    'Native clients', 'Microsoft apps', 'LLM gateway', 'Model limits and rules', 'Service descriptors',
     'E-mail', 'Branding', 'Break-glass', 'Advanced',
   ]) {
     await expect(sections.getByText(new RegExp(`^${gone}`)), `${gone} is not a row of Configuration`).toHaveCount(0);
@@ -119,22 +121,25 @@ adminTest('J34: the list marks what this deployment cannot configure', async ({ 
 });
 
 adminTest('J34a: Guardrails offers a real form on Agent rules, including its two tool maps', async ({ page }) => {
-  await page.goto(BASE_URL + '/admin/app/agent-policies', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/admin/app/agent-policies?tab=runtime', { waitUntil: 'domcontentloaded' });
   const form = page.getByTestId('admin-section-guardrails');
   await expect(form).toBeVisible({ timeout: 20_000 });
 
   // A save control exists in the section's form — the difference between a
   // section with a backend and a section without one.
-  await expect(form.getByRole('button', { name: 'Save' })).toBeVisible();
   await expect(form.getByTestId('admin-configuration-unavailable')).toHaveCount(0);
 
   // The two map fields render as EDITORS, not as the "no editor for this field
   // yet" row. The button reads "Add"; its accessible name still names the list.
-  await expect(form.getByRole('button', { name: 'Add toolkit — Blocked Tools' })).toBeVisible();
-  await expect(form.getByRole('button', { name: 'Add toolkit — Sensitive Action Tools' })).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Add toolkit — Blocked tools' })).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Add toolkit — Tools that need approval' })).toBeVisible();
   await expect(
     page.getByText('This platform has no editor for this field yet', { exact: false }),
   ).toHaveCount(0);
+  // The Save bar is there only once the section has a change, and it names the section.
+  await expect(form.getByRole('button', { name: /^Save/ })).toHaveCount(0);
+  await form.getByRole('button', { name: 'Add toolkit — Blocked tools' }).click();
+  await expect(form.getByRole('button', { name: 'Save — Guardrails' })).toBeVisible();
 
   await checkA11y(page);
 });
@@ -185,11 +190,11 @@ adminTest('J34d: each setting of the former Features page is on the page of its 
   const sections = page.getByRole('navigation', { name: 'Configuration sections' });
 
   // Support Assistant and Voice Features have no other subject: rows here.
-  for (const feature of ['Support Assistant', 'Voice Features']) {
+  for (const feature of ['Support assistant', 'Voice features']) {
     await expect(sections.getByRole('button', { name: new RegExp(`^${feature}`) })).toHaveCount(1);
   }
   // MCP Configuration is on Toolkits, the publishing rules on Agent rules.
-  for (const moved of ['MCP Configuration', 'Agent Publishing', 'Skill Publishing']) {
+  for (const moved of ['MCP settings', 'Agent publishing', 'Skill publishing']) {
     await expect(sections.getByRole('button', { name: new RegExp(`^${moved}`) })).toHaveCount(0);
   }
 
@@ -197,9 +202,9 @@ adminTest('J34d: each setting of the former Features page is on the page of its 
   // placement of the agent policies is server-declared (`page: "agent_policies"`).
   // The titles are anchored: "Approvals" must not match "Approval Policy".
   for (const policy of [
-    'Run Caps', 'Delegation', 'Agent tools', 'Proactive agents', 'Approvals', 'Approval Policy',
-    'Notifications', 'AI Disclosure', 'Platform Preamble', 'Agent Lifecycle', 'Credential Review',
-    'Code Packages', 'Cloud Browser', 'Remote Agents', 'Connector Catalogue', 'Worker Egress',
+    'Run caps', 'Delegation', 'Agent tools', 'Proactive agents', 'Approvals', 'Approval policy',
+    'Notifications', 'AI disclosure', 'Platform preamble', 'Agent lifecycle', 'Credential review',
+    'Code packages', 'Cloud browser', 'Remote agents', 'Connector catalogue', 'Worker egress',
   ]) {
     await expect(sections.getByRole('button', { name: new RegExp(`^${policy}`) })).toHaveCount(0);
   }
@@ -214,11 +219,17 @@ adminTest('J34d2: /features redirects to Configuration, and Agent rules has its 
   await clickNavItem(page, 'agent-policies');
   await expect(page).toHaveURL(/\/admin\/app\/agent-policies$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Agent rules' })).toBeVisible({ timeout: 20_000 });
+  // One tab per group, each with its own address; the three that came from Configuration (#4788) are in theirs.
   await expect(page.getByTestId('admin-agent-policies-group-limits')).toBeVisible();
-  // The three that came from Configuration (#4788).
-  for (const id of ['guardrails', 'agent_publishing', 'skill_publishing']) {
+  await expect(page.getByRole('tab')).toHaveText(['Limits', 'Approvals', 'Publishing and instructions', 'Toolkits and runtime']);
+  await expect(page.getByRole('button', { name: /^Save/ })).toHaveCount(0);
+  await page.getByTestId('admin-agent-policies-tab-content').click();
+  await expect(page).toHaveURL(/tab=content/);
+  for (const id of ['agent_publishing', 'skill_publishing']) {
     await expect(page.getByTestId(`admin-section-${id}`)).toBeVisible();
   }
+  await page.getByTestId('admin-agent-policies-tab-runtime').click();
+  await expect(page.getByTestId('admin-section-guardrails')).toBeVisible();
   await checkA11y(page);
 });
 
@@ -343,7 +354,7 @@ adminTest('J34i: the Banner section is an editable form, and the save round-trip
   await banner.click();
   await expect(page.getByTestId('admin-configuration-unavailable')).toHaveCount(0);
 
-  const message = page.getByRole('textbox', { name: 'Banner Message' });
+  const message = page.getByRole('textbox', { name: 'Message' });
   await expect(message).toBeVisible();
 
   // The round trip, and then back. Leaving the banner up would put a bar across
@@ -359,9 +370,9 @@ adminTest('J34i: the Banner section is an editable form, and the save round-trip
   // The value came back from the STORE, not from the form state that wrote it —
   // a save that reported success and stored nothing looks identical until the
   // reload.
-  await expect(page.getByRole('textbox', { name: 'Banner Message' })).toHaveValue(raised);
+  await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue(raised);
 
-  await page.getByRole('textbox', { name: 'Banner Message' }).fill('');
+  await page.getByRole('textbox', { name: 'Message' }).fill('');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByTestId('admin-configuration-saved')).toBeVisible();
 
@@ -381,8 +392,8 @@ adminTest('J34j: the Maintenance section is an editable form', async ({ page }) 
   // input carries role="switch" — the idiom admin.features.spec.ts already uses
   // for `Enable MCP`. A `checkbox` locator finds nothing and reads as "the form
   // did not render", which is a different and much more alarming failure.
-  await expect(page.getByRole('switch', { name: 'Maintenance Mode' })).toBeVisible();
-  await expect(page.getByRole('textbox', { name: 'Splash Message' })).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Turned on' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Splash message' })).toBeVisible();
 
   // THE SWITCH IS NOT FLIPPED HERE, deliberately. Enabling it would make
   // elitea-main answer 503 to every non-admin request on this deployment, and
@@ -392,7 +403,7 @@ adminTest('J34j: the Maintenance section is an editable form', async ({ page }) 
   // `internal/api/middleware/maintenance_internal_test.go` for who is admitted
   // and what escapes the window, and `widgets/app-shell`'s tests for the splash
   // replacing the shell and an exempt caller keeping the product.
-  await expect(page.getByRole('switch', { name: 'Maintenance Mode' })).not.toBeChecked();
+  await expect(page.getByRole('switch', { name: 'Turned on' })).not.toBeChecked();
 
   await checkA11y(page);
 });

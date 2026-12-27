@@ -80,11 +80,10 @@ function groupIdOf(section: AdminConfigSection, known: ReadonlySet<string>): str
   return word !== undefined && known.has(word) ? word : OTHER_GROUP;
 }
 
-export function AdminAgentPolicies() {
-  const query = useAdminConfigSections();
-  const sections = useMemo(() => sectionsAt(query.data ?? [], 'agent-rules'), [query.data]);
-  const groups = useMemo(() => groupPolicySections(sections), [sections]);
-  const navigate = useNavigate();
+type PolicyGroups = ReturnType<typeof groupPolicySections>;
+
+/** The tab that is open: the one a link names, else the one in the address, else the first. */
+function useOpenTab(sections: readonly AdminConfigSection[], groups: PolicyGroups) {
   const search: { readonly tab?: unknown } = useSearch({ strict: false });
   // A link to a section (`#id`) opens its tab, and scrolls to it once drawn (issue 4202).
   const [anchor, setAnchor] = useState('');
@@ -104,6 +103,15 @@ export function AdminAgentPolicies() {
     scrolledTo.current = anchor;
     document.getElementById(`admin-section-${anchor}`)?.scrollIntoView?.({ block: 'start' });
   }, [anchor, anchorGroup, shown]);
+  return { selected, clearAnchor: () => setAnchor('') };
+}
+
+export function AdminAgentPolicies() {
+  const query = useAdminConfigSections();
+  const sections = useMemo(() => sectionsAt(query.data ?? [], 'agent-rules'), [query.data]);
+  const groups = useMemo(() => groupPolicySections(sections), [sections]);
+  const navigate = useNavigate();
+  const { selected, clearAnchor } = useOpenTab(sections, groups);
   const failure = query.error == null ? undefined : (configFailureReason(query.error) ?? 'load');
 
   return (
@@ -135,7 +143,7 @@ export function AdminAgentPolicies() {
           <Tabs
             value={selected.id}
             onChange={(_event, next: string) => {
-              setAnchor('');
+              clearAnchor();
               void navigate({ to: '/agent-policies' as never, search: { tab: next } as never });
             }}
             variant="scrollable"

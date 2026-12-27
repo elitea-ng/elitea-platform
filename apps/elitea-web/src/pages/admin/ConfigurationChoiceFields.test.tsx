@@ -1,0 +1,149 @@
+/**
+ * The fields of a Configuration form that come from a closed set, the grid of
+ * the circuit breaker and the group titles (issue 4788). Each test asserts what
+ * the control PRODUCED (the value sent), never a list of ids in the client.
+ */
+import { useState } from 'react';
+import { describe, expect, it } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import { ConfigurationSectionForm, fieldsWithGroupTitles } from './ConfigurationSectionForm';
+import { chosenOptions, choiceLabel, splitUnit } from './ConfigurationChoiceFields';
+import type { AdminConfigField } from './api/adminConfigurationApi';
+import { widgetFor } from './configurationFields';
+
+const CATEGORIES: AdminConfigField = {
+  key: 'enabled_categories',
+  type: 'array',
+  title: 'Recorded categories',
+  items: { type: 'string', enum: ['access', 'content', 'platform', 'tool'] },
+  enum_labels: { access: 'Access', content: 'Content', platform: 'Platform', tool: 'Tool' },
+  enum_locked: { platform: 'Always on: it holds the signals that cannot be turned off.' },
+};
+
+const MODE: AdminConfigField = {
+  key: 'mode',
+  type: 'string',
+  title: 'Mode',
+  enum: ['open', 'allowlist'],
+  enum_labels: { open: 'Any public host', allowlist: 'Only listed hosts' },
+};
+
+function Harness({ fields, initial }: { readonly fields: readonly AdminConfigField[]; readonly initial: Record<string, unknown> }) {
+  const [values, setValues] = useState(initial);
+  return (
+    <>
+      <ConfigurationSectionForm
+        fields={fields}
+        values={values}
+        disabled={false}
+        onChange={(key, next) => {
+          setValues((held) => ({ ...held, [key]: next }));
+        }}
+      />
+      <output data-testid="values">{JSON.stringify(values)}</output>
+    </>
+  );
+}
+
+const sent = () => JSON.parse(screen.getByTestId('values').textContent ?? '{}') as Record<string, unknown>;
+
+describe('a list drawn from a closed set', () => {
+  it('is a group of checkboxes, not free text', () => {
+    expect(widgetFor(CATEGORIES)).toBe('choices');
+    render(<Harness fields={[CATEGORIES]} initial={{ enabled_categories: ['platform', 'access'] }} />);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getAllByRole('checkbox').map((box) => box.closest('label')?.textContent)).toEqual([
+      'Access',
+      'Content',
+      'Platform',
+      'Tool',
+    ]);
+  });
+
+  it('keeps a locked value chosen and fixed, with the reason beside it', async () => {
+    render(<Harness fields={[CATEGORIES]} initial={{ enabled_categories: [] }} />);
+    const platform = screen.getByRole('checkbox', { name: 'Platform' });
+    expect(platform).toBeChecked();
+    expect(platform).toBeDisabled();
+    expect(screen.getByText(/Always on/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Tool' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Access' }));
+    // The saved value keeps the server's order, and the locked value is in it.
+    expect(sent()['enabled_categories']).toEqual(['access', 'platform', 'tool']);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Tool' }));
+    expect(sent()['enabled_categories']).toEqual(['access', 'platform']);
+  });
+
+  it('never drops a locked value, whatever is asked', () => {
+    expect(chosenOptions(CATEGORIES, ['access', 'platform'], 'platform', false)).toEqual(['access', 'platform']);
+  });
+});
+
+describe('a choice', () => {
+  it('shows the name of each value and stores the value itself', async () => {
+    render(<Harness fields={[MODE]} initial={{ mode: 'open' }} />);
+    await userEvent.click(screen.getByRole('combobox', { name: 'Mode' }));
+    const options = screen.getAllByRole('option').map((option) => option.textContent);
+    expect(options).toEqual(['Any public host', 'Only listed hosts']);
+    await userEvent.click(screen.getByRole('option', { name: 'Only listed hosts' }));
+    expect(sent()['mode']).toBe('allowlist');
+  });
+
+  it('shows the word in sentence case when the server names no value', () => {
+    expect(choiceLabel({ key: 'k', type: 'string', title: 'K' }, 'approved_only')).toBe('Approved only');
+  });
+});
+
+describe('a number', () => {
+  it('splits a unit from its label and shows it beside a narrow box', () => {
+    expect(splitUnit('Longest run (seconds)')).toEqual({ name: 'Longest run', unit: 'seconds' });
+    expect(splitUnit('Window')).toEqual({ name: 'Window', unit: undefined });
+    render(<Harness fields={[{ key: 'n', type: 'integer', title: 'Longest run (seconds)' }]} initial={{ n: 60 }} />);
+    expect(screen.getByRole('spinbutton', { name: 'Longest run' })).toHaveValue(60);
+    expect(screen.getByText('seconds')).toBeInTheDocument();
+  });
+});
+
+describe('fields that form a grid', () => {
+  const cell = (row: string, column: string, key: string): AdminConfigField => ({
+    key,
+    type: 'integer',
+    title: `${column}: ${row}`,
+    table: { name: 'Limits by risk tier', row, column, note: '0 turns a rule off.' },
+  });
+  const GRID = [
+    { key: 'enabled', type: 'boolean', title: 'Turned on' } satisfies AdminConfigField,
+    cell('Error rate (%)', 'Low', 'low_rate'),
+    cell('Runs per hour', 'Low', 'low_runs'),
+    cell('Error rate (%)', 'High', 'high_rate'),
+    cell('Runs per hour', 'High', 'high_runs'),
+  ];
+
+  it('is one table with a row per rule and a column per tier, and the note once', async () => {
+    render(<Harness fields={GRID} initial={{ enabled: true, low_rate: 50, low_runs: 0, high_rate: 20, high_runs: 5 }} />);
+    const table = screen.getByRole('table', { name: 'Limits by risk tier' });
+    expect(within(table).getAllByRole('columnheader').map((cellNode) => cellNode.textContent)).toEqual(['', 'Low', 'High']);
+    expect(within(table).getAllByRole('rowheader').map((rowNode) => rowNode.textContent)).toEqual(['Error rate (%)', 'Runs per hour']);
+    expect(screen.getAllByText('0 turns a rule off.')).toHaveLength(1);
+
+    const highRate = within(table).getByRole('spinbutton', { name: 'Error rate (%) — High' });
+    expect(highRate).toHaveValue(20);
+    await userEvent.clear(highRate);
+    await userEvent.type(highRate, '35');
+    expect(sent()['high_rate']).toBe(35);
+    expect(sent()['low_rate']).toBe(50);
+  });
+});
+
+describe('group titles', () => {
+  const field = (key: string, group?: string): AdminConfigField => ({ key, type: 'string', title: key, ...(group === undefined ? {} : { group }) });
+
+  it('show once per run of a group, and only when the section has more than five fields', () => {
+    const six = [field('a', 'One'), field('b', 'One'), field('c', 'Two'), field('d', 'Two'), field('e', 'Two'), field('f', 'One')];
+    expect(fieldsWithGroupTitles(six).map((entry) => entry.title)).toEqual(['One', undefined, 'Two', undefined, undefined, 'One']);
+    expect(fieldsWithGroupTitles(six.slice(0, 5)).map((entry) => entry.title)).toEqual([undefined, undefined, undefined, undefined, undefined]);
+  });
+});
