@@ -2129,7 +2129,7 @@ impl DurableParallelNode {
         let decision_handle = self
             .decision_hub
             .as_ref()
-            .map(|hub| hub.register_runner())
+            .map(DecisionHub::register_runner)
             .transpose()
             .map_err(|_| runner_error(FanoutRunError::InvalidConfiguration, None))?;
         let mut activation = ParallelActivation::from_context(&self.source, context)?;
