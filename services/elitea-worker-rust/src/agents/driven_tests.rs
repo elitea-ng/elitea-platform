@@ -268,6 +268,11 @@ fn no_select_arm_polls_a_raw_agent_stream() {
             "FuturesUnordered of fan-out children polled only by this loop; the stop arm drains it",
         ),
         (
+            "libs/rust/agent-runtime/src/graph/fanout/runner.rs",
+            "waiting_permits",
+            "FuturesUnordered of semaphore permit acquires (no agent stream or writer lock); dropped immediately on stop",
+        ),
+        (
             "src/execution/native_agent_lifecycle.rs",
             "native",
             "the lease arm returns and the run is dropped before the lease close; other arms finish the event first",
