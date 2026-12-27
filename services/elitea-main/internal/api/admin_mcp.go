@@ -135,8 +135,10 @@ func mountAdminMCP(
 		onboardDeps := adminmcp.OnboardDeps{Runner: runner, Facts: facts, Routes: caller, Budgets: budgetDeps.Budgets, Writes: writes}
 		accessDeps := adminmcp.AccessDeps{Runner: runner, Facts: facts, Routes: caller, Writes: writes}
 		providerDeps := adminmcp.ProviderDeps{Runner: runner, Facts: facts, Routes: caller, Writes: writes}
+		ssoDeps := adminmcp.SSODeps{Runner: runner, Facts: facts, Routes: caller, Writes: writes}
 		allKinds := append(adminmcp.BudgetKinds(budgetDeps), adminmcp.OnboardKinds(onboardDeps)...)
 		allKinds = append(append(allKinds, adminmcp.AccessKinds(accessDeps)...), adminmcp.ProviderKinds(providerDeps)...)
+		allKinds = append(allKinds, adminmcp.SSOKinds(ssoDeps)...)
 		kinds, err := plans.NewKinds(allKinds...)
 		if err != nil {
 			panic(err) // the kinds are constants of this binary
@@ -151,7 +153,7 @@ func mountAdminMCP(
 			panic(err) // the dependencies are those of this function
 		}
 		budgetDeps.Plans = planStore
-		onboardDeps.Plans, accessDeps.Plans, providerDeps.Plans = planStore, planStore, planStore
+		onboardDeps.Plans, accessDeps.Plans, providerDeps.Plans, ssoDeps.Plans = planStore, planStore, planStore, planStore
 		verbTools = append(adminmcp.PlanVerbTools(adminmcp.PlanDeps{
 			Runner: runner, Plans: planStore, Writes: writes, Elicitations: elicitation.Store{Pool: cfg.Pool},
 		}),
@@ -159,6 +161,7 @@ func mountAdminMCP(
 		verbTools = append(verbTools, adminmcp.OnboardTools(onboardDeps)...)
 		verbTools = append(verbTools, adminmcp.AccessTools(accessDeps)...)
 		verbTools = append(verbTools, adminmcp.ProviderTools(providerDeps)...)
+		verbTools = append(verbTools, adminmcp.SSOTools(ssoDeps)...)
 	}
 	tools, err := adminmcp.NewTools(append(append(adminmcp.HandTools(adminmcp.HandDeps{
 		Runner: runner,

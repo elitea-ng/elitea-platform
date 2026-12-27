@@ -250,7 +250,8 @@ func (r *writeRig) planOf(made plans.NewPlan) plans.Plan {
 		for _, entry := range step.Entries {
 			permissions = append(permissions, entry.Permission)
 		}
-		steps = append(steps, plans.StepInfo{Index: i, Kind: step.Kind, Summary: step.Summary, Permissions: permissions, Slot: nil})
+		_, consoleOnly := plans.LevelFor(step)
+		steps = append(steps, plans.StepInfo{Index: i, Kind: step.Kind, Summary: step.Summary, Permissions: permissions, ConsoleOnly: consoleOnly, Slot: nil})
 	}
 	return plans.Plan{ID: planID, State: plans.StateReady, Level: level, ConsoleOnly: console, Tool: made.Tool, Steps: steps}
 }

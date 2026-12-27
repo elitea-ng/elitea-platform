@@ -511,8 +511,9 @@ func TestOfManyConcurrentConsumesOneWins(t *testing.T) {
 	for _, svc := range []*plans.Service{h.svc, second} {
 		go func() { _, err := h.applyOn(svc, p, plan.ID); results <- err }()
 	}
-	<-results
-	<-results
+	if first, other := <-results, <-results; first != nil && other != nil {
+		t.Fatalf("neither server applied the plan: %v, %v", first, other)
+	}
 	if h.effects("a") != 1 {
 		t.Fatalf("the step ran %d times", h.effects("a"))
 	}

@@ -139,8 +139,8 @@ type AdmissionRequest struct {
 	// approval the apply consumed in its lease transaction.
 	ApprovalConsumed bool
 	// Plan: the step is only being planned, so the read scope of its area is
-	// enough for a write entry, a critical entry may be planned (only an
-	// entry marked console only may not), and a missing reason is not yet
+	// enough for a write entry, a critical entry may be planned, and so may a console only
+	// entry of the identity setup (ConsoleOnlyPlannable; any other may not), and a missing reason is not yet
 	// refused. Without it the step is an apply.
 	Plan bool
 	// Notes receives what an admitted request must carry on (may be nil).
@@ -195,7 +195,11 @@ func Admit(ctx context.Context, req AdmissionRequest) *Refusal {
 	if refusal != nil {
 		return refusal
 	}
-	if refusal := req.administrationSet(entries); refusal != nil {
+	decided := entries
+	if req.Plan {
+		decided = PlannedAs(entries)
+	}
+	if refusal := req.administrationSet(decided); refusal != nil {
 		return refusal
 	}
 	if refusal := req.tokenRule(ctx, entries); refusal != nil {
@@ -209,7 +213,7 @@ func Admit(ctx context.Context, req AdmissionRequest) *Refusal {
 	// told what the action wants (a missing permission never surfaces as
 	// reason_required). The ADR listed it after the reason; the sunset
 	// removal, which made the reason mandatory, moved it ahead.
-	if refusal := req.permission(entries); refusal != nil {
+	if refusal := req.permission(decided); refusal != nil {
 		return refusal
 	}
 	if mutating(entries[0].Method) && !req.Plan {

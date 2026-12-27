@@ -1,6 +1,7 @@
 go 1.27.5
 
 use (
+	./conformance/adminmcp
 	./conformance/governed
 	./conformance/nativeclient
 	./deploy/e2e-span-recorder

@@ -172,10 +172,15 @@ func MCPGate(entries []Action, approvalConsumed bool) *Refusal {
 }
 
 // MCPPlanGate is the gate of a step that is only being planned: a critical
-// entry may be planned (its apply needs the console approval), but an entry
-// marked console only may not.
+// entry may be planned (its apply needs the console approval), and so may an
+// entry of the identity setup that is marked console only (ConsoleOnlyPlannable:
+// the plan carries the mark, and no client applies it). Any other entry marked
+// console only may not be planned.
 func MCPPlanGate(entries []Action) *Refusal {
 	for _, entry := range entries {
+		if ConsoleOnlyPlannable(entry) {
+			continue
+		}
 		if refusal := ConsoleOnlyRefusal(entry); refusal != nil {
 			return refusal
 		}

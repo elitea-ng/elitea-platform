@@ -30,9 +30,7 @@ import (
 type fakeApprovals struct {
 	calls []string
 	start plans.StartApprovalInput
-	flow  plans.Flow
 	err   error
-	at    time.Time
 }
 
 func (f *fakeApprovals) StartApproval(ctx context.Context, in plans.StartApprovalInput) (plans.Flow, error) {
