@@ -177,7 +177,7 @@ adminTest('J34f: the old Authentication anchor opens the Identity providers page
   // SCIM group provisioning is a page of its own in People and access. Its
   // read is authorised and answered too; no group is bound on this stack.
   await clickNavItem(page, 'scim');
-  await expect(page).toHaveURL(/\/console\/app\/scim$/);
+  await expect(page).toHaveURL(/\/console\/scim$/);
   await expect(page.getByTestId('admin-scim-group-bindings-add')).toBeVisible();
   await expect(page.getByTestId('admin-scim-group-bindings-empty')).toBeVisible();
   await expect(page.getByTestId('admin-scim-group-bindings-error')).toHaveCount(0);
@@ -217,7 +217,7 @@ adminTest('J34d2: /features redirects to Configuration, and Agent rules has its 
   await expect(page.getByRole('heading', { level: 1, name: 'Configuration' })).toBeVisible({ timeout: 20_000 });
 
   await clickNavItem(page, 'agent-policies');
-  await expect(page).toHaveURL(/\/console\/app\/agent-policies$/);
+  await expect(page).toHaveURL(/\/console\/agent-policies$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Agent rules' })).toBeVisible({ timeout: 20_000 });
   // One tab per group, each with its own address; the three that came from Configuration (#4788) are in theirs.
   await expect(page.getByTestId('admin-agent-policies-group-limits')).toBeVisible();

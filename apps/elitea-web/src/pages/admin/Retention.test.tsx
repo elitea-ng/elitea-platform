@@ -135,7 +135,7 @@ describe('AdminRetention - policies', () => {
     expect(recorded).toHaveLength(0);
     await confirmDangerousAction(user, 'Conversations', { code: 'request' });
     await waitFor(() => expect(recorded).toHaveLength(1));
-    expect(recorded[0]!.url).toMatch(/\/admin\/retention\/policies\/conversation$/);
+    expect(recorded[0]!.url).toMatch(/\/console\/retention\/policies\/conversation$/);
     expect(recorded[0]!.body).toEqual({
       min_age_days: 0,
       max_age_days: 365,
@@ -169,7 +169,7 @@ describe('AdminRetention - policies', () => {
     expect(recorded[0]!.method).toBe('DELETE');
     expect(recorded[0]!.body).toEqual({ reasonCode: 'incident' });
     expect(recorded[0]!.url).toMatch(
-      /\/admin\/retention\/policies\/conversation\/projects\/00000004-0000-4000-8001-000000000000$/,
+      /\/console\/retention\/policies\/conversation\/projects\/00000004-0000-4000-8001-000000000000$/,
     );
   });
 });
@@ -197,7 +197,7 @@ describe('AdminRetention - security signals (ADR-0058, issues 2331 and 2631)', (
     await user.click(within(row).getByRole('button', { name: 'Save' }));
     await confirmDangerousAction(user, 'Security signals');
     await waitFor(() => expect(recorded).toHaveLength(1));
-    expect(recorded[0]!.url).toMatch(/\/admin\/retention\/policies\/security_signal$/);
+    expect(recorded[0]!.url).toMatch(/\/console\/retention\/policies\/security_signal$/);
     expect(recorded[0]!.body).toEqual({
       min_age_days: 30,
       max_age_days: 400,
@@ -222,7 +222,7 @@ describe('AdminRetention - legal holds', () => {
     await user.type(within(dialog).getByLabelText('Reason'), 'matter 8');
     await user.click(within(dialog).getByRole('button', { name: 'Place hold' }));
     await waitFor(() => expect(recorded).toHaveLength(1));
-    expect(recorded[0]!.url).toMatch(/\/admin\/legal_holds$/);
+    expect(recorded[0]!.url).toMatch(/\/console\/legal_holds$/);
     expect(recorded[0]!.body).toEqual({
       scope: 'user',
       user_id: '00000042-0000-4000-8001-000000000000',
@@ -244,7 +244,7 @@ describe('AdminRetention - legal holds', () => {
     expect(within(dialog).getByLabelText('Type “00000042” to confirm')).toBeInTheDocument();
     await confirmDangerousAction(user, '00000042', { code: 'request', text: 'matter closed' });
     await waitFor(() => expect(recorded).toHaveLength(1));
-    expect(recorded[0]!.url).toMatch(/\/admin\/legal_holds\/00000011-0000-4000-8001-000000000000\/release$/);
+    expect(recorded[0]!.url).toMatch(/\/console\/legal_holds\/00000011-0000-4000-8001-000000000000\/release$/);
     expect(recorded[0]!.body).toEqual({ reason_code: 'request', reason: 'matter closed' });
   });
 });

@@ -42,7 +42,7 @@ test.describe('Console › command palette (administrator)', () => {
     const input = dialog.getByTestId('admin-palette-input');
     await expect(input).toBeFocused();
     // The browser did not take the chord: the page is still the console.
-    await expect(page).toHaveURL(/\/console\/app\/users/);
+    await expect(page).toHaveURL(/\/console\/users/);
 
     await input.fill('audit');
     await expect(dialog.getByTestId('admin-palette-results')).toBeVisible();
@@ -63,7 +63,7 @@ test.describe('Console › command palette (administrator)', () => {
     await expect(dialog.getByRole('option', { name: /Access history/ })).toBeVisible();
     await page.keyboard.press('Enter');
 
-    await expect(page).toHaveURL(/\/console\/app\/audit/);
+    await expect(page).toHaveURL(/\/console\/audit/);
     await expect(dialog).toBeHidden();
   });
 
@@ -90,7 +90,7 @@ test.describe('Console › command palette (administrator)', () => {
     await expect(users.getByRole('option', { name: /E2E Admin/ }).first()).toBeVisible({ timeout: 15_000 });
     await users.getByRole('option', { name: /E2E Admin/ }).first().click();
 
-    await expect(page).toHaveURL(/\/console\/app\/users\?q=E2E(\+|%20)Admin/);
+    await expect(page).toHaveURL(/\/console\/users\?q=E2E(\+|%20)Admin/);
     await expect(page.getByTestId('admin-users-search')).toHaveValue('E2E Admin');
   });
 });

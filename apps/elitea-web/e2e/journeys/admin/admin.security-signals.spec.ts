@@ -56,7 +56,7 @@ test('the overview opens for an administrator and shows the counts and the postu
   );
   await page.goto(`${BASE_URL}/console/audit`, { waitUntil: 'domcontentloaded' });
   await clickNavItem(page, 'security-signals');
-  await expect(page).toHaveURL(/\/console\/app\/security\/signals$/);
+  await expect(page).toHaveURL(/\/console\/security\/signals$/);
   await expect(page.getByTestId('admin-nav-item-security-signals')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('admin-security-signals-tab-overview')).toHaveAttribute('aria-selected', 'true');
 
@@ -91,7 +91,7 @@ test('the Signals tab opens on the list route and shows a seeded signal', async 
   );
   await page.goto(`${BASE_URL}/console/security/signals`, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('admin-security-signals-tab-signals').click();
-  await expect(page).toHaveURL(/\/console\/app\/security\/signals\/list$/);
+  await expect(page).toHaveURL(/\/console\/security\/signals\/list$/);
   await expect(page.getByTestId('admin-security-signals-tab-signals')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('admin-nav-item-security-signals')).toHaveAttribute('aria-current', 'page');
 
@@ -303,7 +303,7 @@ test('an administrator turns a rule off on the Rules tab and the change shows in
   );
   await page.goto(`${BASE_URL}/console/security/signals`, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('admin-security-signals-tab-rules').click();
-  await expect(page).toHaveURL(/\/console\/app\/security\/signals\/rules$/);
+  await expect(page).toHaveURL(/\/console\/security\/signals\/rules$/);
   const read = await listed;
   expect(read.status(), await read.text()).toBe(200);
   await expect(page.getByTestId('security-rules')).toHaveAttribute('data-writable', 'true');
@@ -428,7 +428,7 @@ test('an administrator throttles a person from a signal, sees it active and ends
   await page.getByRole('dialog', { name: 'Security signal' }).getByRole('button', { name: 'Close' }).click();
 
   await page.getByTestId('admin-security-signals-tab-responses').click();
-  await expect(page).toHaveURL(/\/console\/app\/security\/signals\/responses$/);
+  await expect(page).toHaveURL(/\/console\/security\/signals\/responses$/);
   const row = page.getByTestId(`security-response-row-${example.id}`);
   await expect(row.getByTestId('security-response-state')).toHaveAttribute('data-state', 'active', { timeout: 20_000 });
   await row.getByTestId(`security-response-end-${example.id}`).click();

@@ -92,7 +92,7 @@ test.describe('administrator', () => {
     await expect(portal).toHaveAttribute('href', '/console/');
     await portal.click();
 
-    await expect(page).toHaveURL(/\/console\/app\//, { timeout: 15_000 });
+    await expect(page).toHaveURL(/\/console\//, { timeout: 15_000 });
     await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 20_000 });
     // The console has no theme control of its own: the theme is set in the app.
     await expect(page.getByRole('group', { name: 'Theme' })).toHaveCount(0);

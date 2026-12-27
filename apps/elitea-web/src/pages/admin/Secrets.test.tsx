@@ -136,7 +136,7 @@ describe('Console › Secrets', () => {
 
     expect(recorded.length).toBeGreaterThan(0);
     for (const entry of recorded) {
-      expect(entry.url).toMatch(/\/administration(\/|$)/);
+      expect(entry.url).toMatch(/\/console(\/|$)/);
       expect(entry.url).not.toContain('/default/');
     }
   });

@@ -55,7 +55,7 @@ describe('a value this build does not know', () => {
 
 describe('the Audit Trail link', () => {
   it('is under the console base path', () => {
-    expect(auditTrailHref({ project_id: '00000007-0000-4000-8001-000000000000', time: '2026-12-07T09:45:00Z', correlation: { trace_id: null } })).toMatch(/^\/console\/app\/audit\?/);
+    expect(auditTrailHref({ project_id: '00000007-0000-4000-8001-000000000000', time: '2026-12-07T09:45:00Z', correlation: { trace_id: null } })).toMatch(/^\/console\/audit\?/);
   });
 
   const at = '2026-12-07T09:45:00Z';

@@ -128,7 +128,7 @@ test('the security auditor opening the old Roles address lands on Access, view o
   // not the auditor's to read (configuration.roles.permissions.view; issue
   // 3042), so the tab is not offered and the page opens on its first tab.
   await page.goto(`${BASE_URL}/console/roles`, { waitUntil: 'domcontentloaded' });
-  await expect(page).toHaveURL(/\/admin\/app\/access\?tab=matrix$/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/console\/access\?tab=matrix$/, { timeout: 30_000 });
   const notice = page.getByTestId('admin-view-only');
   await expect(notice).toBeVisible({ timeout: 30_000 });
   await expect(notice).toContainText('View only');

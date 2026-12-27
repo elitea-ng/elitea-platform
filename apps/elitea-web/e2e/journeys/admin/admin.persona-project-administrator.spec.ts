@@ -76,7 +76,7 @@ test('the project administrator adds a member and changes a guarded setting of a
   /* ── the member ────────────────────────────────────────────────────── */
   await page.getByTestId('admin-home-view-link-people_projects').click();
   await clickNavItem(page, 'projects');
-  await expect(page).toHaveURL(/\/console\/app\/projects/);
+  await expect(page).toHaveURL(/\/console\/projects/);
   // The search is applied by the server, and while the filtered page loads the
   // grid is replaced by its empty state: a row seen before the answer is a row
   // about to be detached, and a click on it is swallowed. Settle on the answer.

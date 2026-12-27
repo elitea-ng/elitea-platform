@@ -209,7 +209,7 @@ describe('AdminSchedulesTasks - the write', () => {
     await user.click(screen.getByRole('switch', { name: 'Schedule enabled: index.schedule.scan.v1' }));
 
     await waitFor(() => expect(writes()).toHaveLength(1));
-    expect(writes()[0]!.url).toMatch(/\/admin\/platform_routines\/console\/index\.schedule\.scan\.v1$/);
+    expect(writes()[0]!.url).toMatch(/\/console\/platform_routines\/console\/index\.schedule\.scan\.v1$/);
     expect(writes()[0]!.body).toEqual({ enabled: false });
   });
 
