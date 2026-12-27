@@ -1,14 +1,14 @@
 /**
- * Journey: the approval of a critical plan for the client that made it
- * (ADR-0064 section 5, issue 3836).
+ * Journey: the approval of a critical plan for the client that made it, on the
+ * page of the plan (ADR-0064 section 5, issue 3836).
  *
- * No tool of this release plans a critical change, so the plan and the two
- * routes of the approval answer from the contract's shape (the Go tests over
- * PostgreSQL hold every refusal). What this journey holds is the page: opening
- * it approves nothing, the request takes the typed name and a reason and sends
- * the browser to the sign-in of Main, and only the person's press of "Approve
- * the plan" after the return records the approval, with the flow it returned
- * with.
+ * The plan and the two routes of the approval answer from the contract's shape
+ * (the Go tests over PostgreSQL hold every refusal): opening the page approves
+ * nothing, the request takes the typed name and a reason and sends the browser
+ * to the sign-in of Main, and only the person's press of "Approve the plan"
+ * after the return records the approval, with the flow it returned with. The
+ * real sign-in, and the client's apply that follows, are in
+ * `admin.agent-plan-approval.real.spec.ts`.
  */
 import { test, expect } from '@playwright/test';
 
@@ -16,6 +16,8 @@ import { checkA11y } from '../../fixtures/axe';
 import { confirmDangerousAction } from '../../fixtures/dangerousAction';
 import { signInThroughOidc } from '../../fixtures/session';
 import { BASE_URL } from '../../../playwright.config';
+
+test.use({ storageState: { cookies: [], origins: [] } });
 
 const PLAN_ID = 'pl_0123456789abcdef0123456789abcdef';
 const FLOW = '0b5c3a52-6d0e-4d4e-9e27-0c1f0a4d9c11';

@@ -58,7 +58,7 @@ func (g *tokenCriticalActions) middleware(next http.Handler) http.Handler {
 			// endpoint made itself, in this process: it has been through
 			// Admit with this token rule, and the route's own gates run next.
 			if _, inProcess := auth.InProcessPrincipal(r.Context()); inProcess {
-				next.ServeHTTP(w, r)
+				g.serveInProcessMCP(w, r, next)
 				return
 			}
 			refuseMCPSession(w, r)
@@ -92,6 +92,42 @@ func (g *tokenCriticalActions) middleware(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 		}
 	})
+}
+
+// serveInProcessMCP is the route's own gate for a step of the endpoint: the rule
+// of an admin MCP session (adminaccess.MCPGate) runs here too, so the route does
+// not rest on the step runner alone. A critical entry is opened only by the
+// approval that the step's apply consumed (auth.ContextWithInProcessApproval),
+// and only for the method and the pattern it was admitted for; an entry marked
+// console only is never opened. A route that is in no entry of the table is
+// served as before: the route caller reaches only declared routes.
+func (g *tokenCriticalActions) serveInProcessMCP(w http.ResponseWriter, r *http.Request, next http.Handler) {
+	candidates, rctx := g.candidates(r)
+	if len(candidates) == 0 {
+		next.ServeHTTP(w, r)
+		return
+	}
+	candidates, r = apimw.SelectAdminActions(candidates, r, rctx)
+	if refusal := adminaccess.MCPGate(candidates, approvalOpens(r, candidates)); refusal != nil {
+		refuseToken(w, r, candidates, refusal)
+		return
+	}
+	next.ServeHTTP(w, r)
+}
+
+// approvalOpens reports whether the approval on the request is for every entry
+// the request may be: the same method and pattern, no other.
+func approvalOpens(r *http.Request, entries []adminaccess.Action) bool {
+	approval, ok := auth.InProcessApprovalOf(r.Context())
+	if !ok {
+		return false
+	}
+	for _, entry := range entries {
+		if entry.Method != approval.Method || entry.Pattern != approval.Pattern {
+			return false
+		}
+	}
+	return len(entries) > 0
 }
 
 // refuseMCPSession answers 403 to an admin MCP session on a route of this

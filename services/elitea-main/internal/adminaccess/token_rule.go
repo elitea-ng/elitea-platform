@@ -127,7 +127,10 @@ func TokenGate(entries []Action, caller TokenCaller) TokenVerdict {
 // An `mcp` session is refused on every critical entry whatever the entry's
 // token value. It is refused on an entry that says `token: never` too. The one way in to a critical entry is
 // applying a plan with a valid approval: approvalConsumed is the single
-// exception point, and nothing sets it yet (M3.3 adds the approval path).
+// exception point. The step runner sets it from the approval that the apply
+// consumed (Admit), and the route's own gate sets it from the in-process value
+// of that same approval, for the method and pattern of the step only. It never
+// opens an entry marked console only.
 func MCPRefusal(entry Action, approvalConsumed bool) *Refusal {
 	if refusal := ConsoleOnlyRefusal(entry); refusal != nil {
 		return refusal

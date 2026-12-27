@@ -398,6 +398,9 @@ func (s *stepRun) execute(ctx context.Context, do Do) (user auth.User, outcome O
 	// The chained security events of the step carry the reason code, as those of
 	// a REST request do (the text goes on the audit row only).
 	ctx = audit.ContextWithReasonCode(ctx, s.step.Reason.Code)
+	// The approval travels to the console's own route as a value of this process,
+	// for the method and the route this step was admitted for.
+	ctx = auth.ContextWithInProcessApproval(ctx, s.step.Approval, s.method(), s.step.Route)
 	recent := s.step.SignedInRecently != nil && s.step.SignedInRecently()
 	outcome, err = do(ctx, Facts{
 		User: user, Resolution: *resolved, Elevated: elevated, RequestID: s.requestID,

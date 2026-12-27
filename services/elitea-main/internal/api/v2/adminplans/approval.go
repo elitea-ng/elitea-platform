@@ -28,7 +28,9 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
+	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/freshauth"
 )
 
@@ -109,7 +111,7 @@ func (h *Handler) StartApproval(w http.ResponseWriter, r *http.Request) {
 	}
 	flow, err := h.approval.Store.StartApproval(r.Context(), plans.StartApprovalInput{
 		Person: person, PlanID: id, Digest: body.Digest, TypedName: body.TypedName, Reason: reason, SessionDigest: digest,
-		Begin: h.begin(person, id, digest),
+		Begin: h.begin(person, id, digest, apimw.ReauthenticationMethodOf(r)),
 	})
 	if err != nil {
 		h.fail(w, r, err)
@@ -118,14 +120,28 @@ func (h *Handler) StartApproval(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, startBody{URL: flow.URL, Flow: flow.ID, ExpiresAt: flow.ExpiresAt})
 }
 
+// signInMethods are the sign-ins to try, in order: the one the browser session
+// came in by (provider, as apimw.ReauthenticationMethodOf names it), and nothing
+// else, so a person who signed in with SAML is never sent to OIDC and refused as
+// another person. Only a session of an unknown plane tries the single sign-on
+// planes in turn.
+func signInMethods(person steprunner.Person, provider string) []freshauth.Method {
+	switch {
+	case person.Kind == auth.CredentialKindForm || provider == browsersession.ProviderForm:
+		return []freshauth.Method{freshauth.MethodForm}
+	case provider == browsersession.ProviderOIDC:
+		return []freshauth.Method{freshauth.MethodOIDC}
+	case provider == browsersession.ProviderSAML:
+		return []freshauth.Method{freshauth.MethodSAML}
+	}
+	return []freshauth.Method{freshauth.MethodOIDC, freshauth.MethodSAML}
+}
+
 // begin starts the fresh sign-in of the plan's person, by the plane the browser
-// session came in by: the Form password, or the single sign-on of the deployment.
-func (h *Handler) begin(person steprunner.Person, planID, session string) func(context.Context, plans.Plan) (plans.Flow, error) {
+// session came in by: the Form password, or the single sign-on it used.
+func (h *Handler) begin(person steprunner.Person, planID, session, provider string) func(context.Context, plans.Plan) (plans.Flow, error) {
 	return func(ctx context.Context, plan plans.Plan) (plans.Flow, error) {
-		methods := []freshauth.Method{freshauth.MethodOIDC, freshauth.MethodSAML}
-		if person.Kind == auth.CredentialKindForm {
-			methods = []freshauth.Method{freshauth.MethodForm}
-		}
+		methods := signInMethods(person, provider)
 		var last error
 		for _, method := range methods {
 			flow, err := h.approval.Fresh.Begin(ctx, freshauth.BeginInput{

@@ -510,6 +510,24 @@ jobs:
               -e E2E_SAML_PERSON \
               mcr.microsoft.com/playwright:v1.62.1-noble \
               npx playwright test --project=saml --reporter=list --output=playwright-results/saml
+      - name: Approval of a critical plan with a real fresh sign-in (smoke leg)
+        # Issues 3836 and 3837. The journey turns `critical_in_client` on while
+        # it plans and applies and off again in a `finally`, so it runs ALONE on
+        # this leg's stack, after the leg's own run and the two steps above
+        # (the console-path journeys expect the setting off). Both engine
+        # projects ignore the spec. `--reporter=list` and its own output
+        # directory, so the leg's report and results are not replaced.
+        if: ${{ matrix.leg == 'chromium-1of2' }}
+        run: |
+          docker run --rm --network host \
+            -v "$PWD":/work -w /work \
+            -e CI=true \
+            -e E2E_REUSE_STACK=1 \
+            -e E2E_PORT=8080 \
+            -e PLAYWRIGHT_BASE_URL=http://localhost:8080 \
+            -e E2E_TZ="${E2E_TZ:-UTC}" \
+            mcr.microsoft.com/playwright:v1.62.1-noble \
+            npx playwright test --project=agent-approval --reporter=list --output=playwright-results/agent-approval
       - name: Give the report back to the runner user
         # The container runs as root, so playwright-results/ and
         # playwright-report/ come back root-owned. upload-artifact can still READ

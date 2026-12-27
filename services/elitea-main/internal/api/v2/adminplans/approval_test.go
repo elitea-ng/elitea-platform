@@ -22,6 +22,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminplans"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/freshauth"
 )
 
@@ -172,7 +173,8 @@ func TestTheSignInIsBoundToThePlanAndAskedFromThePlaneOfTheSession(t *testing.T)
 	r := newApprovalRig()
 	user := person()
 	user.CredentialKind = auth.CredentialKindSession
-	// Single sign-on: OpenID Connect first, SAML when it is not offered.
+	// A session of a plane that is not known: OpenID Connect first, SAML when it is not offered.
+	user.BrowserSessionProvider = ""
 	r.fresh.notOffer[freshauth.MethodOIDC] = true
 	w := r.serve(&user, http.MethodPost, approvalPath, startBody, true)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "/auth/saml/fresh?flow=") {
@@ -269,5 +271,37 @@ func TestTheCompletionNamesTheFlowAndTheSession(t *testing.T) {
 		if w := r.serve(&user, http.MethodPost, approvalPath+"/complete", body, true); w.Code != http.StatusBadRequest || len(r.fresh.consumed) != 0 {
 			t.Errorf("%q: %d", body, w.Code)
 		}
+	}
+}
+
+// Both single sign-on planes are on: the person signs in again by the plane the
+// session came in by, so a SAML person is never sent to OpenID Connect.
+func TestTheSignInIsTheOneTheBrowserSessionCameInBy(t *testing.T) {
+	for _, tc := range []struct {
+		provider string
+		want     freshauth.Method
+	}{
+		{browsersession.ProviderSAML, freshauth.MethodSAML},
+		{browsersession.ProviderOIDC, freshauth.MethodOIDC},
+	} {
+		r := newApprovalRig()
+		user := person()
+		user.CredentialKind = auth.CredentialKindSession
+		user.BrowserSessionProvider = tc.provider
+		w := r.serve(&user, http.MethodPost, approvalPath, startBody, true)
+		if w.Code != http.StatusOK || len(r.fresh.begins) != 1 || r.fresh.begins[0].Method != tc.want {
+			t.Errorf("%s: %d %+v", tc.provider, w.Code, r.fresh.begins)
+		}
+	}
+	// The plane of the session is not offered any more: the person is refused, not
+	// sent to the other plane.
+	r := newApprovalRig()
+	user := person()
+	user.CredentialKind = auth.CredentialKindSession
+	user.BrowserSessionProvider = browsersession.ProviderSAML
+	r.fresh.notOffer[freshauth.MethodSAML] = true
+	if w := r.serve(&user, http.MethodPost, approvalPath, startBody, true); w.Code == http.StatusOK ||
+		len(r.fresh.begins) != 1 || r.fresh.begins[0].Method != freshauth.MethodSAML {
+		t.Errorf("a SAML session was sent elsewhere: %d %+v", w.Code, r.fresh.begins)
 	}
 }

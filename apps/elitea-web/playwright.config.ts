@@ -363,6 +363,14 @@ const SEALED_BREAK_GLASS_JOURNEY = /journeys\/admin\/break-glass\.sealed\.spec\.
  * ci-web-e2e.yml runs it on the smoke leg after the sealed journey. Both
  * engine projects ignore the directory, so nothing runs it without the verb.
  */
+/**
+ * The approval of a critical plan with a real fresh sign-in (issues 3836, 3837):
+ * it turns `critical_in_client` on while it plans and applies, so no other
+ * journey may plan then. Both engine projects ignore it; the `agent-approval`
+ * project runs it alone, after the leg's own run.
+ */
+const AGENT_APPROVAL_JOURNEY = /journeys\/admin\/admin\.agent-plan-approval\.real\.spec\.ts/;
+
 const SAML_JOURNEYS = /journeys\/admin\/saml\/.+\.spec\.ts/;
 
 const PLATFORM_FLAG_JOURNEYS = [
@@ -623,6 +631,7 @@ export default defineConfig({
         FIXTURE_ISOLATION_JOURNEY,
         SEALED_BREAK_GLASS_JOURNEY,
         SAML_JOURNEYS,
+        AGENT_APPROVAL_JOURNEY,
         ...PLATFORM_FLAG_JOURNEYS,
       ],
       use: {
@@ -649,6 +658,7 @@ export default defineConfig({
         FIXTURE_ISOLATION_JOURNEY,
         SEALED_BREAK_GLASS_JOURNEY,
         SAML_JOURNEYS,
+        AGENT_APPROVAL_JOURNEY,
         ...PLATFORM_FLAG_JOURNEYS,
       ],
       use: {
@@ -712,6 +722,29 @@ export default defineConfig({
       },
       dependencies: ['setup', 'toolkits-empty'],
       testMatch: PLATFORM_FLAG_JOURNEYS,
+      workers: 1,
+      fullyParallel: false,
+    },
+
+    /*
+     * ── agent-approval (issues 3836, 3837) ────────────────────────────────
+     *
+     * One journey, Chromium, one worker: it turns `critical_in_client` on for
+     * its length, which the console-path journeys of the engine projects must
+     * not see. Both engine projects ignore it; ci-web-e2e.yml runs this
+     * project on the smoke leg AFTER the leg's own run, so nothing else plans
+     * on that stack then. No `dependencies` and no storage state: the journey
+     * signs itself in, and the `setup` states of the leg are already saved.
+     */
+    {
+      name: 'agent-approval',
+      use: {
+        ...devices['Desktop Chrome'],
+        ...JOURNEY_MOTION,
+        storageState: { cookies: [], origins: [] },
+        launchOptions: CHROMIUM_LAUNCH_OPTIONS,
+      },
+      testMatch: AGENT_APPROVAL_JOURNEY,
       workers: 1,
       fullyParallel: false,
     },
