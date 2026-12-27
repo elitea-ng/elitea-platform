@@ -90,7 +90,7 @@
     "revokeDelegationGrant",
     "previewDelegationGrant",
     "getMonitoringNotice",
-    "getSecuritySignal",
+    "getClientSecuritySignal",
     "getProjectSecuritySignal",
     "reportClientError",
     "getToolkit",

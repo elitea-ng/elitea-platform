@@ -28,7 +28,7 @@ jest.mock('@/theme/brandFonts', () => ({ useBrandFontFamily: () => undefined }))
 
 const EXAMPLE = securitySignalDetailExample();
 const ID = EXAMPLE.signal_id as string;
-const CENTRAL = `/admin/security_signals/${ID}`;
+const CENTRAL = `/security_signals/${ID}`;
 const PROJECT = `/elitea_core/security_signals/prompt_lib/${gid(7)}/${ID}`;
 
 function install(contract = '1.87'): FakeServer {
