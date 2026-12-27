@@ -1,5 +1,5 @@
 /**
- * The native client registry table (Admin › Configuration › Native clients).
+ * The native client registry table (Console › Configuration › Native clients).
  *
  * A row from the `NATIVE_CLIENTS_PATH` FILE layer carries no controls: the file
  * is the deployment's own configuration, and nothing this page saves can change

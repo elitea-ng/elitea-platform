@@ -1,5 +1,5 @@
 /**
- * Admin › Security › Break-glass (ADR-0059 decision 5, "Path 1"; R3.10a,
+ * Console › Security › Break-glass (ADR-0059 decision 5, "Path 1"; R3.10a,
  * issue 2541): the request form, the approval queue and the start step.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -401,7 +401,7 @@ describe('the page of one request', () => {
     });
     serveMine(null);
     server.use(
-      http.get('*/admin/console', async () => {
+      http.get('*/console/capabilities', async () => {
         await answered;
         return HttpResponse.json(consoleGolden('admin'));
       }),

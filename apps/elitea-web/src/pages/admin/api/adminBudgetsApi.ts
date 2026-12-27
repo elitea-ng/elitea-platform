@@ -53,8 +53,9 @@ import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 import { useGatewayStatus } from './adminLlmProxyApi';
 import { keepWhilePaging } from './keepWhilePaging';
 import type { ProjectId } from '@elitea/client-core/ids';
+import { CONSOLE_MODE } from '@/shared/config/consoleBase';
 
-const ADMIN_MODE = 'administration';
+const ADMIN_MODE = CONSOLE_MODE;
 const LIST_URL = `/elitea_core/project_budgets/${ADMIN_MODE}`;
 
 function projectBudgetUrl(projectId: ProjectId): string {

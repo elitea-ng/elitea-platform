@@ -33,7 +33,7 @@ describe('the default brand is the committed build', () => {
   });
 
   it('titles are unchanged for ELITEA', () => {
-    for (const title of ['Elitea AI', 'Elitea AI Admin', 'Elitea — Maintenance', 'Brand preview']) {
+    for (const title of ['Elitea AI', 'Elitea AI Console', 'Elitea — Maintenance', 'Brand preview']) {
       const html = `<head><title>${title}</title></head>`;
       expect(brandTitle(html, brand('elitea'), reference)).toBe(html);
     }
@@ -94,7 +94,7 @@ describe('brand/sample builds its own default pack, logos and titles', () => {
   it('titles take the product and short names', () => {
     const b = brand('sample');
     expect(brandTitle('<title>Elitea AI</title>', b, reference)).toBe('<title>Sample Assistant</title>');
-    expect(brandTitle('<title>Elitea AI Admin</title>', b, reference)).toBe('<title>Sample Assistant Admin</title>');
+    expect(brandTitle('<title>Elitea AI Console</title>', b, reference)).toBe('<title>Sample Assistant Console</title>');
     expect(brandTitle('<title>Elitea — Maintenance</title>', b, reference)).toBe('<title>Sample — Maintenance</title>');
     expect(brandTitle('<title>Brand preview</title>', b, reference)).toBe('<title>Brand preview</title>');
   });

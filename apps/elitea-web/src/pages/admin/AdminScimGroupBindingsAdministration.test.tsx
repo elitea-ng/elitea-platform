@@ -43,24 +43,24 @@ let writes: { method: string; url: string; body: unknown }[] = [];
 
 function serve(mayBind: boolean, bindings: unknown[] = []): void {
   server.use(
-    http.get("*/admin/scim_group_bindings/administration/administration_roles", () =>
+    http.get("*/console/scim_group_bindings/console/administration_roles", () =>
       HttpResponse.json({
         caller_may_bind: mayBind,
         caller_refusal_code: mayBind ? "" : "scim_admin_binding_trust_required",
         roles: ROLES,
       }),
     ),
-    http.get("*/admin/scim_group_bindings/administration", () =>
+    http.get("*/console/scim_group_bindings/console", () =>
       HttpResponse.json({ bindings, total: bindings.length, limit: 100, offset: 0 }),
     ),
-    http.get("*/admin/projects/administration", () =>
+    http.get("*/console/projects/console", () =>
       HttpResponse.json({ rows: [{ id: '00000012-0000-4000-8001-000000000000', name: "Platform" }], total: 1 }),
     ),
-    http.post("*/admin/scim_group_bindings/administration", async ({ request }) => {
+    http.post("*/console/scim_group_bindings/console", async ({ request }) => {
       writes.push({ method: "POST", url: request.url, body: await request.json() });
       return HttpResponse.json({ binding: ADMIN_BINDING }, { status: 201 });
     }),
-    http.put("*/admin/scim_group_bindings/administration/*", async ({ request }) => {
+    http.put("*/console/scim_group_bindings/console/*", async ({ request }) => {
       writes.push({ method: "PUT", url: request.url, body: await request.json() });
       return HttpResponse.json({ binding: ADMIN_BINDING });
     }),
@@ -82,7 +82,7 @@ async function chooseAdministrationTarget(user: ReturnType<typeof userEvent.setu
   await user.click(await screen.findByLabelText("Administration role"));
 }
 
-describe("Admin › SCIM group bindings › administration role", () => {
+describe("Console › SCIM group bindings › administration role", () => {
   it("lets a holder of the trust permission bind a group to llm_manager", async () => {
     serve(true);
     const user = userEvent.setup();
@@ -152,7 +152,7 @@ describe("Admin › SCIM group bindings › administration role", () => {
   it("says the roles could not be read, rather than locking the binding, when the listing fails", async () => {
     serve(true, [ADMIN_BINDING]);
     server.use(
-      http.get("*/admin/scim_group_bindings/administration/administration_roles", () =>
+      http.get("*/console/scim_group_bindings/console/administration_roles", () =>
         HttpResponse.json({ error: "down" }, { status: 500 }),
       ),
     );

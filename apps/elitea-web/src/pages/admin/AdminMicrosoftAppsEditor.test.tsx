@@ -1,5 +1,5 @@
 /**
- * The Microsoft Default app registry editor (Admin › Configuration › Microsoft apps).
+ * The Microsoft Default app registry editor (Console › Configuration › Microsoft apps).
  *
  * What each case guards, and why a status-code test would miss it:
  *
@@ -116,7 +116,7 @@ function useHandlers(options: Options = {}): void {
     recorded.push({ method: request.method, url: request.url, body });
   };
   server.use(
-    http.get('*/admin/microsoft_oauth_apps', () => {
+    http.get('*/console/microsoft_oauth_apps', () => {
       if (options.listStatus !== undefined) {
         return HttpResponse.json({ error: 'the Microsoft app registry is not available on this deployment' }, { status: options.listStatus });
       }
@@ -128,28 +128,28 @@ function useHandlers(options: Options = {}): void {
         checklist: { redirect_uri: REDIRECT, types: TYPES },
       });
     }),
-    http.post('*/admin/microsoft_oauth_apps', async ({ request }) => {
+    http.post('*/console/microsoft_oauth_apps', async ({ request }) => {
       await record(request);
       if (options.saveStatus !== undefined) return HttpResponse.json(options.saveBody, { status: options.saveStatus });
       return HttpResponse.json(APP, { status: 201 });
     }),
-    http.put('*/admin/microsoft_oauth_apps/settings', async ({ request }) => {
+    http.put('*/console/microsoft_oauth_apps/settings', async ({ request }) => {
       await record(request);
       return HttpResponse.json({ custom_apps: false });
     }),
-    http.put('*/admin/microsoft_oauth_apps/:id', async ({ request }) => {
+    http.put('*/console/microsoft_oauth_apps/:id', async ({ request }) => {
       await record(request);
       return HttpResponse.json(APP);
     }),
-    http.post('*/admin/microsoft_oauth_apps/:id/disable', async ({ request }) => {
+    http.post('*/console/microsoft_oauth_apps/:id/disable', async ({ request }) => {
       await record(request);
       return HttpResponse.json({ ...APP, state: 'disabled' });
     }),
-    http.post('*/admin/microsoft_oauth_apps/:id/enable', async ({ request }) => {
+    http.post('*/console/microsoft_oauth_apps/:id/enable', async ({ request }) => {
       await record(request);
       return HttpResponse.json(APP);
     }),
-    http.post('*/admin/microsoft_oauth_apps/:id/test', async ({ request }) => {
+    http.post('*/console/microsoft_oauth_apps/:id/test', async ({ request }) => {
       await record(request);
       return HttpResponse.json({
         ok: false,
@@ -213,7 +213,7 @@ describe('AdminMicrosoftAppsEditor', { timeout: testTimeout(20_000) }, () => {
   it('warns that Microsoft refuses a plain http redirect URI', async () => {
     useHandlers();
     server.use(
-      http.get('*/admin/microsoft_oauth_apps', () =>
+      http.get('*/console/microsoft_oauth_apps', () =>
         HttpResponse.json({
           apps: [],
           total: 0,
@@ -363,7 +363,7 @@ describe('AdminMicrosoftAppsEditor', { timeout: testTimeout(20_000) }, () => {
     await user.click(await screen.findByRole('switch', { name: /Allow Custom app/ }));
     await waitFor(() => expect(recorded).toHaveLength(1));
     expect(recorded[0]!.method).toBe('PUT');
-    expect(recorded[0]!.url).toMatch(/\/admin\/microsoft_oauth_apps\/settings$/);
+    expect(recorded[0]!.url).toMatch(/\/console\/microsoft_oauth_apps\/settings$/);
     expect(recorded[0]!.body).toEqual({ custom_apps: false });
   });
 

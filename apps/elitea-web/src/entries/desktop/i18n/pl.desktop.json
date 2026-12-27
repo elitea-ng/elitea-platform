@@ -1264,7 +1264,7 @@
   "desktop.computerUse.openSettings": "Otwórz Ustawienia systemowe",
   "desktop.computerUse.pageTitle": "Korzystanie z komputera",
   "desktop.computerUse.permissions": "Uprawnienia",
-  "desktop.computerUse.policyOff": "Twoja organizacja nie zezwala na korzystanie z komputera. Administrator włącza je w Administracja › Platforma › Aplikacje klienckie › Ustawienia.",
+  "desktop.computerUse.policyOff": "Twoja organizacja nie zezwala na korzystanie z komputera. Administrator włącza je w Konsola › Platforma › Aplikacje klienckie › Ustawienia.",
   "desktop.computerUse.readOnly": "W tej sesji agent widzi Twoje aplikacje, ale nie może z nich korzystać: {{product}} nie może tu obserwować klawiatury i wskaźnika, więc nie mógłby się wstrzymać, gdy używasz komputera. Zaloguj się do sesji X11, aby pozwolić mu działać.",
   "desktop.computerUse.rememberedEmpty": "Żadna aplikacja nie jest zawsze dozwolona. Agent pyta za każdym razem.",
   "desktop.computerUse.rememberedTitle": "Aplikacje zawsze dozwolone",

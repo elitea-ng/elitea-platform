@@ -1,5 +1,5 @@
 /**
- * The administrator sink form on Admin › Security signals › Export
+ * The administrator sink form on Console › Security signals › Export
  * (ADR-0058 section 6 and decision 7, E4.17 issue 2666), through the REAL
  * admin router with the generated mocks of the v2.yaml examples:
  *
@@ -30,8 +30,8 @@ import { testTimeout } from '@/test/timeouts';
 
 import { mountAdmin, setUpAccess } from './__tests__/accessHarness';
 
-const SINKS = '*/admin/audit_export/sinks';
-const SETTINGS = '*/admin/audit_export/settings';
+const SINKS = '*/console/audit_export/sinks';
+const SETTINGS = '*/console/audit_export/settings';
 
 /** The v2.yaml AuditExportSink example: an identified administrator sink with its HMAC key set. */
 const STORED: AuditExportSink = {

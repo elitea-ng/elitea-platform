@@ -96,7 +96,7 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-describe('Admin › Users › activity drawer', () => {
+describe('Console › Users › activity drawer', () => {
   it('names the user it was opened for', async () => {
     renderAdminRoute(<UserActivityDrawer user={person('00000011-0000-4000-8001-000000000000', 'Ada')} onClose={() => {}} />);
 
@@ -150,7 +150,7 @@ describe('Admin › Users › activity drawer', () => {
     const scope = await screen.findByTestId('user-activity-scope');
     expect(scope).toHaveTextContent('Administrative and security-relevant actions by this user.');
     const link = screen.getByRole('link', { name: 'What this covers' });
-    expect(link.getAttribute('href')).toMatch(/\/admin\/users-and-roles#user-activity$/);
+    expect(link.getAttribute('href')).toMatch(/\/console\/users-and-roles#user-activity$/);
 
     // Exactly the fields the server's `search` matches (searchCondition in
     // services/elitea-main/internal/api/v2/eliteacore/audit_query.go): no
@@ -240,7 +240,7 @@ describe('Admin › Users › activity drawer', () => {
 
   it('reports a failed listing instead of rendering it as a quiet user', async () => {
     server.use(
-      http.get('*/elitea_core/audit_traces/administration', () =>
+      http.get('*/elitea_core/audit_traces/console', () =>
         HttpResponse.json({ error: 'failed to query audit traces' }, { status: 500 }),
       ),
     );
@@ -290,7 +290,7 @@ describe('Admin › Users › activity drawer', () => {
     first.unmount();
 
     server.use(
-      http.get('*/elitea_core/user_activity_summary/administration', () =>
+      http.get('*/elitea_core/user_activity_summary/console', () =>
         HttpResponse.json({ error: 'failed to query user activity summary' }, { status: 500 }),
       ),
     );
@@ -300,7 +300,7 @@ describe('Admin › Users › activity drawer', () => {
 
     // A deleted account is named as such, not as a load failure.
     server.use(
-      http.get('*/elitea_core/user_activity_summary/administration', () =>
+      http.get('*/elitea_core/user_activity_summary/console', () =>
         HttpResponse.json({ code: 'audit.activity_user_not_found' }, { status: 404 }),
       ),
     );
@@ -310,7 +310,7 @@ describe('Admin › Users › activity drawer', () => {
 
     // A deployment without the request log says the summary is unavailable.
     server.use(
-      http.get('*/elitea_core/user_activity_summary/administration', () =>
+      http.get('*/elitea_core/user_activity_summary/console', () =>
         HttpResponse.json({ code: 'audit.activity_source_absent' }, { status: 501 }),
       ),
     );

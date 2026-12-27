@@ -1,5 +1,5 @@
 /**
- * The Microsoft Entra setup checklist (Admin › Configuration › Microsoft apps).
+ * The Microsoft Entra setup checklist (Console › Configuration › Microsoft apps).
  *
  * Everything the platform needs from Entra is printed here with this deployment's
  * own values, so an Entra administrator copies it and nothing is left to guess: the

@@ -1,5 +1,5 @@
 /**
- * The per-user activity drawer (Admin › Users → the row's activity control).
+ * The per-user activity drawer (Console › Users → the row's activity control).
  *
  * Reference: `frontends/admin_ui/frontend/src/pages/UsersPage/UserActivityDrawer.jsx`
  * (read-only).

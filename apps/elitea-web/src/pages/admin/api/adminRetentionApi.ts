@@ -1,5 +1,5 @@
 /**
- * Data layer for Admin > Data retention (ADR-0042 decision 4, issue 1495).
+ * Data layer for Console > Data retention (ADR-0042 decision 4, issue 1495).
  *
  * Every call goes through the GENERATED fetchers; this module adds the write
  * hooks and peels the transport envelope (`eliteaFetch` resolves the

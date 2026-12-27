@@ -1,5 +1,5 @@
 /**
- * Admin › Agent registry › Agent identities (ADR-0039, issue 4133): the
+ * Console › Agent registry › Agent identities (ADR-0039, issue 4133): the
  * bindings that give one agent version an identity for governed runs, with
  * their approval, suspension, revocation and re-pin.
  *

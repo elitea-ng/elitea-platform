@@ -1,5 +1,5 @@
 /**
- * REST client for `Admin › Kill switch` (ADR-0041 decision 1). The three
+ * REST client for `Console › Kill switch` (ADR-0041 decision 1). The three
  * operations are in `v2.yaml` (`listExecutionSuspensions`,
  * `createExecutionSuspension`, `resumeExecutionSuspension`), so the calls
  * come from orval; this module holds the envelope peel and the query keys.

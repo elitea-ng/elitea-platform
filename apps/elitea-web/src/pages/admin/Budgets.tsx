@@ -1,5 +1,5 @@
 /**
- * Admin › Budgets — per-project and per-member LLM spend limits (gap G4).
+ * Console › Budgets — per-project and per-member LLM spend limits (gap G4).
  *
  * ## Why this page did not exist
  *

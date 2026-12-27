@@ -4,7 +4,7 @@
  *
  * ## What this restores
  *
- * LiteLLM's admin UI had a Usage page. ADR-0015 replaced LiteLLM with
+ * LiteLLM's console had a Usage page. ADR-0015 replaced LiteLLM with
  * `services/elitea-llm-gateway` and nothing replaced that page: migration 0084's
  * header records the gap in its own words — the budget accumulator holds money
  * per (scope, scope_id, period) and nothing else, so "the port of that page has a

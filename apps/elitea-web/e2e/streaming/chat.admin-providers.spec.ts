@@ -23,7 +23,7 @@
  * has both, so the route answers with a decision instead of a 503.
  *
  * IDENTITY: the ADMIN persona, not this project's default chat driver. The
- * whole `/admin/gateway` group takes the central `configuration.governance`
+ * whole `/console/gateway` group takes the central `configuration.governance`
  * permission (`services/elitea-main/internal/api/router.go`), which the seed
  * grants to `e2e-admin@autotest.local` alone. `auth.setup.ts` authenticates all
  * three personas on every run, so the state is already on disk — this file only
@@ -186,7 +186,7 @@ async function requireProvider(request: APIRequestContext, title: string): Promi
 }
 
 /**
- * Opens Admin › Models and spend › Providers and models.
+ * Opens Console › Models and spend › Providers and models.
  *
  * Waits for a POSITIVE terminal state — the table or the empty notice — rather
  * than for the absence of an error, which is also true while the request is

@@ -134,7 +134,7 @@ describe('AdminItemAccessDenied', () => {
       getGetAdminConsoleItemMockHandler(getGetAdminConsoleItemResponseMock()),
       getGetClientDiscoveryMockHandler(discoveryWithContact('Service desk: help@example.com')),
       // The listing that names administrators: this page must never read it.
-      http.get('*/admin/access/roles', () => {
+      http.get('*/console/access/roles', () => {
         rolesListingRequests += 1;
         return HttpResponse.json({ total: 0, rows: [] });
       }),
@@ -170,7 +170,7 @@ describe('AdminItemAccessDenied', () => {
   });
 
   it('says the roles could not be read rather than that none grants it', async () => {
-    server.use(http.get('*/admin/console/items/:itemId', () => new HttpResponse(null, { status: 500 })));
+    server.use(http.get('*/console/capabilities/items/:itemId', () => new HttpResponse(null, { status: 500 })));
     renderAdminRoute(<AdminItemAccessDenied itemId="budgets-alerts" label="Budgets" />);
 
     expect(await screen.findByTestId('admin-item-denied-roles-error')).toBeInTheDocument();

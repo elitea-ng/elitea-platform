@@ -8,7 +8,7 @@
  *   /security/signals/<id>?scope=project&project=<id>    a project user named on a route
  *   /security/signals?scope=central                      the hour's "more signals" notice
  *
- * A central link opens the signals pages of the admin console (its own
+ * A central link opens the signals pages of the console (its own
  * single-page app under `/console`), but only once they are routed: the
  * row reads the same switch as the console's nav item
  * (`SECURITY_SIGNALS_CONSOLE`). A signal row opens that signal in the

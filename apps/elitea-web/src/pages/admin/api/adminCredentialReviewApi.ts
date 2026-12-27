@@ -1,5 +1,5 @@
 /**
- * REST client for `Admin › Credential inventory` and `Admin › Permission
+ * REST client for `Console › Credential inventory` and `Console › Permission
  * trimming` (ADR-0044 decision 5, #1501). The orval operations come from the
  * spec; this module holds the envelope peel, the filters and the two
  * one-click actions (revoke a credential, remove an unused permission), each

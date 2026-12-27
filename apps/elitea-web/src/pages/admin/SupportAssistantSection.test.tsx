@@ -66,11 +66,11 @@ let storedValues: Record<string, unknown> = {};
 
 function useHandlers(): void {
   server.use(
-    http.get('*/admin/plugin_config_schemas/administration', () => HttpResponse.json({ sections: SECTIONS })),
-    http.get('*/admin/plugin_config_values/administration/:section', () =>
+    http.get('*/console/plugin_config_schemas/console', () => HttpResponse.json({ sections: SECTIONS })),
+    http.get('*/console/plugin_config_values/console/:section', () =>
       HttpResponse.json({ values: storedValues }),
     ),
-    http.put('*/admin/plugin_config_values/administration/:section', async ({ request }) => {
+    http.put('*/console/plugin_config_values/console/:section', async ({ request }) => {
       const body = (await request.json()) as { values?: Record<string, unknown> };
       writes.push({ url: request.url, body });
       return HttpResponse.json({ saved: true, values: {} });

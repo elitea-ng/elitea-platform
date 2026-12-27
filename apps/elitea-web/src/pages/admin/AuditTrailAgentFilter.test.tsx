@@ -57,7 +57,7 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-describe('Admin › Audit Trail › the work of an agent', () => {
+describe('Console › Audit Trail › the work of an agent', () => {
   it('sends the filter on Apply, shows it as a chip, and drops it with the chip', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminAuditTrail />);

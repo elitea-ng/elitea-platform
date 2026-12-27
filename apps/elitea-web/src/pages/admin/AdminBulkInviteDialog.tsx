@@ -1,5 +1,5 @@
 /**
- * Admin › Users › "Bulk invite" — many accounts into many projects with one
+ * Console › Users › "Bulk invite" — many accounts into many projects with one
  * role (issue 247).
  *
  * ## What it replaces

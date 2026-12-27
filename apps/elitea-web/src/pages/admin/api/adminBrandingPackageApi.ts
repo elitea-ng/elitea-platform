@@ -119,7 +119,7 @@ export function useRestoreBrandingPackageVersion(): UseMutationResult<BrandingPa
 
 const BRANDING_PACKAGE_FALLBACK_NAME = 'branding.zip';
 
-/** `GET …/package/administration` → the browser's save-as flow. Resolves the outcome; never rejects on a refusal. */
+/** `GET …/package/console` → the browser's save-as flow. Resolves the outcome; never rejects on a refusal. */
 export function useDownloadBrandingPackage(): UseMutationResult<ApiDownloadResult, Error, void> {
   return useMutation({
     mutationFn: () =>

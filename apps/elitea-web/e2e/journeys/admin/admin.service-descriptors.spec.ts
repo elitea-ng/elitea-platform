@@ -1,5 +1,5 @@
 /**
- * Journey 35: Admin › Service Descriptors lists what is registered, and its
+ * Journey 35: Console › Service Descriptors lists what is registered, and its
  *             registration verbs record rather than pretend (JRNY-035)
  *
  * ## What this journey used to assert, and why it changed

@@ -32,7 +32,7 @@ adminTest.use({ storageState: STORAGE_STATE.admin });
 const SEEDED_ROOT_ACTION = 'POST /console/legal_holds/e2e';
 const SEEDED_SECOND_TRACE = 'session.start/e2e';
 const SEEDED_HOLD_SPAN = 'legal_hold.create/e2e';
-const SEEDED_ERROR_SPAN = 'PUT /admin/retention/e2e';
+const SEEDED_ERROR_SPAN = 'PUT /console/retention/e2e';
 
 /**
  * The substring every seeded action carries and no platform-emitted row does.
@@ -48,8 +48,8 @@ const SEEDED_ERROR_SPAN = 'PUT /admin/retention/e2e';
  * So every count below is taken over rows the SERVER narrowed to the fixture.
  * The leading slash is what makes the token exclusive: the seeded actions are
  * `POST /console/legal_holds/e2e`, `legal_hold.create/e2e`,
- * `PUT /admin/retention/e2e`, `session.start/e2e`, while the
- * emitted rows carry `PUT /api/v2/admin/...` actions and the persona address
+ * `PUT /console/retention/e2e`, `session.start/e2e`, while the
+ * emitted rows carry `PUT /api/v2/console/...` actions and the persona address
  * `e2e-admin@autotest.local` — which a bare `e2e` would match and this does not.
  * The search filter is server-side (it ILIKEs action, entity_name, http_route
  * and the email resolved from the account), so this narrows the query, not the
@@ -406,7 +406,7 @@ async function showInDefaultListing(page: Page, action: string, isWanted: (row: 
   await expect(page.getByTestId('audit-trace-row').filter({ hasText: action }).first()).toBeVisible({ timeout: 10_000 });
 }
 
-adminTest('J29e: a legal hold placed in the admin UI is on the Audit Trail with no filter changed', async ({ page }) => {
+adminTest('J29e: a legal hold placed in the console is on the Audit Trail with no filter changed', async ({ page }) => {
   // ADR-0058 E10.2. legal_hold rows were written, chained and exported, but
   // neither tab asked for the type, so the page could not show them.
   await page.goto(BASE_URL + '/console/retention', { waitUntil: 'domcontentloaded' });

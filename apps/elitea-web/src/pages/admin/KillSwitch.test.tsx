@@ -1,5 +1,5 @@
 /**
- * Admin › Kill switch (ADR-0041 decision 1): the active suspensions, Resume,
+ * Console › Kill switch (ADR-0041 decision 1): the active suspensions, Resume,
  * and Suspend with the platform stop behind the typed word STOP.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -57,15 +57,15 @@ beforeEach(() => {
   resumes = [];
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/execution_suspensions', () => HttpResponse.json({ suspensions: rows })),
-    http.post('*/admin/execution_suspensions', async ({ request }) => {
+    http.get('*/console/execution_suspensions', () => HttpResponse.json({ suspensions: rows })),
+    http.post('*/console/execution_suspensions', async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>;
       creates.push(body);
       const created = { ...ROW, id: '00000013-0000-4000-8001-000000000000', scope: String(body['scope']), project_id: null, application_id: null };
       rows = [created, ...rows];
       return HttpResponse.json(created, { status: 201 });
     }),
-    http.post('*/admin/execution_suspensions/:id', ({ params }) => {
+    http.post('*/console/execution_suspensions/:id', ({ params }) => {
       const id = String(params['id']);
       resumes.push(id);
       if (id === '00000014-0000-4000-8001-000000000000:resume') {

@@ -48,7 +48,7 @@ const GPT4O = {
 
 function useModels(items: unknown[], extra: Record<string, unknown> = {}): void {
   server.use(
-    http.get('*/admin/gateway/platform_models', () =>
+    http.get('*/console/gateway/platform_models', () =>
       HttpResponse.json({
         items,
         total: items.length,
@@ -71,7 +71,7 @@ function useModels(items: unknown[], extra: Record<string, unknown> = {}): void 
  */
 function useProjects(rows: readonly { id: string; name: string }[]): void {
   server.use(
-    http.get('*/admin/projects/administration', () =>
+    http.get('*/console/projects/console', () =>
       HttpResponse.json({
         rows: rows.map((row) => ({
           ...row,
@@ -101,7 +101,7 @@ async function fillNewModel(): Promise<void> {
 /** Captures the create bodies this panel posts. */
 function captureCreates(bodies: unknown[]): void {
   server.use(
-    http.post('*/admin/gateway/platform_models', async ({ request }) => {
+    http.post('*/console/gateway/platform_models', async ({ request }) => {
       bodies.push(await request.json());
       return HttpResponse.json({ id: '00000012-0000-4000-8001-000000000000' }, { status: 201 });
     }),
@@ -114,10 +114,10 @@ beforeEach(() => {
   // delete confirmation reads who uses the model as a default. Neither is the
   // subject here, so both answer "nothing stored, nobody affected".
   server.use(
-    http.get('*/admin/gateway/default_model', () =>
+    http.get('*/console/gateway/default_model', () =>
       HttpResponse.json({ model_name: '', model_project_id: null, available: true, candidates: [] }),
     ),
-    http.get('*/admin/gateway/platform_models/:id/default_usage', () =>
+    http.get('*/console/gateway/platform_models/:id/default_usage', () =>
       HttpResponse.json({ model_name: '', platform_default: false, projects: 0 }),
     ),
   );
@@ -194,7 +194,7 @@ describe('PlatformModelsPanel', () => {
 
   it('does not claim there are no models when the read failed', async () => {
     server.use(
-      http.get('*/admin/gateway/platform_models', () => HttpResponse.json({ error: 'access_denied' }, { status: 403 })),
+      http.get('*/console/gateway/platform_models', () => HttpResponse.json({ error: 'access_denied' }, { status: 403 })),
     );
     renderAdminRoute(<PlatformModelsPanel />);
 
@@ -224,7 +224,7 @@ describe('PlatformModelsPanel', () => {
     useModels([]);
     const bodies: unknown[] = [];
     server.use(
-      http.post('*/admin/gateway/platform_models', async ({ request }) => {
+      http.post('*/console/gateway/platform_models', async ({ request }) => {
         bodies.push(await request.json());
         return HttpResponse.json({ id: '00000012-0000-4000-8001-000000000000' }, { status: 201 });
       }),
@@ -261,7 +261,7 @@ describe('PlatformModelsPanel', () => {
     useModels([]);
     const bodies: unknown[] = [];
     server.use(
-      http.post('*/admin/gateway/platform_models', async ({ request }) => {
+      http.post('*/console/gateway/platform_models', async ({ request }) => {
         bodies.push(await request.json());
         return HttpResponse.json({ id: '00000012-0000-4000-8001-000000000000' }, { status: 201 });
       }),
@@ -309,7 +309,7 @@ describe('PlatformModelsPanel', () => {
     useModels([{ ...GPT4O, high_tier: true }]);
     const bodies: unknown[] = [];
     server.use(
-      http.put('*/admin/gateway/platform_models/:id', async ({ request }) => {
+      http.put('*/console/gateway/platform_models/:id', async ({ request }) => {
         bodies.push(await request.json());
         return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000' });
       }),
@@ -357,7 +357,7 @@ describe('PlatformModelsPanel', () => {
     ]);
     const bodies: unknown[] = [];
     server.use(
-      http.put('*/admin/gateway/platform_models/:id', async ({ request }) => {
+      http.put('*/console/gateway/platform_models/:id', async ({ request }) => {
         bodies.push(await request.json());
         return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000' });
       }),
@@ -401,7 +401,7 @@ describe('PlatformModelsPanel', () => {
     ]);
     const bodies: unknown[] = [];
     server.use(
-      http.put('*/admin/gateway/platform_models/:id', async ({ request }) => {
+      http.put('*/console/gateway/platform_models/:id', async ({ request }) => {
         bodies.push(await request.json());
         return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000' });
       }),
@@ -419,7 +419,7 @@ describe('PlatformModelsPanel', () => {
   it("renders the server's own refusal of a bad credential link", async () => {
     useModels([]);
     server.use(
-      http.post('*/admin/gateway/platform_models', () =>
+      http.post('*/console/gateway/platform_models', () =>
         HttpResponse.json(
           { error: 'no platform provider is named ghost. Published providers: platform-openai' },
           { status: 400 },
@@ -455,7 +455,7 @@ describe('PlatformModelsPanel', () => {
     useModels([]);
     const bodies: unknown[] = [];
     server.use(
-      http.post('*/admin/gateway/platform_models', async ({ request }) => {
+      http.post('*/console/gateway/platform_models', async ({ request }) => {
         bodies.push(await request.json());
         return HttpResponse.json({ id: '00000012-0000-4000-8001-000000000000' }, { status: 201 });
       }),
@@ -499,7 +499,7 @@ describe('PlatformModelsPanel — deletion', () => {
     const deletes: string[] = [];
     const codes: Array<string | null> = [];
     server.use(
-      http.delete('*/admin/gateway/platform_models/:id', ({ params, request }) => {
+      http.delete('*/console/gateway/platform_models/:id', ({ params, request }) => {
         deletes.push(String(params.id));
         codes.push(request.headers.get('Elitea-Reason-Code'));
         return new HttpResponse(null, { status: 204 });
@@ -526,7 +526,7 @@ describe('PlatformModelsPanel — deletion', () => {
     useModels([GPT4O]);
     const reads: string[] = [];
     server.use(
-      http.get('*/admin/gateway/platform_models/:id/default_usage', ({ params }) => {
+      http.get('*/console/gateway/platform_models/:id/default_usage', ({ params }) => {
         reads.push(String(params.id));
         return HttpResponse.json({ model_name: 'gpt-4o', platform_default: true, projects: 3 });
       }),
@@ -544,7 +544,7 @@ describe('PlatformModelsPanel — deletion', () => {
   it('says the impact is unknown when the count fails', async () => {
     useModels([GPT4O]);
     server.use(
-      http.get('*/admin/gateway/platform_models/:id/default_usage', () =>
+      http.get('*/console/gateway/platform_models/:id/default_usage', () =>
         HttpResponse.json({ error: 'too many projects to count' }, { status: 503 }),
       ),
     );
@@ -569,7 +569,7 @@ describe('PlatformModelsPanel — deletion', () => {
     useModels([GPT4O]);
     const deletes: string[] = [];
     server.use(
-      http.delete('*/admin/gateway/platform_models/:id', ({ params }) => {
+      http.delete('*/console/gateway/platform_models/:id', ({ params }) => {
         deletes.push(String(params.id));
         return new HttpResponse(null, { status: 204 });
       }),
@@ -671,7 +671,7 @@ describe('PlatformModelsPanel — who the model is available to', () => {
     useProjects([{ id: '00090500-0000-4000-8001-000000000000', name: 'autotest-alpha' }]);
     const bodies: unknown[] = [];
     server.use(
-      http.put('*/admin/gateway/platform_models/:id', async ({ request }) => {
+      http.put('*/console/gateway/platform_models/:id', async ({ request }) => {
         bodies.push(await request.json());
         return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000' });
       }),
@@ -695,7 +695,7 @@ describe('PlatformModelsPanel — who the model is available to', () => {
     useProjects([{ id: '00090500-0000-4000-8001-000000000000', name: 'autotest-alpha' }]);
     const bodies: unknown[] = [];
     server.use(
-      http.put('*/admin/gateway/platform_models/:id', async ({ request }) => {
+      http.put('*/console/gateway/platform_models/:id', async ({ request }) => {
         bodies.push(await request.json());
         return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000' });
       }),

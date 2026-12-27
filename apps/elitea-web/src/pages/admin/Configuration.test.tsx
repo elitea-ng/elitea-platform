@@ -95,11 +95,11 @@ let saveResponse: () => Response = () => HttpResponse.json({ saved: true, values
 
 function useConfigHandlers(): void {
   server.use(
-    http.get('*/admin/plugin_config_schemas/administration', ({ request }) => {
+    http.get('*/console/plugin_config_schemas/console', ({ request }) => {
       recorded.push({ method: 'GET-schemas', url: request.url, body: null });
       return HttpResponse.json({ sections: SECTIONS });
     }),
-    http.get('*/admin/plugin_config_values/administration/:section', ({ request, params }) => {
+    http.get('*/console/plugin_config_values/console/:section', ({ request, params }) => {
       recorded.push({ method: 'GET-values', url: request.url, body: null });
       // Mirrors the server: an unavailable section answers 501 with its reason,
       // never 200 with defaults.
@@ -109,7 +109,7 @@ function useConfigHandlers(): void {
       }
       return HttpResponse.json({ values: STORED_VALUES });
     }),
-    http.put('*/admin/plugin_config_values/administration/:section', async ({ request }) => {
+    http.put('*/console/plugin_config_values/console/:section', async ({ request }) => {
       recorded.push({ method: 'PUT', url: request.url, body: await request.json() });
       return saveResponse();
     }),
@@ -197,7 +197,7 @@ describe('AdminConfiguration — the server notice', () => {
   it("shows the section's notice above the form, as the server states it", async () => {
     const notice = 'Storage encryption at rest: attested by operator.';
     server.use(
-      http.get('*/admin/plugin_config_schemas/administration', () =>
+      http.get('*/console/plugin_config_schemas/console', () =>
         HttpResponse.json({
           sections: SECTIONS.map((section) => (section.id === 'resources' ? { ...section, notice } : section)),
         }),
@@ -233,7 +233,7 @@ describe('AdminConfiguration — the save', () => {
     // Re-asserting untouched fields is how a save of one card makes an unrelated
     // stored value the server would now refuse fail the whole request.
     expect(Object.keys(body.values)).toHaveLength(1);
-    expect(writes()[0]?.url).toContain('/administration/resources');
+    expect(writes()[0]?.url).toContain('/console/resources');
   });
 
   it('shows no Save until something changes, and none again after a successful save', async () => {
@@ -491,7 +491,7 @@ const AREA_SECTIONS = [
 ];
 
 function serveSections(sections: readonly Record<string, unknown>[]): void {
-  server.use(http.get('*/admin/plugin_config_schemas/administration', () => HttpResponse.json({ sections })));
+  server.use(http.get('*/console/plugin_config_schemas/console', () => HttpResponse.json({ sections })));
 }
 
 function sectionNav(): HTMLElement {
@@ -584,7 +584,7 @@ describe('AdminConfiguration — turning maintenance on', () => {
     serveConsoleLevel('write', 'configuration');
     serveSections([MAINTENANCE]);
     server.use(
-      http.get('*/admin/plugin_config_values/administration/maintenance', () =>
+      http.get('*/console/plugin_config_values/console/maintenance', () =>
         HttpResponse.json({ values: { maintenance_enabled: false, maintenance_title: 'Back soon' } }),
       ),
     );
@@ -655,7 +655,7 @@ describe('AdminConfiguration — widening agentic administration', () => {
     serveConsoleLevel('write', 'configuration');
     serveSections([AGENTIC]);
     server.use(
-      http.get('*/admin/plugin_config_values/administration/agentic_administration', () =>
+      http.get('*/console/plugin_config_values/console/agentic_administration', () =>
         HttpResponse.json({
           values: { enabled: true, writes_enabled: false, rate_limit_reads_per_hour: 600 },
         }),
@@ -742,7 +742,7 @@ describe('AdminConfiguration — widening coding clients', () => {
     serveConsoleLevel('write', 'configuration');
     serveSections([CODING]);
     server.use(
-      http.get('*/admin/plugin_config_values/administration/coding_clients', () =>
+      http.get('*/console/plugin_config_values/console/coding_clients', () =>
         HttpResponse.json({
           values: { project_mcp_enabled: false, llm_enabled: true, dynamic_registration: false, llm_session_days: 30 },
         }),

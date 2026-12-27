@@ -1,5 +1,5 @@
 /**
- * Admin › People and access › Identity providers — the identity provider
+ * Console › People and access › Identity providers — the identity provider
  * editor, on its own page (`./IdentityProviders.tsx`) since R3.6 (issue
  * 2537). The Configuration page's Authentication section links there.
  *

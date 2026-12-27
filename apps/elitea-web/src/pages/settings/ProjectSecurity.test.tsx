@@ -1,7 +1,7 @@
 /**
  * Settings › Security (ADR-0058 E5.11, issue 2413): the list binds to the
  * selected project's routes only. Every request the page and its drawer send
- * is recorded: none is a central (`/admin/`) route, none names another
+ * is recorded: none is a central (`/console/`) route, none names another
  * project, and the list never sends a `project_id` filter.
  */
 import { fireEvent, screen, waitFor } from '@testing-library/react';
@@ -59,7 +59,7 @@ describe('Settings › Security', () => {
     await screen.findByTestId('security-signal-evidence');
     await waitFor(() => expect(paths.some((path) => path.endsWith(`/security_signals/prompt_lib/00000007-0000-4000-8001-000000000000/${FIRST.signal_id}`))).toBe(true));
 
-    expect(paths.filter((path) => path.includes('/admin/'))).toEqual([]);
+    expect(paths.filter((path) => path.includes('/console/'))).toEqual([]);
     const projectPaths = paths.filter((path) => /\/prompt_lib\/[0-9a-f]{8}-/.test(path));
     expect(projectPaths.length).toBeGreaterThan(0);
     expect(projectPaths.every((path) => /\/prompt_lib\/00000007-0000-4000-8001-000000000000(\/|$)/.test(path))).toBe(true);

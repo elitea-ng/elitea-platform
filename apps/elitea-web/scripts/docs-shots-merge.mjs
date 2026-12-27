@@ -97,7 +97,7 @@ function normalizeViewport(viewport, source, id) {
  * The main SPA is served under the `/app` basepath on every stack this
  * script targets (`vite_base_uri` defaults to `/app/`; confirmed against
  * `e2e/journeys/**` — every journey that navigates directly builds
- * `BASE_URL + '/app/...'`, never a bare `/...`). The admin console is a
+ * `BASE_URL + '/app/...'`, never a bare `/...`). The console is a
  * SEPARATE bundle mounted at `/console` (`src/pages/admin/router.tsx`'s
  * `ADMIN_BASE_PATH`).
  *
@@ -109,12 +109,12 @@ function normalizeViewport(viewport, source, id) {
  * screen. Batch D (admin) got it right by writing `/console/...` routes
  * directly. So the fix belongs here, applied once to both existing and
  * incoming entries, rather than re-explained to every future writer: a
- * route that is not already `/app/...` or `/admin/...` gets `/app`
+ * route that is not already `/app/...` or `/console/...` gets `/app`
  * prepended.
  */
 function normalizeRoute(route) {
   if (route === "/app" || route.startsWith("/app/")) return route;
-  if (route === "/admin" || route.startsWith("/admin/")) return route;
+  if (route === "/console" || route.startsWith("/console/")) return route;
   return `/app${route}`;
 }
 

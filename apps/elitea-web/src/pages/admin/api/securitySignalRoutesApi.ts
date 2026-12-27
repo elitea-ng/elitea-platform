@@ -1,5 +1,5 @@
 /**
- * Data layer of the notification routes on Admin › Security signals › Rules
+ * Data layer of the notification routes on Console › Security signals › Rules
  * (ADR-0058 decision 9, E5.6d, issue 2673). Every call goes through the
  * GENERATED fetchers; this module peels the transport envelope.
  *

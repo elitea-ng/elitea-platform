@@ -46,7 +46,7 @@ const GOVERNANCE_URL = `${API_BASE}/console/gateway/governance`;
 const BUDGET_PROJECT = 'e2e-team-active';
 
 function budgetUrl(projectId: string): string {
-  return `${API_BASE}/elitea_core/project_budget/administration/${String(projectId)}/budget`;
+  return `${API_BASE}/elitea_core/project_budget/console/${String(projectId)}/budget`;
 }
 
 interface BudgetAlerts {

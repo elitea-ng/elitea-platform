@@ -1,5 +1,5 @@
 /**
- * Admin › Branding — the editor for the brand pack's database layer
+ * Console › Branding — the editor for the brand pack's database layer
  * (ADR-0024 WP4).
  *
  * ## What this page is

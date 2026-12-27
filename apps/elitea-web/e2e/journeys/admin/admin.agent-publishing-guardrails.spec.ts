@@ -1,5 +1,5 @@
 /**
- * Admin › Features › Agent Publishing — the exception whitelist, and the
+ * Console › Features › Agent Publishing — the exception whitelist, and the
  * default OFF state / persistence across a reload.
  *
  * Ported by use case from the w1-admin-portal package's

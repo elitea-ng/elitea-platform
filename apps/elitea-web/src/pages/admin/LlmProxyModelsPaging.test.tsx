@@ -47,8 +47,8 @@ beforeEach(() => {
   requests = [];
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/gateway/status', () => HttpResponse.json({ reachable: false })),
-    http.get('*/admin/gateway/models', ({ request }) => {
+    http.get('*/console/gateway/status', () => HttpResponse.json({ reachable: false })),
+    http.get('*/console/gateway/models', ({ request }) => {
       const url = new URL(request.url);
       requests.push(url);
       const provider = url.searchParams.get('provider') ?? '';
@@ -78,7 +78,7 @@ function renderTab() {
   );
 }
 
-describe('Admin › Models and pricing › paging', () => {
+describe('Console › Models and pricing › paging', () => {
   it('shows the pager against the filtered total, with no cap notice', async () => {
     renderTab();
 
@@ -173,7 +173,7 @@ describe('Admin › Models and pricing › paging', () => {
     expect(await screen.findByText('model-000')).toBeInTheDocument();
     expect(requests[0]?.searchParams.get('window')).toBe('30d');
 
-    server.use(http.get('*/admin/gateway/models', () => new Promise<never>(() => undefined)));
+    server.use(http.get('*/console/gateway/models', () => new Promise<never>(() => undefined)));
     await userEvent.click(screen.getByRole('combobox', { name: 'Usage window' }));
     await userEvent.click(await screen.findByRole('option', { name: '7d' }));
 
@@ -184,7 +184,7 @@ describe('Admin › Models and pricing › paging', () => {
   it('stays on the page when the server could not read the catalogue', async () => {
     window.history.replaceState(null, '', '/?offset=50');
     server.use(
-      http.get('*/admin/gateway/models', ({ request }) => {
+      http.get('*/console/gateway/models', ({ request }) => {
         requests.push(new URL(request.url));
         return HttpResponse.json({ window: '24h', items: [], unpriced: [], total: 0, error: 'timeout', truncated: false });
       }),

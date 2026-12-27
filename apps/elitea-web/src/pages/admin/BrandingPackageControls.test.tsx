@@ -1,5 +1,5 @@
 /**
- * The branding package controls on Admin › Branding (ADR-0024 WP9), against
+ * The branding package controls on Console › Branding (ADR-0024 WP9), against
  * MSW: the download, the import dialog's dry run and apply, the kept
  * versions and their restore, and the unsaved-draft rule around both.
  *
@@ -42,7 +42,7 @@ import { emptyBrandingValues } from './brandingValues';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
-const PACKAGE_PATH = '*/admin/branding/package/administration';
+const PACKAGE_PATH = '*/console/branding/package/console';
 
 const STORED: BrandingSettings = {
   values: { ...emptyBrandingValues(), product_name: 'Acme' },

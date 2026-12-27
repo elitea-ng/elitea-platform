@@ -7,8 +7,9 @@ import { useQuery } from '@tanstack/react-query';
 
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody } from '@/shared/api/unwrap';
+import { CONSOLE_MODE } from '@/shared/config/consoleBase';
 
-const ADMIN_MODE = 'administration';
+const ADMIN_MODE = CONSOLE_MODE;
 
 /**
  * `GET /console/plugin_config_suggestions/console/{source}`.
@@ -29,7 +30,7 @@ const ADMIN_MODE = 'administration';
  * re-asking on every keystroke-driven remount.
  */
 function suggestionsUrl(source: string, toolkit?: string): string {
-  const base = `/admin/plugin_config_suggestions/${ADMIN_MODE}/${encodeURIComponent(source)}`;
+  const base = `/console/plugin_config_suggestions/${ADMIN_MODE}/${encodeURIComponent(source)}`;
   return toolkit === undefined ? base : `${base}?toolkit=${encodeURIComponent(toolkit)}`;
 }
 

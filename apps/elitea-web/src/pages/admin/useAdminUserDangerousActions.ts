@@ -1,5 +1,5 @@
 /**
- * The dangerous actions of Admin › Users (ADR-0059 decision 6; R3.8b, issue
+ * The dangerous actions of Console › Users (ADR-0059 decision 6; R3.8b, issue
  * 2614): delete, suspend and an administration role change wait in one
  * pending slot for `AdminDangerousActionDialog`, which `Users.tsx` renders,
  * and go out with its reason. An unsuspend is not dangerous and is sent at

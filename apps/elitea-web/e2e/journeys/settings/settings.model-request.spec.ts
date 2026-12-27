@@ -130,7 +130,7 @@ test('J20g: a member files a model-connection request from AI Configuration, and
     page.waitForResponse(
       (response) =>
         response.request().method() === 'POST' &&
-        response.url().includes('/admin/moderation_status/default/'),
+        response.url().includes('/console/moderation_status/default/'),
       { timeout: 20_000 },
     ),
     dialog.getByRole('button', { name: 'Send request' }).click(),
@@ -144,7 +144,7 @@ test('J20g: a member files a model-connection request from AI Configuration, and
   // The entity travelled as one path segment, under the `provider:` prefix that
   // is what makes two people asking for the same provider land on one address.
   expect(new URL(created.url()).pathname).toBe(
-    `/api/v2/admin/moderation_status/default/${DEFAULT_PROJECT_ID}/${entity}`,
+    `/api/v2/console/moderation_status/default/${DEFAULT_PROJECT_ID}/${entity}`,
   );
 
   // The dialog closes only on the success branch, so both of these are
@@ -157,7 +157,7 @@ test('J20g: a member files a model-connection request from AI Configuration, and
   // independent read of the row, filtered on the server by both the entity and
   // the issue type.
   const readBack = await page.request.get(
-    `${API_BASE}/admin/moderation_status/default/${DEFAULT_PROJECT_ID}/${entity}` +
+    `${API_BASE}/console/moderation_status/default/${DEFAULT_PROJECT_ID}/${entity}` +
       `?issue_type=${encodeURIComponent(ISSUE_TYPE)}`,
   );
   expect(readBack.status(), 'a requester may read their own requests (admin.moderation.view)').toBe(200);
@@ -184,7 +184,7 @@ test('J20g: a member files a model-connection request from AI Configuration, and
   // The fail-open case in one line: an entity nobody has asked about must have
   // no rows, not an approval.
   const unasked = await page.request.get(
-    `${API_BASE}/admin/moderation_status/default/${DEFAULT_PROJECT_ID}/provider:autotest_never_requested`,
+    `${API_BASE}/console/moderation_status/default/${DEFAULT_PROJECT_ID}/provider:autotest_never_requested`,
   );
   expect(unasked.status()).toBe(200);
   expect(

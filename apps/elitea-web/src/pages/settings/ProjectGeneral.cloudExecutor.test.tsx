@@ -139,7 +139,7 @@ describe('Settings › General — Send to cloud', () => {
   });
 
   it('updates the admin Projects cache of the same switch too (PR #1319 review)', async () => {
-    // Admin › Projects caches the same switch under its own key; a save here
+    // Console › Projects caches the same switch under its own key; a save here
     // must not leave that dialog showing the old value.
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const adminKey = getGetAdminProjectCloudExecutorQueryKey('00000007-0000-4000-8001-000000000000');

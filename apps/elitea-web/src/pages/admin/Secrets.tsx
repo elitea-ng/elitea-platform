@@ -1,5 +1,5 @@
 /**
- * Admin › Secrets — the GLOBAL secret vault (unit A14, issue #200).
+ * Console › Secrets — the GLOBAL secret vault (unit A14, issue #200).
  *
  * Reference (read-only): `frontends/admin_ui/frontend/src/pages/SecretsPage/`.
  * Rewritten against this app's stack: Redux Toolkit → TanStack Query

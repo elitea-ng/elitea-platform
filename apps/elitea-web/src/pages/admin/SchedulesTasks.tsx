@@ -1,5 +1,5 @@
 /**
- * Admin > Schedules (issue #1369).
+ * Console > Schedules (issue #1369).
  *
  * Lists the recurring routines the platform really runs - elitea-main's
  * scheduled jobs (index schedule scan, pipeline schedule scan, artifact
@@ -18,7 +18,7 @@
  * never a gate. The read is gated server-side on
  * `configuration.scheduling.schedules.view` and the write on `...edit`.
  *
- * "What is running right now, and can it be stopped" is Admin > Tasks
+ * "What is running right now, and can it be stopped" is Console > Tasks
  * (`./Tasks.tsx`).
  */
 import Alert from '@mui/material/Alert';

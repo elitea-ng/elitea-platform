@@ -256,7 +256,7 @@ test('J22d: member list renders the seeded project members', async ({ page }) =>
   test.setTimeout(60_000);
 
   const userListResponse = page.waitForResponse(
-    (r) => r.url().includes('/admin/users/default/') && r.request().method() === 'GET',
+    (r) => r.url().includes('/console/users/default/') && r.request().method() === 'GET',
     { timeout: 20_000 },
   );
   await page.goto(BASE_URL + '/app/settings/users');
@@ -767,7 +767,7 @@ test.describe('#130 write path', () => {
        * only the second member's roles would give it away.
        */
       const putRequest = page.waitForRequest(
-        (req) => req.method() === 'PUT' && req.url().includes('/admin/users/default/'),
+        (req) => req.method() === 'PUT' && req.url().includes('/console/users/default/'),
         { timeout: 15_000 },
       );
       await save.click();

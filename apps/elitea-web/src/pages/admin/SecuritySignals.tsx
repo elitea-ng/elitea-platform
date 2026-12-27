@@ -1,5 +1,5 @@
 /**
- * Admin › Security › Security signals (ADR-0058 decision 9): ONE console
+ * Console › Security › Security signals (ADR-0058 decision 9): ONE console
  * item whose pages are tabs. The parent route `/security/signals` renders
  * this frame, the page title and the tab strip, and its child routes render
  * under it (`./securityRoutes.tsx`). E5.3 (issue 2405) ships the Overview

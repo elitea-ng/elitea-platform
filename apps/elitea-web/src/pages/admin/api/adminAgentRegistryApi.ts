@@ -1,5 +1,5 @@
 /**
- * REST client for `Admin › Agent registry` (ADR-0040 decision 1, #1497): the
+ * REST client for `Console › Agent registry` (ADR-0040 decision 1, #1497): the
  * cross-project registry of agents, JSON pages for the table and CSV or JSON
  * for an export. `listAdminAgentRegistry` comes from orval; this module holds
  * the envelope peel, the filters and the two downloads.

@@ -1,5 +1,5 @@
 /**
- * Admin › Configuration (issue 4788): the settings of the platform that have no
+ * Console › Configuration (issue 4788): the settings of the platform that have no
  * other subject. A plain list of names and one form; every other setting is on
  * the page of its subject (`configurationPlacement.ts`), and no row of this
  * list opens another page.

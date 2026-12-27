@@ -1,5 +1,5 @@
 /**
- * Admin › Access › Matrix — the platform permission matrix (unit A14, issue
+ * Console › Access › Matrix — the platform permission matrix (unit A14, issue
  * 200; the Matrix tab of Access since ADR-0059 R3.9b, issue 2615).
  *
  * Reference (read-only): `frontends/admin_ui/frontend/src/pages/RolesPage/`.

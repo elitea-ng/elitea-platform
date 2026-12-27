@@ -109,7 +109,7 @@ function useDrawerHandlers(): void {
       requestedUrls.push(request.url);
       return getListProjectUserActivityResponseMock();
     }),
-    http.get('*/admin/users/administration/*', ({ request }) => {
+    http.get('*/console/users/console/*', ({ request }) => {
       requestedUrls.push(request.url);
       return HttpResponse.json(MEMBERS);
     }),
@@ -130,7 +130,7 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-describe('Admin › Projects › activity drawer', () => {
+describe('Console › Projects › activity drawer', () => {
   it('names the project it was opened for', async () => {
     renderAdminRoute(<ProjectActivityDrawer project={project('00000041-0000-4000-8001-000000000000', 'atlas')} onClose={() => {}} />);
 
@@ -230,7 +230,7 @@ describe('Admin › Projects › activity drawer', () => {
 
   it('reports a failed listing instead of rendering it as a quiet project', async () => {
     server.use(
-      http.get('*/elitea_core/audit_traces/administration', () =>
+      http.get('*/elitea_core/audit_traces/console', () =>
         HttpResponse.json(FAILED_READ, { status: 500 }),
       ),
     );
@@ -243,7 +243,7 @@ describe('Admin › Projects › activity drawer', () => {
 
   it('reports a failed per-user activity read rather than greying every square', async () => {
     server.use(
-      http.get('*/elitea_core/project_user_activity/administration', () =>
+      http.get('*/elitea_core/project_user_activity/console', () =>
         HttpResponse.json(FAILED_READ, { status: 500 }),
       ),
     );

@@ -84,13 +84,13 @@ function count(pattern: string): void {
 /** Every list the palette may ask, recorded; a persona that must not reach one is asserted against it. */
 function countLists(): void {
   for (const pattern of [
-    '*/admin/auth_users/administration',
-    '*/admin/projects/administration',
-    '*/admin/gateway/models',
-    '*/admin/plugin_config_schemas/administration',
-    '*/admin/toolkit_types/administration',
-    '*/admin/access/role-definitions',
-    '*/admin/access/tokens',
+    '*/console/auth_users/console',
+    '*/console/projects/console',
+    '*/console/gateway/models',
+    '*/console/plugin_config_schemas/console',
+    '*/console/toolkit_types/console',
+    '*/console/access/role-definitions',
+    '*/console/access/tokens',
   ]) {
     count(pattern);
   }
@@ -101,7 +101,7 @@ interface Mounted {
 }
 
 async function mountAdmin(document: AdminConsoleDocument, path = '/audit'): Promise<Mounted> {
-  server.use(http.get('*/admin/console', () => HttpResponse.json(document)));
+  server.use(http.get('*/console/capabilities', () => HttpResponse.json(document)));
   const rootRoute = createRootRoute({ component: () => <AdminLayout /> });
   const routes = PLACEHOLDER_PATHS.map((placeholder) =>
     createRoute({
@@ -306,7 +306,7 @@ describe('what a persona is offered', () => {
 
   it('finds a setting by its field label and opens its section', async () => {
     server.use(
-      http.get('*/admin/plugin_config_schemas/administration', ({ request }) => {
+      http.get('*/console/plugin_config_schemas/console', ({ request }) => {
         requests.push(new URL(request.url).pathname);
         return HttpResponse.json({
           sections: [
@@ -333,7 +333,7 @@ describe('what a persona is offered', () => {
 
   it('finds a setting by its key, ignoring case and diacritics', async () => {
     server.use(
-      http.get('*/admin/plugin_config_schemas/administration', () =>
+      http.get('*/console/plugin_config_schemas/console', () =>
         HttpResponse.json({ sections: [{ id: 'resources', title: 'Centre d’aide', fields: [{ key: 'help_links', type: 'array', title: 'Liens' }] }] }),
       ),
     );
@@ -437,7 +437,7 @@ describe('the entity groups', () => {
 
   function serveUsers(): void {
     server.use(
-      http.get('*/admin/auth_users/administration', ({ request }) => {
+      http.get('*/console/auth_users/console', ({ request }) => {
         requests.push(new URL(request.url).search);
         return HttpResponse.json({ rows: USERS, total: 6, counts: { platform: 6, system: 0 } });
       }),

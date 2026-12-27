@@ -1,5 +1,5 @@
 /**
- * Admin › Models and spend: the seven tabs of the LLM gateway editor as
+ * Console › Models and spend: the seven tabs of the LLM gateway editor as
  * pages of their own (ADR-0059 decision 6, "the seven gateway tabs ...
  * become items"; R3.5a, issue 2535; finding C5).
  *

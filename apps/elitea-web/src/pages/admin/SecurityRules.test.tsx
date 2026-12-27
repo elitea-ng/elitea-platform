@@ -1,5 +1,5 @@
 /**
- * Admin › Security signals › Rules (ADR-0058 E5.13c, issue 2675) through the
+ * Console › Security signals › Rules (ADR-0058 E5.13c, issue 2675) through the
  * REAL admin router, from the `v2.yaml` examples: the table (with the
  * `derived.admin_membership_spread` row), an edit and a reset sending the
  * right request, no delete control anywhere, a view-only caller without an
@@ -24,7 +24,7 @@ import { testTimeout } from '@/test/timeouts';
 import { SECURITY_RULE_SPREAD_EXAMPLE, SECURITY_RULE_TUNED_EXAMPLE } from '../../../e2e/fixtures/securityRulesExample';
 import { mountAdmin, setActions, setUpAccess } from './__tests__/accessHarness';
 
-const RULES = '*/admin/security_signal_rules';
+const RULES = '*/console/security_signal_rules';
 const [SPREAD] = getListSecuritySignalRulesResponseMock().rules as [SecuritySignalRule];
 const TUNED = getUpdateSecuritySignalRuleResponseMock();
 const DRY_RUN = getDryRunSecuritySignalRuleResponseMock();

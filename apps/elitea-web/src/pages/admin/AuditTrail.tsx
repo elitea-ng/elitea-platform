@@ -1,5 +1,5 @@
 /**
- * Admin › Audit Trail — the deployment-wide record of what happened
+ * Console › Audit Trail — the deployment-wide record of what happened
  * (unit A14, issue #200).
  *
  * Reference (read-only): `frontends/admin_ui/frontend/src/pages/AuditTrailPage/`.

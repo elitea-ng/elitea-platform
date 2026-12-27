@@ -1,5 +1,5 @@
 /**
- * Admin › Projects — the deployment-wide project list (unit A14, issue #200).
+ * Console › Projects — the deployment-wide project list (unit A14, issue #200).
  *
  * Reference (read-only): `frontends/admin_ui/frontend/src/pages/ProjectsPage/`
  * — 1884 lines across seven files, the largest page in the unit. Rewritten

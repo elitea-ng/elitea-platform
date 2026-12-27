@@ -916,7 +916,7 @@ test('the guardrails configuration is stored platform-wide and reads back unchan
   // all, and `resolveToolkitGuardrails` reads `centry.platform_config` and
   // nothing else — so there is no scope in which two projects could disagree.
   // That is the half of ELITEA-1008 this lane can answer; the admin form's own
-  // grouping and display names belong to the admin UI.
+  // grouping and display names belong to the console.
   expect(
     new URL(stored.url()).pathname,
     'a policy addressed through a project would not be environment-wide',

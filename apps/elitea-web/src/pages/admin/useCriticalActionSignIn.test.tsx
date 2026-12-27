@@ -87,7 +87,7 @@ function PlainHarness({ navigator, url }: { readonly navigator: SignInNavigator;
 
 describe('a critical action from an old sign-in', () => {
   it('goes through the sign-in when the page sends it with a plain call', async () => {
-    server.use(http.post('*/admin/auth_users/administration', () => refusal()));
+    server.use(http.post('*/console/auth_users/console', () => refusal()));
     const navigator = { assign: vi.fn<(url: string) => void>(), currentPath: () => PAGE };
     renderAdminRoute(<PlainHarness navigator={navigator} url="/console/auth_users/console" />);
     await userEvent.click(screen.getByRole('button', { name: 'send' }));
@@ -97,7 +97,7 @@ describe('a critical action from an old sign-in', () => {
   it('asks to repeat, without replaying, an action whose answer shows a secret once', async () => {
     let calls = 0;
     server.use(
-      http.post('*/admin/scim_clients/administration/4/rotate', () => {
+      http.post('*/console/scim_clients/console/4/rotate', () => {
         calls += 1;
         return refusal();
       }),
@@ -122,7 +122,7 @@ describe('a critical action from an old sign-in', () => {
   it('goes through the sign-in and is finished on return with the same write', async () => {
     let answer = refusal;
     server.use(
-      http.post('*/admin/auth_users/administration', async ({ request }) => {
+      http.post('*/console/auth_users/console', async ({ request }) => {
         posted.push(await request.json());
         return answer();
       }),
@@ -150,7 +150,7 @@ describe('a critical action from an old sign-in', () => {
 
   it('does not start another sign-in when the replay itself is refused', async () => {
     server.use(
-      http.post('*/admin/auth_users/administration', async ({ request }) => {
+      http.post('*/console/auth_users/console', async ({ request }) => {
         posted.push(await request.json());
         return refusal();
       }),
@@ -169,7 +169,7 @@ describe('a critical action from an old sign-in', () => {
   });
 
   it('is discarded by Discard, and not offered again', async () => {
-    server.use(http.post('*/admin/auth_users/administration', () => refusal()));
+    server.use(http.post('*/console/auth_users/console', () => refusal()));
     const navigator = { assign: vi.fn<(url: string) => void>(), currentPath: () => PAGE };
     const first = renderAdminRoute(<Harness navigator={navigator} />);
     await userEvent.click(screen.getByRole('button', { name: 'set role' }));

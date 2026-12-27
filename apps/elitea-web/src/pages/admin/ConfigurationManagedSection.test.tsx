@@ -57,14 +57,14 @@ function sections(managedSurface: string | undefined) {
 
 function useHandlers(managedSurface: string | undefined): void {
   server.use(
-    http.get('*/admin/plugin_config_schemas/administration', () =>
+    http.get('*/console/plugin_config_schemas/console', () =>
       HttpResponse.json({ sections: sections(managedSurface) }),
     ),
-    http.get('*/admin/plugin_config_values/administration/:section', ({ params }) => {
+    http.get('*/console/plugin_config_values/console/:section', ({ params }) => {
       recorded.push(String(params['section']));
       return HttpResponse.json({ error: 'unavailable' }, { status: 501 });
     }),
-    http.get('*/admin/mcp_prebuilt_servers/administration', () =>
+    http.get('*/console/mcp_prebuilt_servers/console', () =>
       HttpResponse.json({ servers: [], total: 0 }),
     ),
   );

@@ -1,5 +1,5 @@
 /**
- * Admin › Connector requests (ADR-0044 decision 1, #1501): the approval
+ * Console › Connector requests (ADR-0044 decision 1, #1501): the approval
  * queue of the default-deny connector catalogue. Each request shows what an
  * approver needs to judge it: the requester, the connector, the projects (or
  * the whole platform), the declared tools with their ADR-0041 categories,

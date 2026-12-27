@@ -1,5 +1,5 @@
 /**
- * Data layer of Admin > Security signals > Export (ADR-0058 section 6 and
+ * Data layer of Console > Security signals > Export (ADR-0058 section 6 and
  * decision 9, E5.10, issue 2412). Every call goes through the GENERATED
  * fetchers; this module peels the transport envelope (`eliteaFetch`
  * resolves the envelope, not the body).

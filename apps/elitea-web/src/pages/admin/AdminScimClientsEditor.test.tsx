@@ -67,7 +67,7 @@ interface RecordedRequest {
 
 let recorded: RecordedRequest[] = [];
 
-const BASE = "*/admin/scim_clients/administration";
+const BASE = "*/console/scim_clients/console";
 
 /** The reason of a bodiless dangerous action travels in its header (ADR-0059 R3.8b). */
 function reasonCode(request: Request): { reasonCode: string | null } {
@@ -147,7 +147,7 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-describe("Admin › Authentication › SCIM clients", () => {
+describe("Console › Authentication › SCIM clients", () => {
   it("shows the Tenant URL and the token endpoint for this origin", async () => {
     renderAdminRoute(<AdminScimClientsEditor />);
     await screen.findByText("Entra production");
@@ -493,7 +493,7 @@ describe("the SCIM client trust actions", () => {
       const document = JSON.parse(
         readFileSync(join(GOLDEN_DIR, `${holder}.golden.json`), "utf8"),
       ) as Record<string, unknown>;
-      server.use(http.get("*/admin/console", () => HttpResponse.json(document)));
+      server.use(http.get("*/console/capabilities", () => HttpResponse.json(document)));
       renderAdminRoute(<AdminScimClientsEditor />);
 
       expect(await screen.findByTestId("admin-identity-trust-notice")).toHaveTextContent(
@@ -511,7 +511,7 @@ describe("the SCIM client trust actions", () => {
     const document = JSON.parse(
       readFileSync(join(GOLDEN_DIR, "super_admin.golden.json"), "utf8"),
     ) as Record<string, unknown>;
-    server.use(http.get("*/admin/console", () => HttpResponse.json(document)));
+    server.use(http.get("*/console/capabilities", () => HttpResponse.json(document)));
     renderAdminRoute(<AdminScimClientsEditor />);
 
     expect(await screen.findByTestId("admin-scim-client-rotate-c1")).toBeEnabled();

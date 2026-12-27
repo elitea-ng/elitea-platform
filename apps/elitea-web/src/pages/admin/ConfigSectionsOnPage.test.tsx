@@ -22,8 +22,8 @@ const section = (id: string, title: string) => ({
 
 function serve(...sections: readonly unknown[]): void {
   server.use(
-    http.get('*/admin/plugin_config_schemas/administration', () => HttpResponse.json({ sections })),
-    http.get('*/admin/plugin_config_values/administration/:section', () => HttpResponse.json({ values: {} })),
+    http.get('*/console/plugin_config_schemas/console', () => HttpResponse.json({ sections })),
+    http.get('*/console/plugin_config_values/console/:section', () => HttpResponse.json({ values: {} })),
   );
 }
 

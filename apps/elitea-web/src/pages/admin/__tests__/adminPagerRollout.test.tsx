@@ -79,7 +79,7 @@ const slice = (index: number): Row => ({
 function usage(section: 'models' | 'projects' | 'members'): PagedList {
   return {
     page: `LLM usage, ${section}`,
-    url: '*/admin/gateway/usage',
+    url: '*/console/gateway/usage',
     element: () => <LlmProxyUsagePanel />,
     pager: `llm-proxy-usage-${section}-pager`,
     pageSize: 25,
@@ -95,13 +95,13 @@ function usage(section: 'models' | 'projects' | 'members'): PagedList {
 
 const LISTS: readonly PagedList[] = [
   {
-    page: 'Users', url: '*/admin/auth_users/administration', element: () => <AdminUsers />,
+    page: 'Users', url: '*/console/auth_users/console', element: () => <AdminUsers />,
     pager: 'admin-users-pager', pageSize: 20,
     row: (index) => ({ ...getListAdminAuthUsersResponseMock().rows[0], id: guid(index + 1), name: rowName(index), email: `u${String(index)}@example.com` }),
     body: (rows, total) => ({ rows, total, counts: { platform: total, system: 0 } }),
   },
   {
-    page: 'Projects', url: '*/admin/projects/administration', element: () => <AdminProjects />,
+    page: 'Projects', url: '*/console/projects/console', element: () => <AdminProjects />,
     pager: 'admin-projects-pager', pageSize: 20,
     row: (index) => ({
       id: index + 1, name: rowName(index), owner_id: '00000007-0000-4000-8001-000000000000', owner_name: 'Ada', admin_names: [], status: 'active',
@@ -110,7 +110,7 @@ const LISTS: readonly PagedList[] = [
     body: (rows, total) => ({ rows, total, counts: { team: total, personal: 0 } }),
   },
   {
-    page: 'App and project requests', url: '*/admin/moderation_statuses/administration', element: () => <AdminAppRequests />,
+    page: 'App and project requests', url: '*/console/moderation_statuses/console', element: () => <AdminAppRequests />,
     pager: 'admin-app-requests-pager', pageSize: 20,
     row: (index) => ({
       id: guid(index + 1), user_id: '00000001-0000-4000-8001-000000000000', user_email: 'ada@example.com', project_id: '00000001-0000-4000-8001-000000000000', issue_type: 'Wikis', entity_id: 'wikis',
@@ -120,37 +120,37 @@ const LISTS: readonly PagedList[] = [
     body: rowsBody,
   },
   {
-    page: 'Tasks', url: '*/admin/background_jobs/administration', element: () => <AdminTasks refetchInterval={false} />,
+    page: 'Tasks', url: '*/console/background_jobs/console', element: () => <AdminTasks refetchInterval={false} />,
     pager: 'admin-tasks-pager', pageSize: 50,
     row: (index) => ({ ...getListBackgroundJobsResponseMock().rows[0], task_id: rowName(index) }),
     body: (rows, total) => ({ rows, total, truncated: false }),
   },
   {
-    page: 'Access tokens', url: '*/admin/access/tokens', element: () => <AccessTokens />,
+    page: 'Access tokens', url: '*/console/access/tokens', element: () => <AccessTokens />,
     pager: 'admin-access-tokens-pager', pageSize: 50,
     row: (index) => ({ ...getListAdministrationAccessTokensResponseMock().rows[0], id: index + 1, name: rowName(index) }),
     body: rowsBody,
   },
   {
-    page: 'Credential inventory', url: '*/admin/credential_inventory', element: () => <AdminCredentialInventory />,
+    page: 'Credential inventory', url: '*/console/credential_inventory', element: () => <AdminCredentialInventory />,
     pager: 'credential-inventory-pager', pageSize: 100,
     row: (index) => ({ ...getListCredentialInventoryResponseMock().rows[0], credential_id: String(index), name: rowName(index) }),
     body: (rows, total) => ({ rows, total, stale_after_days: 90, stale_action: 'flag' }),
   },
   {
-    page: 'Agent registry', url: '*/admin/agent_registry', element: () => <AdminAgentRegistry />,
+    page: 'Agent registry', url: '*/console/agent_registry', element: () => <AdminAgentRegistry />,
     pager: 'agent-registry-pager', pageSize: 100,
     row: (index) => ({ ...registryRow(), application_id: index + 1, application_name: rowName(index) }),
     body: rowsBody,
   },
   {
-    page: 'Connector requests', url: '*/admin/connector_requests', element: () => <AdminConnectorRequests />,
+    page: 'Connector requests', url: '*/console/connector_requests', element: () => <AdminConnectorRequests />,
     pager: 'connector-requests-pager', pageSize: 50,
     row: (index) => ({ ...getListAdminConnectorRequestsResponseMock().rows[0], id: index + 1, target: rowName(index) }),
     body: rowsBody,
   },
   {
-    page: 'LLM logs', url: '*/admin/gateway/logs', element: () => <LlmProxyLogsPanel />,
+    page: 'LLM logs', url: '*/console/gateway/logs', element: () => <LlmProxyLogsPanel />,
     pager: 'llm-logs-pager', pageSize: 100,
     row: (index) => ({
       id: String(index + 1), occurred_at: '2026-08-24T10:00:00Z', project_id: '00000007-0000-4000-8001-000000000000', user_id: '00000001-0000-4000-8001-000000000000', route: '/llm', method: 'POST',
@@ -166,7 +166,7 @@ const LISTS: readonly PagedList[] = [
   usage('projects'),
   usage('members'),
   {
-    page: 'Budgets', url: '*/elitea_core/project_budgets/administration', element: () => <AdminBudgets />,
+    page: 'Budgets', url: '*/elitea_core/project_budgets/console', element: () => <AdminBudgets />,
     pager: 'admin-budgets-pager', pageSize: 20,
     row: (index) => ({
       project_id: index + 1, name: rowName(index), display_name: rowName(index), owner_name: 'Ada', owner_email: 'ada@example.com',
@@ -176,7 +176,7 @@ const LISTS: readonly PagedList[] = [
     body: (rows, total) => ({ rows, total, counts: { team: total, personal: 0 } }),
   },
   {
-    page: 'SCIM group bindings', url: '*/admin/scim_group_bindings/administration', element: () => <AdminScimGroupBindingsEditor />,
+    page: 'SCIM group bindings', url: '*/console/scim_group_bindings/console', element: () => <AdminScimGroupBindingsEditor />,
     pager: 'admin-scim-group-bindings-paging', pageSize: 100,
     row: (index) => ({
       id: String(index + 1), display_name: rowName(index), project_id: '00000001-0000-4000-8001-000000000000', project_name: 'P', role_name: 'viewer', members: [],
@@ -214,10 +214,10 @@ beforeEach(() => {
   requests = [];
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/connector_inventory', () => HttpResponse.json({ in_use: 0, without_approval: 0, connectors: [] })),
-    http.get('*/admin/gateway/status', () => HttpResponse.json({ reachable: false })),
-    http.get('*/admin/permissions/administration/administration', () => HttpResponse.json({ total: 0, rows: [], roles: [] })),
-    http.get('*/admin/scim_group_bindings/administration/administration_roles', () =>
+    http.get('*/console/connector_inventory', () => HttpResponse.json({ in_use: 0, without_approval: 0, connectors: [] })),
+    http.get('*/console/gateway/status', () => HttpResponse.json({ reachable: false })),
+    http.get('*/console/permissions/console/console', () => HttpResponse.json({ total: 0, rows: [], roles: [] })),
+    http.get('*/console/scim_group_bindings/console/administration_roles', () =>
       HttpResponse.json({ caller_may_bind: false, roles: [] }),
     ),
   );

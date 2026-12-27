@@ -7,7 +7,7 @@
  * outside its role:
  *
  *  1. Home shows its areas (People and access, Projects, Models and spend).
- *  2. On Admin › Projects it adds a person to a scratch project, which is
+ *  2. On Console › Projects it adds a person to a scratch project, which is
  *     provisioned for this test with the platform-admin, member and viewer
  *     personas as its members and never this one (`fixtures/scratchProject`).
  *     The member route accepts `projects.members.manage` centrally (R0.6).
@@ -76,14 +76,14 @@ test('the project administrator adds a member and changes a guarded setting of a
   /* ── the member ────────────────────────────────────────────────────── */
   await page.getByTestId('admin-home-view-link-people_projects').click();
   await clickNavItem(page, 'projects');
-  await expect(page).toHaveURL(/\/admin\/app\/projects/);
+  await expect(page).toHaveURL(/\/console\/app\/projects/);
   // The search is applied by the server, and while the filtered page loads the
   // grid is replaced by its empty state: a row seen before the answer is a row
   // about to be detached, and a click on it is swallowed. Settle on the answer.
   const searchTerm = project.name;
   const searched = page.waitForResponse(
     (r) =>
-      r.url().includes('/admin/projects/') &&
+      r.url().includes('/console/projects/') &&
       new URL(r.url()).searchParams.get('search') === searchTerm &&
       r.request().method() === 'GET' &&
       r.ok(),

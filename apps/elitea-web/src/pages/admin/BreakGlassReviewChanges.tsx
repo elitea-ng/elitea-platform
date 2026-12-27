@@ -25,8 +25,17 @@ import { StatusChip } from '@/shared/ui/status-chip';
 import { AdminPager } from './AdminPager';
 import { REVIEW_CHANGES_PAGE_SIZE } from './api/adminBreakGlassReviewApi';
 
-/** The route prefixes of the identity trust writes a sealed elevation exists to make. */
-const TRUST_REPAIR_ROUTES: readonly string[] = ['/api/v2/admin/identity_providers/', '/api/v2/admin/scim_clients/'];
+/**
+ * The route prefixes of the identity trust writes a sealed elevation exists to make. A change row keeps the route
+ * it was written under, so a review of an elevation from before the new address holds the old spelling and a
+ * later one the new: both are matched.
+ */
+const TRUST_REPAIR_ROUTES: readonly string[] = [
+  '/api/v2/console/identity_providers/',
+  '/api/v2/console/scim_clients/',
+  '/api/v2/admin/identity_providers/', // Until 9.x: rows written before the address changed
+  '/api/v2/admin/scim_clients/', // Until 9.x: rows written before the address changed
+];
 
 function isTrustRepair(change: ElevationReviewChange): boolean {
   return TRUST_REPAIR_ROUTES.some((prefix) => change.route.startsWith(prefix));

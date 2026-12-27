@@ -1,5 +1,5 @@
 /**
- * Admin › Configuration › Authentication — the SCIM client table.
+ * Console › Configuration › Authentication — the SCIM client table.
  *
  * A row never carries a secret. It shows the last four characters so an
  * operator can match a row to the value configured in the identity provider,

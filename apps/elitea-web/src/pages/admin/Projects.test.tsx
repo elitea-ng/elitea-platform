@@ -103,44 +103,44 @@ let recorded: RecordedRequest[] = [];
 /** The full admin-panel surface this page touches: two reads plus three writes. */
 function useAdminProjectHandlers(): void {
   server.use(
-    http.get('*/admin/projects/administration', ({ request }) => {
+    http.get('*/console/projects/console', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return HttpResponse.json(PROJECTS_BODY);
     }),
-    http.put('*/admin/project_suspend/administration/*', async ({ request }) => {
+    http.put('*/console/project_suspend/console/*', async ({ request }) => {
       recorded.push({ method: 'PUT-suspend', url: request.url, body: await request.json() });
       return HttpResponse.json({ id: '00000041-0000-4000-8001-000000000000', suspended: true });
     }),
-    http.get('*/admin/roles/administration/*', ({ request }) => {
+    http.get('*/console/roles/console/*', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return HttpResponse.json(PROJECT_ROLES);
     }),
-    http.get('*/admin/users/administration/*', ({ request }) => {
+    http.get('*/console/users/console/*', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return HttpResponse.json(PROJECT_MEMBERS);
     }),
-    http.post('*/admin/users/administration/*', async ({ request }) => {
+    http.post('*/console/users/console/*', async ({ request }) => {
       recorded.push({ method: 'POST-member', url: request.url, body: await request.json() });
       return HttpResponse.json([{ status: 'ok', msg: 'added', email: 'new@example.com' }]);
     }),
-    http.put('*/admin/users/administration/*', async ({ request }) => {
+    http.put('*/console/users/console/*', async ({ request }) => {
       recorded.push({ method: 'PUT-member', url: request.url, body: await request.json() });
       return HttpResponse.json({ msg: 'roles updated' });
     }),
-    http.delete('*/admin/users/administration/*', ({ request }) => {
+    http.delete('*/console/users/console/*', ({ request }) => {
       recorded.push({ method: 'DELETE-member', url: request.url, body: null });
       return HttpResponse.json({ msg: 'users successfully removed' });
     }),
     // Provisioning. NOT on the `/admin/...` family: create and delete belong to
     // the projects handler, which drives the step pipeline.
-    http.post('*/projects/project/administration', async ({ request }) => {
+    http.post('*/projects/project/console', async ({ request }) => {
       recorded.push({ method: 'POST-create', url: request.url, body: await request.json() });
       return HttpResponse.json(
         { id: '00000099-0000-4000-8001-000000000000', steps: [{ step: 'project_model', initialized: true, ok: true, msg: '' }], rollback_steps: [] },
         { status: 201 },
       );
     }),
-    http.delete('*/projects/project/administration/*', ({ request }) => {
+    http.delete('*/projects/project/console/*', ({ request }) => {
       recorded.push({
         method: 'DELETE-project',
         url: request.url,
@@ -183,7 +183,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('Admin › Projects', () => {
+describe('Console › Projects', () => {
   it('renders one row per project, with owner, admins and status from the response', async () => {
     renderAdminRoute(<AdminProjects />);
 
@@ -270,7 +270,7 @@ describe('Admin › Projects', () => {
 
   it('reports a refused suspend instead of leaving the row unchanged and silent', async () => {
     server.use(
-      http.put('*/admin/project_suspend/administration/*', () =>
+      http.put('*/console/project_suspend/console/*', () =>
         HttpResponse.json({ error: 'insufficient permissions' }, { status: 403 }),
       ),
     );
@@ -319,7 +319,7 @@ describe('Admin › Projects', () => {
 
     it('names the STEP that failed, not just that something did', async () => {
       server.use(
-        http.post('*/projects/project/administration', () =>
+        http.post('*/projects/project/console', () =>
           HttpResponse.json(
             {
               steps: [
@@ -356,7 +356,7 @@ describe('Admin › Projects', () => {
 
     it('separates a failed ROLLBACK from a failed forward step', async () => {
       server.use(
-        http.post('*/projects/project/administration', () =>
+        http.post('*/projects/project/console', () =>
           HttpResponse.json(
             {
               // The SAME step name in both lists, which is what the server
@@ -417,7 +417,7 @@ describe('Admin › Projects', () => {
     it('puts the created project on screen, because the create refreshes the listing', async () => {
       let listings = 0;
       server.use(
-        http.get('*/admin/projects/administration', () => {
+        http.get('*/console/projects/console', () => {
           listings += 1;
           if (listings === 1) return HttpResponse.json(PROJECTS_BODY);
           return HttpResponse.json({
@@ -504,7 +504,7 @@ describe('Admin › Projects', () => {
 
     it('reports the projects it could not delete, by name', async () => {
       server.use(
-        http.delete('*/projects/project/administration/00000042-0000-4000-8001-000000000000', () =>
+        http.delete('*/projects/project/console/00000042-0000-4000-8001-000000000000', () =>
           HttpResponse.json({ steps: [] }, { status: 500 }),
         ),
       );
@@ -539,7 +539,7 @@ describe('Admin › Projects', () => {
     it('takes the deleted project off screen, because the delete refreshes the listing', async () => {
       let listings = 0;
       server.use(
-        http.get('*/admin/projects/administration', () => {
+        http.get('*/console/projects/console', () => {
           listings += 1;
           if (listings === 1) return HttpResponse.json(PROJECTS_BODY);
           return HttpResponse.json({
@@ -603,7 +603,7 @@ describe('Admin › Projects', () => {
     expect(lines[3]).toBe('cirrus,00000043-0000-4000-8001-000000000000,,,Failed');
 
     // The export walks the LIST endpoint, filtered by the active tab.
-    const exportRead = recorded.filter((entry) => entry.url.includes('/admin/projects/')).at(-1)!;
+    const exportRead = recorded.filter((entry) => entry.url.includes('/console/projects/')).at(-1)!;
     expect(exportRead.url).toContain('project_type=team');
     // 100, not a bigger number: the admin handler ignores a `limit` above 100
     // and silently serves 20, which the walk would read as the last page.
@@ -617,7 +617,7 @@ describe('Admin › Projects', () => {
     await screen.findByText('atlas');
 
     server.use(
-      http.get('*/admin/projects/administration', () =>
+      http.get('*/console/projects/console', () =>
         HttpResponse.json({ error: 'insufficient permissions' }, { status: 403 }),
       ),
     );
@@ -746,7 +746,7 @@ describe('Admin › Projects', () => {
       await waitFor(() => expect(writes()).toHaveLength(1));
       expect(writes()[0]!.method).toBe('DELETE-member');
       const url = new URL(writes()[0]!.url);
-      expect(url.pathname).toMatch(/\/admin\/users\/administration\/00000041-0000-4000-8001-000000000000$/);
+      expect(url.pathname).toMatch(/\/console\/users\/console\/00000041-0000-4000-8001-000000000000$/);
       expect(url.searchParams.get('id[]')).toBe('77');
       expect(await screen.findByText('User removed from the project.')).toBeInTheDocument();
     });
@@ -765,7 +765,7 @@ describe('Admin › Projects', () => {
 
     it('reports a rejected write instead of showing a success banner', async () => {
       server.use(
-        http.post('*/admin/users/administration/*', () =>
+        http.post('*/console/users/console/*', () =>
           HttpResponse.json({ error: 'unknown role(s) for this project: admin' }, { status: 400 }),
         ),
       );
@@ -788,7 +788,7 @@ describe('Admin › Projects', () => {
 
   it('renders the empty state rather than a blank grid when there are no projects', async () => {
     server.use(
-      http.get('*/admin/projects/administration', () =>
+      http.get('*/console/projects/console', () =>
         HttpResponse.json({ rows: [], total: 0, counts: { team: 0, personal: 0 } }),
       ),
     );
@@ -799,7 +799,7 @@ describe('Admin › Projects', () => {
 
   it('reports a failed listing instead of rendering it as an empty deployment', async () => {
     server.use(
-      http.get('*/admin/projects/administration', () =>
+      http.get('*/console/projects/console', () =>
         HttpResponse.json({ error: 'failed to list projects' }, { status: 500 }),
       ),
     );

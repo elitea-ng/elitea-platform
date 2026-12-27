@@ -1,5 +1,5 @@
 /**
- * The Retention policy section of Admin > Data retention (issue 1495).
+ * The Retention policy section of Console > Data retention (issue 1495).
  *
  * One editable row per data class, and the project overrides below. An empty
  * maximum keeps the data forever. The server validates every bound; its

@@ -58,7 +58,7 @@ const REFUSED_ROW = {
 const SUMMARY = { requests: 412, failed: 37, median_ms: 890, p95_ms: 4200 };
 
 function useLogs(body: Record<string, unknown>): void {
-  server.use(http.get('*/admin/gateway/logs', () => HttpResponse.json(body)));
+  server.use(http.get('*/console/gateway/logs', () => HttpResponse.json(body)));
 }
 
 function page(items: unknown[], extra: Record<string, unknown> = {}): Record<string, unknown> {
@@ -157,7 +157,7 @@ describe('LlmProxyLogsPanel', () => {
   it('sends every filter to the server', async () => {
     const queries: URLSearchParams[] = [];
     server.use(
-      http.get('*/admin/gateway/logs', ({ request }) => {
+      http.get('*/console/gateway/logs', ({ request }) => {
         queries.push(new URL(request.url).searchParams);
         return HttpResponse.json(page([OK_ROW]));
       }),

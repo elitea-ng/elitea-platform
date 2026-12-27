@@ -1,5 +1,5 @@
 /**
- * Admin › Configuration › LLM Proxy — platform **models**.
+ * Console › Configuration › LLM Proxy — platform **models**.
  *
  * Rendered under the providers on the same tab, because a model names a
  * credential and the most common mistake is a model naming one that is not

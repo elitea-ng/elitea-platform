@@ -127,7 +127,7 @@ const EXEMPT = new Map([
   // `useResourcesConfig` used to make no request at all, because the endpoint
   // behind it returned chat and upload limits rather than resource links. It
   // now reads `GET /console/plugin_config_values/prompt_lib/resources`, which
-  // serves the section an administrator edits on Admin > Configuration >
+  // serves the section an administrator edits on Console > Configuration >
   // Resources, and journey 36g asserts that round trip end to end.
   //
   // What is left is a SEEDING question rather than a wiring one, which is the
@@ -176,7 +176,7 @@ const EXEMPT = new Map([
   // Issue 1501 (ADR-0044 decision 5). Needs a fixed-timestamp fixture, not
   // only a baseline: see the reason.
   ['/console/credential-inventory', 'not snapshotted yet — new page (issue 1501). Its last-use and staleness columns depend on when the stack seeded its tokens, so pin it with a landmark and a fixed-timestamp fixture, add a spec to admin.visual.spec.ts and regenerate the baseline through ci-web-e2e workflow_dispatch to remove this entry.'],
-  ['/help-center', 'not snapshotted — needs seeded resource links, NOT a missing backend. `useResourcesConfig` reads GET /console/plugin_config_values/prompt_lib/resources, which the admin port (#200) made serve real values; the section is authored on Admin › Features and journey 36g asserts the round trip. This stack configures none, so a baseline would still pin an unconfigured screen; seed a fixed set of links and it is coverable. Measured meanwhile, its stalled and loaded renders are byte-identical, so it will need only a mount guard, not a data landmark.'],
+  ['/help-center', 'not snapshotted — needs seeded resource links, NOT a missing backend. `useResourcesConfig` reads GET /console/plugin_config_values/prompt_lib/resources, which the admin port (#200) made serve real values; the section is authored on Console › Features and journey 36g asserts the round trip. This stack configures none, so a baseline would still pin an unconfigured screen; seed a fixed set of links and it is coverable. Measured meanwhile, its stalled and loaded renders are byte-identical, so it will need only a mount guard, not a data landmark.'],
 ]);
 
 const wired = shots.filter((s) => s.wiringStatus === 'wired');

@@ -32,7 +32,7 @@ test.use({ storageState: STORAGE_STATE.personas.security_auditor });
  * Anchored to the start of the name, because a control names its action
  * first ("Delete role: x", "Bulk invite", "Re-validate"), while a row that
  * merely shows data can contain a verb anywhere. The audit trail lists
- * traces named after their routes ("DELETE /api/v2/admin/..."), so a name
+ * traces named after their routes ("DELETE /api/v2/console/..."), so a name
  * that is an HTTP route is never a write control.
  */
 const WRITE_CONTROL =

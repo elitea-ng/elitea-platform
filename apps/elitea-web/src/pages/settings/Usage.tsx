@@ -4,7 +4,7 @@
  *
  * READ-ONLY, and that is the surface's design rather than an unfinished half.
  * A project's ceiling is a platform decision: the write routes are gated on
- * `models.admin.project_budgets.edit`, which no project role carries. Admin ›
+ * `models.admin.project_budgets.edit`, which no project role carries. Console ›
  * Budgets is where a limit is set. This page tells the people spending the
  * money where they stand.
  *

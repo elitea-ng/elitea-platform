@@ -1,5 +1,5 @@
 /**
- * Admin › People and access › Access (ADR-0059 decision 6, the Access item:
+ * Console › People and access › Access (ADR-0059 decision 6, the Access item:
  * "administrators, roles, tokens, the raw matrix as a tab"; R3.9a, R3.9b and
  * R3.9c, issues 2540, 2615 and 2616).
  *

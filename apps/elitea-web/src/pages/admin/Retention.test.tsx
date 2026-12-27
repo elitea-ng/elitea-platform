@@ -77,16 +77,16 @@ beforeEach(() => {
   recorded = [];
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/retention/policies', () => HttpResponse.json({ policies: POLICIES })),
-    http.put('*/admin/retention/policies/:dataClass', async ({ request }) => {
+    http.get('*/console/retention/policies', () => HttpResponse.json({ policies: POLICIES })),
+    http.put('*/console/retention/policies/:dataClass', async ({ request }) => {
       recorded.push({ method: 'PUT', url: request.url, body: await request.json() });
       return HttpResponse.json(POLICIES[0]);
     }),
-    http.put('*/admin/retention/policies/:dataClass/projects/:projectId', async ({ request }) => {
+    http.put('*/console/retention/policies/:dataClass/projects/:projectId', async ({ request }) => {
       recorded.push({ method: 'PUT', url: request.url, body: await request.json() });
       return HttpResponse.json(POLICIES[3]);
     }),
-    http.delete('*/admin/retention/policies/:dataClass/projects/:projectId', ({ request }) => {
+    http.delete('*/console/retention/policies/:dataClass/projects/:projectId', ({ request }) => {
       recorded.push({
         method: 'DELETE',
         url: request.url,
@@ -94,12 +94,12 @@ beforeEach(() => {
       });
       return new HttpResponse(null, { status: 204 });
     }),
-    http.get('*/admin/legal_holds', () => HttpResponse.json({ holds: [HOLD] })),
-    http.post('*/admin/legal_holds', async ({ request }) => {
+    http.get('*/console/legal_holds', () => HttpResponse.json({ holds: [HOLD] })),
+    http.post('*/console/legal_holds', async ({ request }) => {
       recorded.push({ method: 'POST', url: request.url, body: await request.json() });
       return HttpResponse.json({ ...HOLD, id: '00000012-0000-4000-8001-000000000000' }, { status: 201 });
     }),
-    http.post('*/admin/legal_holds/:id/release', async ({ request }) => {
+    http.post('*/console/legal_holds/:id/release', async ({ request }) => {
       recorded.push({ method: 'POST', url: request.url, body: await request.json() });
       return HttpResponse.json({ ...HOLD, active: false });
     }),
@@ -183,7 +183,7 @@ describe('AdminRetention - security signals (ADR-0058, issues 2331 and 2631)', (
       floor_days: 30,
       enforced_by: 'elitea-scheduler security signal epoch sweeper (scheduler.security_signal_retention)',
     });
-    server.use(http.get('*/admin/retention/policies', () => HttpResponse.json({ policies: [...POLICIES, signals] })));
+    server.use(http.get('*/console/retention/policies', () => HttpResponse.json({ policies: [...POLICIES, signals] })));
     const user = userEvent.setup();
     renderAdminRoute(<AdminRetention />);
     const row = await screen.findByTestId('admin-retention-row-security_signal');

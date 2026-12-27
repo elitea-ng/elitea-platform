@@ -10,6 +10,7 @@
 import { t } from '@/shared/i18n';
 
 import type { HoldsAction } from './breakGlassPermissions';
+import { CONSOLE_BASE_PATH } from '@/shared/config/consoleBase';
 
 const ACCESS_TABS = [
   'administrators',
@@ -85,5 +86,5 @@ export function accessTabLocation(tab: AccessTab, replace = false): { to: string
  * (Users). It is a full navigation inside the console's base path.
  */
 export function accessTabHref(tab: AccessTab): string {
-  return `/console/access?tab=${tab}`;
+  return `${CONSOLE_BASE_PATH}/access?tab=${tab}`;
 }

@@ -1,5 +1,5 @@
 /**
- * Admin › Configuration › LLM Proxy — the price-override dialog.
+ * Console › Configuration › LLM Proxy — the price-override dialog.
  *
  * ## Every field is per 1M units, and the labels say so
  *

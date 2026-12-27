@@ -1,5 +1,5 @@
 /**
- * Data layer of Admin > Security signals > Overview (ADR-0058 decision 9,
+ * Data layer of Console > Security signals > Overview (ADR-0058 decision 9,
  * E5.3, issue 2405). Every call goes through the GENERATED fetchers; this
  * module peels the transport envelope (`eliteaFetch` resolves the envelope,
  * not the body).

@@ -1,5 +1,5 @@
 /**
- * Admin › Configuration › Authentication — the group-binding table.
+ * Console › Configuration › Authentication — the group-binding table.
  *
  * ## Why `granted` is a column of its own
  *

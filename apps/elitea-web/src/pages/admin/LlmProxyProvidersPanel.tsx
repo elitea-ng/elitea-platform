@@ -1,5 +1,5 @@
 /**
- * Admin › Configuration › LLM Proxy — **Providers**.
+ * Console › Configuration › LLM Proxy — **Providers**.
  *
  * ## What this screen makes possible
  *

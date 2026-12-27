@@ -1,5 +1,5 @@
 /**
- * Admin > Security signals > Export: create or edit an administrator sink
+ * Console > Security signals > Export: create or edit an administrator sink
  * (ADR-0058 section 6 and decision 7, E4.17 issue 2666) over the routes of
  * E4.3b (issue 2662). Reads `GET /console/audit_export/settings` for the
  * operator switch, the deployment default identity mode and the allowed

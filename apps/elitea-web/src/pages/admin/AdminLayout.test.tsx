@@ -72,7 +72,7 @@ async function mountLayout(): Promise<void> {
 }
 
 function failConsoleRead(): void {
-  server.use(http.get('*/admin/console', () => new HttpResponse(null, { status: 503 })));
+  server.use(http.get('*/console/capabilities', () => new HttpResponse(null, { status: 503 })));
 }
 
 describe('AdminLayout with the document-driven navigation', () => {
@@ -110,7 +110,7 @@ describe('AdminLayout with the document-driven navigation', () => {
 
 describe('AdminLayout when the server refuses the document itself', () => {
   it('says so, offers no retry and shows no navigation item', async () => {
-    server.use(http.get('*/admin/console', () => new HttpResponse(null, { status: 403 })));
+    server.use(http.get('*/console/capabilities', () => new HttpResponse(null, { status: 403 })));
     await mountLayout();
 
     expect(await screen.findByTestId('admin-console-refused')).toBeInTheDocument();
@@ -148,7 +148,7 @@ describe('AdminLayout once the document answers', () => {
     };
     server.use(
       getGetAdminConsoleDocumentMockHandler({ ...getGetAdminConsoleDocumentResponseMock(), elevation }),
-      http.post('*/admin/access/elevations/:id/end', ({ params }) =>
+      http.post('*/console/access/elevations/:id/end', ({ params }) =>
         HttpResponse.json({ id: String(params.id), state: 'review_pending', path: 'sealed' }),
       ),
     );

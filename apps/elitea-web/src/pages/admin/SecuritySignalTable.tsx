@@ -1,5 +1,5 @@
 /**
- * The table of Admin › Security signals › Signals (E5.4a, issue 2406): the
+ * The table of Console › Security signals › Signals (E5.4a, issue 2406): the
  * columns a triager needs, newest first. An actor is shown in the Source
  * column only when its role is `subject`; an `affected` actor (its run met
  * the thing) is shown under Affected and never as the source

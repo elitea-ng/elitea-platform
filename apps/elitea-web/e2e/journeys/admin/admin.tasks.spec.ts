@@ -1,5 +1,5 @@
 /**
- * Journey: Admin › Tasks lists the PLATFORM's background jobs and can stop one.
+ * Journey: Console › Tasks lists the PLATFORM's background jobs and can stop one.
  *
  * ## Why the assertions are what they are
  *
@@ -45,7 +45,7 @@ async function openTasks(page: Page): Promise<void> {
   await expect(page.getByTestId('admin-tasks-count')).toBeVisible({ timeout: 20_000 });
 }
 
-adminTest.describe('Admin › Tasks', () => {
+adminTest.describe('Console › Tasks', () => {
   // Serial: the third test stops a job the second one relies on being live.
   adminTest.describe.configure({ mode: 'serial' });
 

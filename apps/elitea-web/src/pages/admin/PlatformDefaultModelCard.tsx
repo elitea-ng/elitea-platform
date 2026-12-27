@@ -1,5 +1,5 @@
 /**
- * Admin › Configuration › LLM Proxy — the platform default model (#6826).
+ * Console › Configuration › LLM Proxy — the platform default model (#6826).
  *
  * New projects start with this model. A project with no usable default of its
  * own falls back to it. The choices are the platform models offered to every

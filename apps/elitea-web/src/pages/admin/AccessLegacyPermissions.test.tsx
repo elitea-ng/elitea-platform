@@ -85,7 +85,7 @@ describe('AccessLegacyPermissions', () => {
   it('says why a refused replacement did not happen', async () => {
     server.use(
       getListLegacyPermissionRolesMockHandler(),
-      http.post('*/admin/access/legacy_permissions/:role/replace', () =>
+      http.post('*/console/access/legacy_permissions/:role/replace', () =>
         HttpResponse.json(
           { error: 'you can grant or revoke only permissions that you hold', code: 'role_permission_not_held' },
           { status: 403 },
@@ -107,7 +107,7 @@ describe('AccessLegacyPermissions', () => {
         reads += 1;
         return reads === 1 ? getListLegacyPermissionRolesResponseMock() : { roles: [] };
       }),
-      http.post('*/admin/access/legacy_permissions/:role/replace', () =>
+      http.post('*/console/access/legacy_permissions/:role/replace', () =>
         HttpResponse.json({ error: 'the role changed; read the list again' }, { status: 409 }),
       ),
     );

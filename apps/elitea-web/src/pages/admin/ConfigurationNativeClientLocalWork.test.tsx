@@ -73,9 +73,9 @@ beforeEach(() => {
   writes = [];
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/plugin_config_schemas/administration', () => HttpResponse.json({ sections: [POLICY_SECTION] })),
-    http.get('*/admin/plugin_config_values/administration/:section', () => HttpResponse.json({ values: STORED })),
-    http.put('*/admin/plugin_config_values/administration/:section', async ({ request }) => {
+    http.get('*/console/plugin_config_schemas/console', () => HttpResponse.json({ sections: [POLICY_SECTION] })),
+    http.get('*/console/plugin_config_values/console/:section', () => HttpResponse.json({ values: STORED })),
+    http.put('*/console/plugin_config_values/console/:section', async ({ request }) => {
       const body = await request.json();
       writes.push({ url: request.url, body });
       return HttpResponse.json({ saved: true, values: { ...STORED, ...(body as { values: object }).values } });
@@ -124,7 +124,7 @@ describe('AdminConfiguration — native client local work (client contract 1.5)'
     await waitFor(() => {
       expect(writes).toHaveLength(1);
     });
-    expect(writes[0]?.url).toContain(`/administration/${SECTION}`);
+    expect(writes[0]?.url).toContain(`/console/${SECTION}`);
     const saved = writes[0]?.body as { values: Record<string, unknown> } | undefined;
     expect(saved?.values).toEqual({
       local_work_allowed: true,

@@ -22,8 +22,8 @@ const SECTIONS = [
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/plugin_config_schemas/administration', () => HttpResponse.json({ sections: SECTIONS })),
-    http.get('*/admin/plugin_config_values/administration/:section', () => HttpResponse.json({ values: {} })),
+    http.get('*/console/plugin_config_schemas/console', () => HttpResponse.json({ sections: SECTIONS })),
+    http.get('*/console/plugin_config_values/console/:section', () => HttpResponse.json({ values: {} })),
   );
 });
 

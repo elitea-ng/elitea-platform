@@ -67,11 +67,11 @@ const CONFIGURATION = [
 
 function serve(sections: readonly unknown[]): void {
   server.use(
-    http.get('*/admin/plugin_config_schemas/administration', () => HttpResponse.json({ sections })),
-    http.get('*/admin/plugin_config_values/administration/:section', ({ params }) =>
+    http.get('*/console/plugin_config_schemas/console', () => HttpResponse.json({ sections })),
+    http.get('*/console/plugin_config_values/console/:section', ({ params }) =>
       HttpResponse.json({ values: { [`${String(params['section'])}_value`]: 5 } }),
     ),
-    http.put('*/admin/plugin_config_values/administration/:section', async ({ request, params }) => {
+    http.put('*/console/plugin_config_values/console/:section', async ({ request, params }) => {
       const section = String(params['section']);
       puts.push({ section, values: ((await request.json()) as { values: Record<string, unknown> }).values });
       return refuse === section

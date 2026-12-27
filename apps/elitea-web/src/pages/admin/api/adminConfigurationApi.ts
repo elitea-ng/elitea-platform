@@ -30,14 +30,15 @@ import { EliteaApiError, eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody } from '@/shared/api/unwrap';
 
 import { reasonFields, type AdminReason, type DangerousActionKey } from '../adminDangerousAction';
+import { CONSOLE_MODE } from '@/shared/config/consoleBase';
 
 /** Only `administration` may read or write configuration, server-side as in the legacy API. */
-const ADMIN_MODE = 'administration';
+const ADMIN_MODE = CONSOLE_MODE;
 
 const SCHEMAS_URL = `/console/plugin_config_schemas/${ADMIN_MODE}`;
 
 function sectionValuesUrl(sectionId: string): string {
-  return `/admin/plugin_config_values/${ADMIN_MODE}/${encodeURIComponent(sectionId)}`;
+  return `/console/plugin_config_values/${ADMIN_MODE}/${encodeURIComponent(sectionId)}`;
 }
 
 /**

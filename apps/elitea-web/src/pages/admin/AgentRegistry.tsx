@@ -1,5 +1,5 @@
 /**
- * Admin › Agent registry (ADR-0040 decision 1, #1497): every agent of every
+ * Console › Agent registry (ADR-0040 decision 1, #1497): every agent of every
  * project with its owners, risk tier and certification, filtered by tier,
  * certification state, owner and project, with CSV and JSON export for a GRC
  * tool or an auditor. Read-only: the record is edited from the agent's own

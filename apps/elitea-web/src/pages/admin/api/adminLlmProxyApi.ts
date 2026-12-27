@@ -1,11 +1,11 @@
 /**
- * REST client for the admin LLM Proxy section — `/api/v2/admin/gateway`.
+ * REST client for the admin LLM Proxy section — `/api/v2/console/gateway`.
  *
  * ## What this surface is
  *
  * The section that replaced LiteLLM. Elitea's LLM path is now
  * `services/elitea-llm-gateway`, a standalone service built on maximhq/bifrost's
- * core, and this client serves the parts of Bifrost's own admin UI that this
+ * core, and this client serves the parts of Bifrost's own console that this
  * platform can back with real data:
  *
  *   - **Status** (`GET /console/gateway/status`) — a read-only proxy of the
@@ -62,7 +62,7 @@ import { keepWhilePaging } from './keepWhilePaging';
 import { catalogueQuery, type LlmModelPageQuery } from './llmModelCatalogueQuery';
 import type { UsageWindow } from './usageWindow';
 
-const GATEWAY_URL = '/admin/gateway';
+const GATEWAY_URL = '/console/gateway';
 const STATUS_URL = `${GATEWAY_URL}/status`;
 const MODELS_URL = `${GATEWAY_URL}/models`;
 

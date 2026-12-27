@@ -1,5 +1,5 @@
 /**
- * Admin › Security signals › Overview (ADR-0058 E5.3, issue 2405) through
+ * Console › Security signals › Overview (ADR-0058 E5.3, issue 2405) through
  * the REAL admin router: the counts and the chart from the aggregates
  * example, one test per posture entry of the issue list from its fixture,
  * the store-disabled banner, and the access entries: none and no request
@@ -191,7 +191,7 @@ describe('the Security signals overview', () => {
 
   it('names the platform partition, a null project, as Platform', async () => {
     server.use(
-      http.get('*/admin/security_signals/aggregates', () =>
+      http.get('*/console/security_signals/aggregates', () =>
         HttpResponse.json({
           ...SECURITY_SIGNAL_AGGREGATES_EXAMPLE,
           top_projects: [{ project_id: null, count: 1 }],
@@ -247,7 +247,7 @@ describe('the Security signals overview', () => {
   }, testTimeout(30_000));
 
   it('says the posture could not be read, never that it is clean', async () => {
-    server.use(http.get('*/admin/security_signals/posture', () => HttpResponse.json({ error: 'down' }, { status: 503 })));
+    server.use(http.get('*/console/security_signals/posture', () => HttpResponse.json({ error: 'down' }, { status: 503 })));
     await openOverview();
     expect(await screen.findByTestId('security-posture-error')).toBeInTheDocument();
     expect(screen.queryByTestId('security-posture-empty')).toBeNull();

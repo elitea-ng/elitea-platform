@@ -55,7 +55,7 @@ describe('Access › Roles', () => {
 
   it('tells a matrix-only holder the definitions are not theirs to read', async () => {
     server.use(
-      http.get('*/admin/access/role-definitions', () => HttpResponse.json({ error: 'forbidden' }, { status: 403 })),
+      http.get('*/console/access/role-definitions', () => HttpResponse.json({ error: 'forbidden' }, { status: 403 })),
     );
     await mountAdmin('/access?tab=roles');
     expect(await screen.findByTestId('admin-access-definitions-refused')).toBeInTheDocument();
@@ -64,7 +64,7 @@ describe('Access › Roles', () => {
 
   it('says so when the role definitions cannot be read', async () => {
     server.use(
-      http.get('*/admin/access/role-definitions', () => HttpResponse.json({ error: 'down' }, { status: 503 })),
+      http.get('*/console/access/role-definitions', () => HttpResponse.json({ error: 'down' }, { status: 503 })),
     );
     await mountAdmin('/access?tab=roles');
     expect(await screen.findByTestId('admin-access-definitions-error')).toBeInTheDocument();
@@ -77,7 +77,7 @@ describe('Access › Compare', () => {
     const example = getCompareAccessRoleDefinitionsResponseMock();
     let asked = '';
     server.use(
-      http.get('*/admin/access/role-definitions/compare', ({ request }) => {
+      http.get('*/console/access/role-definitions/compare', ({ request }) => {
         asked = new URL(request.url).search;
         return HttpResponse.json(example);
       }),

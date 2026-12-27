@@ -1,5 +1,5 @@
 /**
- * Admin > Data retention (ADR-0042 decision 4, issue 1495).
+ * Console > Data retention (ADR-0042 decision 4, issue 1495).
  *
  * Two sections:
  *

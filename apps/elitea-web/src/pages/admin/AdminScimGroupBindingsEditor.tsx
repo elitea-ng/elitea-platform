@@ -1,5 +1,5 @@
 /**
- * Admin › Configuration › Authentication — the SCIM group bindings.
+ * Console › Configuration › Authentication — the SCIM group bindings.
  *
  * It renders under the identity providers, because it is the other half of the
  * same story: a provider federates the LOGIN, and SCIM pushes the DIRECTORY.

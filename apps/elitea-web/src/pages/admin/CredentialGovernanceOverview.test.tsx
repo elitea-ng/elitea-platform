@@ -1,4 +1,4 @@
-/** Admin › Agent registry › Overview: the runtime mode of credential governance (ADR-0039 Amendment 2, issue 4133). */
+/** Console › Agent registry › Overview: the runtime mode of credential governance (ADR-0039 Amendment 2, issue 4133). */
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
@@ -12,7 +12,7 @@ import { recordWrites, setField, signInAs } from './__tests__/agentGovernance';
 import { renderAdminRoute } from './__tests__/testRouter';
 import { serveConsoleLevel, serveConsoleLevelActions } from './__tests__/viewOnly';
 
-const BASE = '*/admin/credential_governance';
+const BASE = '*/console/credential_governance';
 const CHECKS = [
   { id: 'secret_store_ready', status: 'pass', blocking: true },
   { id: 'would_deny_recent', status: 'warning', blocking: false, count: 3 },

@@ -1,5 +1,5 @@
 /**
- * Journey 38: An operator rebrands the platform from the admin console
+ * Journey 38: An operator rebrands the platform from the console
  * (JRNY-038, ADR-0024 WP4)
  *
  * ## What this journey proves
@@ -316,7 +316,7 @@ async function readPrimary(page: Page): Promise<string> {
 }
 
 adminTest(
-  'J38e: a second pack reaches every surface at once — shell, admin console, sub-application, login, e-mail',
+  'J38e: a second pack reaches every surface at once — shell, console, sub-application, login, e-mail',
   async ({ page }, testInfo) => {
     // Seven page loads, four uploads and a zip on webkit do not fit the 30 s
     // default; a timeout here is what poisoned the retries (see restoreValues).
@@ -402,7 +402,7 @@ adminTest(
           })
           .toContain(font);
 
-        // ── Surface 1b: the admin console ─────────────────────────────────
+        // ── Surface 1b: the console ─────────────────────────────────
         // A second SPA with its own `index.html` and bootstrap tag (WP4); its
         // nav header renders the same logo slot, so the pack must reach it
         // through its own document, not the app's.

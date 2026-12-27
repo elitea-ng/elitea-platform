@@ -76,10 +76,10 @@ beforeEach(() => {
   };
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/auth_users/administration', () => HttpResponse.json(USERS_BODY)),
-    http.get('*/admin/projects/administration', () => HttpResponse.json(PROJECTS_BODY)),
-    http.get('*/admin/roles/administration/*', () => HttpResponse.json(ROLES_BODY)),
-    http.post('*/admin/invites_bulk/administration', async ({ request }) => {
+    http.get('*/console/auth_users/console', () => HttpResponse.json(USERS_BODY)),
+    http.get('*/console/projects/console', () => HttpResponse.json(PROJECTS_BODY)),
+    http.get('*/console/roles/console/*', () => HttpResponse.json(ROLES_BODY)),
+    http.post('*/console/invites_bulk/console', async ({ request }) => {
       posted.push(await request.json());
       return HttpResponse.json(report);
     }),
@@ -110,7 +110,7 @@ async function chooseRole(user: ReturnType<typeof userEvent.setup>, name: string
   await user.click(await screen.findByRole('option', { name }));
 }
 
-describe('Admin › Users › Bulk invite', () => {
+describe('Console › Users › Bulk invite', () => {
   it('posts {users, projects, role} — the cross product, as ids and one name', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminBulkInviteDialog open onClose={() => {}} />);
@@ -206,7 +206,7 @@ describe('Admin › Users › Bulk invite', () => {
 
   it('shows the server error when the request itself is refused', async () => {
     server.use(
-      http.post('*/admin/invites_bulk/administration', () =>
+      http.post('*/console/invites_bulk/console', () =>
         HttpResponse.json({ error: 'insufficient permissions' }, { status: 403 }),
       ),
     );

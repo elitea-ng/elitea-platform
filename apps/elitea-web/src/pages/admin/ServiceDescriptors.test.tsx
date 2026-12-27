@@ -42,7 +42,7 @@ let recorded: RecordedRequest[] = [];
 const SERVER_REASON =
   'the provider hub is not part of this deployment: nothing stores a descriptor and nothing looks one up';
 
-const DESCRIPTORS_PATH = '*/elitea_core/admin/administration';
+const DESCRIPTORS_PATH = '*/elitea_core/console/console';
 
 function respondWith(status: number, body: Record<string, unknown>): void {
   server.use(

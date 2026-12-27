@@ -747,7 +747,7 @@ WHERE entity_id LIKE 'e2e_app_request_probe_%';
 -- orders tests within a project and does nothing across them, so both engines
 -- editing `resources_documentation_*` would race. chromium owns the
 -- Documentation card and webkit owns Tutorials (see admin.features.spec.ts,
--- journey 36g — the section moved to Admin > Features with unit A14).
+-- journey 36g — the section moved to Console > Features with unit A14).
 DELETE FROM centry.platform_config
 WHERE section = 'resources'
   AND (key LIKE 'resources_documentation_%' OR key LIKE 'resources_tutorials_%');
@@ -1665,7 +1665,7 @@ ON CONFLICT (elitea_title) DO UPDATE
 --
 -- That format now matters MORE than when this was written. Unit A14 gave the
 -- `admin` row an HTTP surface of its own — `internal/api/v2/secrets/admin.go`,
--- the global vault behind Admin > Secrets — so these five entries are rows on
+-- the global vault behind Console > Secrets — so these five entries are rows on
 -- that page and journey 32 asserts they are. They are also why that handler
 -- refuses to write a vault it could not read rather than replacing it with an
 -- empty one: on THIS row, "replace with empty" would silently delete the
@@ -2111,7 +2111,7 @@ SELECT base.ts + seeded.offset_minutes, actor.user_id, actor.user_email, proj.pr
 FROM (VALUES
     (interval '0 minutes',  'api',        'POST /console/legal_holds/e2e',         'POST', 201::smallint, 25.0, false, 'e2e-trace-alpha', 'e2ealpharoot', NULL),
     (interval '1 minutes',  'legal_hold', 'legal_hold.create/e2e',               NULL,   201::smallint, 4.0,  false, 'e2e-trace-alpha', 'e2ealphac1',   'e2ealpharoot'),
-    (interval '2 minutes',  'api',        'PUT /admin/retention/e2e', 'PUT',  403::smallint, 2.0,  true,  'e2e-trace-alpha', 'e2ealphac2',   'e2ealpharoot'),
+    (interval '2 minutes',  'api',        'PUT /console/retention/e2e', 'PUT',  403::smallint, 2.0,  true,  'e2e-trace-alpha', 'e2ealphac2',   'e2ealpharoot'),
     (interval '10 minutes', 'session',    'session.start/e2e',                   NULL,   200::smallint, 1.0,  false, 'e2e-trace-beta',  'e2ebetaroot',  NULL)
 ) AS seeded(offset_minutes, event_type, action, http_method, status_code, duration_ms, is_error, trace_id, span_id, parent_span_id)
 CROSS JOIN LATERAL (
@@ -2176,7 +2176,7 @@ $$;
 -- ── one retention row, as the retention handler writes it (issue 3645) ────
 --
 -- ADR-0058 E10 exit criterion 1: a `retention` row is in the default Traces
--- view with no filter changed. The fixture's `PUT /admin/retention/e2e` above
+-- view with no filter changed. The fixture's `PUT /console/retention/e2e` above
 -- is an `api` row; this one is what `SetPlatformPolicy`
 -- (services/elitea-main/internal/api/v2/retention/handler.go) annotates onto
 -- its request row: event_type `retention`, action `retention.policy.update`,
@@ -2445,7 +2445,7 @@ SELECT (SELECT count(*) FROM pg_class WHERE relowner = r.oid)
 
     if [ "${ADMIN_PERMS:-0}" -lt 1 ]; then
       echo "ERROR: the admin persona does not resolve 'admin.auth.users' in administration mode." >&2
-      echo "  Every /admin/auth_users and /admin/user_suspend request — READ and write —" >&2
+      echo "  Every /console/auth_users and /console/user_suspend request — READ and write —" >&2
       echo "  answers 403, so the admin Users page is empty for everyone. Check that" >&2
       echo "  001_initial.sql and shared/0060_admin_central_rbac.sql both applied." >&2
       exit 1

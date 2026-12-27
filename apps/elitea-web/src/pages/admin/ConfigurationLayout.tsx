@@ -1,5 +1,5 @@
 /**
- * The layout of Admin › Configuration (issue 4788): the names in one column
+ * The layout of Console › Configuration (issue 4788): the names in one column
  * and the form beside it; under 64rem the names stand above the form. The
  * page scrolls as a whole: the list has no scroll area of its own.
  *

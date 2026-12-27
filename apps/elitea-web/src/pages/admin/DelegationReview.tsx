@@ -1,5 +1,5 @@
 /**
- * Admin › Delegations awaiting review (ADR-0044 Amendment 1, A1.3; delegation
+ * Console › Delegations awaiting review (ADR-0044 Amendment 1, A1.3; delegation
  * epic 2156 story S6). When an agent attaches another agent that holds more than
  * it does, the edge needs a delegation grant that an editor of the caller
  * approves. The migration of existing compositions wrote a PENDING grant for each

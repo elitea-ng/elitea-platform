@@ -1,5 +1,5 @@
 /**
- * Admin › Security signals › Signals (ADR-0058 E5.4a, issue 2406) through
+ * Console › Security signals › Signals (ADR-0058 E5.4a, issue 2406) through
  * the REAL admin router: the filters change the request, the list pages by
  * cursor, the actor-role and origin labels, the drawer of a derived signal
  * and its Audit Trail link, and the project mode that never calls a central
@@ -27,7 +27,7 @@ import { mountAdmin, setUpAccess } from './__tests__/accessHarness';
 import { renderAdminRoute } from './__tests__/testRouter';
 import { SecuritySignalList } from './SecuritySignalList';
 
-const LIST = '*/admin/security_signals';
+const LIST = '*/console/security_signals';
 const [AFFECTED, OTHER] = getListSecuritySignalsResponseMock().signals as [SecuritySignalSummary, SecuritySignalSummary];
 // The platform partition has no project: null.
 const PLATFORM: SecuritySignalSummary = { ...OTHER, project_id: null };

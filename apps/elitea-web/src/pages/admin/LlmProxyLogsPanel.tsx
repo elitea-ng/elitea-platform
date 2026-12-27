@@ -1,5 +1,5 @@
 /**
- * Admin › Configuration › LLM Proxy — **Logs**.
+ * Console › Configuration › LLM Proxy — **Logs**.
  *
  * ## What this shows that Usage cannot
  *

@@ -64,7 +64,7 @@ export function useUserParticipants(params: UseUserParticipantsParams): UserPart
     // Non-EMPTY, not merely non-`undefined` — same gate, same reason as
     // `toolkitParticipants.ts`: `useRecommendations` passes its
     // `safeProjectId` (`projectId ?? ''`) straight through, so an
-    // unresolved project would request `/admin/users/default/` with no
+    // unresolved project would request `/console/users/default/` with no
     // project in the path.
     query: { enabled: enabled && projectId !== undefined && projectId !== '', placeholderData: (previous, query) => (query?.queryKey[0] === listKey ? previous : undefined) },
   });

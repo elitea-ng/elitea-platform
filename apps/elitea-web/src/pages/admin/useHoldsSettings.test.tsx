@@ -26,7 +26,7 @@ beforeEach(() => {
   asked = 0;
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/plugin_config_schemas/administration', () => {
+    http.get('*/console/plugin_config_schemas/console', () => {
       asked += 1;
       return HttpResponse.json({ sections: [] });
     }),

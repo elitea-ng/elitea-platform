@@ -1,5 +1,5 @@
 /**
- * The filters of Admin › Security signals › Signals (E5.4a, issue 2406): the
+ * The filters of Console › Security signals › Signals (E5.4a, issue 2406): the
  * time range (whole days), category, type, severity, minimum confidence,
  * project, agent, actor role and triage state. Each change reads the list
  * again (the page debounces the typed fields); there is nothing to apply.

@@ -1,5 +1,5 @@
 /**
- * Admin › Agent rules (#4201, #4788).
+ * Console › Agent rules (#4201, #4788).
  *
  * The rules that govern every agent: limits, approvals, instructions and
  * publishing, toolkits and runtime. One tab for each server group, the chosen

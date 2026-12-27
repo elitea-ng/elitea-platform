@@ -1,5 +1,5 @@
 /**
- * Admin › Agent registry › Overview (ADR-0039 Amendment 2, issue 4133): the
+ * Console › Agent registry › Overview (ADR-0039 Amendment 2, issue 4133): the
  * runtime mode of credential governance (Off, Audit only, Enforce), its
  * policy revision, the history of changes, the would-deny events and the
  * preflight a person reads before they switch.

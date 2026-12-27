@@ -1,5 +1,5 @@
 /**
- * Admin › Users → Devices (ADR-0025 WP3), mounted through the real Users page
+ * Console › Users → Devices (ADR-0025 WP3), mounted through the real Users page
  * so the WIRING is under test: the row control exists for an operator holding
  * `admin.auth.users`, opens the drawer for THAT row's user, lists every device
  * (live and revoked) and revokes through the admin route after a confirmation.
@@ -76,14 +76,14 @@ beforeEach(() => {
   revoked = [];
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/auth_users/administration', () => HttpResponse.json(USERS_BODY)),
-    http.get('*/admin/native_devices/administration', ({ request }) => {
+    http.get('*/console/auth_users/console', () => HttpResponse.json(USERS_BODY)),
+    http.get('*/console/native_devices/console', ({ request }) => {
       listUrls.push(request.url);
       const state = new URL(request.url).searchParams.get('state');
       const rows = DEVICES.filter((d) => (state === 'revoked' ? d.revoked_at !== null : d.revoked_at === null));
       return HttpResponse.json({ rows, total: rows.length });
     }),
-    http.delete('*/admin/native_devices/administration/:deviceId', ({ params }) => {
+    http.delete('*/console/native_devices/console/:deviceId', ({ params }) => {
       revoked.push(String(params['deviceId']));
       return new HttpResponse(null, { status: 204 });
     }),
@@ -94,7 +94,7 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-describe('Admin › Users → Devices', () => {
+describe('Console › Users → Devices', () => {
   // Read-only mode (R3.4b, issue 2613): the list opens, its revoke is disabled.
   it('opens at the read level of the users item with every revoke disabled', async () => {
     serveConsoleLevel('read', 'users');
@@ -150,7 +150,7 @@ describe('Admin › Users → Devices', () => {
     };
     const unnamed = { ...model, id: '6f1c2b1e-0000-4000-8000-000000000004', device_name: 'Agent on Linux', default_project_name: null };
     server.use(
-      http.get('*/admin/native_devices/administration', ({ request }) => {
+      http.get('*/console/native_devices/console', ({ request }) => {
         const rows = new URL(request.url).searchParams.get('state') === 'revoked' ? [] : [DEVICES[0]!, model, unnamed];
         return HttpResponse.json({ rows, total: rows.length });
       }),
@@ -171,7 +171,7 @@ describe('Admin › Users → Devices', () => {
   // Regression: a failed revoke showed the server's machine word.
   it('reports a failed revoke in words, not the server code', async () => {
     server.use(
-      http.delete('*/admin/native_devices/administration/:deviceId', () =>
+      http.delete('*/console/native_devices/console/:deviceId', () =>
         HttpResponse.json({ error: 'store_unavailable' }, { status: 503 }),
       ),
     );
@@ -207,7 +207,7 @@ describe('Admin › Users → Devices', () => {
     // state filter, total counted before paging, limit capped at 200,
     // ordered by last_seen_at DESC.
     server.use(
-      http.get('*/admin/native_devices/administration', ({ request }) => {
+      http.get('*/console/native_devices/console', ({ request }) => {
         const query = new URL(request.url).searchParams;
         const state = query.get('state') ?? 'active';
         const matching = all

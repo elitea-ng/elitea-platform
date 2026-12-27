@@ -34,7 +34,7 @@ function golden(role: string): Record<string, unknown> {
 }
 
 function serveDocument(document: Record<string, unknown>): void {
-  server.use(http.get('*/admin/console', () => HttpResponse.json(document)));
+  server.use(http.get('*/console/capabilities', () => HttpResponse.json(document)));
 }
 
 async function mountAdmin(path: string): Promise<ReturnType<typeof createAdminRouter>> {
@@ -156,7 +156,7 @@ describe('the old Configuration anchors', () => {
   it('mounts no editor in Configuration for a document that still carries the removed switch off', async () => {
     serveDocument({ ...golden('super_admin'), admin_console_areas: false });
     server.use(
-      http.get('*/admin/plugin_config_schemas/administration', () =>
+      http.get('*/console/plugin_config_schemas/console', () =>
         HttpResponse.json({
           sections: [
             {
@@ -178,7 +178,7 @@ describe('the old Configuration anchors', () => {
   it('lists no Configuration row for the editor that has pages of its own (#4788)', async () => {
     serveDocument(golden('super_admin'));
     server.use(
-      http.get('*/admin/plugin_config_schemas/administration', () =>
+      http.get('*/console/plugin_config_schemas/console', () =>
         HttpResponse.json({
           sections: [
             {

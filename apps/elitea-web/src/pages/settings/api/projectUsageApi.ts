@@ -4,7 +4,7 @@
  * `GET /elitea_core/usage/prompt_lib/{projectId}/usage` has existed since issue
  * #246 and had no caller. It is the PROJECT-scoped read, gated on
  * `models.project_context.view`, so an ordinary member reaches it; the
- * administration-mode twin that Admin › Budgets uses is a different route
+ * administration-mode twin that Console › Budgets uses is a different route
  * behind a different permission.
  *
  * ## Redaction is a server decision, and it is visible

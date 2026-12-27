@@ -149,7 +149,7 @@ adminTest('J37: the landing page is Home, beside a nav that marks the page it is
   await expect(page.getByTestId('admin-nav-item-users')).toHaveAttribute('aria-current', 'page');
 
   // A landmark with a name, not an anonymous <div> of click handlers.
-  await expect(page.getByRole('navigation', { name: 'Admin navigation' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Console navigation' })).toBeVisible();
 
   await checkA11y(page);
 });
@@ -169,7 +169,7 @@ adminTest('J37b: every one of the admin pages is reachable by CLICKING the nav',
    */
   adminTest.setTimeout(120_000);
   await openAdminLanding(page);
-  const nav = page.getByRole('navigation', { name: 'Admin navigation' });
+  const nav = page.getByRole('navigation', { name: 'Console navigation' });
 
   for (const item of ITEMS) {
     await clickNavItem(page, item.id);
@@ -225,7 +225,7 @@ adminTest('J37b: every one of the admin pages is reachable by CLICKING the nav',
 
 adminTest('J37c: the nav offers no LiteLLM entry, because there is no LiteLLM page', async ({ page }) => {
   await openAdminLanding(page);
-  const nav = page.getByRole('navigation', { name: 'Admin navigation' });
+  const nav = page.getByRole('navigation', { name: 'Console navigation' });
 
   await expect(nav.getByText('LiteLLM')).toHaveCount(0);
 
@@ -243,7 +243,7 @@ adminTest('J37c: the nav offers no LiteLLM entry, because there is no LiteLLM pa
 
 adminTest('J37d: keyboard alone reaches a page, because the items are real links', async ({ page }) => {
   await openAdminLanding(page);
-  const nav = page.getByRole('navigation', { name: 'Admin navigation' });
+  const nav = page.getByRole('navigation', { name: 'Console navigation' });
 
   const projects = nav.getByTestId('admin-nav-item-projects');
   // An anchor with an href is what makes this true; the reference's `Box` +
@@ -259,7 +259,7 @@ adminTest('J37d: keyboard alone reaches a page, because the items are real links
 
 adminTest('J37e: collapsing the nav survives a full reload', async ({ page }) => {
   await openAdminLanding(page);
-  const nav = page.getByRole('navigation', { name: 'Admin navigation' });
+  const nav = page.getByRole('navigation', { name: 'Console navigation' });
 
   // The menu shows one work view: open the one that holds the page.
   await clickNavItem(page, 'schedules-tasks');
@@ -273,7 +273,7 @@ adminTest('J37e: collapsing the nav survives a full reload', async ({ page }) =>
   // and loses the preference the moment the operator opens a new tab.
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 20_000 });
-  const reloadedNav = page.getByRole('navigation', { name: 'Admin navigation' });
+  const reloadedNav = page.getByRole('navigation', { name: 'Console navigation' });
   await expect(reloadedNav.getByText('Schedules and tasks')).toHaveCount(0);
 
   // Expanding again is asserted rather than left as cleanup: the preference is

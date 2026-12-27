@@ -13,7 +13,7 @@
  * module calls it `scope` to keep it distinct from the target mode in the second
  * segment:
  *
- *   GET|PUT  /admin/permissions/administration/{administration|default|developer}
+ *   GET|PUT  /console/permissions/console/{administration|default|developer}
  *   GET|PUT  /console/permissions/public/{targetMode}     ← the public project
  *   GET|PUT  /console/permissions/support/{targetMode}    ← the support project
  *   POST     /console/permissions/console/default  ← "Apply to Projects"
@@ -38,7 +38,7 @@ import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 import { reasonFields, reasonHeaders, type AdminReason } from '../adminDangerousAction';
 
 /** Which matrix is being read or written. See this module's header. */
-type PermissionScope = 'administration' | 'public' | 'support';
+type PermissionScope = 'console' | 'public' | 'support';
 
 /**
  * One row of the matrix: a permission name plus one boolean column per role.
@@ -90,7 +90,7 @@ const adminRolesKeys = {
 };
 
 function matrixUrl(target: PermissionMatrixTarget): string {
-  return `/admin/permissions/${target.scope}/${target.targetMode}`;
+  return `/console/permissions/${target.scope}/${target.targetMode}`;
 }
 
 /**
@@ -325,7 +325,7 @@ export function useSyncPermissionMatrix(): UseMutationResult<void, Error, AdminR
  * that still lacks the new column.
  */
 function roleDefinitionUrl(target: PermissionMatrixTarget): string {
-  return `/admin/roles/${target.scope}/${target.targetMode}`;
+  return `/console/roles/${target.scope}/${target.targetMode}`;
 }
 
 export interface RoleCreateVariables {

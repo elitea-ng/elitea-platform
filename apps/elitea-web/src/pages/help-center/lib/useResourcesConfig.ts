@@ -13,7 +13,7 @@
  * wrapper. It was a handler answering a different question than the page asked,
  * and no client that called it could have got a link out of it.
  *
- * It now serves what an administrator saved on Admin › Configuration ›
+ * It now serves what an administrator saved on Console › Configuration ›
  * Resources, out of `centry.platform_config`
  * (`services/elitea-main/internal/api/v2/admin/config_values.go`). That is the
  * same route, the same section and the same public-read rule the legacy runtime

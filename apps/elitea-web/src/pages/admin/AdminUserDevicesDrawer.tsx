@@ -1,5 +1,5 @@
 /**
- * The per-user native device drawer (Admin › Users → the row's Devices control).
+ * The per-user native device drawer (Console › Users → the row's Devices control).
  *
  * Lists every mobile/desktop app session of one account — live and revoked,
  * because the status column is the point when an operator is looking at a

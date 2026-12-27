@@ -52,12 +52,13 @@ import {
 
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody } from '@/shared/api/unwrap';
+import { CONSOLE_MODE } from '@/shared/config/consoleBase';
 
 /** A mail relay is a deployment fact; there is no project-scoped view of it. */
-const ADMIN_MODE = 'administration';
+const ADMIN_MODE = CONSOLE_MODE;
 
-const EMAIL_URL = `/admin/email/${ADMIN_MODE}`;
-const EMAIL_TEST_URL = `/admin/email/test/${ADMIN_MODE}`;
+const EMAIL_URL = `/console/email/${ADMIN_MODE}`;
+const EMAIL_TEST_URL = `/console/email/test/${ADMIN_MODE}`;
 
 /** How the SMTP session is secured. `tls` is the implicit mode on port 465. */
 export type AdminEmailTlsMode = 'none' | 'starttls' | 'tls';

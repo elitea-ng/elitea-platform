@@ -1,5 +1,5 @@
 /**
- * Admin › Security › Access history (ADR-0059 R3.17, issue 2621). The history
+ * Console › Security › Access history (ADR-0059 R3.17, issue 2621). The history
  * rendered is the contract's own example (`v2.yaml`, served by the generated
  * mock): one central override, one elevation, one role change and one access
  * review export (issue 3188). The filter
@@ -34,7 +34,7 @@ function serveHistory(
 ): URLSearchParams[] {
   const queries: URLSearchParams[] = [];
   server.use(
-    http.get('*/admin/access/history', ({ request }) => {
+    http.get('*/console/access/history', ({ request }) => {
       const query = new URL(request.url).searchParams;
       queries.push(query);
       return HttpResponse.json(answer(query));
@@ -348,7 +348,7 @@ describe('Access history', () => {
     'says a failed read failed, never that there is nothing, and retries',
     async () => {
       const user = userEvent.setup();
-      server.use(http.get('*/admin/access/history', () => HttpResponse.json({ error: 'down' }, { status: 500 })));
+      server.use(http.get('*/console/access/history', () => HttpResponse.json({ error: 'down' }, { status: 500 })));
       renderAdminRoute(<AdminAccessHistory />);
       expect(await screen.findByTestId('access-history-error', undefined, { timeout: 10_000 })).toBeInTheDocument();
       expect(screen.queryByTestId('access-history-empty')).not.toBeInTheDocument();

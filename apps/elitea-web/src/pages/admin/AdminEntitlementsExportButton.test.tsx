@@ -83,7 +83,7 @@ describe('AdminEntitlementsExportButton', () => {
   });
 
   it('is not offered while the document is unknown', () => {
-    server.use(http.get('*/admin/console', () => new Promise<never>(() => undefined)));
+    server.use(http.get('*/console/capabilities', () => new Promise<never>(() => undefined)));
     renderAdminRoute(<AdminEntitlementsExportButton />);
     expect(screen.queryByTestId('admin-entitlements-export')).toBeNull();
   });

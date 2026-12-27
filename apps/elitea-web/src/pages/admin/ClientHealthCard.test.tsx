@@ -161,7 +161,7 @@ describe('the Client health card', () => {
     const requests = countHealthRequests();
     let consoleReads = 0;
     server.use(
-      http.get('*/admin/console', () => {
+      http.get('*/console/capabilities', () => {
         consoleReads += 1;
         return HttpResponse.json(consoleWithoutSignals());
       }),
@@ -176,7 +176,7 @@ describe('the Client health card', () => {
 
   it('sends no request while the console document is unknown', async () => {
     const requests = countHealthRequests();
-    server.use(http.get('*/admin/console', () => HttpResponse.json({ error: 'down' }, { status: 503 })));
+    server.use(http.get('*/console/capabilities', () => HttpResponse.json({ error: 'down' }, { status: 503 })));
     renderCard();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByTestId('client-health-card')).toBeNull();

@@ -76,16 +76,16 @@ const ROLE_MATRIX_BODY = {
 /** Full admin-panel surface: the listing plus both write routes. */
 function useAdminUserHandlers(): void {
   server.use(
-    http.get('*/admin/auth_users/administration', ({ request }) => {
+    http.get('*/console/auth_users/console', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return HttpResponse.json(USERS_BODY);
     }),
-    http.post('*/admin/auth_users/administration', async ({ request }) => {
+    http.post('*/console/auth_users/console', async ({ request }) => {
       recorded.push({ method: 'POST', url: request.url, body: await request.json() });
       return HttpResponse.json(ACTION_BODY);
     }),
-    http.get('*/admin/permissions/administration/administration', () => HttpResponse.json(ROLE_MATRIX_BODY)),
-    http.put('*/admin/user_suspend/administration/*', async ({ request }) => {
+    http.get('*/console/permissions/console/console', () => HttpResponse.json(ROLE_MATRIX_BODY)),
+    http.put('*/console/user_suspend/console/*', async ({ request }) => {
       recorded.push({ method: 'PUT', url: request.url, body: await request.json() });
       return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000', suspended: true });
     }),
@@ -95,19 +95,19 @@ function useAdminUserHandlers(): void {
     // even for the tests that never open it: `onUnhandledRequest: 'error'`
     // (R-M5) turns an unmocked audit call into a failure of whatever test
     // happened to trigger it.
-    http.get('*/elitea_core/audit_traces/administration', ({ request }) => {
+    http.get('*/elitea_core/audit_traces/console', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return HttpResponse.json({ rows: [], total: 0 });
     }),
-    http.get('*/elitea_core/audit/administration', ({ request }) => {
+    http.get('*/elitea_core/audit/console', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return HttpResponse.json({ rows: [], total: 0 });
     }),
-    http.get('*/elitea_core/audit_trace_heatmap/administration', ({ request }) => {
+    http.get('*/elitea_core/audit_trace_heatmap/console', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return HttpResponse.json({ data: [], metadata: null });
     }),
-    http.get('*/elitea_core/audit_heatmap/administration', ({ request }) => {
+    http.get('*/elitea_core/audit_heatmap/console', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return HttpResponse.json({ data: [], metadata: null });
     }),
@@ -132,7 +132,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('Admin › Users', () => {
+describe('Console › Users', () => {
   it('renders one row per user from the {rows,total,counts} body, with status from `suspended`', async () => {
     renderAdminRoute(<AdminUsers />);
 
@@ -200,7 +200,7 @@ describe('Admin › Users', () => {
   // the page drops it too, should a listing still carry it.
   it('never lists the reserved break-glass account, and links to Access', async () => {
     server.use(
-      http.get('*/admin/auth_users/administration', () =>
+      http.get('*/console/auth_users/console', () =>
         HttpResponse.json({
           ...USERS_BODY,
           rows: [
@@ -228,7 +228,7 @@ describe('Admin › Users', () => {
 
   it('shows every administration role of a person', async () => {
     server.use(
-      http.get('*/admin/auth_users/administration', () =>
+      http.get('*/console/auth_users/console', () =>
         HttpResponse.json({
           ...USERS_BODY,
           rows: [{ ...USERS_BODY.rows[0]!, admin_roles: ['llm_manager', 'security_auditor'] }],
@@ -323,7 +323,7 @@ describe('Admin › Users', () => {
   ])('shows the message of a 403 %s', async (code, message) => {
     const user = userEvent.setup();
     server.use(
-      http.post('*/admin/auth_users/administration', () =>
+      http.post('*/console/auth_users/console', () =>
         HttpResponse.json({ error: 'refused', code, role: 'llm_manager' }, { status: 403 }),
       ),
     );
@@ -340,7 +340,7 @@ describe('Admin › Users', () => {
 
   it('says so when the roles list cannot be read', async () => {
     server.use(
-      http.get('*/admin/permissions/administration/administration', () =>
+      http.get('*/console/permissions/console/console', () =>
         HttpResponse.json({ error: 'insufficient permissions' }, { status: 403 }),
       ),
     );
@@ -352,7 +352,7 @@ describe('Admin › Users', () => {
 
   it('says the server refused when the listing answers 403', async () => {
     server.use(
-      http.get('*/admin/auth_users/administration', () =>
+      http.get('*/console/auth_users/console', () =>
         HttpResponse.json({ error: 'insufficient permissions' }, { status: 403 }),
       ),
     );
@@ -386,7 +386,7 @@ describe('Admin › Users', () => {
   it('surfaces a refused write instead of swallowing it', async () => {
     const user = userEvent.setup();
     server.use(
-      http.put('*/admin/user_suspend/administration/*', () =>
+      http.put('*/console/user_suspend/console/*', () =>
         HttpResponse.json({ error: 'insufficient permissions' }, { status: 403 }),
       ),
     );
@@ -471,7 +471,7 @@ describe('Admin › Users', () => {
     await screen.findByText('Ada Admin');
 
     server.use(
-      http.get('*/admin/auth_users/administration', () =>
+      http.get('*/console/auth_users/console', () =>
         HttpResponse.json({ error: 'insufficient permissions' }, { status: 403 }),
       ),
     );
@@ -552,7 +552,7 @@ describe('Admin › Users', () => {
    */
   it('opens the bulk invite dialog from the Users page', async () => {
     server.use(
-      http.get('*/admin/projects/administration', () =>
+      http.get('*/console/projects/console', () =>
         HttpResponse.json({ rows: [], total: 0, counts: { team: 0, personal: 0 } }),
       ),
     );

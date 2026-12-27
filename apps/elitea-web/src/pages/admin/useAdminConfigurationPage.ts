@@ -328,7 +328,7 @@ export function useConfigSectionState(
 }
 
 /**
- * Admin › Configuration: the sections that declare no page.
+ * Console › Configuration: the sections that declare no page.
  *
  * The default — absence of `page` — belongs to Configuration rather than to
  * Features so that a section added on the server without thinking about

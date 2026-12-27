@@ -56,7 +56,7 @@ class AdminViewOnlyError extends Error {
   readonly itemId: string;
 
   constructor(itemId: string) {
-    super(`admin console: ${itemId} is view only for this caller`);
+    super(`console: ${itemId} is view only for this caller`);
     this.name = 'AdminViewOnlyError';
     this.itemId = itemId;
   }

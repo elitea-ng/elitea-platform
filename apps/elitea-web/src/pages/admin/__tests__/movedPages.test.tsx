@@ -54,8 +54,8 @@ beforeEach(() => {
   configureGeneratedClient({ baseUrl: 'https://elitea.example' });
   (window as unknown as AdminUiConfigWindow).admin_ui_config = { user_name: 'ops@example.com' };
   server.use(
-    http.get('*/admin/console', () => HttpResponse.json(golden('console/super_admin.golden.json'))),
-    http.get('*/admin/access/role-definitions', () =>
+    http.get('*/console/capabilities', () => HttpResponse.json(golden('console/super_admin.golden.json'))),
+    http.get('*/console/access/role-definitions', () =>
       HttpResponse.json(golden('role-definitions/builtin-roles.golden.json')),
     ),
   );
@@ -94,7 +94,7 @@ describe('the pages of People and access and Platform', () => {
 
 describe('a holder of identity.sso.settings.manage alone', () => {
   beforeEach(() => {
-    server.use(http.get('*/admin/console', () => HttpResponse.json(golden('console/identity_settings.golden.json'))));
+    server.use(http.get('*/console/capabilities', () => HttpResponse.json(golden('console/identity_settings.golden.json'))));
   });
 
   it('reaches Identity providers and SCIM, and no other page of People and projects', async () => {
@@ -122,8 +122,8 @@ function section(id: string, title: string, level: 'read' | 'write' = 'write', e
 
 function serveSections(...sections: readonly unknown[]): void {
   server.use(
-    http.get('*/admin/plugin_config_schemas/administration', () => HttpResponse.json({ sections })),
-    http.get('*/admin/plugin_config_values/administration/:section', () => HttpResponse.json({ values: {} })),
+    http.get('*/console/plugin_config_schemas/console', () => HttpResponse.json({ sections })),
+    http.get('*/console/plugin_config_values/console/:section', () => HttpResponse.json({ values: {} })),
   );
 }
 
@@ -181,7 +181,7 @@ describe('Configuration links to no other page', () => {
 
 describe('a holder of the permission of one setting alone', () => {
   beforeEach(() => {
-    server.use(http.get('*/admin/console', () => HttpResponse.json(golden('console/identity_settings.golden.json'))));
+    server.use(http.get('*/console/capabilities', () => HttpResponse.json(golden('console/identity_settings.golden.json'))));
   });
 
   it('reaches the session policy on Access, with the Settings tab alone', async () => {
@@ -203,7 +203,7 @@ describe('a holder of the permission of one setting alone', () => {
 describe('Access', () => {
   it('opens on the Administrators tab, with the role definitions one tab away', async () => {
     const user = userEvent.setup();
-    server.use(http.get('*/admin/access/roles', () => HttpResponse.json({ total: 0, rows: [] })));
+    server.use(http.get('*/console/access/roles', () => HttpResponse.json({ total: 0, rows: [] })));
     await mountAdmin('/access');
 
     expect(await screen.findByTestId('admin-access-holders-table')).toBeInTheDocument();
@@ -215,7 +215,7 @@ describe('Access', () => {
   }, testTimeout(30_000));
 
   it('is view only for the security auditor, whose document opens Access at read', async () => {
-    server.use(http.get('*/admin/console', () => HttpResponse.json(golden('console/security_auditor.golden.json'))));
+    server.use(http.get('*/console/capabilities', () => HttpResponse.json(golden('console/security_auditor.golden.json'))));
     await mountAdmin('/access?tab=roles');
     expect(await screen.findByTestId('admin-view-only')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId('admin-access-role-admin')).toBeInTheDocument());
@@ -225,12 +225,12 @@ describe('Access', () => {
   it('opens the Matrix tab from the old /roles address', async () => {
     const document = golden('console/super_admin.golden.json');
     server.use(
-      http.get('*/admin/console', () =>
+      http.get('*/console/capabilities', () =>
         HttpResponse.json({ ...document, actions: ['access_read', 'access_review_export', 'role_permissions_view'] }),
       ),
     );
     server.use(
-      http.get('*/admin/permissions/administration/administration', () =>
+      http.get('*/console/permissions/console/console', () =>
         HttpResponse.json({ total: 1, rows: [{ name: 'models.alpha.view', admin: true }] }),
       ),
     );

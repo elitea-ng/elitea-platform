@@ -35,11 +35,12 @@ import { unwrapBody } from '@/shared/api/unwrap';
 
 import { configFailureReason, configFailureStatus } from './adminConfigurationApi';
 import type { ProjectId } from '@elitea/client-core/ids';
+import { CONSOLE_MODE } from '@/shared/config/consoleBase';
 
 /** The only mode the server registers on this path; a static segment on both sides. */
-const ADMIN_MODE = 'administration';
+const ADMIN_MODE = CONSOLE_MODE;
 
-const TOOLKIT_TYPES_URL = `/admin/toolkit_types/${ADMIN_MODE}`;
+const TOOLKIT_TYPES_URL = `/console/toolkit_types/${ADMIN_MODE}`;
 
 /** The stored decision, or `default` when the deployment recorded none. */
 export type ToolkitTypeAvailability = 'default' | 'enabled' | 'disabled' | 'restricted';

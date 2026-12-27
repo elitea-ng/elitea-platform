@@ -1,5 +1,5 @@
 /**
- * Admin › Credential inventory (ADR-0044 decision 5, #1501): every credential
+ * Console › Credential inventory (ADR-0044 decision 5, #1501): every credential
  * an agent can use — personal access tokens, toolkit secrets, MCP OAuth
  * tokens, provider OAuth grants, ADR-0039 credential references and use
  * grants — with owner, project, scope, dates, last use, the agents that use

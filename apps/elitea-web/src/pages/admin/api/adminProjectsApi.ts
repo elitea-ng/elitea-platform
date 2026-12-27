@@ -48,9 +48,10 @@ import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 
 import { keepWhilePaging } from './keepWhilePaging';
 import { type ProjectId } from '@elitea/client-core/ids';
+import { CONSOLE_MODE } from '@/shared/config/consoleBase';
 
 /** Only `administration` has a handler, server-side as in the legacy API. */
-export const ADMIN_MODE = 'administration';
+export const ADMIN_MODE = CONSOLE_MODE;
 
 /** The page's two tabs. The server filters on the same two words. */
 export type ProjectType = 'team' | 'personal';
@@ -209,7 +210,7 @@ export function useSuspendAdminProject(): UseMutationResult<
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ projectId, suspended }) => {
-      await eliteaFetch<unknown>(`/admin/project_suspend/${ADMIN_MODE}/${projectId}`, {
+      await eliteaFetch<unknown>(`/console/project_suspend/${ADMIN_MODE}/${projectId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ suspended }),
@@ -257,7 +258,7 @@ export function useProjectMembers(projectId: ProjectId): UseQueryResult<ProjectM
     queryKey: adminProjectsKeys.members(projectId),
     queryFn: async (): Promise<ProjectMemberRow[]> =>
       unwrapListPage<ProjectMemberRow>(
-        await eliteaFetch<unknown>(`/admin/users/${ADMIN_MODE}/${projectId}?limit=200&offset=0`),
+        await eliteaFetch<unknown>(`/console/users/${ADMIN_MODE}/${projectId}?limit=200&offset=0`),
         'adminProjectMembers',
       ).rows,
   });
@@ -281,7 +282,7 @@ export function useProjectRoles(projectId: ProjectId): UseQueryResult<ProjectRol
     queryKey: adminProjectsKeys.roles(projectId),
     queryFn: async (): Promise<ProjectRole[]> =>
       unwrapListPage<ProjectRole>(
-        await eliteaFetch<unknown>(`/admin/roles/${ADMIN_MODE}/${projectId}`),
+        await eliteaFetch<unknown>(`/console/roles/${ADMIN_MODE}/${projectId}`),
         'adminProjectRoles',
       ).rows,
   });
@@ -305,7 +306,7 @@ export function useAddProjectMember(): UseMutationResult<
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ projectId, email, role }) => {
-      await eliteaFetch<unknown>(`/admin/users/${ADMIN_MODE}/${projectId}`, {
+      await eliteaFetch<unknown>(`/console/users/${ADMIN_MODE}/${projectId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ emails: [email], roles: [role] }),
@@ -328,7 +329,7 @@ export function useUpdateProjectMemberRole(): UseMutationResult<
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ projectId, userId, role }) => {
-      await eliteaFetch<unknown>(`/admin/users/${ADMIN_MODE}/${projectId}`, {
+      await eliteaFetch<unknown>(`/console/users/${ADMIN_MODE}/${projectId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: userId, roles: [role] }),

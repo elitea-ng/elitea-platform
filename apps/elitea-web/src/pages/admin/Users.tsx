@@ -1,5 +1,5 @@
 /**
- * Admin › Users — the GLOBAL user administration page (unit A14, issue #200).
+ * Console › Users — the GLOBAL user administration page (unit A14, issue #200).
  *
  * Reference (read-only): `frontends/admin_ui/frontend/src/pages/UsersPage/`.
  * Rewritten against this app's stack: Redux Toolkit → TanStack Query

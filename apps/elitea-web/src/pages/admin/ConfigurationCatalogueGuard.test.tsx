@@ -36,13 +36,13 @@ beforeEach(() => {
   unapproved = 2;
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/plugin_config_schemas/administration', () => HttpResponse.json({ sections: [CATALOGUE_SECTION] })),
-    http.get('*/admin/plugin_config_values/administration/:section', () => HttpResponse.json({ values: { mode: 'open' } })),
-    http.put('*/admin/plugin_config_values/administration/:section', async ({ request }) => {
+    http.get('*/console/plugin_config_schemas/console', () => HttpResponse.json({ sections: [CATALOGUE_SECTION] })),
+    http.get('*/console/plugin_config_values/console/:section', () => HttpResponse.json({ values: { mode: 'open' } })),
+    http.put('*/console/plugin_config_values/console/:section', async ({ request }) => {
       writes.push(await request.json());
       return HttpResponse.json({ saved: true, values: { mode: 'approved_only' } });
     }),
-    http.get('*/admin/connector_inventory', () =>
+    http.get('*/console/connector_inventory', () =>
       HttpResponse.json({ in_use: 3, without_approval: unapproved, connectors: [] }),
     ),
   );

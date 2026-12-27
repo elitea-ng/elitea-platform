@@ -14,6 +14,7 @@ import Link from '@mui/material/Link';
 import { t } from '@/shared/i18n';
 
 import type { AdminConfigStatus } from './api/adminConfigurationApi';
+import { CONSOLE_BASE_PATH } from '@/shared/config/consoleBase';
 
 const DEFAULT_WINDOW_DAYS = 14;
 
@@ -31,8 +32,8 @@ export function ConfigurationDelegationStatus({ status }: { readonly status: Adm
               '{{count}} delegations await review ({{legacy}} from the migration of existing compositions). Nothing was approved by the migration.',
               { count: waiting, legacy: status.legacy ?? 0 },
             )}{' '}
-        {/* An absolute address of the admin app (served at `/console`, not under the user app's router base path), so a plain href, not a router link. */}
-        <Link href="/console/delegation-review" underline="hover" data-testid="admin-delegation-review-link">
+        {/* An absolute address of the console (served at `/console`, not under the user app's router base path), so a plain href, not a router link. */}
+        <Link href={`${CONSOLE_BASE_PATH}/delegation-review`} underline="hover" data-testid="admin-delegation-review-link">
           {t('pages.admin.configuration.delegation.open', 'Open the queue')}
         </Link>
       </Alert>

@@ -43,7 +43,7 @@ async function openRoles(page: Page): Promise<void> {
   const response = await page.goto(BASE_URL + '/console/roles', { waitUntil: 'domcontentloaded' });
   expect(response?.status(), 'the admin SPA must serve the roles route, not 404').toBeLessThan(400);
   // The matrix is the Matrix tab of Access since R3.9b (issue 2615); the old address opens it.
-  await expect(page).toHaveURL(/\/admin\/app\/access\?tab=matrix$/, { timeout: 20_000 });
+  await expect(page).toHaveURL(/\/console\/app\/access\?tab=matrix$/, { timeout: 20_000 });
   await expect(page.getByRole('table', { name: 'Permission matrix' })).toBeVisible({ timeout: 20_000 });
 }
 

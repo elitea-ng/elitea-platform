@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { adminPortalUrl, holdsAdministrationPermission } from '../lib/adminPortal';
 import { versionLine } from '../lib/versionLine';
 
-describe('holdsAdministrationPermission — who sees "Admin portal"', () => {
+describe('holdsAdministrationPermission — who sees "Console"', () => {
   it('is true for any granted administration permission', () => {
     expect(holdsAdministrationPermission([{ name: 'admin.users.view', enabled: true }])).toBe(true);
     // The server omits `enabled` on nothing today; an absent flag is not a refusal.
@@ -25,8 +25,8 @@ describe('adminPortalUrl', () => {
   it('is the console path on this origin, or on the given deployment', () => {
     expect(adminPortalUrl()).toBe('/console/');
     expect(adminPortalUrl('')).toBe('/console/');
-    expect(adminPortalUrl('https://elitea.example')).toBe('https://elitea.example/admin/app/');
-    expect(adminPortalUrl('https://elitea.example/')).toBe('https://elitea.example/admin/app/');
+    expect(adminPortalUrl('https://elitea.example')).toBe('https://elitea.example/console/');
+    expect(adminPortalUrl('https://elitea.example/')).toBe('https://elitea.example/console/');
   });
 });
 

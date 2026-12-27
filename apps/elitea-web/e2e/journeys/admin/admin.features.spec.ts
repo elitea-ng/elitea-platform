@@ -1,5 +1,5 @@
 /**
- * Journey 36: A feature flag set on Admin › Configuration (the sections of the retired Features page) is a flag the platform
+ * Journey 36: A feature flag set on Console › Configuration (the sections of the retired Features page) is a flag the platform
  *             actually obeys (JRNY-036)
  *
  * ## Why this journey needs to exist at all

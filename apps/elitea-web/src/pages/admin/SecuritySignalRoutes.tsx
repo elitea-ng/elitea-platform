@@ -1,5 +1,5 @@
 /**
- * The notification routes of Admin › Security signals › Rules (ADR-0058
+ * The notification routes of Console › Security signals › Rules (ADR-0058
  * decision 9, E5.6d, issue 2673): a table of the routes, the default first,
  * and, for a caller who may change rules (`security_signals_manage`), New
  * route, Edit and Delete. A reader sees the table only.

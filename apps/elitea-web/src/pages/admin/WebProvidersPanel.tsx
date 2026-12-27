@@ -1,5 +1,5 @@
 /**
- * Admin › Models and spend › Providers and models › Search and web providers
+ * Console › Models and spend › Providers and models › Search and web providers
  * (#4199).
  *
  * One row per web search provider: whether agents may use it (the Web Search

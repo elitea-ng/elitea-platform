@@ -2,7 +2,7 @@
  * Journey: an administrator manages an export sink from the console
  * (ADR-0058 section 6, E4.17 issue 2666).
  *
- * On Admin › Security signals › Export the administrator:
+ * On Console › Security signals › Export the administrator:
  *
  *  1. creates a webhook sink to a local receiver (`oidc.localhost`, the one
  *     host of the stack's target allowlist) and sends a test event, which

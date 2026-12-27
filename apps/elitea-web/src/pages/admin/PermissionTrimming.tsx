@@ -1,5 +1,5 @@
 /**
- * Admin › Permission trimming (ADR-0044 decision 5, #1501): across projects,
+ * Console › Permission trimming (ADR-0044 decision 5, #1501): across projects,
  * every agent's selected tools, attached toolkits and credential use grants,
  * and the project and platform egress allowlist entries, against their use
  * in the step records and egress summaries of the window. An unused item is

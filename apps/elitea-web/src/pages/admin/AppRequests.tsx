@@ -1,5 +1,5 @@
 /**
- * Admin › App and project requests — unit A14, issue #200.
+ * Console › App and project requests — unit A14, issue #200.
  *
  * Reference (read-only): `frontends/admin_ui/frontend/src/pages/AppRequestsPage/`.
  * Rewritten against this app's stack: Redux Toolkit → TanStack Query

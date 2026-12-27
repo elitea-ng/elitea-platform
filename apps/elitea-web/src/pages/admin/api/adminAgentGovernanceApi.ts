@@ -1,5 +1,5 @@
 /**
- * REST client of the governed agent pages of the admin console (ADR-0039,
+ * REST client of the governed agent pages of the console (ADR-0039,
  * issue 4133): agent identity bindings, credential use grants and mandates,
  * and the two reads their create forms choose from. Every call is a
  * generated fetcher; this module peels the envelope and holds the keys.

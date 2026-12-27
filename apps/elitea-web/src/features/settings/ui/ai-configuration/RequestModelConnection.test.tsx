@@ -50,7 +50,7 @@ let captured: CapturedRequest[] = [];
 
 function mockCreate(status = 201): void {
   server.use(
-    http.post('*/admin/moderation_status/default/:projectId/:entityId', async ({ request }) => {
+    http.post('*/console/moderation_status/default/:projectId/:entityId', async ({ request }) => {
       captured.push({ url: request.url, body: await request.json() });
       if (status !== 201) {
         return HttpResponse.json({ error: 'forbidden' }, { status });
@@ -144,7 +144,7 @@ describe('RequestModelConnection', () => {
     expect(request).toBeDefined();
     expect(entitySegmentOf(request as CapturedRequest)).toBe('provider:anthropic');
     expect(new URL((request as CapturedRequest).url, 'http://localhost').pathname).toContain(
-      `/admin/moderation_status/default/${PROJECT_ID}/`,
+      `/console/moderation_status/default/${PROJECT_ID}/`,
     );
 
     /* `issue_type` is the ONLY thing separating this from the app-access

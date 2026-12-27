@@ -45,7 +45,7 @@ function setOperator(userId?: string): void {
 export function setActions(actions: readonly AdminConsoleAction[], userId?: string): void {
   setOperator(userId);
   server.use(
-    http.get('*/admin/console', () =>
+    http.get('*/console/capabilities', () =>
       HttpResponse.json({ ...golden('console/super_admin.golden.json'), actions: [...actions] }),
     ),
   );
@@ -76,8 +76,8 @@ export function setUpAccess(): void {
   configureGeneratedClient({ baseUrl: 'https://elitea.example' });
   setOperator();
   server.use(
-    http.get('*/admin/console', () => HttpResponse.json(golden('console/super_admin.golden.json'))),
-    http.get('*/admin/access/role-definitions', () =>
+    http.get('*/console/capabilities', () => HttpResponse.json(golden('console/super_admin.golden.json'))),
+    http.get('*/console/access/role-definitions', () =>
       HttpResponse.json(golden('role-definitions/builtin-roles.golden.json')),
     ),
     // The narrow role suggestion of an administrator row (issue 2620): the

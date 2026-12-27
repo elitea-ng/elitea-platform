@@ -124,7 +124,7 @@ async function callTool(
 function watchAnswers(page: Page, secret: string): () => Promise<void> {
   const bodies: Promise<string>[] = [];
   page.on('response', (response) => {
-    if (response.url().includes('/api/v2/admin/')) bodies.push(response.text().catch(() => ''));
+    if (response.url().includes('/api/v2/console/')) bodies.push(response.text().catch(() => ''));
   });
   return async () => {
     for (const body of await Promise.all(bodies)) {

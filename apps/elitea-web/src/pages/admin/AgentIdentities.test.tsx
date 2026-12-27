@@ -1,4 +1,4 @@
-/** Admin › Agent registry › Agent identities (ADR-0039, issue 4133). */
+/** Console › Agent registry › Agent identities (ADR-0039, issue 4133). */
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
@@ -25,9 +25,9 @@ import { renderAdminRoute } from './__tests__/testRouter';
 import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
 
 const G = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
-const LIST = '*/admin/agent_identities';
-const EXTERNAL = '*/admin/external_agent_identities';
-const CHOICES = '*/admin/agent_identities/choices';
+const LIST = '*/console/agent_identities';
+const EXTERNAL = '*/console/external_agent_identities';
+const CHOICES = '*/console/agent_identities/choices';
 
 /** The project, agent and version the create form chooses from. */
 function serveCreateChoices(): URLSearchParams[] {
@@ -88,7 +88,7 @@ describe('AdminAgentIdentities', () => {
 
   it('approves after a confirmation, and only then', async () => {
     serveList(LIST, [BINDING]);
-    const writes = recordWrites('*/admin/agent_identities/*');
+    const writes = recordWrites('*/console/agent_identities/*');
     renderAdminRoute(<AdminAgentIdentities />);
     await row();
     await userEvent.click(button('approve'));
@@ -112,7 +112,7 @@ describe('AdminAgentIdentities', () => {
 
   it('confirms a revocation with its consequences, sends nothing on Cancel, and shows a refusal', async () => {
     serveList(LIST, [{ ...BINDING, state: 'active' }]);
-    const writes = recordWrites('*/admin/agent_identities/*', { error: 'the binding is already revoked' }, 409);
+    const writes = recordWrites('*/console/agent_identities/*', { error: 'the binding is already revoked' }, 409);
     renderAdminRoute(<AdminAgentIdentities />);
     await row();
     await userEvent.click(button('revoke'));
@@ -144,7 +144,7 @@ describe('AdminAgentIdentities', () => {
 
   it('marks a changed definition and re-pins it after a confirmation', async () => {
     serveList(LIST, [{ ...BINDING, state: 'active', computed_definition_digest: 'cd'.repeat(32) }]);
-    const writes = recordWrites('*/admin/agent_identities/*');
+    const writes = recordWrites('*/console/agent_identities/*');
     renderAdminRoute(<AdminAgentIdentities />);
     await row();
     expect(screen.getByTestId(`agent-identities-definition-${BINDING_ID}`)).toHaveAttribute('data-changed', 'true');
@@ -256,7 +256,7 @@ describe('AdminAgentIdentities', () => {
       answer = resolve;
     });
     server.use(
-      http.post('*/admin/agent_identities/*', async () => {
+      http.post('*/console/agent_identities/*', async () => {
         await held;
         return HttpResponse.json({ error: 'the binding changed' }, { status: 409 });
       }),

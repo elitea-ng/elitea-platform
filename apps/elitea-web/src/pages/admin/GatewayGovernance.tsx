@@ -1,5 +1,5 @@
 /**
- * Admin › Model limits and rules — the authoring surface for `gateway.governance_config`
+ * Console › Model limits and rules — the authoring surface for `gateway.governance_config`
  * (issue #218).
  *
  * ## Why this page exists

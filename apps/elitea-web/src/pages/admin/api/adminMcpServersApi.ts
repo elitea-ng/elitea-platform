@@ -46,11 +46,12 @@ import {
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { getListToolkitsQueryKey } from '@/shared/api/generated/toolkits/toolkits';
 import { unwrapBody } from '@/shared/api/unwrap';
+import { CONSOLE_MODE } from '@/shared/config/consoleBase';
 
 /** The catalogue is platform-wide; there is no project-scoped view of it. */
-const ADMIN_MODE = 'administration';
+const ADMIN_MODE = CONSOLE_MODE;
 
-const CATALOGUE_URL = `/admin/mcp_prebuilt_servers/${ADMIN_MODE}`;
+const CATALOGUE_URL = `/console/mcp_prebuilt_servers/${ADMIN_MODE}`;
 
 function serverUrl(key: string): string {
   return `${CATALOGUE_URL}/${encodeURIComponent(key)}`;

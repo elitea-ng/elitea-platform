@@ -3,6 +3,7 @@
  * server's `via` values, and the word for each.
  */
 import { t } from '@/shared/i18n';
+import { CONSOLE_BASE_PATH } from '@/shared/config/consoleBase';
 
 /** `any_agent` is a filter only; a row holds `mcp` or `assistant`. */
 export const AUDIT_VIA_FILTERS = ['any_agent', 'mcp', 'assistant'] as const;
@@ -18,7 +19,7 @@ export function isAuditViaFilter(value: string): value is AuditViaFilter {
  * tests mount no router. The page opens for the plan's own person only.
  */
 export function agentPlanHref(planId: string): string {
-  return `/console/plans/${encodeURIComponent(planId)}`;
+  return `${CONSOLE_BASE_PATH}/plans/${encodeURIComponent(planId)}`;
 }
 
 /** The word for a `via` value; one this page does not know shows as sent. */

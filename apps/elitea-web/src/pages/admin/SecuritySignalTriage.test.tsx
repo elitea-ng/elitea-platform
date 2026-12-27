@@ -55,8 +55,8 @@ function serveTriage(status = 200): Call[] {
     return status === 200 ? HttpResponse.json(REVIEW) : HttpResponse.json({ error: 'suspending an agent also needs the safety.suspend permission' }, { status });
   };
   server.use(
-    http.put('*/admin/security_signals/:id/review', answer),
-    http.post('*/admin/security_signals/:id/actions/:action', answer),
+    http.put('*/console/security_signals/:id/review', answer),
+    http.post('*/console/security_signals/:id/actions/:action', answer),
   );
   return calls;
 }

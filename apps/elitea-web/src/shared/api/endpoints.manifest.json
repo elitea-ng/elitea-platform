@@ -2524,7 +2524,7 @@
       ]
     },
     {
-      "$comment": "Admin > Budgets and Settings > Usage (gap G4/G13). HANDWRITTEN, YET NAMING AN operationId, the shape credentials.checkStoredConfigurationConnection documents: `source` says how the APP calls the route, `operationId` says which api/openapi/v2.yaml operation describes it. v2.yaml describes all eight and orval generates a hook for each, but the app calls them through src/pages/admin/api/adminBudgetsApi.ts and src/pages/settings/api/projectUsageApi.ts, which shape the listing's `counts` map and keep the three-state nats_fail_mode a generated signature cannot express. Keep the id: elitea-main's TestSpecRouterConformance/manifest_reverse_check matches a manifest entry to the spec BY operationId, so a null id there reads as 'the spec does not describe this'.",
+      "$comment": "Console > Budgets and Settings > Usage (gap G4/G13). HANDWRITTEN, YET NAMING AN operationId, the shape credentials.checkStoredConfigurationConnection documents: `source` says how the APP calls the route, `operationId` says which api/openapi/v2.yaml operation describes it. v2.yaml describes all eight and orval generates a hook for each, but the app calls them through src/pages/admin/api/adminBudgetsApi.ts and src/pages/settings/api/projectUsageApi.ts, which shape the listing's `counts` map and keep the three-state nats_fail_mode a generated signature cannot express. Keep the id: elitea-main's TestSpecRouterConformance/manifest_reverse_check matches a manifest entry to the spec BY operationId, so a null id there reads as 'the spec does not describe this'.",
       "id": "budgets.listProjectBudgets",
       "method": "GET",
       "path": "/elitea_core/project_budgets/console",

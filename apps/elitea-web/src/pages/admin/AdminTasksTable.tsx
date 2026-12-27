@@ -1,5 +1,5 @@
 /**
- * The Admin › Tasks table.
+ * The Console › Tasks table.
  *
  * Column set from the reference (`admin_ui`'s `TasksTable.jsx:28-53`): Task,
  * Task ID, User, Started, Status, actions — plus Kind and Finished, which the

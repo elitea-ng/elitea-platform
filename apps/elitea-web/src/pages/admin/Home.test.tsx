@@ -1,5 +1,5 @@
 /**
- * Admin › Home (ADR-0059 decision 6; R3.3a, issue 2533) through the REAL
+ * Console › Home (ADR-0059 decision 6; R3.3a, issue 2533) through the REAL
  * admin router, from each built-in role's capability document: the golden
  * files the server's own tests write
  * (`services/elitea-main/internal/api/v2/adminaccess/testdata/console`).
@@ -55,7 +55,7 @@ function emptyDocument(): ReturnType<typeof golden> {
 }
 
 function serveDocument(document: ConsoleDocument): void {
-  server.use(http.get('*/admin/console', () => HttpResponse.json(document)));
+  server.use(http.get('*/console/capabilities', () => HttpResponse.json(document)));
 }
 
 /**
@@ -86,10 +86,10 @@ function mountAdmin(path: string): ReturnType<typeof createAdminRouter> {
 /** The queue reads, each with a total of its own so a mixed-up count shows. */
 function serveQueues(): void {
   server.use(
-    http.get('*/admin/moderation_statuses/administration', () => HttpResponse.json({ rows: [], total: 5 })),
-    http.get('*/admin/connector_requests', () => HttpResponse.json({ rows: [], total: 2 })),
-    http.get('*/admin/security_signals/aggregates', () => HttpResponse.json({ open_high_severity: 6 })),
-    http.get('*/admin/delegation_review', () =>
+    http.get('*/console/moderation_statuses/console', () => HttpResponse.json({ rows: [], total: 5 })),
+    http.get('*/console/connector_requests', () => HttpResponse.json({ rows: [], total: 2 })),
+    http.get('*/console/security_signals/aggregates', () => HttpResponse.json({ open_high_severity: 6 })),
+    http.get('*/console/delegation_review', () =>
       HttpResponse.json({
         pending: 3,
         legacy: 0,
@@ -182,7 +182,7 @@ afterEach(async () => {
   }
 });
 
-describe('Admin › Home', () => {
+describe('Console › Home', () => {
   for (const [role, queues] of Object.entries(QUEUES_AT_WRITE)) {
     it(
       `shows the ${role} persona a card per work view of its document, and the queues it decides`,
@@ -266,7 +266,7 @@ describe('Admin › Home', () => {
   }, testTimeout(30_000));
 
   it('says a count could not be read rather than showing zero', async () => {
-    server.use(http.get('*/admin/connector_requests', () => HttpResponse.json({ error: 'boom' }, { status: 500 })));
+    server.use(http.get('*/console/connector_requests', () => HttpResponse.json({ error: 'boom' }, { status: 500 })));
     serveDocument(golden('super_admin'));
     mountAdmin('/');
     expect(await screen.findByText('Could not be read', undefined, { timeout: 10_000 })).toBeInTheDocument();
@@ -387,7 +387,7 @@ describe('Admin › Home', () => {
     expect(screen.queryByTestId('admin-nav')).not.toBeInTheDocument();
     expect(screen.queryByTestId('admin-home')).not.toBeInTheDocument();
     // No administrator: the page reads no listing that names one.
-    expect(requests.filter((path) => path.includes('/admin/access/'))).toEqual([]);
+    expect(requests.filter((path) => path.includes('/console/access/'))).toEqual([]);
     server.events.removeAllListeners();
   }, testTimeout(30_000));
 

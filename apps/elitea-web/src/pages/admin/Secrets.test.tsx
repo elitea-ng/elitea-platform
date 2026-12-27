@@ -64,26 +64,26 @@ function useSecretHandlers(
   options: { listStatus?: number; listBody?: Record<string, string> } = {},
 ): void {
   server.use(
-    http.get('*/secrets/secrets/administration', ({ request }) => {
+    http.get('*/secrets/secrets/console', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       if (options.listStatus !== undefined) {
         return HttpResponse.json(options.listBody, { status: options.listStatus });
       }
       return HttpResponse.json(LISTING);
     }),
-    http.get('*/secrets/secret/administration/*', ({ request }) => {
+    http.get('*/secrets/secret/console/*', ({ request }) => {
       recorded.push({ method: 'GET_ONE', url: request.url, body: null });
       return HttpResponse.json({ secret: REVEALED });
     }),
-    http.post('*/secrets/secret/administration/*', async ({ request }) => {
+    http.post('*/secrets/secret/console/*', async ({ request }) => {
       recorded.push({ method: 'POST', url: request.url, body: await request.json() });
       return HttpResponse.json({ message: 'Project secret was saved' });
     }),
-    http.put('*/secrets/secret/administration/*', async ({ request }) => {
+    http.put('*/secrets/secret/console/*', async ({ request }) => {
       recorded.push({ method: 'PUT', url: request.url, body: await request.json() });
       return HttpResponse.json({ message: 'Project secret was updated' });
     }),
-    http.delete('*/secrets/secret/administration/*', ({ request }) => {
+    http.delete('*/secrets/secret/console/*', ({ request }) => {
       recorded.push({ method: 'DELETE', url: request.url, body: null });
       return new HttpResponse(null, { status: 204 });
     }),
@@ -118,7 +118,7 @@ async function findUserSecretRow(): Promise<HTMLElement> {
   return row;
 }
 
-describe('Admin › Secrets', () => {
+describe('Console › Secrets', () => {
   it('splits the vault into User and Internal tabs by NAME and lists only user secrets first', async () => {
     renderAdminRoute(<AdminSecrets />);
 
@@ -287,7 +287,7 @@ describe('Admin › Secrets', () => {
   it('renders the server’s refusal in the dialog when a create is rejected', async () => {
     const user = userEvent.setup();
     server.use(
-      http.post('*/secrets/secret/administration/*', async ({ request }) => {
+      http.post('*/secrets/secret/console/*', async ({ request }) => {
         recorded.push({ method: 'POST', url: request.url, body: await request.json() });
         return HttpResponse.json({ message: 'Secret "new_marker" already exists' }, { status: 400 });
       }),
@@ -322,7 +322,7 @@ describe('Admin › Secrets', () => {
 
 // Read-only mode (R3.4b, issue 2613): at the read level of `secrets` every
 // write is disabled, and the reveal, a read, still works.
-describe('Admin › Secrets - view only', () => {
+describe('Console › Secrets - view only', () => {
   it('disables create, edit and delete at the read level and keeps the listing', async () => {
     serveConsoleLevel('read', 'secrets');
     renderAdminRoute(<AdminSecrets />);
@@ -337,18 +337,18 @@ describe('Admin › Secrets - view only', () => {
   });
 });
 
-describe('Admin › Secrets, for a caller who reads only the settings of the page', () => {
+describe('Console › Secrets, for a caller who reads only the settings of the page', () => {
   it('shows the settings and asks for no secrets', async () => {
     serveConsoleLevel('read', 'access');
     server.use(
-      http.get('*/admin/plugin_config_schemas/administration', () =>
+      http.get('*/console/plugin_config_schemas/console', () =>
         HttpResponse.json({
           sections: [
             { id: 'default_secrets', title: 'Default secrets', fields: [{ key: 'names', type: 'string', title: 'Names', default: '' }] },
           ],
         }),
       ),
-      http.get('*/admin/plugin_config_values/administration/:section', () => HttpResponse.json({ values: {} })),
+      http.get('*/console/plugin_config_values/console/:section', () => HttpResponse.json({ values: {} })),
     );
     renderAdminRoute(<AdminSecrets />);
     expect(await screen.findByRole('heading', { name: 'Platform secrets' })).toBeInTheDocument();

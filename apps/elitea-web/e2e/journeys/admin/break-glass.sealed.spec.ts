@@ -239,7 +239,7 @@ test('End now in the console ends a sealed session: the person is signed out, an
 
   await test.step('End now ends the session: 200, the notice, the cookie dropped', async () => {
     const ended = page.waitForResponse(
-      (res) => /\/api\/v2\/admin\/access\/elevations\/[^/]+\/end$/.test(new URL(res.url()).pathname) &&
+      (res) => /\/api\/v2\/console\/access\/elevations\/[^/]+\/end$/.test(new URL(res.url()).pathname) &&
         res.request().method() === 'POST',
     );
     await page.getByTestId('break-glass-banner-end').click();

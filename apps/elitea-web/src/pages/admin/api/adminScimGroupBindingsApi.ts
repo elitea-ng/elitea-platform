@@ -41,11 +41,12 @@ import { reasonFields, reasonHeaders, type AdminReason } from "../adminDangerous
 
 import { keepWhilePaging } from "./keepWhilePaging";
 import { hasId, type ProjectId } from '@elitea/client-core/ids';
+import { CONSOLE_MODE } from '@/shared/config/consoleBase';
 
 /** A binding is a deployment fact; there is no project-scoped view of it. */
-const ADMIN_MODE = "administration";
+const ADMIN_MODE = CONSOLE_MODE;
 
-const BINDINGS_URL = `/admin/scim_group_bindings/${ADMIN_MODE}`;
+const BINDINGS_URL = `/console/scim_group_bindings/${ADMIN_MODE}`;
 
 function bindingUrl(id: string): string {
   return `${BINDINGS_URL}/${encodeURIComponent(id)}`;

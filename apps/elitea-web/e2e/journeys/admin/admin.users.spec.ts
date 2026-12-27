@@ -11,7 +11,7 @@
  * `sessionStorage` under `el.admin.rolePermissions`, and a `user_email`
  * fallback of `'admin@example.com'`. The two journeys here were narrowed to
  * match: J27 asserted the injected `window.admin_ui_config` and that the words
- * "Elitea Admin" appeared; J28 asserted that a roles matrix rendered. Their
+ * "Elitea Console" appeared; J28 asserted that a roles matrix rendered. Their
  * headers said, in as many words, "do NOT add persistence or
  * permission-semantics assertions here until a real admin backend exists —
  * they would be asserting the placeholder."
@@ -248,7 +248,7 @@ adminTest('J28: suspending a user is written to the database and survives a relo
   // permission, so this same click produced a 403 while the page still listed
   // users perfectly — a stack that looks working and is not.
   const [suspendResponse] = await Promise.all([
-    page.waitForResponse((r) => r.url().includes('/admin/user_suspend/administration/') && r.request().method() === 'PUT'),
+    page.waitForResponse((r) => r.url().includes('/console/user_suspend/console/') && r.request().method() === 'PUT'),
     // Suspending is a dangerous action, confirmed with a reason and the
     // account's email (ADR-0059 R3.8b); unsuspending below is not.
     suspend.click().then(() => confirmDangerousAction(page, subject)),
@@ -277,7 +277,7 @@ adminTest('J28: suspending a user is written to the database and survives a relo
 
   // Restore, so this journey leaves the stack as it found it and can be re-run.
   const [unsuspendResponse] = await Promise.all([
-    page.waitForResponse((r) => r.url().includes('/admin/user_suspend/administration/') && r.request().method() === 'PUT'),
+    page.waitForResponse((r) => r.url().includes('/console/user_suspend/console/') && r.request().method() === 'PUT'),
     afterReload.getByRole('button', { name: 'Unsuspend user' }).click(),
   ]);
   expect(unsuspendResponse.status()).toBe(200);
@@ -412,7 +412,7 @@ adminTest.describe('member persona', () => {
 /*
  * ── J39: the cross-project bulk membership invite (issue 247) ────────────────
  *
- * The legacy runtime served this as two admin console pages,
+ * The legacy runtime served this as two console pages,
  * `invites_bulkusers` and `invites_bulkprojects`. This platform had no path at
  * all: membership was one address at a time. The route the dialog posts to
  * answers **200 even when pairs fail**, so the only thing that separates "forty

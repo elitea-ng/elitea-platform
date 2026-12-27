@@ -1,5 +1,5 @@
 /**
- * Admin › one plan an agent made (ADR-0064 section 5, issue 3821), at
+ * Console › one plan an agent made (ADR-0064 section 5, issue 3821), at
  * `/plans/$planId`: the link an agent gives its person.
  *
  * Opening the page reads the plan and does nothing else. The person reads what

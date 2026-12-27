@@ -66,11 +66,11 @@ let listBody: () => Response = () => HttpResponse.json({ rows: ROUTINES, total: 
 
 function useRoutineHandlers(): void {
   server.use(
-    http.get('*/admin/platform_routines/administration', ({ request }) => {
+    http.get('*/console/platform_routines/console', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return listBody();
     }),
-    http.put('*/admin/platform_routines/administration/:id', async ({ request }) => {
+    http.put('*/console/platform_routines/console/:id', async ({ request }) => {
       recorded.push({ method: 'PUT', url: request.url, body: await request.json() });
       return HttpResponse.json(ROUTINES[0]);
     }),
@@ -209,7 +209,7 @@ describe('AdminSchedulesTasks - the write', () => {
     await user.click(screen.getByRole('switch', { name: 'Schedule enabled: index.schedule.scan.v1' }));
 
     await waitFor(() => expect(writes()).toHaveLength(1));
-    expect(writes()[0]!.url).toMatch(/\/admin\/platform_routines\/administration\/index\.schedule\.scan\.v1$/);
+    expect(writes()[0]!.url).toMatch(/\/admin\/platform_routines\/console\/index\.schedule\.scan\.v1$/);
     expect(writes()[0]!.body).toEqual({ enabled: false });
   });
 
@@ -293,7 +293,7 @@ describe('AdminSchedulesTasks - the write', () => {
   it("shows the server's own reason when a schedule is rejected", async () => {
     const user = userEvent.setup();
     server.use(
-      http.put('*/admin/platform_routines/administration/:id', async ({ request }) => {
+      http.put('*/console/platform_routines/console/:id', async ({ request }) => {
         recorded.push({ method: 'PUT', url: request.url, body: await request.json() });
         return HttpResponse.json(
           { error: 'schedule fires more often than this routine allows: at least 1m0s between runs' },

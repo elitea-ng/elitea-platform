@@ -1,5 +1,5 @@
 /**
- * Admin › Branding — the asset uploaders (ADR-0024 WP4).
+ * Console › Branding — the asset uploaders (ADR-0024 WP4).
  *
  * Each control uploads ONE file to `POST /console/branding/assets/{kind}` and
  * writes the path the server answered into the draft; nothing is stored

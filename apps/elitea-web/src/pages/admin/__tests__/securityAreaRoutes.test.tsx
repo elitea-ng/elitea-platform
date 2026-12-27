@@ -27,7 +27,7 @@ const GOLDEN = join(process.cwd(), '../../services/elitea-main/internal/api/v2/a
 
 function serveRole(role: string): void {
   const document = JSON.parse(readFileSync(join(GOLDEN, `${role}.golden.json`), 'utf8')) as Record<string, unknown>;
-  server.use(http.get('*/admin/console', () => HttpResponse.json(document)));
+  server.use(http.get('*/console/capabilities', () => HttpResponse.json(document)));
 }
 
 function mountAdmin(path: string): void {

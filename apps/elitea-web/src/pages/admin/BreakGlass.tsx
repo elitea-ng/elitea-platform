@@ -1,5 +1,5 @@
 /**
- * Admin › Security › Break-glass (ADR-0059 decision 5, "Path 1"; decision 6,
+ * Console › Security › Break-glass (ADR-0059 decision 5, "Path 1"; decision 6,
  * "Break-glass on screen"; R3.10a, issue 2541).
  *
  * The pages:

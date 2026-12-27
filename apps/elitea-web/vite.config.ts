@@ -33,7 +33,7 @@ const resolvePath = (p: string): string => fileURLToPath(new URL(p, import.meta.
  * en.json itself never takes a whole-file rewrite:
  *  - `omitted`: groups of texts the target never shows are left out, and the
  *    build fails when one of its modules names such a group
- *    (`src/shared/i18n/targetCatalogue.ts`). Only the admin console uses it.
+ *    (`src/shared/i18n/targetCatalogue.ts`). Only the console uses it.
  *  - sorted: the file keeps the order `scripts/i18n-backfill.mjs` preserves
  *    (new keys appended), which leaves later-added keys away from their
  *    dotted-prefix neighbours. Measured 2026-10-04, sorting alone took the
@@ -336,7 +336,7 @@ export function brandPlugin(): Plugin {
         res.end(content);
       });
     },
-    // The public copies (public/brand/, the admin console's assets/favicon.svg) are
+    // The public copies (public/brand/, the console's assets/favicon.svg) are
     // ELITEA's; a brand build overwrites them in the output.
     closeBundle() {
       if (built === undefined || outDir === '') return;

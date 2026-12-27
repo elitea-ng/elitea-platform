@@ -1,5 +1,5 @@
 /**
- * `Admin › Toolkits`, driven against the real generated-client mutator and MSW.
+ * `Console › Toolkits`, driven against the real generated-client mutator and MSW.
  *
  * Nothing is `vi.mock`'d: the point of most of these cases is the wire — the
  * envelope the client must unwrap, the body each write must send, and the
@@ -17,10 +17,10 @@ import { AdminToolkitTypes } from './ToolkitTypes';
 import { renderAdminRoute } from './__tests__/testRouter';
 import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
 
-const LIST_PATTERN = '*/admin/toolkit_types/administration';
-const TYPE_PATTERN = '*/admin/toolkit_types/administration/:type';
-const GRANT_PATTERN = '*/admin/toolkit_types/administration/:type/projects/:projectID';
-const BULK_PATTERN = '*/admin/toolkit_types/administration/bulk';
+const LIST_PATTERN = '*/console/toolkit_types/console';
+const TYPE_PATTERN = '*/console/toolkit_types/console/:type';
+const GRANT_PATTERN = '*/console/toolkit_types/console/:type/projects/:projectID';
+const BULK_PATTERN = '*/console/toolkit_types/console/bulk';
 
 interface RecordedWrite {
   readonly method: string;

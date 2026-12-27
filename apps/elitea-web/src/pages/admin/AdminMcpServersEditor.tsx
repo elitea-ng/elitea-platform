@@ -1,5 +1,5 @@
 /**
- * Admin › Configuration › MCP Servers — the pre-built MCP catalogue editor.
+ * Console › Configuration › MCP Servers — the pre-built MCP catalogue editor.
  *
  * This is the section that used to render only a refusal. The refusal was
  * accurate about the plugin-config VALUE endpoints, which still cannot serve

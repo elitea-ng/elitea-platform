@@ -38,7 +38,7 @@
  * Same rule as `routes.visual.spec.ts`: a landmark that also renders during load
  * pins a loading state as the reference and then matches forever (#159, #174).
  * Every landmark below was MEASURED with a stall experiment — `page.route` the
- * page's own `**\/api\/v2\/admin\/**` (or `**\/elitea_core\/admin\/**`) calls
+ * page's own `**\/api\/v2\/console\/**` (or `**\/elitea_core\/console\/**`) calls
  * into a five-minute stall, load the route, and check whether the locator still
  * becomes visible. Results are recorded per entry.
  *
@@ -169,7 +169,7 @@ const ADMIN_SCREENSHOT_STYLE = fileURLToPath(new URL('./admin-screenshot.css', i
 async function adminShellSettled(page: Page, navLabel = 'Home'): Promise<void> {
   await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 20_000 });
   // The link by its exact name, then its visible label: "Audit" is also a part of other labels.
-  const link = page.getByRole('navigation', { name: 'Admin navigation' }).getByRole('link', { name: navLabel, exact: true });
+  const link = page.getByRole('navigation', { name: 'Console navigation' }).getByRole('link', { name: navLabel, exact: true });
   await expect(link.getByText(navLabel, { exact: true })).toBeVisible({ timeout: 20_000 });
 }
 
@@ -978,7 +978,7 @@ test('@visual admin-agent-plan-slot', async ({ page }) => {
   // @covers /console/plans/$planId/slots/$step
   const path = `plans/${AGENT_PLAN_SLOT_EXAMPLE.plan_id}/slots/${String(AGENT_PLAN_SLOT_EXAMPLE.slot.step)}`;
   await page.route(
-    (url) => url.pathname.endsWith(`/api/v2/admin/${path}`),
+    (url) => url.pathname.endsWith(`/api/v2/console/${path}`),
     (route) => route.fulfill({ json: AGENT_PLAN_SLOT_EXAMPLE }),
   );
   await page.goto(BASE_URL + `/console/${path}`, { waitUntil: 'domcontentloaded' });
@@ -1083,7 +1083,7 @@ async function serveSecuritySignalList(page: Page): Promise<void> {
     (route) => route.fulfill({ json: SECURITY_SIGNAL_LIST_EXAMPLE }),
   );
   await page.route(
-    (url) => /\/api\/v2\/admin\/security_signals\/[0-9a-f-]{36}$/.test(url.pathname),
+    (url) => /\/api\/v2\/console\/security_signals\/[0-9a-f-]{36}$/.test(url.pathname),
     (route) => route.fulfill({ json: SECURITY_SIGNAL_DETAIL_EXAMPLE }),
   );
 }
@@ -1163,7 +1163,7 @@ for (const scheme of ['dark', 'light'] as const) {
       (route) => route.fulfill({ json: SECURITY_SIGNAL_LIST_EXAMPLE }),
     );
     await page.route(
-      (url) => /\/api\/v2\/admin\/security_signals\/[0-9a-f-]{36}$/.test(url.pathname),
+      (url) => /\/api\/v2\/console\/security_signals\/[0-9a-f-]{36}$/.test(url.pathname),
       (route) => route.fulfill({ json: EVIDENCE_SIGNAL }),
     );
     // Not a member of the signal's project: the central read, behind a reason.

@@ -5,7 +5,7 @@
  * Split from `./adminProjectsApi.ts`, which owns the listing and the three
  * writes that came with the original port of this page. The split is not
  * arbitrary: these two are the only writes on the page that do NOT belong to
- * the `/admin/...` family. Creation and deletion belong to the projects handler
+ * the `/console/...` family. Creation and deletion belong to the projects handler
  * (`services/elitea-main/internal/api/v2/projects/create.go`), which drives
  * `internal/application/projectprovisioning` — ordered steps forward, and the
  * same steps compensated in reverse when one fails.
@@ -129,7 +129,7 @@ export function failedProvisioningSteps(failure: ProvisioningFailure): Provision
 /**
  * `POST /projects/project/console` — provision a project.
  *
- * NOT `/admin/...`: creation lives on the projects handler, gated on
+ * NOT `/console/...`: creation lives on the projects handler, gated on
  * `projects.projects.project.create`, and answers only on the `administration`
  * mode (any other mode is a 404 there, as it is in the legacy runtime).
  *

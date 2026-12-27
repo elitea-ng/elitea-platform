@@ -78,18 +78,18 @@ let recorded: RecordedRequest[] = [];
 
 function useCatalogueHandlers(options: { saveStatus?: number; saveBody?: Record<string, string> } = {}): void {
   server.use(
-    http.get('*/admin/mcp_prebuilt_servers/administration', ({ request }) => {
+    http.get('*/console/mcp_prebuilt_servers/console', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return HttpResponse.json({ servers: CATALOGUE, total: CATALOGUE.length });
     }),
-    http.put('*/admin/mcp_prebuilt_servers/administration/*', async ({ request }) => {
+    http.put('*/console/mcp_prebuilt_servers/console/*', async ({ request }) => {
       recorded.push({ method: 'PUT', url: request.url, body: await request.json() });
       if (options.saveStatus !== undefined) {
         return HttpResponse.json(options.saveBody, { status: options.saveStatus });
       }
       return HttpResponse.json({ key: 'github_copilot', display_name: 'GitHub Copilot' });
     }),
-    http.delete('*/admin/mcp_prebuilt_servers/administration/*', ({ request }) => {
+    http.delete('*/console/mcp_prebuilt_servers/console/*', ({ request }) => {
       recorded.push({ method: 'DELETE', url: request.url, body: null });
       return HttpResponse.json({ deleted: 'github_copilot' });
     }),
@@ -127,7 +127,7 @@ async function openEditFor(name: string): Promise<void> {
   await user.click(within(row).getByRole('button', { name: /^Edit:/ }));
 }
 
-describe('Admin › MCP Servers catalogue', () => {
+describe('Console › MCP Servers catalogue', () => {
   it('lists catalogued servers with their key, and marks a withdrawn one', async () => {
     renderAdminRoute(<AdminMcpServersEditor />);
 
@@ -372,7 +372,7 @@ describe('Admin › MCP Servers catalogue', () => {
       expect(writes()).toHaveLength(1);
     });
     expect(writes()[0]?.method).toBe('DELETE');
-    expect(writes()[0]?.url).toContain('/administration/github_copilot');
+    expect(writes()[0]?.url).toContain('/console/github_copilot');
   });
 
   it('invalidates every project toolkit catalogue after a delete', async () => {
@@ -395,7 +395,7 @@ describe('Admin › MCP Servers catalogue', () => {
 
   it('shows an empty catalogue as a statement, not as a blank pane', async () => {
     server.use(
-      http.get('*/admin/mcp_prebuilt_servers/administration', () => HttpResponse.json({ servers: [], total: 0 })),
+      http.get('*/console/mcp_prebuilt_servers/console', () => HttpResponse.json({ servers: [], total: 0 })),
     );
     renderAdminRoute(<AdminMcpServersEditor />);
 
@@ -458,7 +458,7 @@ describe('validateTokenUrl', () => {
 
 // Read-only mode (R3.4b, issue 2613): the prebuilt MCP servers are the
 // Toolkits item. At its read level Add, Edit and Remove are disabled.
-describe('Admin › MCP Servers catalogue - view only', () => {
+describe('Console › MCP Servers catalogue - view only', () => {
   it('disables the catalogue writes at the read level and keeps the listing', async () => {
     serveConsoleLevel('read', 'toolkits');
     renderAdminRoute(<AdminMcpServersEditor />);

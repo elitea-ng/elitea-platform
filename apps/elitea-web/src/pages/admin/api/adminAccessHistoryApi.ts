@@ -1,5 +1,5 @@
 /**
- * The reads of Admin › Security › Access history (ADR-0059 decision 8; R3.17,
+ * The reads of Console › Security › Access history (ADR-0059 decision 8; R3.17,
  * issue 2621). Both operations come from orval:
  *
  *  - `listAdministrationRoleHistory`: role changes, elevations and central

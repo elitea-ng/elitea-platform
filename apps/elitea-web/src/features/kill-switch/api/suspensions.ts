@@ -2,7 +2,7 @@
  * The kill switch (ADR-0041 decision 1): the wire shape of a suspension, the
  * server's refusal words, and the project surface's hooks.
  *
- * The admin console reads the same shape over the admin routes
+ * The console reads the same shape over the admin routes
  * (`pages/admin/api/adminKillSwitchApi.ts`); the project surface here serves
  * the agent page's Stop agent action. Both peel the `{data,status,headers}`
  * envelope with `unwrapBody`: `eliteaFetch` returns the envelope, not the

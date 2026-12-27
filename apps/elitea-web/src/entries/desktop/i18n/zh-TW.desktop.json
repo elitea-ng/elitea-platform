@@ -1264,7 +1264,7 @@
   "desktop.computerUse.openSettings": "開啟「系統設定」",
   "desktop.computerUse.pageTitle": "電腦操作",
   "desktop.computerUse.permissions": "權限",
-  "desktop.computerUse.policyOff": "您的組織不允許使用電腦操作。管理員可在「管理 › 平台 › 用戶端應用程式 › 設定」中開啟。",
+  "desktop.computerUse.policyOff": "您的組織不允許使用電腦操作。管理員可在「主控台 › 平台 › 用戶端應用程式 › 設定」中開啟。",
   "desktop.computerUse.readOnly": "在此工作階段中，代理可以查看您的應用程式，但無法使用：{{product}} 在此無法監看您的鍵盤與指標，因此在您使用電腦時無法暫停。請登入 X11 工作階段以允許代理操作。",
   "desktop.computerUse.rememberedEmpty": "沒有一律允許的應用程式。代理每次都會詢問。",
   "desktop.computerUse.rememberedTitle": "一律允許的應用程式",

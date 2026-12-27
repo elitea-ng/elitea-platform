@@ -1,9 +1,9 @@
 /**
- * Admin › Configuration › LLM Proxy — the Usage report.
+ * Console › Configuration › LLM Proxy — the Usage report.
  *
  * ## The screen this restores
  *
- * LiteLLM's admin UI had a Usage page — spend over time, a per-model table,
+ * LiteLLM's console had a Usage page — spend over time, a per-model table,
  * per-key and per-team breakdowns, token and request counts — and ADR-0015
  * removed LiteLLM without replacing it. Migration 0084's own header records what
  * that cost: the budget accumulator holds money per (scope, scope_id, period)

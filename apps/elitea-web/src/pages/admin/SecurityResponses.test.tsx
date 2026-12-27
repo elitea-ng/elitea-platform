@@ -100,7 +100,7 @@ describe('Throttle user in the signal drawer', () => {
   it('calls the throttle route with the reason, the duration and the ceiling', async () => {
     setActions([SIGNAL_ACTION.review, SIGNAL_ACTION.throttle]);
     const sent: Sent[] = [];
-    server.use(http.post('*/admin/security_signals/:id/actions/:action', recorder(sent, { ...getActOnSecuritySignalResponseMock(), signal_id: SIGNAL.signal_id })));
+    server.use(http.post('*/console/security_signals/:id/actions/:action', recorder(sent, { ...getActOnSecuritySignalResponseMock(), signal_id: SIGNAL.signal_id })));
     renderAdminRoute(<SecuritySignalTriage detail={SIGNAL} />);
     const button = await screen.findByTestId('security-signal-action-throttle-user');
     await waitFor(() => expect(button).toBeEnabled());
@@ -126,8 +126,8 @@ describe('a rule’s response bindings', () => {
   it('binds a response by sending the rule update with every other value as stored', async () => {
     const sent: Sent[] = [];
     server.use(
-      http.get('*/admin/security_signal_rules', () => HttpResponse.json({ rules: [TUNED] })),
-      http.put('*/admin/security_signal_rules/:ruleId', recorder(sent, TUNED)),
+      http.get('*/console/security_signal_rules', () => HttpResponse.json({ rules: [TUNED] })),
+      http.put('*/console/security_signal_rules/:ruleId', recorder(sent, TUNED)),
     );
     await mountAdmin('/security/signals/rules', 0, 'security-rules');
     fireEvent.click(await screen.findByTestId(`security-rule-row-${TUNED.rule_id}`, undefined, { timeout: 15_000 }));
@@ -159,11 +159,11 @@ describe('a rule’s response bindings after a save', () => {
     let rule: SecuritySignalRule = TUNED;
     let reads = 0;
     server.use(
-      http.get('*/admin/security_signal_rules', () => {
+      http.get('*/console/security_signal_rules', () => {
         reads += 1;
         return HttpResponse.json({ rules: [rule] });
       }),
-      http.put('*/admin/security_signal_rules/:ruleId', async ({ request }) => {
+      http.put('*/console/security_signal_rules/:ruleId', async ({ request }) => {
         const body = (await request.json()) as { responses: SecuritySignalResponseBindings | null };
         rule = { ...TUNED, override: { ...TUNED.override!, responses: body.responses ?? {}, updated_at: '2026-12-14T09:00:00Z' } };
         return HttpResponse.json(rule);
@@ -196,8 +196,8 @@ describe('the Responses tab', () => {
   it('lists an active response and ends it now through the end route', async () => {
     const sent: Sent[] = [];
     server.use(
-      http.get('*/admin/security_signal_responses', () => HttpResponse.json({ responses: [ACTIVE] })),
-      http.post('*/admin/security_signal_responses/:end', recorder(sent, { ...ACTIVE, state: 'ended', ended_by: 'operator' })),
+      http.get('*/console/security_signal_responses', () => HttpResponse.json({ responses: [ACTIVE] })),
+      http.post('*/console/security_signal_responses/:end', recorder(sent, { ...ACTIVE, state: 'ended', ended_by: 'operator' })),
     );
     await mountAdmin('/security/signals/responses', 0, 'security-responses');
     const row = await screen.findByTestId(`security-response-row-${ACTIVE.id}`, undefined, { timeout: 15_000 });
@@ -210,7 +210,7 @@ describe('the Responses tab', () => {
 
   it('shows a caller without the review action no End now', async () => {
     setActions(['audit_trail_view']);
-    server.use(http.get('*/admin/security_signal_responses', () => HttpResponse.json({ responses: [ACTIVE] })));
+    server.use(http.get('*/console/security_signal_responses', () => HttpResponse.json({ responses: [ACTIVE] })));
     await mountAdmin('/security/signals/responses', 0, 'security-responses');
     await screen.findByTestId(`security-response-row-${ACTIVE.id}`, undefined, { timeout: 15_000 });
     await waitFor(() => expect(screen.queryByTestId(`security-response-end-${ACTIVE.id}`)).toBeNull());
@@ -218,7 +218,7 @@ describe('the Responses tab', () => {
 
   it('offers no Responses tab to a caller without the review action, whose list read would be refused', async () => {
     setActions(['audit_trail_view']);
-    server.use(http.get('*/admin/security_signal_rules', () => HttpResponse.json({ rules: [TUNED] })));
+    server.use(http.get('*/console/security_signal_rules', () => HttpResponse.json({ rules: [TUNED] })));
     await mountAdmin('/security/signals/rules', 0, 'security-rules');
     await screen.findByTestId('admin-security-signals-tab-rules', undefined, { timeout: 15_000 });
     await waitFor(() => expect(screen.queryByTestId('admin-security-signals-tab-responses')).toBeNull());
@@ -226,7 +226,7 @@ describe('the Responses tab', () => {
 
   it('offers the Responses tab to a caller with the review action', async () => {
     setActions([SIGNAL_ACTION.review]);
-    server.use(http.get('*/admin/security_signal_rules', () => HttpResponse.json({ rules: [TUNED] })));
+    server.use(http.get('*/console/security_signal_rules', () => HttpResponse.json({ rules: [TUNED] })));
     await mountAdmin('/security/signals/rules', 0, 'security-rules');
     await screen.findByTestId('security-rules-table', undefined, { timeout: 15_000 });
     await waitFor(() => expect(screen.getByTestId('admin-security-signals-tab-responses')).toBeInTheDocument());

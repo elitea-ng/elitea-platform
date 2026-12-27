@@ -1,5 +1,5 @@
 /**
- * Admin › Security signals › Overview (ADR-0058 decision 9, E5.3, issue
+ * Console › Security signals › Overview (ADR-0058 decision 9, E5.3, issue
  * 2405): the index tab of the Security signals item. How many signals, of
  * what kind and where (`GET /console/security_signals/aggregates`, the 24
  * hours before now), and what is wrong with the setup itself (the posture

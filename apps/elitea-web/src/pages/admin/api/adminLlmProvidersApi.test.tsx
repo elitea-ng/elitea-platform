@@ -46,7 +46,7 @@ afterEach(() => {
 function serveGrowingCredentialNames(): void {
   let names = ['platform-openai'];
   server.use(
-    http.get('*/admin/gateway/platform_models', () =>
+    http.get('*/console/gateway/platform_models', () =>
       HttpResponse.json({
         items: [],
         total: 0,
@@ -57,19 +57,19 @@ function serveGrowingCredentialNames(): void {
     ),
   );
   server.use(
-    http.post('*/admin/gateway/providers', () => {
+    http.post('*/console/gateway/providers', () => {
       names = ['platform-openai', 'platform-bedrock'];
       return HttpResponse.json({ id: '00000002-0000-4000-8001-000000000000' });
     }),
   );
   server.use(
-    http.put('*/admin/gateway/providers/00000002-0000-4000-8001-000000000000', () => {
+    http.put('*/console/gateway/providers/00000002-0000-4000-8001-000000000000', () => {
       names = ['platform-openai', 'platform-bedrock'];
       return HttpResponse.json({});
     }),
   );
   server.use(
-    http.delete('*/admin/gateway/providers/00000002-0000-4000-8001-000000000000', () => {
+    http.delete('*/console/gateway/providers/00000002-0000-4000-8001-000000000000', () => {
       names = ['platform-openai'];
       return HttpResponse.json({});
     }),

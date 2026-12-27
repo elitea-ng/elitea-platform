@@ -1,5 +1,5 @@
 /**
- * Admin › Tasks, through the COMPOSITION ROOT.
+ * Console › Tasks, through the COMPOSITION ROOT.
  *
  * Every test renders `<AdminTasks/>` — the component the router mounts — over a
  * real MSW server. `AdminTasksTable` renders whatever rows it is handed, so a

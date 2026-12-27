@@ -61,7 +61,7 @@ test('the platform administrator reaches Home and changes an Agent rules section
 
     await page.getByTestId('admin-home-view-link-agents').click();
     await clickNavItem(page, 'agent-policies');
-    await expect(page).toHaveURL(/\/admin\/app\/agent-policies/);
+    await expect(page).toHaveURL(/\/console\/app\/agent-policies/);
     // Credential review is a section of the "Publishing and instructions" tab of Agent rules
     // (#4201, #4788): its field, and its own Save, are scoped to it.
     await page.getByTestId('admin-agent-policies-tab-content').click();

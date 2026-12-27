@@ -1,5 +1,5 @@
 /**
- * Admin › Configuration › LLM Proxy — the runtime status panel.
+ * Console › Configuration › LLM Proxy — the runtime status panel.
  *
  * ## The question this panel answers
  *

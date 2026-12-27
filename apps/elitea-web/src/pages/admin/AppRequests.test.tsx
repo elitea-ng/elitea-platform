@@ -126,11 +126,11 @@ let decisionBody: () => Response = () => HttpResponse.json({ id: '00000501-0000-
 
 function useAppRequestHandlers(): void {
   server.use(
-    http.get('*/admin/moderation_statuses/administration', ({ request }) => {
+    http.get('*/console/moderation_statuses/console', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return listBody();
     }),
-    http.put('*/admin/moderation_status/administration', async ({ request }) => {
+    http.put('*/console/moderation_status/console', async ({ request }) => {
       recorded.push({ method: 'PUT', url: request.url, body: await request.json() });
       return decisionBody();
     }),

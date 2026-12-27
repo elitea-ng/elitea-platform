@@ -1,5 +1,5 @@
 /**
- * JRNY-038 — `Admin › Toolkits`: deciding which toolkit types this platform
+ * JRNY-038 — `Console › Toolkits`: deciding which toolkit types this platform
  * offers, and to which projects (shared migration 0114).
  *
  * ## What would be green without this

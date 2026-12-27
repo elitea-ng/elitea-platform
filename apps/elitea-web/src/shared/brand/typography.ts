@@ -7,7 +7,7 @@ import { typeScale, type EliteaTypographyVariant, type TypeScale } from './typeS
 
 /**
  * Typography (spec §4.2 tier 2; typography spec rev. 2). ONE type scale for
- * the app and the admin console: four sizes, eight variants.
+ * the app and the console: four sizes, eight variants.
  *
  * The ladder: `sizePx(step) = 2 * round(baseSize * scale ** step / 2)`,
  * then two guards (see `ladderPx`):

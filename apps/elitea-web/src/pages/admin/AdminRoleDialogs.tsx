@@ -1,5 +1,5 @@
 /**
- * The name dialog behind role create and rename on Admin › Roles (gap G9).
+ * The name dialog behind role create and rename on Console › Roles (gap G9).
  *
  * The page's matrix edits the CELLS of a table whose columns already exist.
  * These change the columns: `POST | PUT | DELETE /console/roles/{scope}/{mode}`.

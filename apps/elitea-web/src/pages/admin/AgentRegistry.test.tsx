@@ -1,5 +1,5 @@
 /**
- * Admin › Agent registry (ADR-0040 decision 1, #1497): the cross-project
+ * Console › Agent registry (ADR-0040 decision 1, #1497): the cross-project
  * table with its filters, and the CSV and JSON exports. The exports are
  * asserted by the query that reached the server and the file handed to the
  * browser, not by the buttons existing.
@@ -59,7 +59,7 @@ beforeEach(() => {
   });
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/agent_registry', ({ request }) => {
+    http.get('*/console/agent_registry', ({ request }) => {
       const query = new URL(request.url).searchParams;
       queries.push(query);
       if (query.get('format') === 'csv') {

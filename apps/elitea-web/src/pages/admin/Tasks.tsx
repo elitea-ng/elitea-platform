@@ -1,5 +1,5 @@
 /**
- * Admin › Tasks — what is running on this platform, and the stop button.
+ * Console › Tasks — what is running on this platform, and the stop button.
  *
  * Reference (read-only): `frontends/admin_ui/frontend/src/pages/
  * SchedulesTasksPage/TasksTab.jsx` + `TasksTable.jsx`. Its column set (Task,

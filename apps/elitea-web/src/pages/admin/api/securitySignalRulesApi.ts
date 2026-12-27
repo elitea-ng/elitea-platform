@@ -1,5 +1,5 @@
 /**
- * Data layer of Admin › Security signals › Rules (ADR-0058 decision 5,
+ * Data layer of Console › Security signals › Rules (ADR-0058 decision 5,
  * E5.13c, issue 2675). Every call goes through the GENERATED fetchers; this
  * module peels the transport envelope.
  *

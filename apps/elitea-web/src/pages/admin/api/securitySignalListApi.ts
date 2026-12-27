@@ -1,5 +1,5 @@
 /**
- * Data layer of Admin › Security signals › Signals (ADR-0058 decision 9,
+ * Data layer of Console › Security signals › Signals (ADR-0058 decision 9,
  * E5.4a, issue 2406): the filtered, paged list and one signal's detail.
  * Every call goes through the GENERATED fetchers.
  *

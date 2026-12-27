@@ -1,5 +1,5 @@
 /**
- * The table of Admin › Security signals › Rules (E5.13c, issue 2675): one
+ * The table of Console › Security signals › Rules (E5.13c, issue 2675): one
  * row per correlation rule, with the values in effect. A row opens the
  * rule's drawer (read-only for a caller who may not change rules). There is
  * no delete control: rules are defined in code and never deleted.

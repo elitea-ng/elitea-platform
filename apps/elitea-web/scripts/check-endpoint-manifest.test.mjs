@@ -489,11 +489,11 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
  * operation and a manifest entry.
  */
 /*
- * 215 -> 217 and 231 -> 233, when Admin › Tasks got the union read and the
+ * 215 -> 217 and 231 -> 233, when Console › Tasks got the union read and the
  * cancel (`listBackgroundJobs`, `cancelBackgroundJob`).
  *
  * BOTH NUMBERS MOVE BY TWO, the simple case again: both operations are
- * described in api/openapi/v2.yaml AND both are called from the Admin › Tasks
+ * described in api/openapi/v2.yaml AND both are called from the Console › Tasks
  * page that ships with them.
  */
 /*
@@ -758,7 +758,7 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // the web, desktop and mobile apps. Its manifest entries land with the
 // screens that call it.
 // 339 -> 340 (issue 1057): resetBrandingSettings, the server-side Reset of
-// Admin › Branding (DELETE of the section's rows). Admin routes are not in
+// Console › Branding (DELETE of the section's rows). Admin routes are not in
 // the manifest, so its count is unchanged.
 // 340 -> 341 (client contract 1.14, issue 1062): deleteConversationAttachment,
 // one uploaded file's delete for the native composers. No web code calls it
@@ -769,7 +769,7 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // yet (the web still PUTs the whole meta), so the manifest count is
 // unchanged.
 // 342 -> 344 (issue 1369): listPlatformRoutines and updatePlatformRoutine,
-// the routine registry behind Admin › Schedules. Admin routes are not in
+// the routine registry behind Console › Schedules. Admin routes are not in
 // the manifest, so its count is unchanged.
 // 344 -> 346 (client contract 1.23, issue 1239): startLocalChildTurn and
 // readLocalChildTurn, the cloud child turns of a desktop local turn. Only
@@ -833,7 +833,7 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // count is unchanged.
 // 406 -> 412 (issue 1493, ADR-0041): list/create/resumeExecutionSuspension
 // and list/create/resumeProjectExecutionSuspension, the kill switch of the
-// admin console and of the agent page.
+// console and of the agent page.
 // 412 -> 413 (issue 1490, ADR-0044 decision 2): listWorkerEgressHosts, the
 // admin view of the hosts runs reached, to seed a worker egress allowlist.
 // Admin routes are not in the manifest, so its count is unchanged.
@@ -877,7 +877,7 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // 460 -> 461 (issue 1498, ADR-0041 decision 3): createRunCapOverride, the
 // run cap override that the chat answer's CapOverrideAction calls.
 // 461 -> 462 (PR 1553, the account menu): administrationPermissionList, the
-// caller's own administration-mode permissions that gate "Admin portal".
+// caller's own administration-mode permissions that gate "Console".
 // 462 -> 463 (issue 1505, ADR-0039): rotateCredentialReference, the
 // secret rotation of an active credential reference (an admin route, not in
 // the manifest).
@@ -1112,7 +1112,7 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // run and turn reads, the notice and the consent. Evaluation: getAgentDefinitionDigest.
 // 715 -> 722 (milestone 11, contract 1.150, 2026-12-23): 7 operations of the pages of an agent's
 // administration plan: getAgentPlan, confirmAgentPlan, applyAgentPlan, discardAgentPlan (issue 3821),
-// getAgentPlanSlot, fillAgentPlanSlot and emptyAgentPlanSlot (issue 3824). The admin console's page
+// getAgentPlanSlot, fillAgentPlanSlot and emptyAgentPlanSlot (issue 3824). The console's page
 // reads and writes have no manifest entry, so MANIFEST_ENTRY_COUNT is unchanged.
 // 722 -> 724 (contract 1.151, 2026-12-23): checkSkillNames and checkToolkitImport, the reads behind
 // the import dialogs. No caller yet, so MANIFEST_ENTRY_COUNT is unchanged until the dialogs land.
@@ -1132,7 +1132,7 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // administration half of the project ones. The admin page keeps its hand-written client.
 // 754 -> 755 (issue 4130, 2026-12-25): analyzeMonitoredAgent, Analyze with AI on real traffic. The run dialog calls it.
 // 755 -> 757 (issue 4133, 2026-12-25): listGovernanceChoices and listCredentialGrantToolkits, the name pickers of the
-// identity, grant and mandate forms. The admin console calls them through its own hooks, so MANIFEST_ENTRY_COUNT is unchanged.
+// identity, grant and mandate forms. The console calls them through its own hooks, so MANIFEST_ENTRY_COUNT is unchanged.
 // 757 -> 760 (issue 4589, 2026-12-26): the project list of webhooks, the grant (make, withdraw, withdraw all,
 // settings read and write, candidates, renew) and the waiting runs of the Inbound webhooks page, less the six operations
 // of the old per-version trigger.
@@ -1145,7 +1145,7 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // toolkit_target_scope is turned on. The admin page calls it through its own hook (issue 4596).
 // 768 -> 769 (issue 4113, 2026-12-26): planTeamImportSetup, the read of the team import setup step
 // 769 -> 771 (issues 3836 and 3837, 2026-12-27): startAgentPlanApproval and completeAgentPlanApproval, the two
-// steps of the approval of a critical plan on its page. The admin console calls them through its own hooks, so
+// steps of the approval of a critical plan on its page. The console calls them through its own hooks, so
 // MANIFEST_ENTRY_COUNT is unchanged.
 // 771 -> 772 (epic 4671, contract 2.1, 2026-12-27): getClientSecuritySignal, the signal detail at an address that
 // names no console. Only the mobile app calls it, so MANIFEST_ENTRY_COUNT is unchanged.
@@ -1233,7 +1233,7 @@ const GENERATED_OPERATION_COUNT = 772;
 /*
  * 247 -> 249, and the two entries arrive for different reasons.
  *
- *   - `admin.bulkInviteMembers` is the new operation above, with the Admin >
+ *   - `admin.bulkInviteMembers` is the new operation above, with the Console >
  *     Users bulk-invite dialog calling it. Operation and caller ship together,
  *     so both numbers move by one.
  *   - `budgets.getProjectBudget` is NOT new to the contract. It has been
@@ -1408,7 +1408,7 @@ const GENERATED_OPERATION_COUNT = 772;
  * (features/chat-messages CapOverrideAction). Generated.
  *
  * 312 -> 314 (PR 1553, the account menu): auth.administrationPermissionList,
- * which gates the account menu's "Admin portal" link, and
+ * which gates the account menu's "Console" link, and
  * discovery.getClientDiscovery, whose server_version the version line shows.
  *
  * 314 -> 317 (issue 1437, ADR-0045 decision 6): getPushConfig,

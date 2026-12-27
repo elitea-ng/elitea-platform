@@ -1,6 +1,6 @@
 /**
- * Admin › Projects › Send to cloud (ADR-0034 decision 11): one project's
- * cloud executor switch over `/admin/project_cloud_executor/administration`.
+ * Console › Projects › Send to cloud (ADR-0034 decision 11): one project's
+ * cloud executor switch over `/console/project_cloud_executor/console`.
  *
  * What has to hold: the dialog shows the effective state and where it comes
  * from (the project's own choice or the default for projects); each choice
@@ -68,8 +68,8 @@ beforeEach(() => {
   });
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/project_cloud_executor/administration/:projectId', () => HttpResponse.json(state)),
-    http.put('*/admin/project_cloud_executor/administration/:projectId', async ({ request }) => {
+    http.get('*/console/project_cloud_executor/console/:projectId', () => HttpResponse.json(state)),
+    http.put('*/console/project_cloud_executor/console/:projectId', async ({ request }) => {
       const body = (await request.json()) as { enabled: boolean | null };
       writes.push(body);
       if (refuseWith) return HttpResponse.json({ error: 'refused' }, { status: refuseWith });

@@ -34,6 +34,8 @@ import { AdminRefusalLazy } from '@/pages/admin/AdminRefusalLazy';
 import { adminUiAccess, adminUiUserId } from '@/pages/admin/adminUiConfig';
 import { createAdminRouter } from '@/pages/admin/router';
 
+import { useConsoleTitle } from './useConsoleTitle';
+
 /**
  * The console has no theme control of its own: it follows the user's stored
  * preference, as the app does (`app/App.tsx`). The local copy (`el-mode`) is
@@ -53,6 +55,7 @@ function resolveGate(): 'router' | 'denied' | 'unauthenticated' | 'unavailable' 
 }
 
 export function AdminApp() {
+  useConsoleTitle();
   const [gate] = useState(resolveGate);
   const [router] = useState(() => (gate === 'router' ? createAdminRouter() : null));
   const [userId] = useState(adminUiUserId);

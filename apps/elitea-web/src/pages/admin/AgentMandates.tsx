@@ -1,5 +1,5 @@
 /**
- * Admin › Agent registry › Mandates (ADR-0039, issue 4133): who authorised an
+ * Console › Agent registry › Mandates (ADR-0039, issue 4133): who authorised an
  * unattended run, for which agent identity and operations, and until when. A
  * schedule or a trigger that is bound to a mandate runs with this authority.
  *

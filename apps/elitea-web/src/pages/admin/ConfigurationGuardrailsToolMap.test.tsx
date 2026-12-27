@@ -42,11 +42,11 @@ beforeEach(() => {
   puts = [];
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/plugin_config_schemas/administration', () => HttpResponse.json({ sections: SECTIONS })),
-    http.get('*/admin/plugin_config_values/administration/:section', () =>
+    http.get('*/console/plugin_config_schemas/console', () => HttpResponse.json({ sections: SECTIONS })),
+    http.get('*/console/plugin_config_values/console/:section', () =>
       HttpResponse.json({ values: stored }),
     ),
-    http.put('*/admin/plugin_config_values/administration/:section', async ({ request }) => {
+    http.put('*/console/plugin_config_values/console/:section', async ({ request }) => {
       const body = (await request.json()) as { values: Record<string, unknown> };
       puts.push(body);
       stored = { ...stored, ...body.values };

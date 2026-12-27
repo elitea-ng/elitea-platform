@@ -1,5 +1,5 @@
 /**
- * Admin › Branding — which layers contribute, and which one decides each
+ * Console › Branding — which layers contribute, and which one decides each
  * field (ADR-0024 WP4).
  *
  * The served pack is `product default ← mounted file ← database`, merged

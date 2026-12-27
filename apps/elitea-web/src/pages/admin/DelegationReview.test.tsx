@@ -1,5 +1,5 @@
 /**
- * Admin › Delegations awaiting review (ADR-0044 Amendment 1, A1.3; epic 2156
+ * Console › Delegations awaiting review (ADR-0044 Amendment 1, A1.3; epic 2156
  * story S6): the queue per project with the calling agents to open, what the
  * migration did and did not do, what the mode means during it, and the scan.
  */
@@ -45,8 +45,8 @@ beforeEach(() => {
   scans = 0;
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/delegation_review', () => HttpResponse.json(review)),
-    http.post('*/admin/delegation_review/scan', () => {
+    http.get('*/console/delegation_review', () => HttpResponse.json(review)),
+    http.post('*/console/delegation_review/scan', () => {
       scans += 1;
       review = { ...REVIEW, pending: 4, legacy: 3 };
       return HttpResponse.json({ projects: 1, scanned: 1, failed: 0, edges: 5, created: 1, notified: 2 });
@@ -104,7 +104,7 @@ describe('AdminDelegationReview', () => {
   });
 
   it('shows a failed read as an error, never as an empty queue', async () => {
-    server.use(http.get('*/admin/delegation_review', () => HttpResponse.json({ error: 'boom' }, { status: 500 })));
+    server.use(http.get('*/console/delegation_review', () => HttpResponse.json({ error: 'boom' }, { status: 500 })));
     renderAdminRoute(<AdminDelegationReview />);
     expect(await screen.findByText('Could not read the delegations awaiting review.')).toBeInTheDocument();
     expect(screen.queryByTestId('delegation-review-clear')).not.toBeInTheDocument();

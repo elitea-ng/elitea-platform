@@ -1264,7 +1264,7 @@
   "desktop.computerUse.openSettings": "Abrir Ajustes do Sistema",
   "desktop.computerUse.pageTitle": "Uso do computador",
   "desktop.computerUse.permissions": "Permissões",
-  "desktop.computerUse.policyOff": "Sua organização não permite o uso do computador. Um administrador o ativa em Admin › Plataforma › Aplicativos cliente › Configurações.",
+  "desktop.computerUse.policyOff": "Sua organização não permite o uso do computador. Um administrador o ativa em Console › Plataforma › Aplicativos cliente › Configurações.",
   "desktop.computerUse.readOnly": "Nesta sessão o agente pode ver seus apps, mas não usá-los: o {{product}} não consegue observar seu teclado e ponteiro aqui, então não poderia pausar quando você usa o computador. Entre em uma sessão X11 para deixá-lo agir.",
   "desktop.computerUse.rememberedEmpty": "Nenhum app está sempre permitido. O agente pergunta toda vez.",
   "desktop.computerUse.rememberedTitle": "Apps sempre permitidos",

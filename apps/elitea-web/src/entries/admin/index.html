@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Elitea AI Admin</title>
+    <title>Elitea AI Console</title>
     <!-- Both URLs below start with `/` so Vite resolves them against this
          entry's publicDir (vite.config.ts, admin mode) and emits them under
          base `/console/assets/…`, the ONE directory the Go adminui handler
@@ -23,7 +23,7 @@
       }
     </style>
     <!-- Brand pack, delivery channel C (spec §4.3) — the same blocking tag the
-         main index.html carries. Without it the admin console always rendered
+         main index.html carries. Without it the console always rendered
          the compiled default brand: `AppProviders` is shared, so the pack it
          resolves comes from this global, which nothing set here. The admin
          CSP's `script-src 'self'` admits this same-origin script. -->

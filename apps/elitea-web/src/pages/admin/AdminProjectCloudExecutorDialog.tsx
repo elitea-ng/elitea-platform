@@ -1,5 +1,5 @@
 /**
- * Admin › Projects › a row's "Send to cloud" dialog (ADR-0034 decision 11,
+ * Console › Projects › a row's "Send to cloud" dialog (ADR-0034 decision 11,
  * owner decision 2026-10-19): one project's cloud executor on/off, for any
  * project, whether or not the operator is a member of it.
  *

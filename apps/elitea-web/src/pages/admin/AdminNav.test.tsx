@@ -169,7 +169,7 @@ describe('collapsed state', () => {
     expect(screen.queryByText('Schedules and tasks')).toBeNull();
     // The LINK survives — collapsing must not remove navigation, only its text.
     expect(navItem('schedules-tasks')).toBeInTheDocument();
-    expect(screen.queryByText('Elitea Admin')).toBeNull();
+    expect(screen.queryByText('Elitea Console')).toBeNull();
   });
 
   it('actually narrows the rail', async () => {
@@ -268,7 +268,7 @@ describe('collapsed state', () => {
 
   it('is toggled by the logo button too, as in the reference', async () => {
     await mountAdmin();
-    const nav = screen.getByRole('navigation', { name: 'Admin navigation' });
+    const nav = screen.getByRole('navigation', { name: 'Console navigation' });
     // Scoped to the nav: "Users" is also the PAGE heading behind it, so an
     // unscoped query would pass whatever the nav did.
     expect(within(nav).getByText('Users')).toBeInTheDocument();
@@ -282,12 +282,12 @@ describe('collapsed state', () => {
 describe('accessibility', () => {
   it('is a navigation landmark with an accessible name', async () => {
     await mountAdmin();
-    expect(screen.getByRole('navigation', { name: 'Admin navigation' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Console navigation' })).toBeInTheDocument();
   });
 
   it('renders items as real links, so a keyboard can reach them', async () => {
     await mountAdmin();
-    const nav = screen.getByRole('navigation', { name: 'Admin navigation' });
+    const nav = screen.getByRole('navigation', { name: 'Console navigation' });
     const links = within(nav).getAllByRole('link');
     // Every item of every area is a link.
     for (const item of within(nav).getAllByTestId(/^admin-nav-item-/)) expect(links).toContain(item);
@@ -300,16 +300,16 @@ describe('accessibility', () => {
     /*
      * Caught by axe on the running stack, on all ten pages at once.
      * `MuiTypography`'s override maps the `headingSmall` variant to a real
-     * `<h3>`, so the "Elitea Admin" title rendered an h3 above every page's own
+     * `<h3>`, so the "Elitea Console" title rendered an h3 above every page's own
      * `<h5>` — a skipped level, and a `heading-order` violation that persistent
      * chrome inflicts on every screen behind it. Pinned here so the next person
      * who reaches for a heading variant in this nav finds out in the unit suite.
      */
     await mountAdmin();
-    const nav = screen.getByRole('navigation', { name: 'Admin navigation' });
+    const nav = screen.getByRole('navigation', { name: 'Console navigation' });
     // The nav's own h2s: the name of the list of views, and the name of the current view.
     expect(within(nav).queryAllByRole('heading').map((heading) => heading.tagName)).toEqual(['H2', 'H2']);
-    expect(within(nav).getByText('Elitea Admin').closest('h1, h2, h3, h4, h5, h6')).toBeNull();
+    expect(within(nav).getByText('Elitea Console').closest('h1, h2, h3, h4, h5, h6')).toBeNull();
   });
 
   it('names the collapse control by what it will do', async () => {
@@ -325,7 +325,7 @@ describe('accessibility', () => {
 
   it('gives every interactive element a visible focus indicator', async () => {
     await mountAdmin();
-    const nav = screen.getByRole('navigation', { name: 'Admin navigation' });
+    const nav = screen.getByRole('navigation', { name: 'Console navigation' });
     const focusables = [...within(nav).getAllByRole('link'), screen.getByTestId('admin-nav-collapse-toggle')];
     for (const element of focusables) {
       element.focus();

@@ -47,7 +47,7 @@ function serveResolve(answer: EvidenceReferenceContent = getResolveCentralEviden
     return HttpResponse.json(answer);
   };
   server.use(
-    http.post('*/admin/evidence_references/administration/resolve', handler),
+    http.post('*/console/evidence_references/console/resolve', handler),
     http.post('*/elitea_core/evidence_references/prompt_lib/:project/resolve', handler),
   );
   return reads;
@@ -208,7 +208,7 @@ describe('the evidence link', () => {
     setActions([]);
     // The project view (E5.11, issue 2413) calls no central route.
     let consoleReads = 0;
-    server.use(http.get('*/admin/console', () => { consoleReads += 1; return HttpResponse.json({}); }));
+    server.use(http.get('*/console/capabilities', () => { consoleReads += 1; return HttpResponse.json({}); }));
     serveSteps(null);
     const reads = serveResolve();
     render(SIGNAL, true);

@@ -1,4 +1,4 @@
-/** Admin › Agent registry › Grants (ADR-0039, issue 4133). */
+/** Console › Agent registry › Grants (ADR-0039, issue 4133). */
 import type { QueryClient } from '@tanstack/react-query';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -122,8 +122,8 @@ describe('AdminCredentialGrants', () => {
 
   it('proposes a grant on the target of the chosen credential, and never shows the locator', async () => {
     serveList(LIST, []);
-    serveList('*/admin/agent_identities', [BINDING, { ...BINDING, id: `${BINDING_ID}-x`, state: 'revoked' }]);
-    serveList('*/admin/credential_references', [REFERENCE]);
+    serveList('*/console/agent_identities', [BINDING, { ...BINDING, id: `${BINDING_ID}-x`, state: 'revoked' }]);
+    serveList('*/console/credential_references', [REFERENCE]);
     const toolkits = serveChoices('*/projects/:id/credential_grants/toolkits', [{ id: '00000055-0000-4000-8001-000000000000', name: 'Jira prod', detail: 'jira' }]);
     const writes = recordWrites(LIST, GRANT as never, 201);
     const queryClient = await openProject();
@@ -173,8 +173,8 @@ describe('AdminCredentialGrants', () => {
 
   it('says when the choices of the form cannot be read', async () => {
     serveList(LIST, []);
-    refuseList('*/admin/agent_identities', 403, 'permission denied');
-    serveList('*/admin/credential_references', []);
+    refuseList('*/console/agent_identities', 403, 'permission denied');
+    serveList('*/console/credential_references', []);
     await openProject();
     await screen.findByTestId('credential-grants-empty');
     await userEvent.click(screen.getByTestId('credential-grants-create'));

@@ -130,7 +130,7 @@ describe('the round trip', () => {
     });
     expect(takeCriticalActionReplay(PAGE)).toBeNull();
 
-    saveReauthenticationDraft('admin-critical-action', { action: 'x', request: { method: 'GET', url: '/admin/x' }, page: PAGE });
+    saveReauthenticationDraft('admin-critical-action', { action: 'x', request: { method: 'GET', url: '/console/x' }, page: PAGE });
     expect(takeCriticalActionReplay(PAGE)).toBeNull();
 
     // A name-only draft must name a route that is never replayed.

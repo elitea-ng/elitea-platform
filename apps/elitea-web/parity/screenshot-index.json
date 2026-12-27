@@ -277,7 +277,7 @@
       "targetComponent": "src/pages/settings/ProjectSecurity.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
-      "notes": "Settings › Security (ADR-0058 E5.11): the selected project's security signals, the admin console's list and drawer bound to the project routes; shown to a holder of security.signals.project.view. Served from the v2.yaml list example.",
+      "notes": "Settings › Security (ADR-0058 E5.11): the selected project's security signals, the console's list and drawer bound to the project routes; shown to a holder of security.signals.project.view. Served from the v2.yaml list example.",
       "baseline": "e2e/snapshots/visual/routes.visual.spec.ts-snapshots/settings-security-visual-linux.png"
     },
     {
@@ -286,7 +286,7 @@
       "targetComponent": "src/pages/settings/ProjectSecurity.tsx",
       "theme": "light",
       "wiringStatus": "wired",
-      "notes": "The light half: Settings › Security (ADR-0058 E5.11): the selected project's security signals, the admin console's list and drawer bound to the project routes; shown to a holder of security.signals.project.view. Served from the v2.yaml list example.",
+      "notes": "The light half: Settings › Security (ADR-0058 E5.11): the selected project's security signals, the console's list and drawer bound to the project routes; shown to a holder of security.signals.project.view. Served from the v2.yaml list example.",
       "baseline": "e2e/snapshots/visual/routes.visual.spec.ts-snapshots/settings-security-light-visual-linux.png"
     },
     {

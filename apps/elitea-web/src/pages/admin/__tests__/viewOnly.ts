@@ -19,7 +19,7 @@ import { consoleGolden } from './consoleActions';
  * Anchored to the start of the name, because a control names its action
  * first ("Delete role: x", "Bulk invite", "Re-validate"), while a row that
  * merely shows data can contain a verb anywhere. The audit trail lists
- * traces named after their routes ("DELETE /api/v2/admin/..."), so a name
+ * traces named after their routes ("DELETE /api/v2/console/..."), so a name
  * that is an HTTP route is never a write control.
  */
 const WRITE_CONTROL =
@@ -46,7 +46,7 @@ export function serveConsoleLevelActions(
 ): void {
   const role = level === 'read' ? 'security_auditor' : 'admin';
   server.use(
-    http.get('*/admin/console', () =>
+    http.get('*/console/capabilities', () =>
       HttpResponse.json({
         areas: [
           {
@@ -60,7 +60,7 @@ export function serveConsoleLevelActions(
         elevation: null,
       }),
     ),
-    http.get('*/admin/console/items/:itemId', ({ params }) =>
+    http.get('*/console/capabilities/items/:itemId', ({ params }) =>
       HttpResponse.json({
         id: String(params.itemId),
         area: 'platform',

@@ -1,5 +1,5 @@
 /**
- * The pure half of Admin › Security signals › Rules (ADR-0058 decision 5,
+ * The pure half of Console › Security signals › Rules (ADR-0058 decision 5,
  * E5.13c, issue 2675): the editor's draft, its bounds, what a change weakens
  * and who may change a rule. The page components only render these.
  *

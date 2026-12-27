@@ -20,7 +20,7 @@ import { server } from '@/test/setup';
 
 import { AdminAccessPosture } from './AdminAccessPosture';
 
-const POSTURE_PATH = '*/admin/access/posture';
+const POSTURE_PATH = '*/console/access/posture';
 
 function renderPosture(): void {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });

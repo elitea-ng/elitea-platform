@@ -85,7 +85,7 @@ async function readConsoleDocument(signal: AbortSignal): Promise<AdminConsoleDoc
     const response = await getAdminConsoleDocument({ signal: controller.signal });
     // eliteaFetch rejects every non-2xx, so this is the 200; the check keeps
     // the error bodies of the generated union out of the type.
-    if (response.status !== 200) throw new Error(`admin console: unexpected status ${String(response.status)}`);
+    if (response.status !== 200) throw new Error(`console: unexpected status ${String(response.status)}`);
     return response.data;
   } finally {
     clearTimeout(timer);

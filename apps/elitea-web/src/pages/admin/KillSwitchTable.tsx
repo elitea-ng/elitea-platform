@@ -1,5 +1,5 @@
 /**
- * The suspensions table of Admin > Kill switch (issue 4789): the console's
+ * The suspensions table of Console > Kill switch (issue 4789): the console's
  * shared `DataTable`, with Resume as the row action.
  */
 import type { ReactNode } from 'react';

@@ -257,7 +257,7 @@ async function performOidcLogin(
  *  - `personal` — the caller's own `project_user_<uid>`. Only the chat driver
  *                 wants this; see `playwright.config.ts`'s STORAGE_STATE.chat.
  *  - `console`  — no project: the built-in role personas, which hold no
- *                 project role and start their journeys in the admin console.
+ *                 project role and start their journeys in the console.
  */
 type PersonaProject = 'seeded' | 'personal' | 'console';
 

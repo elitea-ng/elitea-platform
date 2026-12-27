@@ -60,7 +60,7 @@ async function projectIdByName(page: Page, name: string): Promise<string> {
 /** `PUT /elitea_core/project_budget/console/{id}/budget` — the admin write. */
 async function setBudget(page: Page, projectId: string, limit: number, threshold: number) {
   const response = await page.request.put(
-    `${BASE_URL}/api/v2/elitea_core/project_budget/administration/${projectId}/budget`,
+    `${BASE_URL}/api/v2/elitea_core/project_budget/console/${projectId}/budget`,
     { data: { monthly_limit: limit, soft_alert_pct: threshold, enabled: true } },
   );
   expect(response.status(), await response.text()).toBe(200);
@@ -78,7 +78,7 @@ async function readBudget(page: Page, projectId: string): Promise<BudgetState> {
 /** Leave the stack as it was found, so the journey is re-runnable. */
 async function clearBudget(page: Page, projectId: string) {
   const response = await page.request.delete(
-    `${BASE_URL}/api/v2/elitea_core/project_budget/administration/${projectId}/budget`,
+    `${BASE_URL}/api/v2/elitea_core/project_budget/console/${projectId}/budget`,
   );
   expect(response.status(), await response.text()).toBe(200);
 }

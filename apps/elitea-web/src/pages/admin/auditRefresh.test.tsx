@@ -42,13 +42,13 @@ beforeEach(() => {
   const empty = { rows: [], total: 0 };
   const heatmap = { data: [], metadata: null };
   server.use(
-    http.get('*/elitea_core/audit_traces/administration', ({ request }) => {
+    http.get('*/elitea_core/audit_traces/console', ({ request }) => {
       traceReads.push(new URL(request.url));
       return HttpResponse.json(empty);
     }),
-    http.get('*/elitea_core/audit/administration', () => HttpResponse.json(empty)),
-    http.get('*/elitea_core/audit_trace_heatmap/administration', () => HttpResponse.json(heatmap)),
-    http.get('*/elitea_core/audit_heatmap/administration', () => HttpResponse.json(heatmap)),
+    http.get('*/elitea_core/audit/console', () => HttpResponse.json(empty)),
+    http.get('*/elitea_core/audit_trace_heatmap/console', () => HttpResponse.json(heatmap)),
+    http.get('*/elitea_core/audit_heatmap/console', () => HttpResponse.json(heatmap)),
   );
 });
 

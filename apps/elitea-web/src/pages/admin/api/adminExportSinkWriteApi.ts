@@ -1,5 +1,5 @@
 /**
- * The writes of Admin > Security signals > Export (ADR-0058 section 6,
+ * The writes of Console > Security signals > Export (ADR-0058 section 6,
  * E4.17 issue 2666) over the GENERATED fetchers of E4.3b (issue 2662); this
  * module peels the transport envelope (`eliteaFetch` resolves the envelope,
  * not the body).

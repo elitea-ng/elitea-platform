@@ -1,5 +1,5 @@
 /**
- * The table of Admin › Security › Access history (R3.17, issue 2621). The name
+ * The table of Console › Security › Access history (R3.17, issue 2621). The name
  * the person filter keeps a row for is a control that filters the history to
  * that person; every other name is text, since filtering by it would take the
  * row away. Read-only: nothing here writes.

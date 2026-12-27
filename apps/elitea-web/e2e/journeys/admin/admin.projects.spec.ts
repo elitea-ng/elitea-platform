@@ -9,7 +9,7 @@
  * `project_type`, sent `owner_id` where the page reads `owner_name`, and
  * carried no `admin_names`, no `status` and no `counts`. So a journey asserting
  * "the page loads" or "a table is present" passes against that. And
- * `PUT /admin/project_suspend/...` had no route at all: its handler existed and
+ * `PUT /console/project_suspend/...` had no route at all: its handler existed and
  * nothing could reach it.
  *
  * Every assertion below is therefore against SEEDED ROWS —
@@ -143,7 +143,7 @@ adminTest('J31d: suspending a project reaches the server and survives a full rel
   const leftSuspended = row.getByRole('button', { name: 'Unsuspend project' });
   if (await leftSuspended.isVisible()) {
     await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/admin/project_suspend/administration/') && r.request().method() === 'PUT'),
+      page.waitForResponse((r) => r.url().includes('/console/project_suspend/console/') && r.request().method() === 'PUT'),
       leftSuspended.click(),
     ]);
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -162,7 +162,7 @@ adminTest('J31d: suspending a project reaches the server and survives a full rel
   const [suspendResponse] = await Promise.all([
     page.waitForResponse(
       (r) =>
-        r.url().includes('/admin/project_suspend/administration/') && r.request().method() === 'PUT',
+        r.url().includes('/console/project_suspend/console/') && r.request().method() === 'PUT',
     ),
     suspend.click(),
   ]);
@@ -179,7 +179,7 @@ adminTest('J31d: suspending a project reaches the server and survives a full rel
   const [unsuspendResponse] = await Promise.all([
     page.waitForResponse(
       (r) =>
-        r.url().includes('/admin/project_suspend/administration/') && r.request().method() === 'PUT',
+        r.url().includes('/console/project_suspend/console/') && r.request().method() === 'PUT',
     ),
     afterReload.getByRole('button', { name: 'Unsuspend project' }).click(),
   ]);

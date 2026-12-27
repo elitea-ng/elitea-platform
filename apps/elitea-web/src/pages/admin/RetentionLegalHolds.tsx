@@ -1,5 +1,5 @@
 /**
- * The Legal holds section of Admin > Data retention (issue 1495).
+ * The Legal holds section of Console > Data retention (issue 1495).
  *
  * A hold on a project, an agent (the agent's own project and its id) or a
  * user (the conversation owner) suspends every deletion of the conversations

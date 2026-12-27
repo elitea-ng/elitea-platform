@@ -1,5 +1,5 @@
 /**
- * Admin › Configuration › LLM Proxy — the model catalogue.
+ * Console › Configuration › LLM Proxy — the model catalogue.
  *
  * Bifrost's Model Catalog and Pricing Overrides, over this platform's own
  * tables: `gateway.gateway_models` for the prices and `gateway.llm_usage_events`

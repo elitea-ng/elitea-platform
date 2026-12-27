@@ -55,7 +55,7 @@ test('the security auditor reads the audit trail and the access history, and rev
   );
   await page.getByTestId('admin-home-view-link-security').click();
   await clickNavItem(page, 'audit-trail');
-  await expect(page).toHaveURL(/\/admin\/app\/audit/);
+  await expect(page).toHaveURL(/\/console\/app\/audit/);
   expect((await traces).status(), 'the audit trail is the auditor’s to read').toBe(200);
   await expect(page.getByTestId('admin-audit-search')).toBeVisible({ timeout: 20_000 });
 

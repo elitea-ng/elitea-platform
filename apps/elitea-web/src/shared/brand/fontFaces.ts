@@ -41,7 +41,7 @@ function cssStringLiteral(value: string): string {
 /**
  * A `./`-relative face URL resolved against an ABSOLUTE build base. The main
  * SPA builds with base `./` and nginx serves `brand/` from any depth
- * (spa.conf), so it keeps the relative form. The admin console builds with
+ * (spa.conf), so it keeps the relative form. The console builds with
  * base `/console/` and is served by Go with no such alias, so on a nested
  * console route `./brand/…` would resolve one directory too deep.
  */

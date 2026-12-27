@@ -26,7 +26,7 @@ beforeEach(() => {
   setUpAccess();
   asked = [];
   server.use(
-    http.get('*/admin/gateway/models', ({ request }) => {
+    http.get('*/console/gateway/models', ({ request }) => {
       const params = new URL(request.url).searchParams;
       asked.push(params);
       const offset = Number(params.get('offset') ?? 0);
@@ -39,11 +39,11 @@ beforeEach(() => {
       }));
       return HttpResponse.json({ window: '24h', items, unpriced: [], total: TOTAL, limit, offset, truncated: false, providers: ['openai', 'zeta'] });
     }),
-    http.get('*/admin/auth_users/administration', () => HttpResponse.json({ rows: [], total: 0, counts: { platform: 0, system: 0 } })),
-    http.get('*/admin/projects/administration', () => HttpResponse.json({ rows: [], total: 0, counts: { team: 0, personal: 0 } })),
-    http.get('*/admin/plugin_config_schemas/administration', () => HttpResponse.json({ sections: [] })),
-    http.get('*/admin/toolkit_types/administration', () => HttpResponse.json({ types: [], rows: [], total: 0 })),
-    http.get('*/admin/access/tokens', () => HttpResponse.json({ rows: [], total: 0 })),
+    http.get('*/console/auth_users/console', () => HttpResponse.json({ rows: [], total: 0, counts: { platform: 0, system: 0 } })),
+    http.get('*/console/projects/console', () => HttpResponse.json({ rows: [], total: 0, counts: { team: 0, personal: 0 } })),
+    http.get('*/console/plugin_config_schemas/console', () => HttpResponse.json({ sections: [] })),
+    http.get('*/console/toolkit_types/console', () => HttpResponse.json({ types: [], rows: [], total: 0 })),
+    http.get('*/console/access/tokens', () => HttpResponse.json({ rows: [], total: 0 })),
   );
 });
 

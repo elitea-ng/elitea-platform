@@ -87,7 +87,7 @@ const FULL_REPORT = {
 };
 
 function useUsage(body: Record<string, unknown>): void {
-  server.use(http.get('*/admin/gateway/usage', () => HttpResponse.json(body)));
+  server.use(http.get('*/console/gateway/usage', () => HttpResponse.json(body)));
 }
 
 beforeEach(() => {
@@ -201,7 +201,7 @@ describe('LlmProxyUsagePanel', () => {
   it('refetches on a window change rather than filtering what it already has', async () => {
     const windows: string[] = [];
     server.use(
-      http.get('*/admin/gateway/usage', ({ request }) => {
+      http.get('*/console/gateway/usage', ({ request }) => {
         windows.push(new URL(request.url).searchParams.get('window') ?? '');
         return HttpResponse.json(FULL_REPORT);
       }),

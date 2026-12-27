@@ -1,5 +1,5 @@
 /**
- * Admin › Kill switch (ADR-0041 decision 1): the active suspensions, Resume,
+ * Console › Kill switch (ADR-0041 decision 1): the active suspensions, Resume,
  * and Suspend for every scope, the platform-wide stop included.
  *
  * A suspension makes admission refuse the runs it covers with

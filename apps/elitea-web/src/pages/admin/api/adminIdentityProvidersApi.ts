@@ -46,11 +46,12 @@ import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody } from '@/shared/api/unwrap';
 
 import { reasonFields, reasonHeaders, type AdminReason } from '../adminDangerousAction';
+import { CONSOLE_MODE } from '@/shared/config/consoleBase';
 
 /** Federation is a deployment fact; there is no project-scoped view of it. */
-const ADMIN_MODE = 'administration';
+const ADMIN_MODE = CONSOLE_MODE;
 
-const PROVIDERS_URL = `/admin/identity_providers/${ADMIN_MODE}`;
+const PROVIDERS_URL = `/console/identity_providers/${ADMIN_MODE}`;
 
 function providerUrl(key: string): string {
   return `${PROVIDERS_URL}/${encodeURIComponent(key)}`;

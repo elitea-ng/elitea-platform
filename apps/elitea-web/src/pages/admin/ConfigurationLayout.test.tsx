@@ -1,5 +1,5 @@
 /**
- * The two panes of Admin › Configuration. jsdom has no layout, so these tests
+ * The two panes of Console › Configuration. jsdom has no layout, so these tests
  * pin what causes the old defect (a selection that left the view where it was)
  * and the structure that keeps the list in view; only a picture proves the
  * form's first line is on screen at 1280x720.

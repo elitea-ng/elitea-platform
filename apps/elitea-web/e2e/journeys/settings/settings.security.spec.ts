@@ -4,7 +4,7 @@
  * A project administrator opens the selected project's security signals in
  * the project settings. Every request the page sends is logged, and the
  * journey asserts on that log: no security request reaches a central route
- * (`/api/v2/admin/security...`), every security signal read names the
+ * (`/api/v2/console/security...`), every security signal read names the
  * selected project in its path and none sends a `project_id` filter. So the
  * page can show neither a platform signal nor another project's. (The shell
  * itself reads some central routes for every page, the image policy for
@@ -58,7 +58,7 @@ test('a project administrator sees only the selected project’s signals, throug
   await expect(page.getByTestId('security-signals-project')).toHaveCount(0);
 
   const api = requests.map((request) => new URL(request.url())).filter((url) => url.pathname.startsWith('/api/v2/'));
-  const central = api.filter((url) => url.pathname.startsWith('/api/v2/admin/security'));
+  const central = api.filter((url) => url.pathname.startsWith('/api/v2/console/security'));
   expect(central.map((url) => url.pathname)).toEqual([]);
   const signalReads = api.filter((url) => url.pathname.includes('/security_signals/'));
   expect(signalReads.length).toBeGreaterThan(0);

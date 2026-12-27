@@ -1,5 +1,5 @@
 /**
- * Admin › Security › Break-glass › one review (ADR-0059 decision 5, "Review
+ * Console › Security › Break-glass › one review (ADR-0059 decision 5, "Review
  * after use"; R3.11, issue 2542), through the real admin router at
  * `/break-glass/reviews/$elevationId`, from the `v2.yaml` examples of
  * `getElevationReview` and `reviewElevation`.
@@ -34,7 +34,7 @@ it('serves the visual spec the contract example', () => {
   expect(ELEVATION_REVIEW_EXAMPLE).toEqual(EXAMPLE);
 });
 const ID = EXAMPLE.elevation.id;
-const REVIEW_URL = `*/admin/access/elevations/${ID}/review`;
+const REVIEW_URL = `*/console/access/elevations/${ID}/review`;
 
 function serveReview(review: ElevationReview): void {
   server.use(http.get(REVIEW_URL, () => HttpResponse.json(review)));
@@ -131,7 +131,11 @@ describe('the review screen', () => {
     expect(shownActions()).toEqual(['early.flagged', 'late.flagged', 'late.unflagged']);
   });
 
-  it('shows identity trust repaired on the sealed path first of all, and asks about the replacement', async () => {
+  // A review may be about an elevation written before the address changed: both spellings of the route count.
+  it.each([
+    ['console', '/api/v2/console/identity_providers/console/{key}'],
+    ['previous', '/api/v2/admin/identity_providers/administration/{key}'], // Until 9.x: a row written before the address changed
+  ])('shows identity trust repaired on the sealed path first of all (%s route), and asks about the replacement', async (_spelling, route) => {
     serveReview({
       ...EXAMPLE,
       elevation: { ...EXAMPLE.elevation, path: 'sealed', approver: null, level: 'super_admin' },
@@ -143,7 +147,7 @@ describe('the review screen', () => {
             id: 1,
             action: 'identity_provider.update',
             at: '2026-11-25T10:20:00Z',
-            route: '/api/v2/console/identity_providers/console/{key}',
+            route,
             flagged: true,
           }),
         ],

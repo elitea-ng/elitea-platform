@@ -2,7 +2,7 @@
  * REST client for the GLOBAL (admin-panel) users surface — unit A14.
  *
  * This is the admin twin of `pages/settings/Users.tsx`'s project-scoped
- * membership API, and it is a DIFFERENT backend surface: `/admin/users/…`
+ * membership API, and it is a DIFFERENT backend surface: `/console/users/…`
  * lists the members of one project, `/console/auth_users/console` lists
  * every `auth_core__user` row in the deployment. They share no endpoint, no
  * row shape and no query key.
@@ -41,9 +41,10 @@ import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 import { reasonFields, type AdminReason } from '../adminDangerousAction';
 
 import { keepWhilePaging } from './keepWhilePaging';
+import { CONSOLE_MODE } from '@/shared/config/consoleBase';
 
 /** Only `administration` has a handler, server-side as in the legacy API. */
-const ADMIN_MODE = 'administration';
+const ADMIN_MODE = CONSOLE_MODE;
 
 /** The two legacy user tabs. `system` rows are the platform's own service accounts. */
 export type AdminUserType = 'platform' | 'system';
@@ -225,7 +226,7 @@ export function useSuspendAdminUser(): UseMutationResult<
     mutationFn: async ({ userId, suspended, reason }) => {
       const marked =
         reason === undefined ? {} : reasonFields('PUT /api/v2/console/user_suspend/{mode}/{userID} suspend', reason);
-      await eliteaFetch<unknown>(`/admin/user_suspend/${ADMIN_MODE}/${userId}`, {
+      await eliteaFetch<unknown>(`/console/user_suspend/${ADMIN_MODE}/${userId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ suspended, ...marked }),

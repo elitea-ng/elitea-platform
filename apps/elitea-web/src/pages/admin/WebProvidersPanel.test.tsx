@@ -75,34 +75,34 @@ function useStack(overrides: Partial<Stack> = {}): Stack {
     ...overrides,
   };
   server.use(
-    http.get('*/admin/web-providers', () =>
+    http.get('*/console/web-providers', () =>
       HttpResponse.json({
         items: stack.providers,
         total: stack.providers.length,
         public_project_id: '00000001-0000-4000-8001-000000000000',
       }),
     ),
-    http.put('*/admin/web-providers/:type', async ({ request, params }) => {
+    http.put('*/console/web-providers/:type', async ({ request, params }) => {
       const body = (await request.json()) as Record<string, unknown>;
       stack.keyWrites.push(body);
       const row = stack.providers.find((candidate) => candidate.type === params['type']);
       if (row !== undefined) Object.assign(row, { key_set: true, sealed: true, status_ok: true });
       return HttpResponse.json(row, { status: 201 });
     }),
-    http.post('*/admin/web-providers/:type/test', () =>
+    http.post('*/console/web-providers/:type/test', () =>
       HttpResponse.json(stack.testAnswer.body, { status: stack.testAnswer.status }),
     ),
-    http.get('*/admin/plugin_config_schemas/administration', () =>
+    http.get('*/console/plugin_config_schemas/console', () =>
       HttpResponse.json({
         sections: [{ id: 'web_search', title: 'Web Search', level: stack.sectionLevel, fields: [] }],
       }),
     ),
-    http.get('*/admin/plugin_config_values/administration/web_search', () =>
+    http.get('*/console/plugin_config_values/console/web_search', () =>
       HttpResponse.json({
         values: { enabled_providers: stack.enabled, default_search_provider: stack.defaultProvider },
       }),
     ),
-    http.put('*/admin/plugin_config_values/administration/web_search', async ({ request }) => {
+    http.put('*/console/plugin_config_values/console/web_search', async ({ request }) => {
       const body = (await request.json()) as { values: Record<string, unknown> };
       stack.policyWrites.push(body.values);
       if (Array.isArray(body.values['enabled_providers'])) stack.enabled = body.values['enabled_providers'] as string[];
@@ -251,7 +251,7 @@ describe('WebProvidersPanel', () => {
       release = resolve;
     });
     server.use(
-      http.get('*/admin/plugin_config_values/administration/web_search', async () => {
+      http.get('*/console/plugin_config_values/console/web_search', async () => {
         await held;
         return HttpResponse.json({
           values: { enabled_providers: stack.enabled, default_search_provider: stack.defaultProvider },
@@ -292,7 +292,7 @@ describe('WebProvidersPanel', () => {
 
   it('does not claim every provider has no key when the read failed', async () => {
     useStack();
-    server.use(http.get('*/admin/web-providers', () => HttpResponse.json({ error: 'access_denied' }, { status: 403 })));
+    server.use(http.get('*/console/web-providers', () => HttpResponse.json({ error: 'access_denied' }, { status: 403 })));
     renderPanel();
 
     expect(await screen.findByTestId('web-providers-table-error')).toBeVisible();

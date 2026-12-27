@@ -1,5 +1,5 @@
 /**
- * The Microsoft app registry table (Admin › Configuration › Microsoft apps).
+ * The Microsoft app registry table (Console › Configuration › Microsoft apps).
  *
  * One row per app: what it serves, which client it is, its state, whether a secret is
  * set (and how close it is to expiring), and which projects may use it. The client

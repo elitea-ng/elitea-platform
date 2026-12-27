@@ -1,5 +1,5 @@
 /**
- * Admin › Configuration › Native clients — the native client registry
+ * Console › Configuration › Native clients — the native client registry
  * (ADR-0025 WP2).
  *
  * The section used to render only its `unavailable_reason` ("native clients are

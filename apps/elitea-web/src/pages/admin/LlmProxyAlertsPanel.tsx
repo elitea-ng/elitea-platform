@@ -1,5 +1,5 @@
 /**
- * Admin › Configuration › LLM Proxy — budget alerting.
+ * Console › Configuration › LLM Proxy — budget alerting.
  *
  * The global soft-alert control. `GET|PUT /console/gateway/budget-alerts` have
  * existed since #322 with nothing calling them, so this setting has been

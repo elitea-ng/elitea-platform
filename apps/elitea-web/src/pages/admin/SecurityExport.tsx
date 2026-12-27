@@ -1,5 +1,5 @@
 /**
- * Admin › Security signals › Export (ADR-0058 section 6 and decision 9,
+ * Console › Security signals › Export (ADR-0058 section 6 and decision 9,
  * E5.10, issue 2412): whether the SIEM gets its events. Every operator and
  * administrator sink of `GET /console/audit_export/sinks` (E4.3b) with its
  * status, identity mode, last delivery, dead letters and last error; "Send

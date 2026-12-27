@@ -117,7 +117,7 @@ before the bundle entry exists.
 
 ## Current bundle state
 
-The admin console is built from the same `en.json`, but ten large groups of
+The console is built from the same `en.json`, but ten large groups of
 texts it never shows are left out (`targetCatalogue.ts`). When an admin module
 starts to use one of them the build fails and names the file: remove the group
 from the list.

@@ -1,5 +1,5 @@
 /**
- * Admin › Platform › Client applications (ADR-0059 decision 6; R3.6, issue
+ * Console › Platform › Client applications (ADR-0059 decision 6; R3.6, issue
  * 2537): the native client registry and the Microsoft app registrations, as
  * two tabs of one item. Both used to be sections of the Configuration page,
  * which now sends the operator here.

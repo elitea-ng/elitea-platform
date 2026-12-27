@@ -36,7 +36,7 @@ function serveOnly(keep: readonly string[]): void {
   const areas = document.areas
     .map((area) => ({ ...area, items: area.items.filter((entry) => keep.includes(entry.id)) }))
     .filter((area) => area.items.length > 0);
-  server.use(http.get('*/admin/console', () => HttpResponse.json({ ...document, areas })));
+  server.use(http.get('*/console/capabilities', () => HttpResponse.json({ ...document, areas })));
 }
 
 function mountAdmin(path: string): void {
@@ -137,8 +137,8 @@ describe('Agent registry (issue 4133)', () => {
     'opens %s as a tab of the item',
     async (path, key, heading) => {
       server.use(
-        http.get('*/admin/agent_identities', () => HttpResponse.json({ rows: [] })),
-        http.get('*/admin/mandates', () => HttpResponse.json({ rows: [] })),
+        http.get('*/console/agent_identities', () => HttpResponse.json({ rows: [] })),
+        http.get('*/console/mandates', () => HttpResponse.json({ rows: [] })),
       );
       serveOnly(['agent-registry']);
       mountAdmin(path);

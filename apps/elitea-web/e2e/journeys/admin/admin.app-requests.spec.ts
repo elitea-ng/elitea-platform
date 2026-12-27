@@ -136,7 +136,7 @@ interface FiledRequest {
 const filedEntities: FiledRequest[] = [];
 
 /** The moderation route of the working project, and the route of one entity in it. */
-const MODERATION_BASE = `/api/v2/admin/moderation_status/default/${DEFAULT_PROJECT_ID}`;
+const MODERATION_BASE = `/api/v2/console/moderation_status/default/${DEFAULT_PROJECT_ID}`;
 function moderationURL(entity: string): string {
   return `${MODERATION_BASE}/${entity}`;
 }

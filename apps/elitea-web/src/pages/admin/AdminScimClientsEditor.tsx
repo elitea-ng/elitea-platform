@@ -1,5 +1,5 @@
 /**
- * Admin › Configuration › Authentication — SCIM provisioning credentials.
+ * Console › Configuration › Authentication — SCIM provisioning credentials.
  *
  * SCIM 2.0 accepts only a credential minted for it here; a personal access
  * token is refused. It renders BEFORE the group bindings: an identity provider

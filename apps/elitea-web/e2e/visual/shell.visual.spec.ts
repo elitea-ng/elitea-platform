@@ -11,10 +11,10 @@
  *   button pressed: the side panel open on its Filters tab.
  * - shell-list-rail-collapsed: the collapsed rail beside a list page.
  * - shell-account-menu-member / shell-account-menu-admin: the account menu
- *   open at the rail's foot; the administrator's carries "Admin portal".
+ *   open at the rail's foot; the administrator's carries "Console".
  *
  * The chat page with the sidebar chat list is `chat-empty-state` in
- * `routes.visual.spec.ts`; the admin console's account menu and its nav at a
+ * `routes.visual.spec.ts`; the console's account menu and its nav at a
  * short window are in `admin.visual.spec.ts`; the pipeline editor at 1280 is in
  * `pipeline-editor.visual.spec.ts`.
  *

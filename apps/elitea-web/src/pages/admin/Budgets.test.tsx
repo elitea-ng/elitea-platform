@@ -1,5 +1,5 @@
 /**
- * Guards for Admin › Budgets (gap G4).
+ * Guards for Console › Budgets (gap G4).
  *
  * The properties asserted here are the ones this page's specific hazards make
  * worth asserting. Every one of them is invisible to a status-code assertion:
@@ -111,34 +111,34 @@ function consoleDocument(level: 'read' | 'write') {
 }
 
 function useConsoleHandler(level: 'read' | 'write'): void {
-  server.use(http.get('*/admin/console', () => HttpResponse.json(consoleDocument(level))));
+  server.use(http.get('*/console/capabilities', () => HttpResponse.json(consoleDocument(level))));
 }
 
 function useBudgetHandlers(status: StatusOptions = {}, level: 'read' | 'write' = 'write'): void {
   useConsoleHandler(level);
   server.use(
-    http.get('*/elitea_core/project_budgets/administration*', () =>
+    http.get('*/elitea_core/project_budgets/console*', () =>
       HttpResponse.json({ rows: [PROJECT_ROW], total: 1, counts: { team: 1, personal: 0 } }),
     ),
-    http.get('*/elitea_core/project_budget/administration/*', () =>
+    http.get('*/elitea_core/project_budget/console/*', () =>
       HttpResponse.json(PROJECT_BUDGET),
     ),
-    http.put('*/elitea_core/project_budget/administration/*', async ({ request }) => {
+    http.put('*/elitea_core/project_budget/console/*', async ({ request }) => {
       recorded.push({ method: 'PUT', url: request.url, body: await request.json() });
       return HttpResponse.json(PROJECT_BUDGET);
     }),
-    http.delete('*/elitea_core/project_budget/administration/*', ({ request }) => {
+    http.delete('*/elitea_core/project_budget/console/*', ({ request }) => {
       recorded.push({ method: 'DELETE', url: request.url, body: null });
       return HttpResponse.json({ ...PROJECT_BUDGET, monthly_limit: null });
     }),
-    http.get('*/elitea_core/user_budgets/administration/*', () =>
+    http.get('*/elitea_core/user_budgets/console/*', () =>
       HttpResponse.json({ rows: [MEMBER_ROW], total: 1, warning_pct: 80 }),
     ),
-    http.put('*/elitea_core/user_budget/administration/*', async ({ request }) => {
+    http.put('*/elitea_core/user_budget/console/*', async ({ request }) => {
       recorded.push({ method: 'PUT', url: request.url, body: await request.json() });
       return HttpResponse.json(MEMBER_ROW);
     }),
-    http.get('*/admin/gateway/status', () => {
+    http.get('*/console/gateway/status', () => {
       const gateway: Record<string, unknown> = {};
       if (status.rateLimitsEnforceable !== undefined) {
         gateway['rate_limits_enforceable'] = status.rateLimitsEnforceable;
@@ -362,7 +362,7 @@ describe('the spend note in the edit dialog', () => {
 
   it('does not show an unrecorded spend as zero in the page dialog', async () => {
     server.use(
-      http.get('*/elitea_core/project_budget/administration/*', () =>
+      http.get('*/elitea_core/project_budget/console/*', () =>
         HttpResponse.json({ ...PROJECT_BUDGET, spend: 0, spend_available: false }),
       ),
     );
@@ -440,7 +440,7 @@ describe('personal projects have no member-budget action (issue 6079, issue 6008
   it('does not offer "Member budgets" for a personal project row', async () => {
     useConsoleHandler('write');
     server.use(
-      http.get('*/elitea_core/project_budgets/administration*', () =>
+      http.get('*/elitea_core/project_budgets/console*', () =>
         HttpResponse.json({
           rows: [
             {
@@ -455,7 +455,7 @@ describe('personal projects have no member-budget action (issue 6079, issue 6008
           counts: { team: 0, personal: 1 },
         }),
       ),
-      http.get('*/admin/gateway/status', () =>
+      http.get('*/console/gateway/status', () =>
         HttpResponse.json({ reachable: true, gateway: {} }),
       ),
     );
@@ -524,7 +524,7 @@ describe('the clear action', () => {
 
     await waitFor(() => expect(recorded).toHaveLength(1));
     expect(recorded[0]?.method).toBe('DELETE');
-    expect(recorded[0]?.url).toContain('/project_budget/administration/00000021-0000-4000-8001-000000000000/budget');
+    expect(recorded[0]?.url).toContain('/project_budget/console/00000021-0000-4000-8001-000000000000/budget');
   });
 });
 
@@ -539,7 +539,7 @@ describe('view only (R3.4a, issue 2534)', () => {
 
   function useItemRoles(): void {
     server.use(
-      http.get('*/admin/console/items/budgets-alerts', () =>
+      http.get('*/console/capabilities/items/budgets-alerts', () =>
         HttpResponse.json({
           id: 'budgets-alerts',
           area: 'models_spend',
@@ -590,7 +590,7 @@ describe('view only (R3.4a, issue 2534)', () => {
 
   it('says the page is view only without naming a role when the roles cannot be read', async () => {
     useBudgetHandlers({}, 'read');
-    server.use(http.get('*/admin/console/items/budgets-alerts', () => new HttpResponse(null, { status: 500 })));
+    server.use(http.get('*/console/capabilities/items/budgets-alerts', () => new HttpResponse(null, { status: 500 })));
     renderAdminRoute(<AdminBudgets />);
 
     const notice = await screen.findByTestId('admin-view-only');
@@ -612,7 +612,7 @@ describe('view only (R3.4a, issue 2534)', () => {
   // and the server answers each write for itself.
   it('keeps the controls enabled when the capability document cannot be read', async () => {
     useBudgetHandlers();
-    server.use(http.get('*/admin/console', () => new HttpResponse(null, { status: 503 })));
+    server.use(http.get('*/console/capabilities', () => new HttpResponse(null, { status: 503 })));
     renderAdminRoute(<AdminBudgets />);
 
     await screen.findByText('alpha-team');

@@ -1,5 +1,5 @@
 /**
- * `Admin › Toolkits` — the native control over which toolkit TYPES this
+ * `Console › Toolkits` — the native control over which toolkit TYPES this
  * platform offers, and to which projects (shared migration 0114).
  *
  * ## What this page is, and what it is not
@@ -14,8 +14,8 @@
  *
  * IT DOES NOT ADD A TYPE. Two surfaces already do that, and a third
  * registration path would be a third thing to keep in step: a pre-built MCP
- * server becomes a type through `Admin › Configuration`, and an external
- * provider's toolkits arrive through `Admin › Service Descriptors`. The notice
+ * server becomes a type through `Console › Configuration`, and an external
+ * provider's toolkits arrive through `Console › Service Descriptors`. The notice
  * at the top of this page points at both, rather than growing an add form here.
  *
  * ## The worker column is advisory

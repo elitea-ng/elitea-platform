@@ -1,5 +1,5 @@
 /**
- * Admin › Security › Break-glass, what elevations left behind (ADR-0059
+ * Console › Security › Break-glass, what elevations left behind (ADR-0059
  * decision 5, "Review after use"; R3.11, issue 2542): the reviews that wait
  * for the caller, the history and its review links, each shown only to a
  * caller whose permissions the route behind it accepts.
@@ -24,7 +24,7 @@ import { createAdminRouter } from './router';
 import { guid } from '@/test/guid';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
-const BASE = '*/api/v2/admin/access';
+const BASE = '*/api/v2/console/access';
 
 function reviewed(id: string): Elevation {
   return {

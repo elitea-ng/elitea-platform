@@ -39,7 +39,7 @@ let posted: unknown[] = [];
 
 function serveHolders(): void {
   server.use(
-    http.get('*/admin/access/roles', () =>
+    http.get('*/console/access/roles', () =>
       HttpResponse.json({
         total: 2,
         rows: [
@@ -54,7 +54,7 @@ function serveHolders(): void {
         ],
       }),
     ),
-    http.post('*/admin/auth_users/administration', async ({ request }) => {
+    http.post('*/console/auth_users/console', async ({ request }) => {
       const body = (await request.json()) as { role_names: string[] };
       posted.push(body);
       holderRoles = body.role_names;
@@ -167,7 +167,7 @@ describe('Access › Administrators', () => {
   it('sends no suggestion request for a caller without the audit trail permission', async () => {
     let asked = 0;
     server.use(
-      http.get('*/admin/access/roles/:userId/suggestion', () => {
+      http.get('*/console/access/roles/:userId/suggestion', () => {
         asked += 1;
         return HttpResponse.json({}, { status: 403 });
       }),
@@ -203,7 +203,7 @@ describe('Access › Matrix', () => {
   it('is shown to a holder of the matrix permission, with a seeded role locked', async () => {
     const user = userEvent.setup();
     setActions(['access_read', 'access_review_export', 'role_permissions_view', 'role_permissions_edit']);
-    server.use(http.get('*/admin/permissions/administration/administration', () => HttpResponse.json(MATRIX)));
+    server.use(http.get('*/console/permissions/console/console', () => HttpResponse.json(MATRIX)));
     await mountAdmin('/access');
 
     await user.click(await screen.findByTestId('admin-access-tab-matrix'));
@@ -229,7 +229,7 @@ describe('Access › Break-glass link card', () => {
   it('shows a holder of access.breakglass.manage a card that links to Security > Break-glass, and no tab', async () => {
     let reads = 0;
     server.use(
-      http.get('*/admin/access/sealed_credentials', () => {
+      http.get('*/console/access/sealed_credentials', () => {
         reads += 1;
         return HttpResponse.json(getListSealedCredentialsResponseMock());
       }),

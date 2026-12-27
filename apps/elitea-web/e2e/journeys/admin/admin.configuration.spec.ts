@@ -1,5 +1,5 @@
 /**
- * Journey 34: Admin › Configuration states what it cannot configure (JRNY-034)
+ * Journey 34: Console › Configuration states what it cannot configure (JRNY-034)
  *
  * ## What this journey is now, and why it changed
  *
@@ -177,7 +177,7 @@ adminTest('J34f: the old Authentication anchor opens the Identity providers page
   // SCIM group provisioning is a page of its own in People and access. Its
   // read is authorised and answered too; no group is bound on this stack.
   await clickNavItem(page, 'scim');
-  await expect(page).toHaveURL(/\/admin\/app\/scim$/);
+  await expect(page).toHaveURL(/\/console\/app\/scim$/);
   await expect(page.getByTestId('admin-scim-group-bindings-add')).toBeVisible();
   await expect(page.getByTestId('admin-scim-group-bindings-empty')).toBeVisible();
   await expect(page.getByTestId('admin-scim-group-bindings-error')).toHaveCount(0);
@@ -217,7 +217,7 @@ adminTest('J34d2: /features redirects to Configuration, and Agent rules has its 
   await expect(page.getByRole('heading', { level: 1, name: 'Configuration' })).toBeVisible({ timeout: 20_000 });
 
   await clickNavItem(page, 'agent-policies');
-  await expect(page).toHaveURL(/\/admin\/app\/agent-policies$/);
+  await expect(page).toHaveURL(/\/console\/app\/agent-policies$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Agent rules' })).toBeVisible({ timeout: 20_000 });
   // One tab per group, each with its own address; the three that came from Configuration (#4788) are in theirs.
   await expect(page.getByTestId('admin-agent-policies-group-limits')).toBeVisible();
@@ -411,7 +411,7 @@ adminTest('J34j: the Maintenance section is an editable form', async ({ page }) 
 adminTest('J34k: the LLM Proxy usage report is authorised and answers', async ({ page }) => {
   await openGatewayPage(page, '/models/usage');
 
-  // The screen LiteLLM's admin UI had and the Bifrost port lost — migration
+  // The screen LiteLLM's console had and the Bifrost port lost — migration
   // 0084 recorded the loss in its own header ("a meter and nothing else").
   //
   // Wait on a POSITIVE terminal state. The totals tiles render for a zero
@@ -438,7 +438,7 @@ adminTest('J34k: the LLM Proxy usage report is authorised and answers', async ({
   await checkA11y(page);
 });
 
-adminTest('J34l: platform providers are authored from the admin panel', async ({ page }) => {
+adminTest('J34l: platform providers are authored from the console', async ({ page }) => {
   await openGatewayPage(page, '/models/providers');
 
   // A PLATFORM provider is the public project's `shared = true` credential — the

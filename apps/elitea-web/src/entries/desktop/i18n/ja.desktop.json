@@ -1264,7 +1264,7 @@
   "desktop.computerUse.openSettings": "システム設定を開く",
   "desktop.computerUse.pageTitle": "コンピューターの使用",
   "desktop.computerUse.permissions": "権限",
-  "desktop.computerUse.policyOff": "組織がコンピューターの使用を許可していません。管理者が「管理 › プラットフォーム › クライアントアプリケーション › 設定」で有効にできます。",
+  "desktop.computerUse.policyOff": "組織がコンピューターの使用を許可していません。管理者が「コンソール › プラットフォーム › クライアントアプリケーション › 設定」で有効にできます。",
   "desktop.computerUse.readOnly": "このセッションでは、エージェントはアプリを見ることはできますが、操作はできません。{{product}} がここでキーボードとポインターを監視できないため、あなたがコンピューターを使うときに一時停止できないためです。操作させるには X11 セッションにサインインしてください。",
   "desktop.computerUse.rememberedEmpty": "常に許可されているアプリはありません。エージェントは毎回確認します。",
   "desktop.computerUse.rememberedTitle": "常に許可するアプリ",

@@ -1,9 +1,9 @@
 /**
  * Build-time only: `vite.config.ts` uses this to leave the main app's texts
- * out of the admin console. Nothing in the running app imports it.
+ * out of the console. Nothing in the running app imports it.
  *
  * `en.json` is one file for every build target and ships in the initial set,
- * so each string of the main app was also initial bytes of the admin console,
+ * so each string of the main app was also initial bytes of the console,
  * which never shows it. Measured 2026-12-24: about half of the catalogue is
  * out of reach of the admin entry, and the console was at 512.7 of 512 KiB
  * gzip because of strings of the agent and pipeline editors.

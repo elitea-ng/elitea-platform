@@ -1,5 +1,5 @@
 /**
- * Admin › Security › Access history (ADR-0059 decision 8, "Reading it", and
+ * Console › Security › Access history (ADR-0059 decision 8, "Reading it", and
  * decision 4; R3.17, issue 2621).
  *
  * Role changes, break-glass elevations and writes by a central permission in

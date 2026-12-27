@@ -1,5 +1,5 @@
 /**
- * Admin › the page of a plan an agent made (ADR-0064, issue 3821), through the
+ * Console › the page of a plan an agent made (ADR-0064, issue 3821), through the
  * real admin router at `/plans/$planId`, from the `v2.yaml` example.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -23,7 +23,7 @@ import { createAdminRouter } from './router';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const EXAMPLE: AgentPlan = getGetAgentPlanResponseMock();
-const PLAN_URL = `*/admin/plans/${EXAMPLE.id}`;
+const PLAN_URL = `*/console/plans/${EXAMPLE.id}`;
 
 it('serves the visual spec the contract example', () => {
   // The pinned visual container mounts only this app, so the spec carries a copy.

@@ -19,7 +19,7 @@
  *     creation pipeline, with the requester as the new project's admin. The
  *     server's response carries `created_project_id`; this journey verifies
  *     the project by that id, not by trusting the response alone.
- *  4. The MEMBER's own "your requests" read (`GET /admin/moderation_status/
+ *  4. The MEMBER's own "your requests" read (`GET /console/moderation_status/
  *     project_requests/mine`) shows the decision, and the project switcher
  *     lists the new project.
  *

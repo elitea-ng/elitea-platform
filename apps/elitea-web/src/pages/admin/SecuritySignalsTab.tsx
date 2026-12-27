@@ -1,5 +1,5 @@
 /**
- * Admin › Security signals › Signals (ADR-0058 decision 9, E5.4a, issue
+ * Console › Security signals › Signals (ADR-0058 decision 9, E5.4a, issue
  * 2406): the Signals tab of the item, at `/security/signals/list`. The
  * signal open in the drawer is the `signal` search parameter, so a reload
  * or a shared address reopens it and the filters stay while one opens.

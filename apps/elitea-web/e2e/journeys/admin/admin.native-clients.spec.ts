@@ -1,5 +1,5 @@
 /**
- * Journey: Admin › Client applications › Native clients — register, refuse a bad
+ * Journey: Console › Client applications › Native clients — register, refuse a bad
  * redirect URI, edit, disable and remove a native client (ADR-0025 WP2).
  *
  * The server shipped the registry routes (`/console/native_clients/console`)

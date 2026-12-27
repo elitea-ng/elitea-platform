@@ -20,7 +20,7 @@ import { ShortIds } from '@/shared/ui/IdText';
  * mutation path as the editor or the settings page, and audits it.
  *
  * Shared by the agent's Governance › Permission trimming tab (one agent) and
- * Admin › Permission trimming (every project, with project and agent
+ * Console › Permission trimming (every project, with project and agent
  * columns).
  */
 export interface PermissionTrimmingTableProps {

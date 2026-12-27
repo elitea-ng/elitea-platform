@@ -1,5 +1,5 @@
 /**
- * The notification routes editor on Admin › Security signals › Rules
+ * The notification routes editor on Console › Security signals › Rules
  * (ADR-0058 E5.6d, issue 2673) through the REAL admin router, from the
  * `v2.yaml` examples: the default route has no delete control and its form
  * refuses every change that would leave a floor type unrouted; each field of
@@ -20,7 +20,7 @@ import { SECURITY_ROUTES_EXAMPLE } from '../../../e2e/fixtures/securityRoutesExa
 import { recipientsText } from './securitySignalRoutesCopy';
 import { mountAdmin, setActions, setUpAccess } from './__tests__/accessHarness';
 
-const ROUTES = '*/admin/security_signal_routes';
+const ROUTES = '*/console/security_signal_routes';
 const LISTING = getListSecuritySignalRoutesResponseMock();
 const [DEFAULT] = LISTING.routes as [SecuritySignalRoute];
 const AUDITORS: SecuritySignalRoute = {

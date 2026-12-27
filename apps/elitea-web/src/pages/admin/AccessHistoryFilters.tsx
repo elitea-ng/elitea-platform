@@ -1,5 +1,5 @@
 /**
- * The filters of Admin › Security › Access history (R3.17, issue 2621): the
+ * The filters of Console › Security › Access history (R3.17, issue 2621): the
  * person an entry is about, its kind, and a period of whole days. Each change
  * reads the history again; there is nothing to apply.
  */

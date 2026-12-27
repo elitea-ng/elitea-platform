@@ -222,8 +222,8 @@ let saveResponse: () => Response = () => HttpResponse.json({ saved: true, values
 
 function useFeatureHandlers(): void {
   server.use(
-    http.get('*/admin/plugin_config_schemas/administration', () => HttpResponse.json({ sections: SECTIONS })),
-    http.get('*/admin/plugin_config_values/administration/:section', ({ request, params }) => {
+    http.get('*/console/plugin_config_schemas/console', () => HttpResponse.json({ sections: SECTIONS })),
+    http.get('*/console/plugin_config_values/console/:section', ({ request, params }) => {
       recorded.push({ method: 'GET-values', url: request.url, body: null });
       const section = SECTIONS.find((entry) => entry.id === params.section);
       // Mirrors the server: an unavailable section answers 501 with its reason,
@@ -233,7 +233,7 @@ function useFeatureHandlers(): void {
       }
       return HttpResponse.json({ values: VALUES[String(params.section)] ?? {} });
     }),
-    http.put('*/admin/plugin_config_values/administration/:section', async ({ request }) => {
+    http.put('*/console/plugin_config_values/console/:section', async ({ request }) => {
       recorded.push({ method: 'PUT', url: request.url, body: await request.json() });
       return saveResponse();
     }),
@@ -243,7 +243,7 @@ function useFeatureHandlers(): void {
 /** A1 (ELITEA-0016): the org-wide listing `ProjectListEditor`'s picker reads — same fixture shape `PlatformModelsPanel.test.tsx`'s own `useProjects` helper uses for the identical endpoint. */
 function useAdminProjectsHandler(rows: readonly { id: string; name: string; is_personal?: boolean }[]): void {
   server.use(
-    http.get('*/admin/projects/administration', () =>
+    http.get('*/console/projects/console', () =>
       HttpResponse.json({
         rows: rows.map((row) => ({
           owner_id: '00000001-0000-4000-8001-000000000000',
@@ -410,7 +410,7 @@ describe('AdminConfiguration (the sections of the retired Features page) — the
     await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
 
     expect(writes()).toHaveLength(1);
-    expect(writes()[0]?.url).toContain('/administration/mcp_configuration');
+    expect(writes()[0]?.url).toContain('/console/mcp_configuration');
     // The whole section would be `{mcp_enabled, mcp_in_menu}`; a save that
     // re-asserts an untouched field is a save that can fail over one.
     expect(lastWriteValues()).toEqual({ mcp_enabled: false });

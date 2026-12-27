@@ -1,5 +1,5 @@
 /**
- * Role create / rename / delete on Admin › Roles (gap G9).
+ * Role create / rename / delete on Console › Roles (gap G9).
  *
  * A separate file from `Roles.test.tsx` because it is about a different
  * surface: that one covers the permission MATRIX — the cells — and this one
@@ -67,11 +67,11 @@ function matrixBody(rows: MatrixRow[]): { rows: MatrixRow[]; total: number } {
 
 function useRoleDefinitionHandlers(): void {
   server.use(
-    http.get('*/admin/permissions/administration/administration', () =>
+    http.get('*/console/permissions/console/console', () =>
       HttpResponse.json(matrixBody(adminRows)),
     ),
-    http.get('*/admin/permissions/:scope/default', () => HttpResponse.json(matrixBody(BASE_ROWS))),
-    http.post('*/admin/roles/:scope/:mode', async ({ request, params }) => {
+    http.get('*/console/permissions/:scope/default', () => HttpResponse.json(matrixBody(BASE_ROWS))),
+    http.post('*/console/roles/:scope/:mode', async ({ request, params }) => {
       recorded.push({
         method: 'POST',
         scope: String(params.scope),
@@ -86,7 +86,7 @@ function useRoleDefinitionHandlers(): void {
       adminRows = ROWS_WITH_NEW_ROLE;
       return HttpResponse.json({ ok: true, name: 'security_reviewer' }, { status: 201 });
     }),
-    http.put('*/admin/roles/:scope/:mode', async ({ request, params }) => {
+    http.put('*/console/roles/:scope/:mode', async ({ request, params }) => {
       recorded.push({
         method: 'PUT',
         scope: String(params.scope),
@@ -97,7 +97,7 @@ function useRoleDefinitionHandlers(): void {
       if (roleWriteResponse) return roleWriteResponse();
       return HttpResponse.json({ ok: true, projects_renamed: 0 });
     }),
-    http.delete('*/admin/roles/:scope/:mode', async ({ request, params }) => {
+    http.delete('*/console/roles/:scope/:mode', async ({ request, params }) => {
       recorded.push({
         method: 'DELETE',
         scope: String(params.scope),
@@ -130,7 +130,7 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-describe('Admin › Roles › role definitions', () => {
+describe('Console › Roles › role definitions', () => {
   it('creates a role and shows its new column', async () => {
     const user = userEvent.setup({ delay: null });
     renderAdminRoute(<AdminRoles />);

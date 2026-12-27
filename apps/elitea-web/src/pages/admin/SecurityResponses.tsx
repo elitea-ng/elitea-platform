@@ -1,5 +1,5 @@
 /**
- * Admin › Security signals › Responses (ADR-0058 decision 5, E5.14c, issue
+ * Console › Security signals › Responses (ADR-0058 decision 5, E5.14c, issue
  * 2677), at `/security/signals/responses`: the throttles and approval
  * escalations a rule or an operator started, active first, then those that
  * ended in the last seven days, with End now on an active one.

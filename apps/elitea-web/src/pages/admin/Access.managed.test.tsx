@@ -27,7 +27,7 @@ let posted: Record<string, unknown>[] = [];
 
 function serveHolders(): void {
   server.use(
-    http.get('*/admin/access/roles', () =>
+    http.get('*/console/access/roles', () =>
       HttpResponse.json({
         total: 1,
         rows: [
@@ -41,7 +41,7 @@ function serveHolders(): void {
         ],
       }),
     ),
-    http.post('*/admin/auth_users/administration', async ({ request }) => {
+    http.post('*/console/auth_users/console', async ({ request }) => {
       posted.push((await request.json()) as Record<string, unknown>);
       return HttpResponse.json({ ok: true });
     }),

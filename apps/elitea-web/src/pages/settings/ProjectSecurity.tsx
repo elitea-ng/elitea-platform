@@ -4,7 +4,7 @@
  * `security.signals.project.view` there (the drawer row's gate,
  * `settingsSections.ts`).
  *
- * The list and its drawer are the admin console's own components
+ * The list and its drawer are the console's own components
  * (`SecuritySignalList` of E5.4a, issue 2406) bound to the project through
  * `projectId`: every read goes to the project routes, never a central one,
  * and the server answers only the project's own partition. A platform
@@ -46,7 +46,7 @@ export const ProjectSecurityContent = memo(function ProjectSecurityContent() {
         <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }}>
           {t(
             'pages.settings.security.description',
-            "The security signals of this project: blocked prompt attacks, refused calls and other findings, as the platform recorded them. Only this project's signals are shown. Reviewing them is done by the security team in the admin console.",
+            "The security signals of this project: blocked prompt attacks, refused calls and other findings, as the platform recorded them. Only this project's signals are shown. Reviewing them is done by the security team in the console.",
           )}
         </Typography>
         {projectId === undefined ? null : <ProjectSignals key={projectId} projectId={projectId} />}

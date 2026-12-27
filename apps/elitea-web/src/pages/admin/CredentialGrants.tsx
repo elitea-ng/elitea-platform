@@ -1,5 +1,5 @@
 /**
- * Admin › Agent registry › Grants (ADR-0039, issue 4133): the credential use
+ * Console › Agent registry › Grants (ADR-0039, issue 4133): the credential use
  * grants of one project. A grant lets one agent identity use one credential,
  * through one toolkit, against one target, for the operations it names.
  *
