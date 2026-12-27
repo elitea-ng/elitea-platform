@@ -92,8 +92,8 @@ export const EXTRAS = [
     next: '/console/',
     cls: 'ui',
     note: 'the console build and its deep links (not under /api/v2).',
-    file: 'services/elitea-main/cmd/elitea-main/main.go',
-    needle: 'BasePath:           "/admin/app"',
+    file: 'services/elitea-main/internal/consoleaddr/consoleaddr.go',
+    needle: 'UIBase = "/admin/app"',
   },
 ];
 
