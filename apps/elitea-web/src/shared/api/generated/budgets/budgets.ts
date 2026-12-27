@@ -414,7 +414,7 @@ export type getProjectBudgetAdminResponse =
   getProjectBudgetAdminResponseSuccess | getProjectBudgetAdminResponseError;
 
 export const getGetProjectBudgetAdminUrl = (projectId: string) => {
-  return `/elitea_core/project_budget/administration/${projectId}/budget`;
+  return `/elitea_core/project_budget/console/${projectId}/budget`;
 };
 
 /**
@@ -436,9 +436,7 @@ export const getProjectBudgetAdmin = async (
 };
 
 export const getGetProjectBudgetAdminQueryKey = (projectId: string) => {
-  return [
-    `/elitea_core/project_budget/administration/${projectId}/budget`,
-  ] as const;
+  return [`/elitea_core/project_budget/console/${projectId}/budget`] as const;
 };
 
 export const getGetProjectBudgetAdminQueryOptions = <
@@ -632,7 +630,7 @@ export type setProjectBudgetResponse =
   setProjectBudgetResponseSuccess | setProjectBudgetResponseError;
 
 export const getSetProjectBudgetUrl = (projectId: string) => {
-  return `/elitea_core/project_budget/administration/${projectId}/budget`;
+  return `/elitea_core/project_budget/console/${projectId}/budget`;
 };
 
 /**
@@ -700,7 +698,7 @@ export const getSetProjectBudgetQueryKey = (
 ) => {
   return [
     "PUT",
-    `/elitea_core/project_budget/administration/${projectId}/budget`,
+    `/elitea_core/project_budget/console/${projectId}/budget`,
     projectBudgetWrite,
   ] as const;
 };
@@ -910,7 +908,7 @@ export type clearProjectBudgetResponse =
   clearProjectBudgetResponseSuccess | clearProjectBudgetResponseError;
 
 export const getClearProjectBudgetUrl = (projectId: string) => {
-  return `/elitea_core/project_budget/administration/${projectId}/budget`;
+  return `/elitea_core/project_budget/console/${projectId}/budget`;
 };
 
 /**
@@ -947,7 +945,7 @@ export const clearProjectBudget = async (
 export const getClearProjectBudgetQueryKey = (projectId: string) => {
   return [
     "DELETE",
-    `/elitea_core/project_budget/administration/${projectId}/budget`,
+    `/elitea_core/project_budget/console/${projectId}/budget`,
   ] as const;
 };
 
@@ -1652,7 +1650,7 @@ export const getGetMemberBudgetAdminUrl = (
   projectId: string,
   userId: string,
 ) => {
-  return `/elitea_core/user_budget/administration/${projectId}/user_budget/${userId}`;
+  return `/elitea_core/user_budget/console/${projectId}/user_budget/${userId}`;
 };
 
 /**
@@ -1677,7 +1675,7 @@ export const getGetMemberBudgetAdminQueryKey = (
   userId: string,
 ) => {
   return [
-    `/elitea_core/user_budget/administration/${projectId}/user_budget/${userId}`,
+    `/elitea_core/user_budget/console/${projectId}/user_budget/${userId}`,
   ] as const;
 };
 
@@ -1886,7 +1884,7 @@ export type setMemberBudgetResponse =
   setMemberBudgetResponseSuccess | setMemberBudgetResponseError;
 
 export const getSetMemberBudgetUrl = (projectId: string, userId: string) => {
-  return `/elitea_core/user_budget/administration/${projectId}/user_budget/${userId}`;
+  return `/elitea_core/user_budget/console/${projectId}/user_budget/${userId}`;
 };
 
 /**
@@ -1947,7 +1945,7 @@ export const getSetMemberBudgetQueryKey = (
 ) => {
   return [
     "PUT",
-    `/elitea_core/user_budget/administration/${projectId}/user_budget/${userId}`,
+    `/elitea_core/user_budget/console/${projectId}/user_budget/${userId}`,
     budgetWrite,
   ] as const;
 };
@@ -2166,7 +2164,7 @@ export type clearMemberBudgetResponse =
   clearMemberBudgetResponseSuccess | clearMemberBudgetResponseError;
 
 export const getClearMemberBudgetUrl = (projectId: string, userId: string) => {
-  return `/elitea_core/user_budget/administration/${projectId}/user_budget/${userId}`;
+  return `/elitea_core/user_budget/console/${projectId}/user_budget/${userId}`;
 };
 
 /**
@@ -2204,7 +2202,7 @@ export const getClearMemberBudgetQueryKey = (
 ) => {
   return [
     "DELETE",
-    `/elitea_core/user_budget/administration/${projectId}/user_budget/${userId}`,
+    `/elitea_core/user_budget/console/${projectId}/user_budget/${userId}`,
   ] as const;
 };
 

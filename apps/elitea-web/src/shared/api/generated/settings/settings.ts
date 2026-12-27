@@ -1716,7 +1716,7 @@ export const getResumeProjectExecutionSuspensionUrl = (
 };
 
 /**
- * Ends an agent or project suspension of this project. Only a suspension with the resume rule any_admin can be resumed here; the others need a platform administrator in the admin console. Requires `safety.suspend` in the project (the project admin).
+ * Ends an agent or project suspension of this project. Only a suspension with the resume rule any_admin can be resumed here; the others need a platform administrator in the console. Requires `safety.suspend` in the project (the project admin).
  * @summary Resume a suspension of the project
  */
 export const resumeProjectExecutionSuspension = async (

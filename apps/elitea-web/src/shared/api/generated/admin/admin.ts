@@ -878,10 +878,7 @@ export const revokeNativeDeviceAdministration = async (
 export const getRevokeNativeDeviceAdministrationQueryKey = (
   deviceId: string,
 ) => {
-  return [
-    "DELETE",
-    `/console/native_devices/console/${deviceId}`,
-  ] as const;
+  return ["DELETE", `/console/native_devices/console/${deviceId}`] as const;
 };
 
 export const getRevokeNativeDeviceAdministrationQueryOptions = <
@@ -1614,10 +1611,7 @@ export const deleteNativeClient = async (
 };
 
 export const getDeleteNativeClientQueryKey = (clientId: string) => {
-  return [
-    "DELETE",
-    `/console/native_clients/console/${clientId}`,
-  ] as const;
+  return ["DELETE", `/console/native_clients/console/${clientId}`] as const;
 };
 
 export const getDeleteNativeClientQueryOptions = <
@@ -4056,7 +4050,7 @@ export const getGetAdminConsoleDocumentUrl = () => {
  * as no administration route gate admits one. `elevation` is null until
  * the elevation ledger ships. The document is a statement of what the
  * server will answer, not an enforcement: every route keeps its own gate.
- * It is the only statement of what the admin console shows: the SPA
+ * It is the only statement of what the console shows: the SPA
  * reads no permission list (ADR-0059 R4.9, issue 2623).
  * @summary Read the console capability document of the caller
  */
@@ -6378,7 +6372,11 @@ export const createElevationRequest = async (
 export const getCreateElevationRequestQueryKey = (
   elevationRequestCreate?: ElevationRequestCreate,
 ) => {
-  return ["POST", `/console/access/elevations`, elevationRequestCreate] as const;
+  return [
+    "POST",
+    `/console/access/elevations`,
+    elevationRequestCreate,
+  ] as const;
 };
 
 export const getCreateElevationRequestQueryOptions = <
@@ -12286,7 +12284,10 @@ export const replaceLegacyPermissions = async (
 };
 
 export const getReplaceLegacyPermissionsQueryKey = (role: string) => {
-  return ["POST", `/console/access/legacy_permissions/${role}/replace`] as const;
+  return [
+    "POST",
+    `/console/access/legacy_permissions/${role}/replace`,
+  ] as const;
 };
 
 export const getReplaceLegacyPermissionsQueryOptions = <
@@ -12508,7 +12509,7 @@ export const getListUserModeRolesUrl = () => {
 
 /**
  * Which user holds which CENTRAL role in which route mode (URL mode
- * segment) — the registry behind the admin console's Modes table. Each row
+ * segment) — the registry behind the console's Modes table. Each row
  * carries the composite `<user_id>:<mode>:<role>` id the DELETE below
  * consumes.
  *
@@ -12777,11 +12778,7 @@ export const assignUserModeRole = async (
 export const getAssignUserModeRoleQueryKey = (
   modeRoleAssignRequest?: ModeRoleAssignRequest,
 ) => {
-  return [
-    "POST",
-    `/console/modes/console`,
-    modeRoleAssignRequest,
-  ] as const;
+  return ["POST", `/console/modes/console`, modeRoleAssignRequest] as const;
 };
 
 export const getAssignUserModeRoleQueryOptions = <
@@ -13597,11 +13594,7 @@ export const bulkInviteMembers = async (
 export const getBulkInviteMembersQueryKey = (
   bulkInviteRequest?: BulkInviteRequest,
 ) => {
-  return [
-    "POST",
-    `/console/invites_bulk/console`,
-    bulkInviteRequest,
-  ] as const;
+  return ["POST", `/console/invites_bulk/console`, bulkInviteRequest] as const;
 };
 
 export const getBulkInviteMembersQueryOptions = <
@@ -15147,7 +15140,11 @@ export const createMicrosoftApp = async (
 export const getCreateMicrosoftAppQueryKey = (
   microsoftAppRequest?: MicrosoftAppRequest,
 ) => {
-  return ["POST", `/console/microsoft_oauth_apps`, microsoftAppRequest] as const;
+  return [
+    "POST",
+    `/console/microsoft_oauth_apps`,
+    microsoftAppRequest,
+  ] as const;
 };
 
 export const getCreateMicrosoftAppQueryOptions = <
@@ -17031,7 +17028,10 @@ export const listCredentialInventory = async (
 export const getListCredentialInventoryQueryKey = (
   params?: ListCredentialInventoryParams,
 ) => {
-  return [`/console/credential_inventory`, ...(params ? [params] : [])] as const;
+  return [
+    `/console/credential_inventory`,
+    ...(params ? [params] : []),
+  ] as const;
 };
 
 export const getListCredentialInventoryQueryOptions = <
@@ -18017,7 +18017,10 @@ export const listExecutionSuspensions = async (
 export const getListExecutionSuspensionsQueryKey = (
   params?: ListExecutionSuspensionsParams,
 ) => {
-  return [`/console/execution_suspensions`, ...(params ? [params] : [])] as const;
+  return [
+    `/console/execution_suspensions`,
+    ...(params ? [params] : []),
+  ] as const;
 };
 
 export const getListExecutionSuspensionsQueryOptions = <
@@ -18762,7 +18765,7 @@ export const getListSecuritySignalsUrl = (
 };
 
 /**
- * The admin console's signal list (ADR-0058 decision 9, story E5.2a): the signals of every project and of the platform partition, newest first, with cursor paging. project_id narrows the read to one partition. Gated on `security.signals.view` in the administration mode. A person is named by a subject surrogate, never by a user id.
+ * The console's signal list (ADR-0058 decision 9, story E5.2a): the signals of every project and of the platform partition, newest first, with cursor paging. project_id narrows the read to one partition. Gated on `security.signals.view` in the administration mode. A person is named by a subject surrogate, never by a user id.
  * @summary List security signals of every project
  */
 export const listSecuritySignals = async (
@@ -18986,7 +18989,7 @@ export const getGetSecuritySignalUrl = (signalId: string) => {
 };
 
 /**
- * The admin console's signal detail and the mobile signal screen (ADR-0058 stories E5.2a and E5.16): the envelope's signal object as stored, the actor and its role, the provenance, the contributing signals of a derived signal, and the run and conversation ids of the evidence link. Gated on `security.signals.view` in the administration mode.
+ * The console's signal detail and the mobile signal screen (ADR-0058 stories E5.2a and E5.16): the envelope's signal object as stored, the actor and its role, the provenance, the contributing signals of a derived signal, and the run and conversation ids of the evidence link. Gated on `security.signals.view` in the administration mode.
  * @summary Read one security signal of any project
  */
 export const getSecuritySignal = async (
@@ -20295,7 +20298,7 @@ export const getGetSecuritySignalAggregatesUrl = (
 };
 
 /**
- * The admin console overview's counts (ADR-0058 decision 9, story E5.2b): signals over time by category and severity, the top projects, agents and sources, and the open high-severity signals, over every project and the platform partition (or the project_id filter). The range defaults to the 24 hours before until (or now) and may not exceed 90 days. Gated on `security.signals.view` in the administration mode.
+ * The console overview's counts (ADR-0058 decision 9, story E5.2b): signals over time by category and severity, the top projects, agents and sources, and the open high-severity signals, over every project and the platform partition (or the project_id filter). The range defaults to the 24 hours before until (or now) and may not exceed 90 days. Gated on `security.signals.view` in the administration mode.
  * @summary Count the security signals of every project
  */
 export const getSecuritySignalAggregates = async (
@@ -22551,7 +22554,11 @@ export const createAuditExportSink = async (
 export const getCreateAuditExportSinkQueryKey = (
   auditExportSinkCreate?: AuditExportSinkCreate,
 ) => {
-  return ["POST", `/console/audit_export/sinks`, auditExportSinkCreate] as const;
+  return [
+    "POST",
+    `/console/audit_export/sinks`,
+    auditExportSinkCreate,
+  ] as const;
 };
 
 export const getCreateAuditExportSinkQueryOptions = <
@@ -33303,7 +33310,10 @@ export const cancelCredentialGovernanceChange = async (
 };
 
 export const getCancelCredentialGovernanceChangeQueryKey = (id: string) => {
-  return ["POST", `/console/credential_governance/changes/${id}:cancel`] as const;
+  return [
+    "POST",
+    `/console/credential_governance/changes/${id}:cancel`,
+  ] as const;
 };
 
 export const getCancelCredentialGovernanceChangeQueryOptions = <
@@ -33978,7 +33988,7 @@ export const getListGovernanceChoicesUrl = (
 };
 
 /**
- * One bounded page of choices for the identity, grant and mandate forms of the admin console. `kind` is `project` (all projects), `agent` (the agents of `project_id`) or `version` (the versions of `application_id` in `project_id`, newest first). `q` is a part of the name. A page holds at most 50 rows and says in `has_more` that another follows. A row has an id, a name and one short word (the status of a version); it holds no setting, no definition and no credential. A project or agent that is not a GUID, or that does not exist, answers an empty page. Gated on `models.agent_identity.bindings.manage`, `.approve` or `models.agent_identity.mandates.manage`, `.approve` in the administration mode. Mounted only when the enterprise credential governance flag is on.
+ * One bounded page of choices for the identity, grant and mandate forms of the console. `kind` is `project` (all projects), `agent` (the agents of `project_id`) or `version` (the versions of `application_id` in `project_id`, newest first). `q` is a part of the name. A page holds at most 50 rows and says in `has_more` that another follows. A row has an id, a name and one short word (the status of a version); it holds no setting, no definition and no credential. A project or agent that is not a GUID, or that does not exist, answers an empty page. Gated on `models.agent_identity.bindings.manage`, `.approve` or `models.agent_identity.mandates.manage`, `.approve` in the administration mode. Mounted only when the enterprise credential governance flag is on.
  * @summary Choose a project, an agent or a version by name
  */
 export const listGovernanceChoices = async (
@@ -35191,7 +35201,7 @@ export const getAttachPipelineScheduleMandateUrl = (
   projectId: string,
   versionId: string,
 ) => {
-  return `/admin/mandate_attachments/pipeline_schedules/${projectId}/${versionId}`;
+  return `/console/mandate_attachments/pipeline_schedules/${projectId}/${versionId}`;
 };
 
 /**
@@ -35246,7 +35256,7 @@ export const getAttachPipelineScheduleMandateQueryKey = (
 ) => {
   return [
     "PUT",
-    `/admin/mandate_attachments/pipeline_schedules/${projectId}/${versionId}`,
+    `/console/mandate_attachments/pipeline_schedules/${projectId}/${versionId}`,
     mandateAttachmentRequest,
   ] as const;
 };
@@ -35476,7 +35486,7 @@ export const getDetachPipelineScheduleMandateUrl = (
   projectId: string,
   versionId: string,
 ) => {
-  return `/admin/mandate_attachments/pipeline_schedules/${projectId}/${versionId}`;
+  return `/console/mandate_attachments/pipeline_schedules/${projectId}/${versionId}`;
 };
 
 /**
@@ -35503,7 +35513,7 @@ export const getDetachPipelineScheduleMandateQueryKey = (
 ) => {
   return [
     "DELETE",
-    `/admin/mandate_attachments/pipeline_schedules/${projectId}/${versionId}`,
+    `/console/mandate_attachments/pipeline_schedules/${projectId}/${versionId}`,
   ] as const;
 };
 
@@ -35727,7 +35737,7 @@ export const getAttachIndexScheduleMandateUrl = (
   toolkitId: string,
   indexName: string,
 ) => {
-  return `/admin/mandate_attachments/index_schedules/${projectId}/${toolkitId}/${indexName}`;
+  return `/console/mandate_attachments/index_schedules/${projectId}/${toolkitId}/${indexName}`;
 };
 
 /**
@@ -35784,7 +35794,7 @@ export const getAttachIndexScheduleMandateQueryKey = (
 ) => {
   return [
     "PUT",
-    `/admin/mandate_attachments/index_schedules/${projectId}/${toolkitId}/${indexName}`,
+    `/console/mandate_attachments/index_schedules/${projectId}/${toolkitId}/${indexName}`,
     mandateAttachmentRequest,
   ] as const;
 };
@@ -36025,7 +36035,7 @@ export const getDetachIndexScheduleMandateUrl = (
   toolkitId: string,
   indexName: string,
 ) => {
-  return `/admin/mandate_attachments/index_schedules/${projectId}/${toolkitId}/${indexName}`;
+  return `/console/mandate_attachments/index_schedules/${projectId}/${toolkitId}/${indexName}`;
 };
 
 /**
@@ -36054,7 +36064,7 @@ export const getDetachIndexScheduleMandateQueryKey = (
 ) => {
   return [
     "DELETE",
-    `/admin/mandate_attachments/index_schedules/${projectId}/${toolkitId}/${indexName}`,
+    `/console/mandate_attachments/index_schedules/${projectId}/${toolkitId}/${indexName}`,
   ] as const;
 };
 
@@ -36307,7 +36317,10 @@ export const listCredentialReferences = async (
 export const getListCredentialReferencesQueryKey = (
   params?: ListCredentialReferencesParams,
 ) => {
-  return [`/console/credential_references`, ...(params ? [params] : [])] as const;
+  return [
+    `/console/credential_references`,
+    ...(params ? [params] : []),
+  ] as const;
 };
 
 export const getListCredentialReferencesQueryOptions = <
@@ -39740,7 +39753,10 @@ export const provisionExternalAgentIdentity = async (
 };
 
 export const getProvisionExternalAgentIdentityQueryKey = (id: string) => {
-  return ["POST", `/console/external_agent_identities/${id}:provision`] as const;
+  return [
+    "POST",
+    `/console/external_agent_identities/${id}:provision`,
+  ] as const;
 };
 
 export const getProvisionExternalAgentIdentityQueryOptions = <
@@ -41107,11 +41123,7 @@ export const saveBrandingSettings = async (
 export const getSaveBrandingSettingsQueryKey = (
   brandingSettingsSave?: BrandingSettingsSave,
 ) => {
-  return [
-    "PUT",
-    `/console/branding/console`,
-    brandingSettingsSave,
-  ] as const;
+  return ["PUT", `/console/branding/console`, brandingSettingsSave] as const;
 };
 
 export const getSaveBrandingSettingsQueryOptions = <
@@ -43729,8 +43741,8 @@ export const getModerationStatusUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/moderation_status/default/${projectId}/${entityId}?${stringifiedParams}`
-    : `/admin/moderation_status/default/${projectId}/${entityId}`;
+    ? `/console/moderation_status/default/${projectId}/${entityId}?${stringifiedParams}`
+    : `/console/moderation_status/default/${projectId}/${entityId}`;
 };
 
 /**
@@ -43762,7 +43774,7 @@ export const getModerationStatusQueryKey = (
   params?: ModerationStatusParams,
 ) => {
   return [
-    `/admin/moderation_status/default/${projectId}/${entityId}`,
+    `/console/moderation_status/default/${projectId}/${entityId}`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -43979,7 +43991,7 @@ export const getCreateModerationRequestUrl = (
   projectId: string,
   entityId: string,
 ) => {
-  return `/admin/moderation_status/default/${projectId}/${entityId}`;
+  return `/console/moderation_status/default/${projectId}/${entityId}`;
 };
 
 /**
@@ -44038,7 +44050,7 @@ export const getCreateModerationRequestQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/moderation_status/default/${projectId}/${entityId}`,
+    `/console/moderation_status/default/${projectId}/${entityId}`,
     moderationRequestCreate,
   ] as const;
 };
@@ -45139,7 +45151,7 @@ export const getListAdminPublishedAgentsUrl = (
 };
 
 /**
- * The admin dashboard's published-agents view — not the catalogue the
+ * The console dashboard's published-agents view — not the catalogue the
  * product's Agents page reads. It reports every application in the PUBLIC
  * project that has at least one `published` version, with those versions,
  * who published each and when, newest first.
@@ -45416,10 +45428,7 @@ export const listAuditSpans = async (
 };
 
 export const getListAuditSpansQueryKey = (params?: ListAuditSpansParams) => {
-  return [
-    `/elitea_core/audit/console`,
-    ...(params ? [params] : []),
-  ] as const;
+  return [`/elitea_core/audit/console`, ...(params ? [params] : [])] as const;
 };
 
 export const getListAuditSpansQueryOptions = <
@@ -47496,7 +47505,7 @@ export const getListCredentialGrantToolkitsUrl = (
 };
 
 /**
- * One bounded page of the toolkits of the project, for the grant form of the admin console. `q` is a part of the name. A page holds at most 50 rows and says in `has_more` that another follows. A row has an id, a name and the toolkit type; the settings of a toolkit are never returned. Only the path project is read. Gated like the list of the project's grants: `models.credentials.governed.manage` or `models.credentials.governed.approve`, resolved in the project. Mounted only when the enterprise credential governance flag is on.
+ * One bounded page of the toolkits of the project, for the grant form of the console. `q` is a part of the name. A page holds at most 50 rows and says in `has_more` that another follows. A row has an id, a name and the toolkit type; the settings of a toolkit are never returned. Only the path project is read. Gated like the list of the project's grants: `models.credentials.governed.manage` or `models.credentials.governed.approve`, resolved in the project. Mounted only when the enterprise credential governance flag is on.
  * @summary Choose the toolkit of a grant by name
  */
 export const listCredentialGrantToolkits = async (

@@ -575,7 +575,7 @@ export const getAdministrationPermissionListMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/auth/permissions/administration",
+    "*/auth/permissions/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 

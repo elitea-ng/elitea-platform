@@ -7982,7 +7982,7 @@ export const getGetToolkitTargetReportMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/toolkit_target_report",
+    "*/console/toolkit_target_report",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8008,7 +8008,7 @@ export const getListNativeDevicesAdministrationMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/native_devices/administration",
+    "*/console/native_devices/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8034,7 +8034,7 @@ export const getRevokeNativeDeviceAdministrationMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/native_devices/administration/:deviceId",
+    "*/console/native_devices/console/:deviceId",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
       if (typeof overrideResponse === "function") {
@@ -8056,7 +8056,7 @@ export const getListNativeClientsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/native_clients/administration",
+    "*/console/native_clients/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8082,7 +8082,7 @@ export const getSaveNativeClientMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/native_clients/administration/:clientId",
+    "*/console/native_clients/console/:clientId",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -8108,7 +8108,7 @@ export const getDeleteNativeClientMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/native_clients/administration/:clientId",
+    "*/console/native_clients/console/:clientId",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
 
@@ -8134,7 +8134,7 @@ export const getGetAdminProjectCloudExecutorMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/project_cloud_executor/administration/:projectId",
+    "*/console/project_cloud_executor/console/:projectId",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8160,7 +8160,7 @@ export const getSetAdminProjectCloudExecutorMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/project_cloud_executor/administration/:projectId",
+    "*/console/project_cloud_executor/console/:projectId",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -8186,7 +8186,7 @@ export const getUserListMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/users/default/:projectId",
+    "*/console/users/default/:projectId",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8212,7 +8212,7 @@ export const getUserCreateMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/users/default/:projectId",
+    "*/console/users/default/:projectId",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -8238,7 +8238,7 @@ export const getUserUpdateMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/users/default/:projectId",
+    "*/console/users/default/:projectId",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -8264,7 +8264,7 @@ export const getUserDeleteMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/users/default/:projectId",
+    "*/console/users/default/:projectId",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
 
@@ -8290,7 +8290,7 @@ export const getAdministrationUserDeleteMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/users/administration/:projectId",
+    "*/console/users/console/:projectId",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
 
@@ -8316,7 +8316,7 @@ export const getListAdminAuthUsersMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/auth_users/:mode",
+    "*/console/auth_users/:mode",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8342,7 +8342,7 @@ export const getAdminAuthUsersActionMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/auth_users/:mode",
+    "*/console/auth_users/:mode",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -8368,7 +8368,7 @@ export const getGetAdminConsoleDocumentMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/console",
+    "*/console/capabilities",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8394,7 +8394,7 @@ export const getGetAdminConsoleItemMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/console/items/:itemId",
+    "*/console/capabilities/items/:itemId",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8420,7 +8420,7 @@ export const getListAdministrationRoleHoldersMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/roles",
+    "*/console/access/roles",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8446,7 +8446,7 @@ export const getGetAdministratorRoleSuggestionMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/roles/:userId/suggestion",
+    "*/console/access/roles/:userId/suggestion",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8472,7 +8472,7 @@ export const getListAdministrationRoleHistoryMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/history",
+    "*/console/access/history",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8498,7 +8498,7 @@ export const getListAdministrationAccessTokensMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/tokens",
+    "*/console/access/tokens",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8524,7 +8524,7 @@ export const getGetAccessPostureMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/posture",
+    "*/console/access/posture",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8550,7 +8550,7 @@ export const getGetAccessRoleDefinitionsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/role-definitions",
+    "*/console/access/role-definitions",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8576,7 +8576,7 @@ export const getCompareAccessRoleDefinitionsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/role-definitions/compare",
+    "*/console/access/role-definitions/compare",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8602,7 +8602,7 @@ export const getListSealedCredentialsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/sealed_credentials",
+    "*/console/access/sealed_credentials",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8628,7 +8628,7 @@ export const getCreateElevationRequestMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/access/elevations",
+    "*/console/access/elevations",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -8654,7 +8654,7 @@ export const getListElevationsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/elevations",
+    "*/console/access/elevations",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8680,7 +8680,7 @@ export const getGetOwnElevationRequestMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/elevations/mine",
+    "*/console/access/elevations/mine",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8706,7 +8706,7 @@ export const getListPendingElevationRequestsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/elevations/pending",
+    "*/console/access/elevations/pending",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8732,7 +8732,7 @@ export const getApproveElevationRequestMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/access/elevations/:elevationID/approve",
+    "*/console/access/elevations/:elevationID/approve",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -8758,7 +8758,7 @@ export const getDenyElevationRequestMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/access/elevations/:elevationID/deny",
+    "*/console/access/elevations/:elevationID/deny",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -8784,7 +8784,7 @@ export const getGetAgentPlanMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/plans/:planID",
+    "*/console/plans/:planID",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8810,7 +8810,7 @@ export const getConfirmAgentPlanMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/plans/:planID/confirm",
+    "*/console/plans/:planID/confirm",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -8836,7 +8836,7 @@ export const getStartAgentPlanApprovalMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/plans/:planID/approval",
+    "*/console/plans/:planID/approval",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -8862,7 +8862,7 @@ export const getCompleteAgentPlanApprovalMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/plans/:planID/approval/complete",
+    "*/console/plans/:planID/approval/complete",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -8888,7 +8888,7 @@ export const getApplyAgentPlanMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/plans/:planID/apply",
+    "*/console/plans/:planID/apply",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -8914,7 +8914,7 @@ export const getDiscardAgentPlanMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/plans/:planID/discard",
+    "*/console/plans/:planID/discard",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -8940,7 +8940,7 @@ export const getGetAgentPlanSlotMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/plans/:planID/slots/:step",
+    "*/console/plans/:planID/slots/:step",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -8966,7 +8966,7 @@ export const getFillAgentPlanSlotMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/plans/:planID/slots/:step",
+    "*/console/plans/:planID/slots/:step",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -8992,7 +8992,7 @@ export const getEmptyAgentPlanSlotMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/plans/:planID/slots/:step",
+    "*/console/plans/:planID/slots/:step",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
 
@@ -9018,7 +9018,7 @@ export const getStartElevationMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/access/elevations/:elevationID/start",
+    "*/console/access/elevations/:elevationID/start",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9044,7 +9044,7 @@ export const getEndElevationMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/access/elevations/:elevationID/end",
+    "*/console/access/elevations/:elevationID/end",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9070,7 +9070,7 @@ export const getGetElevationReviewMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/elevations/:elevationID/review",
+    "*/console/access/elevations/:elevationID/review",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9096,7 +9096,7 @@ export const getReviewElevationMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/access/elevations/:elevationID/review",
+    "*/console/access/elevations/:elevationID/review",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9122,7 +9122,7 @@ export const getAcknowledgeElevationMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/access/elevations/:elevationID/acknowledge",
+    "*/console/access/elevations/:elevationID/acknowledge",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9148,7 +9148,7 @@ export const getListElevationRevertsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/reverts",
+    "*/console/access/reverts",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9174,7 +9174,7 @@ export const getMarkElevationRevertHandledMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/access/reverts/:itemID/handled",
+    "*/console/access/reverts/:itemID/handled",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9200,7 +9200,7 @@ export const getListLegacyPermissionRolesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/access/legacy_permissions",
+    "*/console/access/legacy_permissions",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9226,7 +9226,7 @@ export const getReplaceLegacyPermissionsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/access/legacy_permissions/:role/replace",
+    "*/console/access/legacy_permissions/:role/replace",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9252,7 +9252,7 @@ export const getListUserModeRolesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/modes/administration",
+    "*/console/modes/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9278,7 +9278,7 @@ export const getAssignUserModeRoleMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/modes/administration",
+    "*/console/modes/console",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9304,7 +9304,7 @@ export const getRemoveUserModeRoleMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/modes/administration",
+    "*/console/modes/console",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
 
@@ -9330,7 +9330,7 @@ export const getInviteUserGloballyMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/user_invite/administration",
+    "*/console/user_invite/console",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9356,7 +9356,7 @@ export const getBulkInviteMembersMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/invites_bulk/administration",
+    "*/console/invites_bulk/console",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9382,7 +9382,7 @@ export const getListBackgroundJobsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/background_jobs/administration",
+    "*/console/background_jobs/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9408,7 +9408,7 @@ export const getCancelBackgroundJobMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/background_jobs/administration/:kind/:jobID\\:cancel",
+    "*/console/background_jobs/console/:kind/:jobID\\:cancel",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9435,7 +9435,7 @@ export const getListAdminAgentRegistryMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/agent_registry",
+    "*/console/agent_registry",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9465,7 +9465,7 @@ export const getGetDelegationReviewMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/delegation_review",
+    "*/console/delegation_review",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9491,7 +9491,7 @@ export const getScanDelegationReviewMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/delegation_review/scan",
+    "*/console/delegation_review/scan",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9517,7 +9517,7 @@ export const getListMicrosoftAppsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/microsoft_oauth_apps",
+    "*/console/microsoft_oauth_apps",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9543,7 +9543,7 @@ export const getCreateMicrosoftAppMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/microsoft_oauth_apps",
+    "*/console/microsoft_oauth_apps",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9569,7 +9569,7 @@ export const getSaveMicrosoftAppSettingsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/microsoft_oauth_apps/settings",
+    "*/console/microsoft_oauth_apps/settings",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -9595,7 +9595,7 @@ export const getUpdateMicrosoftAppMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/microsoft_oauth_apps/:appId",
+    "*/console/microsoft_oauth_apps/:appId",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -9621,7 +9621,7 @@ export const getDisableMicrosoftAppMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/microsoft_oauth_apps/:appId/disable",
+    "*/console/microsoft_oauth_apps/:appId/disable",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9647,7 +9647,7 @@ export const getEnableMicrosoftAppMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/microsoft_oauth_apps/:appId/enable",
+    "*/console/microsoft_oauth_apps/:appId/enable",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9673,7 +9673,7 @@ export const getTestMicrosoftAppMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/microsoft_oauth_apps/:appId/test",
+    "*/console/microsoft_oauth_apps/:appId/test",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9701,7 +9701,7 @@ export const getExportEntitlementsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/entitlements",
+    "*/console/entitlements",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9732,7 +9732,7 @@ export const getExportAccessReviewMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/entitlements/access_review",
+    "*/console/entitlements/access_review",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9762,7 +9762,7 @@ export const getListCredentialInventoryMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/credential_inventory",
+    "*/console/credential_inventory",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9788,7 +9788,7 @@ export const getRevokeInventoryCredentialMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/credential_inventory/revoke",
+    "*/console/credential_inventory/revoke",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9814,7 +9814,7 @@ export const getListAdminPermissionTrimmingMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/permission_trimming",
+    "*/console/permission_trimming",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9842,7 +9842,7 @@ export const getRemoveAdminPermissionTrimmingItemMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/permission_trimming/remove",
+    "*/console/permission_trimming/remove",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9868,7 +9868,7 @@ export const getListExecutionSuspensionsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/execution_suspensions",
+    "*/console/execution_suspensions",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9894,7 +9894,7 @@ export const getCreateExecutionSuspensionMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/execution_suspensions",
+    "*/console/execution_suspensions",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9920,7 +9920,7 @@ export const getResumeExecutionSuspensionMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/execution_suspensions/:suspensionId\\:resume",
+    "*/console/execution_suspensions/:suspensionId\\:resume",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -9946,7 +9946,7 @@ export const getListSecuritySignalsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/security_signals",
+    "*/console/security_signals",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9972,7 +9972,7 @@ export const getGetSecuritySignalMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/security_signals/:signalId",
+    "*/console/security_signals/:signalId",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -9998,7 +9998,7 @@ export const getReviewSecuritySignalMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/security_signals/:signalId/review",
+    "*/console/security_signals/:signalId/review",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -10024,7 +10024,7 @@ export const getActOnSecuritySignalMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/security_signals/:signalId/actions/:action",
+    "*/console/security_signals/:signalId/actions/:action",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10050,7 +10050,7 @@ export const getListSecuritySignalResponsesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/security_signal_responses",
+    "*/console/security_signal_responses",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10076,7 +10076,7 @@ export const getEndSecuritySignalResponseMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/security_signal_responses/:responseId\\:end",
+    "*/console/security_signal_responses/:responseId\\:end",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10102,7 +10102,7 @@ export const getGetSecuritySignalAggregatesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/security_signals/aggregates",
+    "*/console/security_signals/aggregates",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10128,7 +10128,7 @@ export const getGetSecuritySignalPostureMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/security_signals/posture",
+    "*/console/security_signals/posture",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10154,7 +10154,7 @@ export const getStreamSecuritySignalsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/security_signals/stream",
+    "*/console/security_signals/stream",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10186,7 +10186,7 @@ export const getGetClientHealthMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/security_signals/client_health",
+    "*/console/security_signals/client_health",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10214,7 +10214,7 @@ export const getResolveSecuritySignalReferenceMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/security_signals/references/:reference",
+    "*/console/security_signals/references/:reference",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10240,7 +10240,7 @@ export const getResolveCentralEvidenceReferenceMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/evidence_references/administration/resolve",
+    "*/console/evidence_references/console/resolve",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10268,7 +10268,7 @@ export const getReidentifySecuritySignalSubjectMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/security_signals/administration/reidentify",
+    "*/console/security_signals/console/reidentify",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10294,7 +10294,7 @@ export const getListAuditChainStateMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/audit_export/chain_state",
+    "*/console/audit_export/chain_state",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10320,7 +10320,7 @@ export const getReanchorAuditChainMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/audit_export/chain_reanchor",
+    "*/console/audit_export/chain_reanchor",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10346,7 +10346,7 @@ export const getListAuditExportSinksMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/audit_export/sinks",
+    "*/console/audit_export/sinks",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10372,7 +10372,7 @@ export const getCreateAuditExportSinkMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/audit_export/sinks",
+    "*/console/audit_export/sinks",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10398,7 +10398,7 @@ export const getGetAuditExportSinkMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/audit_export/sinks/:sinkId",
+    "*/console/audit_export/sinks/:sinkId",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10424,7 +10424,7 @@ export const getUpdateAuditExportSinkMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/audit_export/sinks/:sinkId",
+    "*/console/audit_export/sinks/:sinkId",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -10450,7 +10450,7 @@ export const getDeleteAuditExportSinkMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/audit_export/sinks/:sinkId",
+    "*/console/audit_export/sinks/:sinkId",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
       if (typeof overrideResponse === "function") {
@@ -10472,7 +10472,7 @@ export const getTestAuditExportSinkMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/audit_export/sinks/:sinkId/test",
+    "*/console/audit_export/sinks/:sinkId/test",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10499,7 +10499,7 @@ export const getBackfillAuditExportSinkMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/audit_export/sinks/:sinkId/backfill",
+    "*/console/audit_export/sinks/:sinkId/backfill",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10526,7 +10526,7 @@ export const getRedriveAuditExportSinkDeadLettersMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/audit_export/sinks/:sinkId/dead_letters/redrive",
+    "*/console/audit_export/sinks/:sinkId/dead_letters/redrive",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10552,7 +10552,7 @@ export const getGetAuditExportSinkSettingsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/audit_export/settings",
+    "*/console/audit_export/settings",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10578,7 +10578,7 @@ export const getListSecuritySignalRulesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/security_signal_rules",
+    "*/console/security_signal_rules",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10604,7 +10604,7 @@ export const getUpdateSecuritySignalRuleMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/security_signal_rules/:ruleId",
+    "*/console/security_signal_rules/:ruleId",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -10630,7 +10630,7 @@ export const getResetSecuritySignalRuleMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/security_signal_rules/:ruleId/reset",
+    "*/console/security_signal_rules/:ruleId/reset",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10656,7 +10656,7 @@ export const getDryRunSecuritySignalRuleMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/security_signal_rules/:ruleId\\:dry_run",
+    "*/console/security_signal_rules/:ruleId\\:dry_run",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10682,7 +10682,7 @@ export const getListSecuritySignalRoutesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/security_signal_routes",
+    "*/console/security_signal_routes",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10708,7 +10708,7 @@ export const getCreateSecuritySignalRouteMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/security_signal_routes",
+    "*/console/security_signal_routes",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10734,7 +10734,7 @@ export const getGetSecuritySignalRouteMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/security_signal_routes/:routeId",
+    "*/console/security_signal_routes/:routeId",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10760,7 +10760,7 @@ export const getUpdateSecuritySignalRouteMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/security_signal_routes/:routeId",
+    "*/console/security_signal_routes/:routeId",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -10786,7 +10786,7 @@ export const getDeleteSecuritySignalRouteMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/security_signal_routes/:routeId",
+    "*/console/security_signal_routes/:routeId",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
       if (typeof overrideResponse === "function") {
@@ -10808,7 +10808,7 @@ export const getListAdminConnectorRequestsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/connector_requests",
+    "*/console/connector_requests",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10834,7 +10834,7 @@ export const getGetAdminConnectorRequestMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/connector_requests/:requestId",
+    "*/console/connector_requests/:requestId",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10860,7 +10860,7 @@ export const getApproveConnectorRequestMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/connector_requests/:requestId/approve",
+    "*/console/connector_requests/:requestId/approve",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10886,7 +10886,7 @@ export const getRejectConnectorRequestMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/connector_requests/:requestId/reject",
+    "*/console/connector_requests/:requestId/reject",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10912,7 +10912,7 @@ export const getGetConnectorInventoryMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/connector_inventory",
+    "*/console/connector_inventory",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10938,7 +10938,7 @@ export const getCreateConnectorInventoryRequestsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/connector_inventory/requests",
+    "*/console/connector_inventory/requests",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -10964,7 +10964,7 @@ export const getListPlatformRoutinesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/platform_routines/administration",
+    "*/console/platform_routines/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -10990,7 +10990,7 @@ export const getUpdatePlatformRoutineMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/platform_routines/administration/:id",
+    "*/console/platform_routines/console/:id",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -11016,7 +11016,7 @@ export const getListRetentionPoliciesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/retention/policies",
+    "*/console/retention/policies",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -11042,7 +11042,7 @@ export const getSetPlatformRetentionPolicyMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/retention/policies/:dataClass",
+    "*/console/retention/policies/:dataClass",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -11068,7 +11068,7 @@ export const getSetProjectRetentionOverrideMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/retention/policies/:dataClass/projects/:projectId",
+    "*/console/retention/policies/:dataClass/projects/:projectId",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -11094,7 +11094,7 @@ export const getDeleteProjectRetentionOverrideMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/retention/policies/:dataClass/projects/:projectId",
+    "*/console/retention/policies/:dataClass/projects/:projectId",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
       if (typeof overrideResponse === "function") {
@@ -11116,7 +11116,7 @@ export const getListWorkerEgressHostsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/worker_egress/hosts",
+    "*/console/worker_egress/hosts",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -11142,7 +11142,7 @@ export const getListLegalHoldsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/legal_holds",
+    "*/console/legal_holds",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -11168,7 +11168,7 @@ export const getCreateLegalHoldMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/legal_holds",
+    "*/console/legal_holds",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11194,7 +11194,7 @@ export const getReleaseLegalHoldMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/legal_holds/:id/release",
+    "*/console/legal_holds/:id/release",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11222,7 +11222,7 @@ export const getListAgentIdentityBindingsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/agent_identities",
+    "*/console/agent_identities",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -11248,7 +11248,7 @@ export const getCreateAgentIdentityBindingMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/agent_identities",
+    "*/console/agent_identities",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11274,7 +11274,7 @@ export const getApproveAgentIdentityBindingMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/agent_identities/:id\\:approve",
+    "*/console/agent_identities/:id\\:approve",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11300,7 +11300,7 @@ export const getSuspendAgentIdentityBindingMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/agent_identities/:id\\:suspend",
+    "*/console/agent_identities/:id\\:suspend",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11326,7 +11326,7 @@ export const getRevokeAgentIdentityBindingMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/agent_identities/:id\\:revoke",
+    "*/console/agent_identities/:id\\:revoke",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11352,7 +11352,7 @@ export const getRepinAgentIdentityBindingMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/agent_identities/:id\\:repin",
+    "*/console/agent_identities/:id\\:repin",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11378,7 +11378,7 @@ export const getGetCredentialGovernanceMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/credential_governance",
+    "*/console/credential_governance",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -11405,7 +11405,7 @@ export const getGetCredentialGovernancePreflightMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/credential_governance/preflight",
+    "*/console/credential_governance/preflight",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -11433,7 +11433,7 @@ export const getListCredentialGovernanceChangesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/credential_governance/changes",
+    "*/console/credential_governance/changes",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -11460,7 +11460,7 @@ export const getProposeCredentialGovernanceChangeMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/credential_governance/changes",
+    "*/console/credential_governance/changes",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11486,7 +11486,7 @@ export const getConfirmCredentialGovernanceChangeMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/credential_governance/changes/:id\\:confirm",
+    "*/console/credential_governance/changes/:id\\:confirm",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11512,7 +11512,7 @@ export const getDeclineCredentialGovernanceChangeMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/credential_governance/changes/:id\\:decline",
+    "*/console/credential_governance/changes/:id\\:decline",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11538,7 +11538,7 @@ export const getCancelCredentialGovernanceChangeMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/credential_governance/changes/:id\\:cancel",
+    "*/console/credential_governance/changes/:id\\:cancel",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11566,7 +11566,7 @@ export const getListCredentialGovernanceWouldDenyMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/credential_governance/would_deny",
+    "*/console/credential_governance/would_deny",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -11592,7 +11592,7 @@ export const getGetAgentDefinitionDigestMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/agent_identities/definition_digest",
+    "*/console/agent_identities/definition_digest",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -11618,7 +11618,7 @@ export const getListGovernanceChoicesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/agent_identities/choices",
+    "*/console/agent_identities/choices",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -11644,7 +11644,7 @@ export const getListMandatesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/mandates",
+    "*/console/mandates",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -11670,7 +11670,7 @@ export const getCreateMandateMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/mandates",
+    "*/console/mandates",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11696,7 +11696,7 @@ export const getApproveMandateMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/mandates/:id\\:approve",
+    "*/console/mandates/:id\\:approve",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11722,7 +11722,7 @@ export const getSuspendMandateMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/mandates/:id\\:suspend",
+    "*/console/mandates/:id\\:suspend",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11748,7 +11748,7 @@ export const getRevokeMandateMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/mandates/:id\\:revoke",
+    "*/console/mandates/:id\\:revoke",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11774,7 +11774,7 @@ export const getAttachPipelineScheduleMandateMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/mandate_attachments/pipeline_schedules/:projectId/:versionId",
+    "*/console/mandate_attachments/pipeline_schedules/:projectId/:versionId",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -11800,7 +11800,7 @@ export const getDetachPipelineScheduleMandateMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/mandate_attachments/pipeline_schedules/:projectId/:versionId",
+    "*/console/mandate_attachments/pipeline_schedules/:projectId/:versionId",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
 
@@ -11826,7 +11826,7 @@ export const getAttachIndexScheduleMandateMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/mandate_attachments/index_schedules/:projectId/:toolkitId/:indexName",
+    "*/console/mandate_attachments/index_schedules/:projectId/:toolkitId/:indexName",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -11852,7 +11852,7 @@ export const getDetachIndexScheduleMandateMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/mandate_attachments/index_schedules/:projectId/:toolkitId/:indexName",
+    "*/console/mandate_attachments/index_schedules/:projectId/:toolkitId/:indexName",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
 
@@ -11880,7 +11880,7 @@ export const getListCredentialReferencesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/credential_references",
+    "*/console/credential_references",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -11906,7 +11906,7 @@ export const getCreateCredentialReferenceMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/credential_references",
+    "*/console/credential_references",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11932,7 +11932,7 @@ export const getGetCredentialReferenceMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/credential_references/:id",
+    "*/console/credential_references/:id",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -11958,7 +11958,7 @@ export const getActivateCredentialReferenceMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/credential_references/:id\\:activate",
+    "*/console/credential_references/:id\\:activate",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -11984,7 +11984,7 @@ export const getRotateCredentialReferenceMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/credential_references/:id\\:rotate",
+    "*/console/credential_references/:id\\:rotate",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -12010,7 +12010,7 @@ export const getCancelCredentialReferenceRotationMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/credential_references/:id\\:cancel_rotation",
+    "*/console/credential_references/:id\\:cancel_rotation",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -12036,7 +12036,7 @@ export const getRetireCredentialReferenceMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/credential_references/:id\\:retire",
+    "*/console/credential_references/:id\\:retire",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -12063,7 +12063,7 @@ export const getAttachCredentialReferenceMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/credential_references/:id\\:attach",
+    "*/console/credential_references/:id\\:attach",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -12090,7 +12090,7 @@ export const getDetachCredentialReferenceMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/credential_references/:id\\:detach",
+    "*/console/credential_references/:id\\:detach",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -12116,7 +12116,7 @@ export const getPinAgentToolkitMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/agent_identities/:id/toolkits/:toolkitId",
+    "*/console/agent_identities/:id/toolkits/:toolkitId",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -12142,7 +12142,7 @@ export const getUnpinAgentToolkitMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/agent_identities/:id/toolkits/:toolkitId",
+    "*/console/agent_identities/:id/toolkits/:toolkitId",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
       if (typeof overrideResponse === "function") {
@@ -12166,7 +12166,7 @@ export const getListExternalAgentIdentitiesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/external_agent_identities",
+    "*/console/external_agent_identities",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12192,7 +12192,7 @@ export const getCreateExternalAgentIdentityMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/external_agent_identities",
+    "*/console/external_agent_identities",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -12220,7 +12220,7 @@ export const getListExternalAgentIdentityDriftFindingsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/external_agent_identities/drift",
+    "*/console/external_agent_identities/drift",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12246,7 +12246,7 @@ export const getProvisionExternalAgentIdentityMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/external_agent_identities/:id\\:provision",
+    "*/console/external_agent_identities/:id\\:provision",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -12272,7 +12272,7 @@ export const getActivateExternalAgentIdentityMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/external_agent_identities/:id\\:activate",
+    "*/console/external_agent_identities/:id\\:activate",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -12298,7 +12298,7 @@ export const getSuspendExternalAgentIdentityMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/external_agent_identities/:id\\:suspend",
+    "*/console/external_agent_identities/:id\\:suspend",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -12324,7 +12324,7 @@ export const getResumeExternalAgentIdentityMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/external_agent_identities/:id\\:resume",
+    "*/console/external_agent_identities/:id\\:resume",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -12350,7 +12350,7 @@ export const getRetireExternalAgentIdentityMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/external_agent_identities/:id\\:retire",
+    "*/console/external_agent_identities/:id\\:retire",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -12376,7 +12376,7 @@ export const getGetBrandingSettingsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/branding/administration",
+    "*/console/branding/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12402,7 +12402,7 @@ export const getSaveBrandingSettingsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/branding/administration",
+    "*/console/branding/console",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -12428,7 +12428,7 @@ export const getResetBrandingSettingsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/admin/branding/administration",
+    "*/console/branding/console",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
 
@@ -12454,7 +12454,7 @@ export const getUploadBrandingAssetMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/branding/assets/:kind",
+    "*/console/branding/assets/:kind",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -12480,7 +12480,7 @@ export const getSendBrandingTestEmailMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/branding/test_email/administration",
+    "*/console/branding/test_email/console",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -12506,7 +12506,7 @@ export const getExportBrandingPackageMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/branding/package/administration",
+    "*/console/branding/package/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12537,7 +12537,7 @@ export const getImportBrandingPackageMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/branding/package/administration",
+    "*/console/branding/package/console",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -12565,7 +12565,7 @@ export const getListBrandingPackageVersionsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/branding/package/administration/versions",
+    "*/console/branding/package/console/versions",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12591,7 +12591,7 @@ export const getRestoreBrandingPackageVersionMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/branding/package/administration/versions/:digest/restore",
+    "*/console/branding/package/console/versions/:digest/restore",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -12617,7 +12617,7 @@ export const getGetUserProjectPermissionsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/user_project_permissions/administration",
+    "*/console/user_project_permissions/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12644,7 +12644,7 @@ export const getUpdateUserProjectPermissionsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/admin/user_project_permissions/administration",
+    "*/console/user_project_permissions/console",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -12670,7 +12670,7 @@ export const getRoleListMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/roles/default/:projectId",
+    "*/console/roles/default/:projectId",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12696,7 +12696,7 @@ export const getModerationStatusMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/moderation_status/default/:projectId/:entityId",
+    "*/console/moderation_status/default/:projectId/:entityId",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12722,7 +12722,7 @@ export const getCreateModerationRequestMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/moderation_status/default/:projectId/:entityId",
+    "*/console/moderation_status/default/:projectId/:entityId",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -12748,7 +12748,7 @@ export const getCreateProjectRequestMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/admin/moderation_status/project_request",
+    "*/console/moderation_status/project_request",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -12774,7 +12774,7 @@ export const getListMyProjectRequestsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/moderation_status/project_requests/mine",
+    "*/console/moderation_status/project_requests/mine",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12854,7 +12854,7 @@ export const getListAdminPublishedAgentsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/admin_published_agents/administration",
+    "*/elitea_core/published_agents/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12880,7 +12880,7 @@ export const getListAuditSpansMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/audit/administration",
+    "*/elitea_core/audit/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12906,7 +12906,7 @@ export const getListAuditTracesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/audit_traces/administration",
+    "*/elitea_core/audit_traces/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12932,7 +12932,7 @@ export const getGetAuditSpanHeatmapMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/audit_heatmap/administration",
+    "*/elitea_core/audit_heatmap/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12958,7 +12958,7 @@ export const getGetAuditTraceHeatmapMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/audit_trace_heatmap/administration",
+    "*/elitea_core/audit_trace_heatmap/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -12984,7 +12984,7 @@ export const getListAuditEventTypesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/audit/event_types",
+    "*/console/audit/event_types",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -13010,7 +13010,7 @@ export const getListProjectUserActivityMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/project_user_activity/administration",
+    "*/elitea_core/project_user_activity/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -13036,7 +13036,7 @@ export const getGetUserActivitySummaryMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/user_activity_summary/administration",
+    "*/elitea_core/user_activity_summary/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -13062,7 +13062,7 @@ export const getVerifyAuditChainMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/audit_chain_verify/administration",
+    "*/elitea_core/audit_chain_verify/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -13089,7 +13089,7 @@ export const getExportAuditTrailMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/audit_export/administration",
+    "*/elitea_core/audit_export/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -13355,7 +13355,7 @@ export const getGetSystemInfoMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/system_info/prompt_lib",
+    "*/console/system_info/prompt_lib",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 

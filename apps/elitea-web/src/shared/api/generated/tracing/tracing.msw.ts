@@ -291,7 +291,7 @@ export const getGetTracingStatusAdminMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/tracing/status/administration",
+    "*/tracing/status/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
