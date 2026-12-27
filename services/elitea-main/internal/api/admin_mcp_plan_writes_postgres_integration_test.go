@@ -1,0 +1,224 @@
+package api
+
+// The console routes that the steps of plan_onboard_team, plan_toolkit_access
+// and plan_add_llm_provider call, through the finished router and over
+// PostgreSQL (ADR-0064 decision 3; stories M1.6 to M1.8, issues 3825 to 3827):
+// the in-process caller reaches each declared route as the person, every gate of
+// the route runs, the reason of the step is forwarded, and the facts the plans
+// read are the rows the routes write.
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminmcp"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
+)
+
+const e2eSecretKey = "sk-e2e-0123456789-never-stored-in-clear"
+
+type writesE2E struct {
+	*adminMCPFixture
+	caller routerCaller
+	agent  auth.User
+	reason adminaccess.ReasonInput
+}
+
+func newWritesE2E(t *testing.T, permissions ...string) *writesE2E {
+	t.Helper()
+	// The shared project the global providers are published into: the tenant that the
+	// fixture's database already has. The router reads it when it is built.
+	t.Setenv("ELITEA_AI_PROJECT_ID", objectids.ProjectIDFromTestNumber(2).String())
+	f := newAdminMCPFixture(t)
+	f.enableWrites()
+	f.grant(f.person, "plan-writes-manager", permissions...)
+	e := &writesE2E{
+		adminMCPFixture: f, caller: newRouterCaller(f.router),
+		reason: adminaccess.ReasonInput{Code: "other", Text: "an end to end test"},
+	}
+	e.agent = e.agentOf(f.person)
+	return e
+}
+
+// agentOf is the principal the step runner builds for a person of an mcp token.
+func (e *writesE2E) agentOf(person objectids.UserID) auth.User {
+	e.t.Helper()
+	e.session(adminMCPSession{resource: adminMCPResource, person: person, scopes: []string{adminReadScope()}})
+	anchor := e.text(`SELECT id::text FROM public.auth_core__token WHERE user_id = $1 ORDER BY id DESC LIMIT 1`, person)
+	var scopes []string
+	for _, permission := range permissionsOfDecls() {
+		row, _ := adminaccess.Lookup(permission)
+		scopes = append(scopes, adminaccess.AgentScopeName(row.Area, adminaccess.ScopeRead), adminaccess.AgentScopeName(row.Area, adminaccess.ScopeWrite))
+	}
+	user, err := steprunner.Person{
+		Scopes: scopes, UserID: person, Email: "agent-admin@autotest.local", Kind: auth.CredentialKindMCP, TokenID: anchor, ClientID: adminMCPClientID,
+	}.User()
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return user
+}
+
+func (e *writesE2E) call(method, route string, path map[string]string, body any) (int, string) {
+	e.t.Helper()
+	var raw json.RawMessage
+	if body != nil {
+		raw, _ = json.Marshal(body)
+	}
+	reply, err := e.caller.Call(context.Background(), adminmcp.RouteCall{User: e.agent, Method: method, Route: route, Path: path, Body: raw, Reason: e.reason})
+	if err != nil {
+		e.t.Fatalf("%s %s: %v", method, route, err)
+	}
+	return reply.Status, string(reply.Body)
+}
+
+func permissionsOfDecls() []string {
+	var all []string
+	for _, decl := range adminmcp.WriteDecls() {
+		for _, entry := range decl.Entries {
+			if row, ok := adminaccess.ActionTable().Lookup(entry.Method, entry.Pattern, entry.Name); ok && !slices.Contains(all, row.Permission) {
+				all = append(all, row.Permission)
+			}
+		}
+	}
+	return all
+}
+
+// The caller serves a declared route only.
+func TestTheRouteCallerRefusesARouteNoToolDeclares(t *testing.T) {
+	e := newWritesE2E(t, permissionsOfDecls()...)
+	_, err := e.caller.Call(context.Background(), adminmcp.RouteCall{
+		User: e.agent, Method: http.MethodDelete, Route: "/api/v2/admin/gateway/providers/{configID}", Path: map[string]string{"configID": "x"},
+	})
+	if err == nil {
+		t.Fatal("an undeclared route was served")
+	}
+}
+
+// Onboarding: the project, then its members, by the console's own routes.
+func TestOnboardRoutesCreateAProjectAndAddMembersAsThePerson(t *testing.T) {
+	e := newWritesE2E(t, permissionsOfDecls()...)
+	status, body := e.call(http.MethodPost, createProjectRoute(), map[string]string{"mode": "administration"}, map[string]string{"name": "e2e team"})
+	if status != http.StatusCreated && status != http.StatusOK {
+		t.Fatalf("create: %d %s", status, body)
+	}
+	var created struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal([]byte(body), &created)
+	facts := newPlanFacts(e.pool)
+	id, found, err := facts.ProjectByName(t.Context(), "e2e team")
+	if err != nil || !found || id.String() != created.ID {
+		t.Fatalf("the facts do not find the project: %v %v %s", err, found, created.ID)
+	}
+	roles, err := facts.RoleNames(t.Context(), id)
+	if err != nil || len(roles) == 0 {
+		t.Fatalf("roles %v %v", roles, err)
+	}
+	status, body = e.call(http.MethodPost, "/api/v2/admin/users/administration/{projectID}", map[string]string{"projectID": id.String()},
+		map[string]any{"emails": []string{"new.member@example.org"}, "roles": []string{roles[0]}})
+	if status/100 != 2 {
+		t.Fatalf("members: %d %s", status, body)
+	}
+	joined, err := facts.Members(t.Context(), id, []string{"new.member@example.org"})
+	if err != nil || len(joined) != 1 {
+		t.Fatalf("members after: %v %v", joined, err)
+	}
+	// The same address again: the facts see it, so a plan made now would refuse.
+	if again, _ := facts.Members(t.Context(), id, []string{"new.member@example.org", "other@example.org"}); len(again) != 1 {
+		t.Fatalf("%v", again)
+	}
+}
+
+func createProjectRoute() string { return "/api/v2/projects/project/{mode}" }
+
+// Toolkit access: a type's policy, a server entry; the facts read what was written.
+func TestToolkitAccessRoutesWriteTheRowsThePlanReads(t *testing.T) {
+	e := newWritesE2E(t, permissionsOfDecls()...)
+	facts := newPlanFacts(e.pool)
+	status, body := e.call(http.MethodPut, "/api/v2/admin/toolkit_types/administration/{type}", map[string]string{"type": "jira"},
+		map[string]string{"availability": "restricted", "reason": "pilot"})
+	if status/100 != 2 {
+		t.Fatalf("type: %d %s", status, body)
+	}
+	if got, _ := facts.ToolkitPolicy(t.Context(), "jira"); got != "restricted" {
+		t.Fatalf("policy %q", got)
+	}
+	status, body = e.call(http.MethodPut, "/api/v2/admin/mcp_prebuilt_servers/administration/{key}", map[string]string{"key": "docs"},
+		map[string]any{"display_name": "Docs", "url": "https://docs.example.org/mcp", "enabled": true, "transport": "http"})
+	if status/100 != 2 {
+		t.Fatalf("server: %d %s", status, body)
+	}
+	state, found, err := facts.Server(t.Context(), "docs")
+	if err != nil || !found || state.URL != "https://docs.example.org/mcp" || !state.Enabled {
+		t.Fatalf("%+v %v %v", state, found, err)
+	}
+	if _, err := mcpregistry.NewPrebuiltStore(e.pool).Lookup(t.Context(), "docs"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// V14: a person who holds the catalogue permission and no permission of the
+// vault creates the provider with a key; the route seals the key, and nothing
+// the plan reads holds it.
+func TestAProviderIsCreatedWithAKeyByAPersonWithoutTheVaultPermission(t *testing.T) {
+	e := newWritesE2E(t, adminaccess.LLMCatalogueManage)
+	status, body := e.call(http.MethodPost, "/api/v2/admin/gateway/providers", nil, map[string]any{
+		"elitea_title": "e2e vllm", "type": "vllm", "data": map[string]any{"api_base": "https://llm.example.org/v1", "api_key": e2eSecretKey},
+	})
+	if status/100 != 2 {
+		t.Fatalf("provider: %d %s", status, body)
+	}
+	if strings.Contains(body, e2eSecretKey) {
+		t.Fatal("the route echoed the key")
+	}
+	facts := newPlanFacts(e.pool)
+	if _, found, err := facts.ProviderID(t.Context(), "e2e vllm"); err != nil || !found {
+		t.Fatalf("the facts do not find the provider: %v %v", found, err)
+	}
+	schema, _ := facts.schema()
+	var stored string
+	if err := e.pool.QueryRow(t.Context(), `SELECT data::text FROM `+schema+`.configuration WHERE elitea_title = 'e2e vllm'`).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(stored, e2eSecretKey) {
+		t.Fatalf("the key is stored in the clear: %s", stored)
+	}
+	// The model, its price and the default, by their routes; the facts read them.
+	status, body = e.call(http.MethodPost, "/api/v2/admin/gateway/platform_models", nil, map[string]any{
+		"elitea_title": "e2e-chat", "type": "llm_model",
+		"data": map[string]any{"name": "qwen-27b", "ai_credentials": map[string]string{"elitea_title": "e2e vllm"}, "context_window": 32768},
+	})
+	if status/100 != 2 {
+		t.Fatalf("model: %d %s", status, body)
+	}
+	if taken, err := facts.ModelTaken(t.Context(), "e2e-chat"); err != nil || !taken {
+		t.Fatalf("the facts do not see the model: %v %v", taken, err)
+	}
+	status, body = e.call(http.MethodPut, "/api/v2/admin/gateway/models", nil, map[string]any{
+		"provider": "vllm", "model_name": "qwen-27b", "input_cost_per_1m_tokens": 0.5, "output_cost_per_1m_tokens": 1.5,
+	})
+	if status/100 != 2 {
+		t.Fatalf("price: %d %s", status, body)
+	}
+	if price, err := facts.ModelPrice(t.Context(), "vllm", "qwen-27b"); err != nil || price == "" || price == "/" {
+		t.Fatalf("the facts do not see the price: %q %v", price, err)
+	}
+	status, body = e.call(http.MethodPut, "/api/v2/admin/gateway/default_model", nil, map[string]string{"model_name": "e2e-chat"})
+	t.Logf("default model: %d %s", status, body)
+	// A person without the permission is refused by the route's own gate.
+	e.agent = e.agentOf(e.adminMCPFixture.user("nobody@autotest.local"))
+	if status, _ := e.call(http.MethodPost, "/api/v2/admin/gateway/providers", nil, map[string]any{
+		"elitea_title": "e2e refused", "type": "vllm", "data": map[string]any{"api_base": "https://llm.example.org/v1"},
+	}); status != http.StatusForbidden {
+		t.Fatalf("a person without the permission got %d", status)
+	}
+}

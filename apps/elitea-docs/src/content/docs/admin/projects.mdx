@@ -49,6 +49,14 @@ Both actions run a multi-step process rather than a single database write: creat
 Deleting a project destroys its data irreversibly. There is no undo.
 </Warning>
 
+### Create a project and its team from an AI client
+
+With *Allow plans* on (see [Agentic administration](/admin/agentic-administration#plans)), a client you have signed in can prepare a new project and the people who join it through the `plan_onboard_team` tool. You give the project name, each person's e-mail address with one project role, and optionally a monthly budget and existing projects that the same people join too. The tool changes nothing. It checks that the name is free, that each role exists and that nobody has joined already, and it answers a plan with one step for the project, one for each role and one for the budget.
+
+An invitation and a project role give access, so every plan of this tool waits for you: you confirm it on [its page](/admin/agentic-administration#the-page-of-a-plan) whatever its size, and the client cannot apply it alone. Each step runs the console's own route as you (the project create, the members route with its invitation, the budget), so the same checks and the same permission apply. The tool has no step that gives an administration role, and a role that the project does not have is refused when the plan is made.
+
+The plan is stale, and `apply_plan` answers `admin_mcp.plan_stale`, when the name is taken, an address joins or a role is removed before the plan is applied.
+
 ## Approving a member's project request
 
 A member does not have to ask you directly. From the project switcher, **+ Request a project** opens a small form — a name and a justification — that files a request the same way the App and project requests moderation pattern already handles application access (see [App requests and toolkit types](/admin/app-requests-and-toolkit-types)). It lands on **this same App and project requests page**, under the "Project Request" issue type.
