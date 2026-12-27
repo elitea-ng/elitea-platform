@@ -267,3 +267,20 @@ test("the mode as a literal segment of a pattern follows, and a docs folder of t
     'admin("/native_devices/console/{deviceID}") r.Get("/status/console", h) "/elitea_core/"+path+"/console?x" Page: "how-tos/administration/set-up/" mode := "administration"',
   );
 });
+
+test("the words gate finds an old address and an old word, and leaves a comment, a released file and a Microsoft term alone", async () => {
+  const { findings } = await import("./check-console-words.mjs");
+  const files = {
+    "a.md": "Open the admin console at /admin/app/users.\n",
+    "b.go": '// the admin console is mentioned in a comment\nconst x = "/api/v2/admin/users"\nconst y = "admin ui"\n',
+    "c.mdx": "Admin consent URL for the app.\n",
+    "docs/upgrading/old.md": "the admin console\n",
+    "services/elitea-main/migrations/0001.sql": "-- /api/v2/admin\n",
+    "d.go": "// see /admin/app in a comment\n",
+  };
+  const found = findings(Object.keys(files), (f) => files[f]);
+  assert.deepEqual(
+    found.map((f) => `${f.file}:${f.line}`).sort(),
+    ["a.md:1", "a.md:1", "b.go:2", "b.go:3", "d.go:1"].sort(),
+  );
+});

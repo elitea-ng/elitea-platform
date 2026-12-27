@@ -23,7 +23,7 @@ prototype shortcuts into new code merely to preserve current behavior.
 | Path | Ownership |
 | --- | --- |
 | `services/elitea-main/` | Go API, auth, control plane, persistence, and browser streaming |
-| `apps/elitea-web/` | The web UI (React SPA); also builds the admin console, maintenance page and embedded docs. Its style checks are in [Web style checks](#web-style-checks-appselitea-web) |
+| `apps/elitea-web/` | The web UI (React SPA); also builds the console, maintenance page and embedded docs. Its style checks are in [Web style checks](#web-style-checks-appselitea-web) |
 | `apps/elitea-mobile/` | Mobile app "Elitea AI" (Expo / React Native): a standalone npm project with its own `AGENTS.md`; its API client is generated from `services/elitea-main/api/openapi/v2.yaml`, and `ci-mobile.yml` fails when it is stale |
 | `brand/` | The Elitea AI brand guide (static site + `BRAND.md` for agents), published to GitHub Pages at `/brand/`; read `brand/BRAND.md` before any work that touches colour, type, the logo or UI copy. Its own `AGENTS.md` says how to edit it |
 | `libs/go/` | Shared Go libraries; keep dependencies narrow and consumer-driven |

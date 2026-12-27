@@ -36,7 +36,7 @@ them to work.
 
 | Client | Where |
 |---|---|
-| Web | Served by every deployment at `/app/`; the admin console at `/console/` |
+| Web | Served by every deployment at `/app/`; the console at `/console/` |
 | Desktop (macOS) | A Tauri app with a local agent loop. Builds are attached to [releases](https://github.com/elitea-ng/elitea-platform/releases) |
 | Mobile (iOS, Android) | An Expo app that connects to a deployment by QR code (`apps/elitea-mobile`) |
 
@@ -66,7 +66,7 @@ covers seeding a real model, the overlays and the `check` command.
 | Path | What's there |
 |---|---|
 | `services/` | Go: `elitea-main` (API and browser edge), `elitea-scheduler`, `elitea-llm-gateway`, `elitea-subapp-host`, `elitea-egress-proxy`. Rust: the agent worker and the DeepWiki, Inventory, vector, code-runner and document-extractor engines |
-| `apps/` | `elitea-web` (web app, admin console, embedded docs), `elitea-desktop`, `elitea-mobile` |
+| `apps/` | `elitea-web` (web app, console, embedded docs), `elitea-desktop`, `elitea-mobile` |
 | `libs/` | Shared Go, Rust and TypeScript libraries and the protobuf contracts |
 | `deploy/` | Compose stacks, the Helm chart (`oci://ghcr.io/elitea-ng/charts/elitea`), Argo CD and kind recipes |
 | `brand/` | The brand guide's sources ([`BRAND.md`](brand/BRAND.md)) |

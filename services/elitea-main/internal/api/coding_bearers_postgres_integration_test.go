@@ -196,7 +196,7 @@ func probes() []probe {
 		{"api billing", http.MethodGet, "/api/v2/billing/summary", nil, ""},
 		{"artifacts", http.MethodGet, "/api/v2/artifacts/s3/bucket?project_id=00000000-0000-0000-0000-000000000007", nil, ""},
 		{"notifications", http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007", nil, ""},
-		{"administration console", http.MethodGet, "/api/v2/console/access/roles", nil, ""},
+		{"console", http.MethodGet, "/api/v2/console/access/roles", nil, ""},
 	}
 }
 
@@ -215,7 +215,7 @@ func expected(credential string, p probe, open bool) string {
 	isMCP := strings.HasPrefix(group, "project MCP")
 	isLLM := strings.HasPrefix(group, "llm ")
 	isAdminMCP := group == "admin MCP"
-	isAdministration := group == "administration console"
+	isAdministration := group == "console"
 	general := !isMCP && !isLLM && !isAdminMCP
 	if credential == "none" {
 		return outUnauth

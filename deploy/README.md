@@ -1046,7 +1046,7 @@ UNION of the two. Edit the rows at runtime in **Admin → LLM Proxy →
 Governance**; no chart edit and no pod restart are necessary.
 
 An authored row can only ADD a destination. Nothing an admin authors withdraws a
-host the chart named, because the chart and the admin console are different
+host the chart named, because the chart and the console are different
 authorities: a mistaken admin session must not cut the platform off from its own
 provider, when the recovery would then need a database edit rather than a chart
 rollback.

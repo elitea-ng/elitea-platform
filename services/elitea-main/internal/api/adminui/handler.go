@@ -414,7 +414,7 @@ func (h *Handler) resolveAccess(ctx context.Context, userID objectids.UserID, se
 		"",
 	)
 	if err != nil {
-		slog.DebugContext(ctx, "admin ui: permission resolution refused or failed",
+		slog.DebugContext(ctx, "console: permission resolution refused or failed",
 			"user_id", userID, "error", err)
 		return classifyResolverError(err)
 	}
@@ -442,7 +442,7 @@ func (h *Handler) sealedSession(r *http.Request) (objectids.UserID, string, bool
 			errors.Is(err, browsersession.ErrMalformedCookie) || errors.Is(err, browsersession.ErrSealedUnavailable) {
 			return objectids.UserID{}, "", false
 		}
-		slog.WarnContext(r.Context(), "admin ui: sealed session store failed", "error", err)
+		slog.WarnContext(r.Context(), "console: sealed session store failed", "error", err)
 		return objectids.UserID{}, accessUnavailable, true
 	}
 	principal := session.User()
@@ -487,7 +487,7 @@ func (h *Handler) resolveFormSession(ctx context.Context, principal auth.User) (
 	if err != nil {
 		// The principal's own strings stay out of the log: they identify a
 		// user, and the line only has to say that this branch refused.
-		slog.DebugContext(ctx, "admin ui: Form session permission resolution refused or failed",
+		slog.DebugContext(ctx, "console: Form session permission resolution refused or failed",
 			"error", err)
 		return objectids.UserID{}, classifyResolverError(err)
 	}
@@ -511,7 +511,7 @@ func (h *Handler) lookupEmail(ctx context.Context, userID objectids.UserID) stri
 		// reading "Admin" — indistinguishable from a user who genuinely has no
 		// address on file. At Debug the operator's report produces nothing in
 		// the logs at any level production runs.
-		slog.WarnContext(ctx, "admin ui: user email lookup failed", "user_id", userID, "error", err)
+		slog.WarnContext(ctx, "console: user email lookup failed", "user_id", userID, "error", err)
 		return ""
 	}
 	return email
@@ -551,7 +551,7 @@ func (h *Handler) sessionIdentity(r *http.Request, value string) (objectids.User
 				errors.Is(err, browsersession.ErrMalformedCookie) {
 				return objectids.UserID{}, 0, "", accessUnauthenticated
 			}
-			slog.WarnContext(r.Context(), "admin ui: browser session store failed", "error", err)
+			slog.WarnContext(r.Context(), "console: browser session store failed", "error", err)
 			return objectids.UserID{}, 0, "", accessUnavailable
 		}
 		return session.UserID, session.Ref, session.Email, ""
@@ -616,7 +616,7 @@ func (h *Handler) loadIndex() string {
 		path := filepath.Join(h.cfg.StaticDir, "index.html")
 		data, err := os.ReadFile(path)
 		if err != nil {
-			h.indexHTML = "<html><body>Admin UI not found</body></html>"
+			h.indexHTML = "<html><body>Console not found</body></html>"
 			return
 		}
 		h.indexHTML = string(data)

@@ -308,7 +308,7 @@
       "name": "item_id",
       "pointer": "^#/paths/~1admin~1",
       "decision": "stay",
-      "why": "an item of the administration console"
+      "why": "an item of the console"
     },
     {
       "name": "agent_id",

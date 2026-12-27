@@ -208,7 +208,7 @@ func TestServeSPA_ContentSecurityPolicyNamesTheReportEndpoint(t *testing.T) {
 		"style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; " +
 		"report-uri /api/v2/telemetry/csp; report-to csp"
 	if got := spaContentSecurityPolicy("x"); got != golden {
-		t.Fatalf("admin console policy changed.\n got: %s\nwant: %s", got, golden)
+		t.Fatalf("console policy changed.\n got: %s\nwant: %s", got, golden)
 	}
 
 	rec := serveAdminPage(t, adminIndexFixture(t), "operator@example.com")

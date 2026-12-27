@@ -103,7 +103,7 @@ serialised, and only changed keys are sent.
 
 | Component × phase | Class | Note |
 | --- | --- | --- |
-| Web/browser × admin configuration edit (before Save) | L (pre-existing, by design) | Unsaved form edits are browser state and are lost on reload, as everywhere in the admin console. Not new. Code `apps/elitea-web/src/pages/admin/ConfigurationToolMapEditor.tsx:116-136`; test `apps/elitea-web/src/pages/admin/ConfigurationGuardrailsToolMap.test.tsx:115`. |
+| Web/browser × admin configuration edit (before Save) | L (pre-existing, by design) | Unsaved form edits are browser state and are lost on reload, as everywhere in the console. Not new. Code `apps/elitea-web/src/pages/admin/ConfigurationToolMapEditor.tsx:116-136`; test `apps/elitea-web/src/pages/admin/ConfigurationGuardrailsToolMap.test.tsx:115`. |
 | Web/browser × Save | I | One PUT of the changed keys; re-sending the same map is idempotent. Unchanged by this PR. Code `apps/elitea-web/src/pages/admin/useAdminConfigurationPage.ts:183-196`; test `apps/elitea-web/src/pages/admin/ConfigurationGuardrailsToolMap.test.tsx:67`. |
 
 ## Real-browser evidence

@@ -279,9 +279,9 @@ fi
 
 # The project event stream and the admin console.
 if [ -n "$(data ADMIN_UI_STATIC_DIR "$WORK/default.yaml")" ]; then
-  pass "the chart renders ADMIN_UI_STATIC_DIR, so the admin console is served"
+  pass "the chart renders ADMIN_UI_STATIC_DIR, so the console is served"
 else
-  fail "ADMIN_UI_STATIC_DIR renders empty, which turns the admin console off"
+  fail "ADMIN_UI_STATIC_DIR renders empty, which turns the console off"
 fi
 # ELITEA_ALLOW_PROJECT_OWN_LLMS must be true or false, never empty.
 #

@@ -594,7 +594,7 @@ jobs:
           node --test scripts/ci/check-client-contract-major.test.mjs
           node scripts/ci/check-client-contract-major.mjs
 
-      # The web application (nginx), the admin console and the sign-in pages
+      # The web application (nginx), the console and the sign-in pages
       # (elitea-main) name the CSP report endpoint, and the desktop webview's
       # policy names none (ADR-0058 E9.9b). Here, where there is no path
       # filter: the three policies live in three pipelines' paths. Node's
@@ -606,6 +606,16 @@ jobs:
           set -euo pipefail
           node --test scripts/ci/check-csp-report-endpoint.test.mjs
           node scripts/ci/check-csp-report-endpoint.mjs
+
+      # The console has one name (epic 4671): the old address and the old words
+      # are in no file that a person or a client reads. Gate 1, on the routes of
+      # the router and the paths of v2.yaml, is a Go test of elitea-main.
+      - name: The old name of the console is in no address and no text
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          node --test scripts/ci/console-rename.test.mjs
+          node scripts/ci/check-console-words.mjs
 
       # The brand guide (brand/, published to GitHub Pages at /brand/ by
       # docs-pages.yml). Its build reads client-core's tokens.json, the logo SVGs

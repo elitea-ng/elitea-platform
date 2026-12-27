@@ -3766,12 +3766,12 @@ main:
     # (natsBootstrap.replicas); main binds to it.
     ELITEA_EVENTS_NATS_URL: ""
 
-    # --- Admin console ---------------------------------------------------------
+    # --- Console ---------------------------------------------------------
     # Directory the admin single-page application is served from. The published
     # image bakes this path and ships the bundle at it, so the value here matches
     # the image and the standalone compose stack.
     #
-    # CAUTION: an EMPTY value turns the admin console off, because the
+    # CAUTION: an EMPTY value turns the console off, because the
     # composition root builds the admin configuration only for a non-empty path —
     # and this ConfigMap entry OVERRIDES the image's own setting. So clearing
     # this key is a switch, not a no-op.
@@ -6940,7 +6940,7 @@ llmGateway:
     # also reads `egress_allowlist` rows from gateway.governance_config, written
     # in Admin > LLM Proxy > Governance, and it enforces the UNION. An authored
     # row can only ADD a destination: nothing an admin authors withdraws a host
-    # this key names, because the chart and the admin console are different
+    # this key names, because the chart and the console are different
     # authorities. Set this for the hosts that must work before anybody can log
     # in, and author the rest.
     #

@@ -35741,7 +35741,7 @@ paths:
         '404': { $ref: '#/components/responses/404' }
 
   # ==========================================================================
-  # ADMIN — the membership of any project, from the admin console (ADR-0059
+  # ADMIN — the membership of any project, from the console (ADR-0059
   # R0.6a, issue 2495). Only the removal is described here; the list, the
   # invite and the role edit of the same path keep the legacy wire shape of
   # the default twin above.
@@ -35996,7 +35996,7 @@ paths:
         as no administration route gate admits one. `elevation` is null until
         the elevation ledger ships. The document is a statement of what the
         server will answer, not an enforcement: every route keeps its own gate.
-        It is the only statement of what the admin console shows: the SPA
+        It is the only statement of what the console shows: the SPA
         reads no permission list (ADR-0059 R4.9, issue 2623).
       tags: [admin]
       responses:
@@ -39009,7 +39009,7 @@ paths:
       summary: List every central role assignment, across all modes
       description: |
         Which user holds which CENTRAL role in which route mode (URL mode
-        segment) — the registry behind the admin console's Modes table. Each row
+        segment) — the registry behind the console's Modes table. Each row
         carries the composite `<user_id>:<mode>:<role>` id the DELETE below
         consumes.
 
@@ -40500,7 +40500,7 @@ paths:
       operationId: listSecuritySignals
       summary: List security signals of every project
       description: >
-        The admin console's signal list (ADR-0058 decision 9, story E5.2a):
+        The console's signal list (ADR-0058 decision 9, story E5.2a):
         the signals of every project and of the platform partition, newest
         first, with cursor paging. project_id narrows the read to one
         partition. Gated on `security.signals.view` in the administration
@@ -40554,7 +40554,7 @@ paths:
       operationId: getSecuritySignal
       summary: Read one security signal of any project
       description: >
-        The admin console's signal detail and the mobile signal screen
+        The console's signal detail and the mobile signal screen
         (ADR-0058 stories E5.2a and E5.16): the envelope's signal object as
         stored, the actor and its role, the provenance, the contributing
         signals of a derived signal, and the run and conversation ids of the
@@ -40830,7 +40830,7 @@ paths:
       operationId: getSecuritySignalAggregates
       summary: Count the security signals of every project
       description: >
-        The admin console overview's counts (ADR-0058 decision 9, story
+        The console overview's counts (ADR-0058 decision 9, story
         E5.2b): signals over time by category and severity, the top projects,
         agents and sources, and the open high-severity signals, over every
         project and the platform partition (or the project_id filter). The
@@ -43282,7 +43282,7 @@ paths:
       summary: Choose a project, an agent or a version by name
       description: >
         One bounded page of choices for the identity, grant and mandate forms
-        of the admin console. `kind` is `project` (all projects), `agent` (the
+        of the console. `kind` is `project` (all projects), `agent` (the
         agents of `project_id`) or `version` (the versions of `application_id`
         in `project_id`, newest first). `q` is a part of the name. A page holds
         at most 50 rows and says in `has_more` that another follows. A row has
@@ -50353,7 +50353,7 @@ paths:
       description: >
         Ends an agent or project suspension of this project. Only a
         suspension with the resume rule any_admin can be resumed here; the
-        others need a platform administrator in the admin console. Requires
+        others need a platform administrator in the console. Requires
         `safety.suspend` in the project (the project admin).
       tags: [settings]
       requestBody:
@@ -59632,7 +59632,7 @@ paths:
       operationId: listAdminPublishedAgents
       summary: List the agents this deployment has published
       description: |
-        The admin dashboard's published-agents view — not the catalogue the
+        The console dashboard's published-agents view — not the catalogue the
         product's Agents page reads. It reports every application in the PUBLIC
         project that has at least one `published` version, with those versions,
         who published each and when, newest first.
@@ -64184,7 +64184,7 @@ paths:
       summary: Choose the toolkit of a grant by name
       description: >
         One bounded page of the toolkits of the project, for the grant form of
-        the admin console. `q` is a part of the name. A page holds at most 50
+        the console. `q` is a part of the name. A page holds at most 50
         rows and says in `has_more` that another follows. A row has an id, a
         name and the toolkit type; the settings of a toolkit are never
         returned. Only the path project is read. Gated like the list of the
@@ -66608,7 +66608,7 @@ paths:
       description: |
         NOTE(W2): internal/api/v2/auth/handler.go (AdministrationPermissionList).
         PLAIN ARRAY of {name, enabled}: the caller's OWN administration-mode
-        permissions, the set the admin console's boot gate reads. The account
+        permissions, the set the console's boot gate reads. The account
         menu shows its "Admin portal" link when the array is not empty.
         Presentation only: every admin route resolves its permission again.
         An empty array when the caller holds no administration role or the

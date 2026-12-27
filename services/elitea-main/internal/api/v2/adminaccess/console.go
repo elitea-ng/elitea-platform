@@ -384,7 +384,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, message string, e
 	if errors.Is(err, context.Canceled) || errors.Is(r.Context().Err(), context.Canceled) {
 		return
 	}
-	slog.ErrorContext(r.Context(), "admin console: "+message, "error", err, "path", r.URL.Path)
+	slog.ErrorContext(r.Context(), "console: "+message, "error", err, "path", r.URL.Path)
 	apierr.WriteStatus(w, http.StatusInternalServerError, message)
 }
 
