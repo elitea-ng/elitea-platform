@@ -50,7 +50,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 )
 
 // ToolPlanOnboardTeam is the name of the tool.
@@ -602,7 +602,7 @@ func (d OnboardDeps) runProject(ctx context.Context, facts steprunner.Facts, raw
 		return plans.StepResult{}, err
 	}
 	reply, err := callRoute(ctx, d.Routes, RouteCall{
-		User: facts.User, Method: http.MethodPost, Route: createProjectRoute, Path: map[string]string{"mode": consoleaddr.URLModeAdministration},
+		User: facts.User, Method: http.MethodPost, Route: createProjectRoute, Path: map[string]string{"mode": consolemode.URLModeAdministration},
 		Body: jsonOf(map[string]string{"name": params.ProjectName}), Reason: facts.Reason, SignedInRecently: facts.SignedInRecently,
 	})
 	if err != nil {

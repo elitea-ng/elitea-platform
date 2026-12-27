@@ -22,7 +22,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 )
 
 //go:embed administration_surface.txt
@@ -59,7 +59,7 @@ func AdministrationSurface() []string {
 // call it, so the mode is named here and not in the middleware.
 func ActionsForRequest(method, pattern string, param func(string) string) []Action {
 	pattern = RoutePattern(pattern)
-	if strings.Contains(pattern, "{mode}") && consoleaddr.ModeOfURL(param("mode")) != ModeAdministration {
+	if strings.Contains(pattern, "{mode}") && consolemode.OfURL(param("mode")) != ModeAdministration {
 		return nil
 	}
 	return ActionTable().Route(method, pattern)
@@ -79,7 +79,7 @@ func OnAdministrationSurface(method, pattern string, param func(string) string) 
 		return false
 	}
 	if strings.Contains(pattern, "{mode}") {
-		return param != nil && consoleaddr.ModeOfURL(param("mode")) == ModeAdministration
+		return param != nil && consolemode.OfURL(param("mode")) == ModeAdministration
 	}
 	return true
 }
