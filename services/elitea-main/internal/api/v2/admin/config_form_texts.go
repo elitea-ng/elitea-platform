@@ -561,7 +561,7 @@ var formTexts = map[string]formSectionText{
 		title:       "Run caps",
 		description: "Limits on one agent run, set for each risk tier. A run that reaches a limit stops and says which one.",
 		fields: map[string]formFieldText{
-			"max_wall_seconds":          {title: "Longest run (seconds)", description: "A run stops this long after it started. Time waiting for an approval counts. 0 is off. 60 to 604800.", group: "All tiers"},
+			"max_wall_seconds":          {title: "Longest run (seconds)", description: "A run stops this long after it started. Time waiting for an approval counts. 0 is off. 1 minute to 7 days.", group: "All tiers"},
 			"low_max_tool_calls":        {title: "Low: tool calls", description: "The most tool calls in one run, nested agents included. An agent author can set a lower value, never a higher one. 0 is no limit.", group: "Low risk tier"},
 			"low_max_model_turns":       {title: "Low: model turns", description: "The most model calls in one run. An agent's own step limit still applies. 0 is no limit.", group: "Low risk tier"},
 			"low_max_spend":             {title: "Low: spend (USD)", description: "The most one run may spend, checked every 30 seconds, so a run can pass it a little. 0 is no limit.", group: "Low risk tier"},
@@ -605,8 +605,8 @@ var formTexts = map[string]formSectionText{
 		title:       "Session policy",
 		description: "The longest a browser session may last. 0 sets no maximum. A maximum also ends sessions that already pass it.",
 		fields: map[string]formFieldText{
-			"max_idle_timeout_seconds":      {title: "Idle limit (seconds)", description: "Sign a browser out after this long without a request. 60 to 2592000."},
-			"max_absolute_lifetime_seconds": {title: "Session limit (seconds)", description: "Sign a browser out this long after sign-in, whatever it does. 60 to 31536000."},
+			"max_idle_timeout_seconds":      {title: "Idle limit (seconds)", description: "Sign a browser out after this long without a request. 1 minute to 30 days."},
+			"max_absolute_lifetime_seconds": {title: "Session limit (seconds)", description: "Sign a browser out this long after sign-in, whatever it does. 1 minute to 365 days."},
 		},
 	},
 	"share_links": {
