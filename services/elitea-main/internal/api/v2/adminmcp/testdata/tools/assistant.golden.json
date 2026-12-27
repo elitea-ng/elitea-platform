@@ -929,6 +929,147 @@
         "idempotentHint": true,
         "openWorldHint": false
       },
+      "description": "Reads how the platform sends e-mail. Pick one view. email_settings: The outbound e-mail settings, which layer decided each, and whether a message can be sent; the login password is never in the answer, only whether one is set (relay_login_set).",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "view": {
+            "description": "The view to read.",
+            "enum": [
+              "email_settings"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "view"
+        ],
+        "type": "object"
+      },
+      "name": "read_platform",
+      "outputSchema": {
+        "properties": {
+          "data": {
+            "properties": {
+              "configured": {
+                "type": "boolean"
+              },
+              "effective": {
+                "properties": {
+                  "from": {
+                    "type": "string"
+                  },
+                  "host": {
+                    "type": "string"
+                  },
+                  "port": {
+                    "type": "integer"
+                  },
+                  "public_base_url": {
+                    "type": "string"
+                  },
+                  "reply_to": {
+                    "type": "string"
+                  },
+                  "tls": {
+                    "type": "string"
+                  },
+                  "username": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "relay_login_set": {
+                "type": "boolean"
+              },
+              "relay_login_source": {
+                "type": "string"
+              },
+              "saved": {
+                "type": "boolean"
+              },
+              "settings": {
+                "properties": {
+                  "from": {
+                    "type": "string"
+                  },
+                  "host": {
+                    "type": "string"
+                  },
+                  "port": {
+                    "type": "integer"
+                  },
+                  "public_base_url": {
+                    "type": "string"
+                  },
+                  "reply_to": {
+                    "type": "string"
+                  },
+                  "tls": {
+                    "type": "string"
+                  },
+                  "username": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "sources": {
+                "items": {
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "next_cursor": {
+            "description": "Send it as cursor to read on.",
+            "type": "string"
+          },
+          "personal_data": {
+            "description": "True when the view returns personal data.",
+            "type": "boolean"
+          },
+          "truncated": {
+            "description": "True when the answer holds less than the route gave.",
+            "type": "boolean"
+          },
+          "view": {
+            "enum": [
+              "email_settings"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "view",
+          "data",
+          "truncated"
+        ],
+        "type": "object"
+      },
+      "title": "Read platform settings"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
       "description": "Reads the audit trail and the security signals. Pick one view. audit_event_types: The event types the audit trail knows. audit_trail: A page of audit records, newest first (personal data). signals: A page of security signals, newest first (personal data). signal: One security signal (personal data). signal_aggregates: Counts of security signals over time. signals_posture: The posture of the security signal pipeline.",
       "inputSchema": {
         "additionalProperties": false,
