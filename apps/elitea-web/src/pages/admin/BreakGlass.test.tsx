@@ -311,7 +311,7 @@ describe('the start step', () => {
     await user.click(await screen.findByTestId('break-glass-start'));
     await waitFor(() =>
       expect(navigator.visited).toEqual([
-        '/auth/oidc/login?max_age=900&target_to=%2Fadmin%2Fapp%2Fsecurity%2Fbreak-glass',
+        '/auth/oidc/login?max_age=900&target_to=%2Fconsole%2Fsecurity%2Fbreak-glass',
       ]),
     );
     expect(calls.starts).toBe(1);
@@ -342,7 +342,7 @@ describe('the start step', () => {
     await user.click(await screen.findByTestId('break-glass-start'));
     await waitFor(() =>
       expect(navigator.visited).toEqual([
-        '/auth/saml/login?max_age=900&target_to=%2Fadmin%2Fapp%2Fsecurity%2Fbreak-glass',
+        '/auth/saml/login?max_age=900&target_to=%2Fconsole%2Fsecurity%2Fbreak-glass',
       ]),
     );
     expect(screen.queryByTestId('break-glass-start-saml')).not.toBeInTheDocument();

@@ -191,7 +191,7 @@ describe('Console › Roles', () => {
 
     await waitFor(() => expect(lastPut()).toBeDefined());
     const sent = lastPut();
-    expect(sent?.url).toBe('administration');
+    expect(sent?.url).toBe('console');
     // The whole matrix goes back, not just the delta: the server diffs it, and
     // a partial body would only ever revoke what it happened to carry.
     expect(sent?.body).toEqual([
@@ -339,7 +339,7 @@ describe('Console › Roles', () => {
         }),
       ),
       http.put('*/console/permissions/:scope/:mode', async ({ request }) => {
-        recorded.push({ method: 'PUT', url: 'administration', body: await request.json() });
+        recorded.push({ method: 'PUT', url: 'console', body: await request.json() });
         return HttpResponse.json(
           {
             error: 'runtime.plugins ends on the sunset date and can no longer be added to a role',
@@ -577,7 +577,7 @@ describe('Console › Roles', () => {
     await confirmDangerousAction(user, 'standard');
 
     await waitFor(() =>
-      expect(recorded.some((entry) => entry.method === 'POST' && entry.url === 'administration')).toBe(true),
+      expect(recorded.some((entry) => entry.method === 'POST' && entry.url === 'console')).toBe(true),
     );
     expect(await screen.findByText('Permissions synced to shared projects.')).toBeInTheDocument();
     expect(reasonCodes).toEqual(['incident']);

@@ -64,7 +64,7 @@ import { UserActivitySummaryStrip } from './UserActivitySummaryStrip';
 import { useUserActivityDrawer } from './useUserActivityDrawer';
 
 /** Users and roles › User activity: what the drawer covers and what it does not. */
-const USER_ACTIVITY_DOCS_PATH = 'admin/users-and-roles#user-activity';
+const USER_ACTIVITY_DOCS_PATH = 'console/users-and-roles#user-activity';
 
 // The results take the height that is left and scroll inside it. This is the
 // flex column `AuditDrawerResults` was a direct child of before: it renders a

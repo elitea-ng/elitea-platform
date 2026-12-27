@@ -147,4 +147,29 @@ describe('the round trip', () => {
     });
     expect(takeCriticalActionReplay(PAGE)).toBeNull();
   });
+
+  it('drops a draft kept before the address changed: its write is not replayed, and nothing stays in the storage', () => {
+    // A write kept under the previous address (the kept action carries the previous route name too).
+    saveReauthenticationDraft('admin-critical-action', {
+      action: 'POST /api/v2/admin/auth_users/{mode} set_admin_role', // Until 9.x: a draft kept before the address changed
+      request: { ...SET_ADMIN_ROLE, url: '/admin/auth_users/administration' },
+      page: PAGE,
+    });
+    expect(takeCriticalActionReplay(PAGE)).toBeNull();
+    expect(window.sessionStorage.length).toBe(0);
+
+    // The same write named by the previous url under the current action name is refused too: the url decides.
+    saveReauthenticationDraft('admin-critical-action', {
+      action: 'POST /api/v2/console/auth_users/{mode} set_admin_role',
+      request: { ...SET_ADMIN_ROLE, url: '/admin/auth_users/administration' },
+      page: PAGE,
+    });
+    expect(takeCriticalActionReplay(PAGE)).toBeNull();
+    expect(window.sessionStorage.length).toBe(0);
+
+    // A name-only draft of the previous address is not offered again.
+    saveReauthenticationDraft('admin-critical-action', { action: 'POST /api/v2/admin/gateway/providers', page: PAGE }); // Until 9.x: a draft kept before the address changed
+    expect(takeCriticalActionReplay(PAGE)).toBeNull();
+    expect(window.sessionStorage.length).toBe(0);
+  });
 });

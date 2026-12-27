@@ -148,8 +148,8 @@ describe('Console › Roles › role definitions', () => {
     await waitFor(() => expect(lastWrite('POST')).toBeDefined());
     const sent = lastWrite('POST');
     // The pair the page's tab is keyed on, and the legacy body shape.
-    expect(sent?.scope).toBe('administration');
-    expect(sent?.mode).toBe('administration');
+    expect(sent?.scope).toBe('console');
+    expect(sent?.mode).toBe('console');
     expect(sent?.body).toEqual({ name: 'security_reviewer' });
 
     // THE ASSERTION THAT MATTERS. The draft is deliberately seeded once per tab
