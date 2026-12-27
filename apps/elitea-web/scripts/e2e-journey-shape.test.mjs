@@ -1668,6 +1668,73 @@ describe('#3459 — the SAML journeys run only through the saml verb, once', () 
   });
 });
 
+/* ── rule 11c ─────────────────────────────────────────────────────────────
+ *
+ * The administration MCP conformance journey (#3819) reads what the Go client
+ * of conformance/adminmcp wrote, so it runs only after that client, on the
+ * smoke leg: both engine projects ignore it, its project never retries (the
+ * journey ends the sessions it was given), and ci-web-e2e.yml runs the client
+ * and then the project in ONE step of that leg, with the client's variables
+ * passed by name into its container (`docker run` starts from an empty
+ * environment).
+ */
+export function adminMcpReadsProblems({ config, workflow }) {
+  const problems = [];
+  const block = projectBlockLines(config, 'admin-mcp-reads').join('\n');
+  if (block === '' || !/testMatch:\s*ADMIN_MCP_READS_JOURNEY/.test(block)) problems.push('no admin-mcp-reads project runs the journey');
+  if (!/retries:\s*0\b/.test(block)) problems.push('the admin-mcp-reads project retries');
+  if (!['chromium', 'webkit'].every((name) => projectBlockLines(config, name).join('\n').includes('ADMIN_MCP_READS_JOURNEY,'))) {
+    problems.push('an engine project does not ignore the admin MCP journey');
+  }
+  const step = workflow.match(
+    /- name: Administration MCP conformance client[\s\S]*?if: \$\{\{ matrix\.leg == '([^']+)' \}\}([\s\S]*?)\n      - name:/,
+  );
+  if (!step) {
+    problems.push('ci-web-e2e.yml has no step that runs the administration MCP client');
+  } else {
+    if (step[1] !== SMOKE_LEG.e2e) problems.push(`ci-web-e2e.yml runs the MCP client on ${step[1]}, not on the smoke leg ${SMOKE_LEG.e2e}`);
+    const body = step[2];
+    const client = body.indexOf('go test -tags conformance');
+    const journey = body.indexOf('--project=admin-mcp-reads');
+    if (client < 0 || journey < 0 || client > journey) problems.push('the MCP client does not run before the admin-mcp-reads project');
+    for (const name of ['ELITEA_ADMINMCP_ORIGIN', 'ELITEA_ADMINMCP_EVIDENCE']) {
+      if (!new RegExp(`-e ${name}=`).test(body)) problems.push(`the MCP client's container is not given ${name} with -e`);
+    }
+  }
+  return problems;
+}
+
+describe('#3819 — the administration MCP journey runs after its Go client, on the smoke leg', () => {
+  const inputs = () => ({ config: read('playwright.config.ts'), workflow: read(E2E_WORKFLOW) });
+
+  it('holds', () => {
+    expect(adminMcpReadsProblems(inputs())).toEqual([]);
+  });
+
+  it('rejects a retrying project and an engine project that runs the journey', () => {
+    const current = inputs();
+    const config = current.config
+      .replace('      testMatch: ADMIN_MCP_READS_JOURNEY,\n      retries: 0,', '      testMatch: ADMIN_MCP_READS_JOURNEY,\n      retries: 2,')
+      .replace('        ADMIN_MCP_READS_JOURNEY,\n', '');
+    expect(adminMcpReadsProblems({ ...current, config })).toEqual([
+      'the admin-mcp-reads project retries',
+      'an engine project does not ignore the admin MCP journey',
+    ]);
+  });
+
+  it('rejects a workflow that drops a variable of the client or never runs the client', () => {
+    const current = inputs();
+    const workflow = current.workflow.replace('-e ELITEA_ADMINMCP_EVIDENCE=', '-e UNRELATED=');
+    expect(adminMcpReadsProblems({ ...current, workflow })).toContain(
+      "the MCP client's container is not given ELITEA_ADMINMCP_EVIDENCE with -e",
+    );
+    const dropped = current.workflow.replace('go test -tags conformance -count=1', 'echo');
+    expect(adminMcpReadsProblems({ ...current, workflow: dropped })).toContain(
+      'the MCP client does not run before the admin-mcp-reads project',
+    );
+  });
+});
+
 describe('#2601 — the sealed journey runs with the identity provider stopped, and only then', () => {
   const inputs = () => ({ config: read('playwright.config.ts'), workflow: read(E2E_WORKFLOW), stack: read(SEED_SCRIPT) });
 
