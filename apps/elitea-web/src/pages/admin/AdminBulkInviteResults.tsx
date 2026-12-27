@@ -14,15 +14,11 @@
 import type { ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
-import Chip from '@mui/material/Chip';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 
 import { t } from '@/shared/i18n';
-import { ShortIds } from "@/shared/ui/IdText";
+import { ShortIds } from '@/shared/ui/IdText';
+import { DataTable, type GridTableColumn } from '@/shared/ui/grid-table';
+import { StatusChip, type StatusTone } from '@/shared/ui/status-chip';
 
 import type { BulkInviteOutcome, BulkInviteResultRow } from './api/adminBulkInviteApi';
 
@@ -31,13 +27,13 @@ export interface BulkInviteResultsProps {
 }
 
 /**
- * The chip colour per outcome. `already_member` is NOT a warning: the operator
+ * The chip tone per outcome. `already_member` is NOT a warning: the operator
  * asked for the account to be in the project, and it is.
  */
-function outcomeColour(outcome: BulkInviteOutcome): 'success' | 'default' | 'warning' | 'error' {
+function outcomeTone(outcome: BulkInviteOutcome): StatusTone {
   if (outcome === 'added') return 'success';
-  if (outcome === 'already_member') return 'default';
-  if (outcome === 'failed') return 'error';
+  if (outcome === 'already_member') return 'neutral';
+  if (outcome === 'failed') return 'danger';
   return 'warning';
 }
 
@@ -55,46 +51,52 @@ function outcomeLabel(outcome: BulkInviteOutcome): string {
   return labels[outcome];
 }
 
+// The id is the fallback, not a blank: a pair whose account or project could
+// not be resolved carries an empty name, and an empty cell would read as a
+// rendering fault rather than as the refusal the chip beside it states.
+// `id 42`, not `#42`: R-T1's raw-colour rule reads a `#` in front of digits as
+// a hex literal (theme-gate), and the word is clearer to an operator anyway.
+function columns(): readonly GridTableColumn<BulkInviteResultRow>[] {
+  return [
+    {
+      field: 'user',
+      label: t('pages.admin.users.bulkInvite.column.user', 'User'),
+      width: 'minmax(8rem, 1fr)',
+      render: (result) => <ShortIds text={result.user_email === '' ? `id ${result.user_id}` : result.user_email} />,
+    },
+    {
+      field: 'project',
+      label: t('pages.admin.users.bulkInvite.column.project', 'Project'),
+      width: 'minmax(8rem, 1fr)',
+      render: (result) => (
+        <ShortIds text={result.project_name === '' ? `id ${result.project_id}` : result.project_name} />
+      ),
+    },
+    {
+      field: 'outcome',
+      label: t('pages.admin.users.bulkInvite.column.outcome', 'Outcome'),
+      width: 'minmax(9rem, 1fr)',
+      render: (result) => (
+        <span title={result.msg}>
+          <StatusChip variant="chip" tone={outcomeTone(result.outcome)} label={outcomeLabel(result.outcome)} />
+        </span>
+      ),
+    },
+  ];
+}
+
+const resultKey = (result: BulkInviteResultRow): string => `${result.user_id}:${result.project_id}`;
+
 export function BulkInviteResults({ results }: BulkInviteResultsProps): ReactNode {
   if (results.length === 0) return null;
   return (
-    <Box sx={{ maxHeight: '18rem', overflowY: 'auto' }} data-testid="bulk-invite-results">
-      <Table size="small" stickyHeader>
-        <TableHead>
-          <TableRow>
-            <TableCell>{t('pages.admin.users.bulkInvite.column.user', 'User')}</TableCell>
-            <TableCell>{t('pages.admin.users.bulkInvite.column.project', 'Project')}</TableCell>
-            <TableCell>{t('pages.admin.users.bulkInvite.column.outcome', 'Outcome')}</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {results.map((result) => (
-            <TableRow key={`${result.user_id}:${result.project_id}`}>
-              {/* The id is the fallback, not a blank: a pair whose account or
-                  project could not be resolved carries an empty name, and an
-                  empty cell would read as a rendering fault rather than as the
-                  refusal the chip beside it states.
-                  `id 42`, not `#42`: R-T1's raw-colour rule reads a `#` in
-                  front of digits as a hex literal (theme-gate), and the word
-                  is clearer to an operator anyway. */}
-              <TableCell>
-                <ShortIds text={result.user_email === '' ? `id ${result.user_id}` : result.user_email} />
-              </TableCell>
-              <TableCell>
-                <ShortIds text={result.project_name === '' ? `id ${result.project_id}` : result.project_name} />
-              </TableCell>
-              <TableCell>
-                <Chip
-                  size="small"
-                  color={outcomeColour(result.outcome)}
-                  label={outcomeLabel(result.outcome)}
-                  title={result.msg}
-                />
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+    <Box sx={{ display: 'flex', flexDirection: 'column', maxHeight: '18rem' }} data-testid="bulk-invite-results">
+      <DataTable
+        label={t('pages.admin.users.bulkInvite.resultsLabel', 'Bulk invite results')}
+        columns={columns()}
+        rows={results}
+        getRowKey={resultKey}
+      />
     </Box>
   );
 }

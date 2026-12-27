@@ -22,6 +22,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { HttpResponse, http } from 'msw';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { formatDateTime } from '@/shared/ui/grid-table';
 import { server } from '@/test/setup';
 
 import { AdminAppRequests } from './AppRequests';
@@ -224,7 +225,7 @@ describe('AdminAppRequests — the queue', () => {
     // The column is `TIMESTAMP` without a zone and the server sends it bare.
     // Rendering it as local time shifts every row by the viewer offset, which
     // looks plausible and is wrong.
-    const expected = new Date('2026-08-01T09:00:00Z').toLocaleString();
+    const expected = formatDateTime('2026-08-01T09:00:00Z');
     expect(screen.getByText(expected)).toBeInTheDocument();
   });
 
@@ -340,7 +341,7 @@ describe('AdminAppRequests — the queue', () => {
       HttpResponse.json({ error: 'failed to read app requests' }, { status: 500 });
     renderAdminRoute(<AdminAppRequests />);
 
-    const alert = await screen.findByTestId('admin-app-requests-unavailable');
+    const alert = await screen.findByTestId('admin-app-requests-table-error');
     // Not "Failed to load": the generic sentence would hide the only line that
     // says which of several refusals this was.
     expect(alert).toHaveTextContent('failed to read app requests');
@@ -508,8 +509,8 @@ describe('AdminAppRequests — the decision', () => {
     renderAdminRoute(<AdminAppRequests />);
     await waitForQueue();
 
-    const table = screen.getByRole('grid');
-    const decided = within(table).getByText('Asset tracking for the hardware lab.').closest('[role="row"]');
+    const table = screen.getByRole('table');
+    const decided = within(table).getByText('Asset tracking for the hardware lab.').closest('tr');
     expect(decided).not.toBeNull();
     expect(within(decided as HTMLElement).queryByRole('button')).toBeNull();
   });

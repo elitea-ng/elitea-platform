@@ -176,11 +176,7 @@ function UsersPage() {
                 sx={{ flexShrink: 0 }}
                 aria-label={t('pages.admin.users.action.export', 'Export to CSV')}
               >
-                {state.isExporting ? (
-                  <CircularProgress size={16} />
-                ) : (
-                  <FileDownloadOutlinedIcon fontSize="small" />
-                )}
+                {state.isExporting ? <CircularProgress size={16} /> : <FileDownloadOutlinedIcon fontSize="small" />}
               </IconButton>
             </span>
           </Tooltip>
@@ -190,7 +186,10 @@ function UsersPage() {
       <AdminViewOnlyNotice />
 
       <Typography variant="bodySmall" color="role.text">
-        {t('pages.admin.users.accessHint', 'Every administrator, with all of their roles, is listed on the Access page:')}{' '}
+        {t(
+          'pages.admin.users.accessHint',
+          'Every administrator, with all of their roles, is listed on the Access page:',
+        )}{' '}
         <MuiLink href={accessTabHref('administrators')} data-testid="admin-users-access-link">
           {t('pages.admin.nav.access', 'Access')}
         </MuiLink>
@@ -222,25 +221,22 @@ function UsersPage() {
         </Alert>
       ) : null}
 
-      {state.isError ? (
-        <Alert severity="error" data-testid="admin-users-load-error">
-          {state.loadErrorMessage}
-        </Alert>
-      ) : (
-        <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, gap: 1 }}>
-          <AdminUsersTable
-            users={state.rows}
-            isLoading={state.isFetching}
-            selectedIds={state.selectedIds}
-            onSelectionChange={state.onSelectionChange}
-            sortField={state.sortField}
-            sortDirection={state.sortDirection}
-            onSort={state.onSort}
-            rowActions={rowActions}
-            roleOptions={state.roleOptions}
-            pendingIds={state.pendingIds}
-          />
+      <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, gap: 1 }}>
+        <AdminUsersTable
+          users={state.rows}
+          isLoading={state.isFetching}
+          selectedIds={state.selectedIds}
+          onSelectionChange={state.onSelectionChange}
+          sortField={state.sortField}
+          sortDirection={state.sortDirection}
+          onSort={state.onSort}
+          rowActions={rowActions}
+          roleOptions={state.roleOptions}
+          pendingIds={state.pendingIds}
+          error={state.isError ? { message: state.loadErrorMessage, onRetry: state.onRetry } : undefined}
+        />
 
+        {state.isError ? null : (
           <AdminPager
             offset={state.offset}
             pageSize={ADMIN_USERS_PAGE_SIZE}
@@ -249,8 +245,8 @@ function UsersPage() {
             onOffset={state.onOffset}
             testId="admin-users-pager"
           />
-        </Box>
-      )}
+        )}
+      </Box>
 
       {state.dangerous ? (
         <AdminDangerousActionDialog

@@ -290,7 +290,7 @@ describe('Access', () => {
     server.use(http.get('*/admin/access/roles', () => HttpResponse.json({ total: 0, rows: [] })));
     await mountAdmin('/access');
 
-    expect(await screen.findByTestId('admin-access-holders-empty')).toBeInTheDocument();
+    expect(await screen.findByTestId('admin-access-holders-table')).toBeInTheDocument();
     await user.click(screen.getByTestId('admin-access-tab-roles'));
     const admin = await screen.findByTestId('admin-access-role-admin');
     expect(within(admin).getByText('Platform administrator')).toBeInTheDocument();

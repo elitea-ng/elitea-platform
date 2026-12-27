@@ -7,25 +7,24 @@
  * an administrator knows a change here is overwritten at the next release only for
  * the values the chart sets.
  */
+import { useMemo } from 'react';
+
+import ScienceOutlinedIcon from '@mui/icons-material/ScienceOutlined';
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
 import Switch from '@mui/material/Switch';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableContainer from '@mui/material/TableContainer';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import { monoFontFamily } from '@/shared/brand/typeScale';
 import type { MicrosoftApp } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { DataTable, RowActions, type GridTableColumn } from '@/shared/ui/grid-table';
+import { StatusChip, type StatusTone } from '@/shared/ui/status-chip';
 
 import { typeLabel } from './AdminMicrosoftAppFields';
 import { ADMIN_ACTION } from './adminItemIds';
 import { useAdminActionControl } from './adminWriteAccess';
+
+const stackSx = { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', minWidth: 0, gap: 0.25 } as const;
 
 export interface AdminMicrosoftAppsTableProps {
   readonly apps: readonly MicrosoftApp[];
@@ -49,10 +48,10 @@ function stateLabel(app: MicrosoftApp): string {
   }
 }
 
-function stateColor(state: string): 'success' | 'default' | 'warning' | 'error' {
+function stateTone(state: string): StatusTone {
   if (state === 'active') return 'success';
-  if (state === 'needs_attention') return 'error';
-  return state === 'draft' ? 'warning' : 'default';
+  if (state === 'needs_attention') return 'danger';
+  return state === 'draft' ? 'warning' : 'neutral';
 }
 
 function SecretCell({ app }: { readonly app: MicrosoftApp }) {
@@ -61,12 +60,12 @@ function SecretCell({ app }: { readonly app: MicrosoftApp }) {
   }
   const expiry = app.checklist.secret_expiry;
   return (
-    <>
+    <Box sx={stackSx}>
       <Typography variant="bodySmall">{t('pages.admin.microsoftApps.secret.set', 'Stored, hidden')}</Typography>
       {expiry === 'expired' || expiry === 'expiring' ? (
-        <Chip
-          size="small"
-          color={expiry === 'expired' ? 'error' : 'warning'}
+        <StatusChip
+          variant="chip"
+          tone={expiry === 'expired' ? 'danger' : 'warning'}
           label={
             expiry === 'expired'
               ? t('pages.admin.microsoftApps.secret.expired', 'Expired')
@@ -76,7 +75,7 @@ function SecretCell({ app }: { readonly app: MicrosoftApp }) {
           }
         />
       ) : null}
-    </>
+    </Box>
   );
 }
 
@@ -90,99 +89,127 @@ function ProjectsCell({ app }: { readonly app: MicrosoftApp }) {
   );
 }
 
+const appId = (app: MicrosoftApp): string => app.id;
+
 export function AdminMicrosoftAppsTable({ apps, busyIds, onEdit, onTest, onToggle }: AdminMicrosoftAppsTableProps) {
   // View-only mode (R3.4b, issue 2613): every row control is disabled, not hidden.
   const viewOnly = useAdminActionControl(ADMIN_ACTION.microsoftApps).disabled;
+  const columns = useMemo<GridTableColumn<MicrosoftApp>[]>(
+    () => [
+      {
+        field: 'name',
+        label: t('pages.admin.microsoftApps.column.name', 'Name'),
+        width: 'minmax(10rem, 1.2fr)',
+        render: (app) => (
+          <Box sx={stackSx}>
+            <Typography variant="bodyMedium" component="div">
+              {app.name}
+            </Typography>
+            <Typography
+              variant="bodySmall"
+              component="div"
+              sx={{ color: 'role.textMuted', fontFamily: monoFontFamily, overflowWrap: 'anywhere' }}
+            >
+              {app.client_id}
+            </Typography>
+            {app.managed_by === 'helm' ? (
+              <StatusChip
+                variant="chip"
+                tone="neutral"
+                label={t('pages.admin.microsoftApps.managedByHelm', 'Seeded from Helm')}
+              />
+            ) : null}
+          </Box>
+        ),
+      },
+      {
+        field: 'types',
+        label: t('pages.admin.microsoftApps.column.types', 'Serves'),
+        width: 'minmax(9rem, 1fr)',
+        hideBelow: 900,
+        render: (app) => (
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+            {app.credential_types.map((type) => (
+              <StatusChip key={type} variant="chip" tone="neutral" label={typeLabel(type)} />
+            ))}
+          </Box>
+        ),
+      },
+      {
+        field: 'state',
+        label: t('pages.admin.microsoftApps.column.state', 'State'),
+        width: 'minmax(9rem, 1fr)',
+        render: (app) => <StatusChip variant="chip" tone={stateTone(app.state)} label={stateLabel(app)} />,
+      },
+      {
+        field: 'secret',
+        label: t('pages.admin.microsoftApps.column.secret', 'Client secret'),
+        width: 'minmax(9rem, 1fr)',
+        hideBelow: 760,
+        render: (app) => <SecretCell app={app} />,
+      },
+      {
+        field: 'projects',
+        label: t('pages.admin.microsoftApps.column.projects', 'Projects'),
+        width: '8rem',
+        hideBelow: 1100,
+        render: (app) => <ProjectsCell app={app} />,
+      },
+      {
+        field: 'enabled',
+        label: t('pages.admin.microsoftApps.column.enabled', 'Enabled'),
+        width: '6rem',
+        render: (app) => (
+          <Switch
+            size="small"
+            checked={app.state !== 'disabled'}
+            disabled={viewOnly || busyIds.has(app.id)}
+            onChange={() => {
+              onToggle(app);
+            }}
+            slotProps={{
+              input: {
+                'aria-label': t('pages.admin.microsoftApps.toggleLabel', 'Enable {{name}}', { name: app.name }),
+              },
+            }}
+          />
+        ),
+      },
+      {
+        field: 'actions',
+        label: t('pages.admin.microsoftApps.column.actions', 'Actions'),
+        width: '6rem',
+        align: 'right',
+        render: (app) => {
+          const busy = viewOnly || busyIds.has(app.id);
+          return (
+            <RowActions
+              rowName={app.name}
+              actions={[
+                {
+                  kind: 'custom',
+                  label: t('pages.admin.microsoftApps.test', 'Test'),
+                  icon: <ScienceOutlinedIcon fontSize="small" />,
+                  disabled: busy,
+                  onClick: () => onTest(app),
+                },
+                { kind: 'edit', disabled: busy, onClick: () => onEdit(app) },
+              ]}
+            />
+          );
+        },
+      },
+    ],
+    [viewOnly, busyIds, onEdit, onTest, onToggle],
+  );
   return (
-    <TableContainer>
-      <Table size="small" aria-label={t('pages.admin.microsoftApps.tableLabel', 'Microsoft apps')} data-testid="admin-microsoft-apps-table">
-        <TableHead>
-          <TableRow>
-            <TableCell>{t('pages.admin.microsoftApps.column.name', 'Name')}</TableCell>
-            <TableCell>{t('pages.admin.microsoftApps.column.types', 'Serves')}</TableCell>
-            <TableCell>{t('pages.admin.microsoftApps.column.state', 'State')}</TableCell>
-            <TableCell>{t('pages.admin.microsoftApps.column.secret', 'Client secret')}</TableCell>
-            <TableCell>{t('pages.admin.microsoftApps.column.projects', 'Projects')}</TableCell>
-            <TableCell>{t('pages.admin.microsoftApps.column.enabled', 'Enabled')}</TableCell>
-            <TableCell align="right">{t('pages.admin.microsoftApps.column.actions', 'Actions')}</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {apps.map((app) => {
-            const busy = viewOnly || busyIds.has(app.id);
-            return (
-              <TableRow key={app.id} hover data-testid={`microsoft-app-row-${app.id}`}>
-                <TableCell sx={{ minWidth: '10rem' }}>
-                  <Typography variant="bodyMedium" component="div">
-                    {app.name}
-                  </Typography>
-                  <Typography variant="bodySmall" component="div" color="text.secondary" sx={{ fontFamily: monoFontFamily, overflowWrap: 'anywhere' }}>
-                    {app.client_id}
-                  </Typography>
-                  {app.managed_by === 'helm' ? (
-                    <Chip size="small" variant="outlined" label={t('pages.admin.microsoftApps.managedByHelm', 'Seeded from Helm')} />
-                  ) : null}
-                </TableCell>
-                <TableCell>
-                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
-                    {app.credential_types.map((type) => (
-                      <Chip key={type} size="small" variant="outlined" label={typeLabel(type)} />
-                    ))}
-                  </Box>
-                </TableCell>
-                <TableCell>
-                  <Chip size="small" color={stateColor(app.state)} label={stateLabel(app)} />
-                </TableCell>
-                <TableCell>
-                  <SecretCell app={app} />
-                </TableCell>
-                <TableCell>
-                  <ProjectsCell app={app} />
-                </TableCell>
-                <TableCell>
-                  <Switch
-                    size="small"
-                    checked={app.state !== 'disabled'}
-                    disabled={busy}
-                    onChange={() => {
-                      onToggle(app);
-                    }}
-                    slotProps={{
-                      input: { 'aria-label': t('pages.admin.microsoftApps.toggleLabel', 'Enable {{name}}', { name: app.name }) },
-                    }}
-                  />
-                </TableCell>
-                <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
-                  <Button
-                    variant="elitea"
-                    color="tertiary"
-                    size="small"
-                    disabled={busy}
-                    onClick={() => {
-                      onTest(app);
-                    }}
-                    sx={{ textTransform: 'none' }}
-                  >
-                    {t('pages.admin.microsoftApps.test', 'Test')}
-                  </Button>
-                  <Button
-                    variant="elitea"
-                    color="tertiary"
-                    size="small"
-                    disabled={busy}
-                    onClick={() => {
-                      onEdit(app);
-                    }}
-                    sx={{ textTransform: 'none', ml: '0.25rem' }}
-                  >
-                    {t('pages.admin.microsoftApps.edit', 'Edit')}
-                  </Button>
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-    </TableContainer>
+    <DataTable
+      label={t('pages.admin.microsoftApps.tableLabel', 'Microsoft apps')}
+      columns={columns}
+      rows={apps}
+      getRowKey={appId}
+      getRowTestId={(app) => `microsoft-app-row-${app.id}`}
+      data-testid="admin-microsoft-apps-table"
+    />
   );
 }

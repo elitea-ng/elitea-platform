@@ -8,15 +8,11 @@ import type { ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
 import Link from '@mui/material/Link';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 import { ShortIds } from '@/shared/ui/IdText';
+import { DataTable, type GridTableColumn } from '@/shared/ui/grid-table';
 
 import { historyTime, kindLabel, type AccessHistoryLine, type AccessHistoryRow } from './accessHistoryRows';
 import type { AccessHistoryPerson } from './api/adminAccessHistoryApi';
@@ -69,70 +65,87 @@ function Lines({ lines }: { readonly lines: readonly AccessHistoryLine[] }): Rea
   ));
 }
 
-interface RowProps {
-  readonly row: AccessHistoryRow;
-  readonly onPick: (person: AccessHistoryPerson) => void;
-}
-
-function HistoryRow({ row, onPick }: RowProps): ReactNode {
-  return (
-    <TableRow data-testid={`access-history-row-${row.key}`} data-kind={row.kind} sx={{ verticalAlign: 'top' }}>
-      <TableCell>
-        {row.at === '' ? NONE : <span data-testid="admin-access-history-time">{historyTime(row.at)}</span>}
-      </TableCell>
-      <TableCell>{kindLabel(row.kind)}</TableCell>
-      <TableCell>
-        {row.subject === null ? (
-          <ShortIds text={row.subjectText ?? NONE} />
-        ) : (
-          <Person person={row.subject} filterPerson={row.filterPerson} onPick={onPick} />
-        )}
-      </TableCell>
-      <TableCell>
-        <Typography variant="bodyMedium" component="div">
-          {row.change}
-        </Typography>
-        <Lines lines={row.details} />
-      </TableCell>
-      <TableCell>
-        <Person person={row.actor} filterPerson={row.filterPerson} onPick={onPick} />
-      </TableCell>
-      <TableCell>{row.source || NONE}</TableCell>
-      <TableCell>{row.reason.length === 0 ? NONE : <Lines lines={row.reason.map((text) => ({ text }))} />}</TableCell>
-    </TableRow>
-  );
-}
-
 export interface AccessHistoryTableProps {
   readonly rows: readonly AccessHistoryRow[];
   readonly onPick: (person: AccessHistoryPerson) => void;
 }
 
+function historyColumns(onPick: AccessHistoryTableProps['onPick']): GridTableColumn<AccessHistoryRow>[] {
+  return [
+    {
+      field: 'when',
+      label: t('pages.admin.accessHistory.column.when', 'When'),
+      width: '11rem',
+      render: (row) =>
+        row.at === '' ? NONE : <span data-testid="admin-access-history-time">{historyTime(row.at)}</span>,
+    },
+    {
+      field: 'kind',
+      label: t('pages.admin.accessHistory.column.kind', 'Kind'),
+      width: '8rem',
+      hideBelow: 900,
+      render: (row) => kindLabel(row.kind),
+    },
+    {
+      field: 'about',
+      label: t('pages.admin.accessHistory.column.about', 'About'),
+      width: 'minmax(8rem, 1fr)',
+      render: (row) =>
+        row.subject === null ? (
+          <ShortIds text={row.subjectText ?? NONE} />
+        ) : (
+          <Person person={row.subject} filterPerson={row.filterPerson} onPick={onPick} />
+        ),
+    },
+    {
+      field: 'change',
+      label: t('pages.admin.accessHistory.column.change', 'What happened'),
+      width: 'minmax(12rem, 2fr)',
+      render: (row) => (
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="bodyMedium" component="div">
+            {row.change}
+          </Typography>
+          <Lines lines={row.details} />
+        </Box>
+      ),
+    },
+    {
+      field: 'by',
+      label: t('pages.admin.accessHistory.column.by', 'By'),
+      width: 'minmax(8rem, 1fr)',
+      hideBelow: 760,
+      render: (row) => <Person person={row.actor} filterPerson={row.filterPerson} onPick={onPick} />,
+    },
+    {
+      field: 'source',
+      label: t('pages.admin.accessHistory.column.source', 'Source'),
+      width: '8rem',
+      hideBelow: 1100,
+      render: (row) => row.source || NONE,
+    },
+    {
+      field: 'reason',
+      label: t('pages.admin.accessHistory.column.reason', 'Reason'),
+      width: 'minmax(8rem, 1fr)',
+      hideBelow: 1200,
+      render: (row) => (row.reason.length === 0 ? NONE : <Lines lines={row.reason.map((text) => ({ text }))} />),
+    },
+  ];
+}
+
+const historyKey = (row: AccessHistoryRow): string => row.key;
+
 export function AccessHistoryTable({ rows, onPick }: AccessHistoryTableProps): ReactNode {
   return (
-    <Box sx={{ overflowX: 'auto', flexShrink: 0 }}>
-      <Table
-        size="small"
-        aria-label={t('pages.admin.accessHistory.title', 'Access history')}
-        data-testid="access-history-table"
-      >
-        <TableHead>
-          <TableRow>
-            <TableCell>{t('pages.admin.accessHistory.column.when', 'When')}</TableCell>
-            <TableCell>{t('pages.admin.accessHistory.column.kind', 'Kind')}</TableCell>
-            <TableCell>{t('pages.admin.accessHistory.column.about', 'About')}</TableCell>
-            <TableCell>{t('pages.admin.accessHistory.column.change', 'What happened')}</TableCell>
-            <TableCell>{t('pages.admin.accessHistory.column.by', 'By')}</TableCell>
-            <TableCell>{t('pages.admin.accessHistory.column.source', 'Source')}</TableCell>
-            <TableCell>{t('pages.admin.accessHistory.column.reason', 'Reason')}</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {rows.map((row) => (
-            <HistoryRow key={row.key} row={row} onPick={onPick} />
-          ))}
-        </TableBody>
-      </Table>
-    </Box>
+    <DataTable
+      label={t('pages.admin.accessHistory.title', 'Access history')}
+      columns={historyColumns(onPick)}
+      rows={rows}
+      getRowKey={historyKey}
+      getRowTestId={(row) => `access-history-row-${row.key}`}
+      getRowData={(row) => ({ 'data-kind': row.kind })}
+      data-testid="access-history-table"
+    />
   );
 }

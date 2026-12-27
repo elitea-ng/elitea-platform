@@ -125,7 +125,7 @@ async function openEditFor(name: string): Promise<void> {
   const row = screen.getByText(name).closest('tr');
   if (!row) throw new Error(`no row for ${name}`);
   const buttons = Array.from(row.querySelectorAll('button'));
-  const editButton = buttons.find((button) => button.textContent === 'Edit');
+  const editButton = buttons.find((button) => button.getAttribute('aria-label')?.startsWith('Edit:'));
   if (!editButton) throw new Error(`no edit button for ${name}`);
   await user.click(editButton);
 }
@@ -268,7 +268,7 @@ describe('Admin › Authentication › identity providers', () => {
     const row = screen.getByText('Corporate SSO').closest('tr');
     if (!row) throw new Error('no row for Corporate SSO');
     const remove = Array.from(row.querySelectorAll('button')).find(
-      (button) => button.textContent === 'Remove',
+      (button) => button.getAttribute('aria-label')?.startsWith('Delete:'),
     );
     if (!remove) throw new Error('no remove button for Corporate SSO');
     await user.click(remove);

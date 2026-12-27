@@ -101,7 +101,7 @@ adminTest('Native clients: register, refuse a bad URI, edit, disable and remove'
   });
 
   /* ── edit ───────────────────────────────────────────────────────────── */
-  await row.getByRole('button', { name: 'Edit' }).click();
+  await row.getByRole('button', { name: /^Edit:/ }).click();
   await expect(dialog.getByTestId('native-client-id')).toBeDisabled();
   await dialog.getByTestId('native-client-display-name').fill('E2E Native Renamed');
   await dialog.getByTestId('native-client-min-version').fill('1.0.0');
@@ -122,7 +122,7 @@ adminTest('Native clients: register, refuse a bad URI, edit, disable and remove'
   );
 
   /* ── remove ─────────────────────────────────────────────────────────── */
-  await row.getByRole('button', { name: 'Remove' }).click();
+  await row.getByRole('button', { name: /^Delete:/ }).click();
   await confirm.getByTestId('native-client-confirm').click();
   await expect(row).toBeHidden({ timeout: 10_000 });
   expect((await listClients(page.request)).some((entry) => entry.client_id === clientId)).toBe(false);

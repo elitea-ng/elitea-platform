@@ -137,12 +137,12 @@ describe('AdminNativeClientsEditor', { timeout: testTimeout(20_000) }, () => {
 
     const fileRow = rowOf('com.example.mobile');
     expect(within(fileRow).getByText('Read-only: set in the NATIVE_CLIENTS_PATH file.')).toBeVisible();
-    expect(within(fileRow).queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
-    expect(within(fileRow).queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
+    expect(within(fileRow).queryByRole('button', { name: /^Edit:/ })).not.toBeInTheDocument();
+    expect(within(fileRow).queryByRole('button', { name: /^Delete:/ })).not.toBeInTheDocument();
     expect(within(fileRow).getByRole('switch', { name: 'Enable Example Mobile' })).toBeDisabled();
 
     const dbRow = rowOf('com.example.desktop');
-    expect(within(dbRow).getByRole('button', { name: 'Edit' })).toBeEnabled();
+    expect(within(dbRow).getByRole('button', { name: /^Edit:/ })).toBeEnabled();
   });
 
   it('registers a client with every field in the body', async () => {
@@ -233,7 +233,7 @@ describe('AdminNativeClientsEditor', { timeout: testTimeout(20_000) }, () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminNativeClientsEditor />);
     await screen.findByText('Example Agent');
-    await user.click(within(rowOf('com.example.agent')).getByRole('button', { name: 'Edit' }));
+    await user.click(within(rowOf('com.example.agent')).getByRole('button', { name: /^Edit:/ }));
     expect(screen.getByRole('combobox', { name: 'Kind' })).toHaveAttribute('aria-disabled', 'true');
   });
 
@@ -273,7 +273,7 @@ describe('AdminNativeClientsEditor', { timeout: testTimeout(20_000) }, () => {
     renderAdminRoute(<AdminNativeClientsEditor />);
     await screen.findByText('Example Desktop');
 
-    await user.click(within(rowOf('com.example.desktop')).getByRole('button', { name: 'Edit' }));
+    await user.click(within(rowOf('com.example.desktop')).getByRole('button', { name: /^Edit:/ }));
     expect(screen.getByTestId('native-client-id')).toBeDisabled();
     await user.click(screen.getByTestId('native-client-save'));
 
@@ -309,7 +309,7 @@ describe('AdminNativeClientsEditor', { timeout: testTimeout(20_000) }, () => {
     renderAdminRoute(<AdminNativeClientsEditor />);
     await screen.findByText('Example Desktop');
 
-    await user.click(within(rowOf('com.example.desktop')).getByRole('button', { name: 'Remove' }));
+    await user.click(within(rowOf('com.example.desktop')).getByRole('button', { name: /^Delete:/ }));
     const dialog = await screen.findByTestId('native-client-confirm-dialog');
     await user.click(within(dialog).getByTestId('native-client-confirm'));
 
@@ -440,7 +440,7 @@ describe('AdminNativeClientsEditor', { timeout: testTimeout(20_000) }, () => {
     renderAdminRoute(<AdminNativeClientsEditor />);
     await screen.findByText('Example Desktop');
 
-    await user.click(within(rowOf('com.example.desktop')).getByRole('button', { name: 'Remove' }));
+    await user.click(within(rowOf('com.example.desktop')).getByRole('button', { name: /^Delete:/ }));
     await user.click(within(await screen.findByTestId('native-client-confirm-dialog')).getByTestId('native-client-confirm'));
 
     expect(await screen.findByTestId('admin-native-clients-notice')).toHaveTextContent(
@@ -512,8 +512,8 @@ describe('AdminNativeClientsEditor - view only', () => {
     await screen.findByText('Example Desktop');
     await findViewOnlyNotice();
     const dbRow = rowOf('com.example.desktop');
-    await waitFor(() => expect(within(dbRow).getByRole('button', { name: 'Edit' })).toBeDisabled());
-    expect(within(dbRow).getByRole('button', { name: 'Remove' })).toBeDisabled();
+    await waitFor(() => expect(within(dbRow).getByRole('button', { name: /^Edit:/ })).toBeDisabled());
+    expect(within(dbRow).getByRole('button', { name: /^Delete:/ })).toBeDisabled();
     expect(within(dbRow).getByRole('switch', { name: 'Enable Example Desktop' })).toBeDisabled();
     expect(screen.getByTestId('admin-native-clients-add')).toBeDisabled();
     expect(screen.getByTestId('native-client-devices-com.example.desktop')).toHaveTextContent('3');

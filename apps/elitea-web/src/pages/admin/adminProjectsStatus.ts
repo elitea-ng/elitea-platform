@@ -1,5 +1,5 @@
 /**
- * How a project's `status` renders — the chip colour and the human label.
+ * How a project's `status` renders — the chip tone and the human label.
  *
  * One module because two surfaces read it: `AdminProjectsTable`'s chip and
  * `adminProjectsCsv`'s Status column. A second copy of the switch is how the
@@ -10,13 +10,14 @@
  * no response has ever carried.
  */
 import { t } from '@/shared/i18n';
+import type { StatusTone } from '@/shared/ui/status-chip';
 
 import type { ProjectStatus } from './api/adminProjectsApi';
 
-export const PROJECT_STATUS_COLOUR: Record<ProjectStatus, 'success' | 'warning' | 'error'> = {
+export const PROJECT_STATUS_TONE: Record<ProjectStatus, StatusTone> = {
   active: 'success',
   suspended: 'warning',
-  failed: 'error',
+  failed: 'danger',
 };
 
 export function projectStatusLabel(status: ProjectStatus): string {

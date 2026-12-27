@@ -72,7 +72,6 @@ import {
   type AppRequestStatusFilter,
 } from './useAdminAppRequestsPage';
 
-
 const TAB_SX = { textTransform: 'none', minHeight: '2.5rem' } as const;
 
 /** The status filter's four positions, in the order they are drawn. */
@@ -141,9 +140,7 @@ function AppRequestsPage() {
             sx={{ minWidth: '11rem' }}
             data-testid="admin-app-requests-issue-type-filter"
           >
-            <MenuItem value="">
-              {t('pages.admin.appRequests.filter.allIssueTypes', 'All')}
-            </MenuItem>
+            <MenuItem value="">{t('pages.admin.appRequests.filter.allIssueTypes', 'All')}</MenuItem>
             {state.issueTypeOptions.map((issueType) => (
               <MenuItem key={issueType} value={issueType}>
                 {issueType}
@@ -185,42 +182,39 @@ function AppRequestsPage() {
       {state.isFetching ? <LinearProgress /> : null}
 
       {state.errorMessage !== '' ? (
-        <Alert
-          severity="error"
-          onClose={state.onDismissError}
-          data-testid="admin-app-requests-error"
-        >
+        <Alert severity="error" onClose={state.onDismissError} data-testid="admin-app-requests-error">
           {state.errorMessage}
         </Alert>
       ) : null}
       {state.savedMessage !== '' ? (
-        <Alert
-          severity="success"
-          onClose={state.onDismissSaved}
-          data-testid="admin-app-requests-saved"
-        >
+        <Alert severity="success" onClose={state.onDismissSaved} data-testid="admin-app-requests-saved">
           {savedText(state.savedMessage)}
         </Alert>
       ) : null}
 
-      {state.isError ? (
-        <Alert severity="warning" data-testid="admin-app-requests-unavailable">
-          {state.unavailableReason ??
-            t('pages.admin.appRequests.error.loadAccess', 'Failed to load requests.')}
-        </Alert>
-      ) : (
-        <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, gap: 1 }}>
-          <AppRequestsTable
-            requests={state.rows}
-            isLoading={state.isFetching}
-            sortField={state.sortField}
-            sortDirection={state.sortDirection}
-            onSort={state.onSort}
-            onApprove={state.onApprove}
-            onOpenReject={state.onOpenReject}
-            pendingIds={state.pendingIds}
-          />
+      <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, gap: 1 }}>
+        <AppRequestsTable
+          requests={state.rows}
+          isLoading={state.isFetching}
+          sortField={state.sortField}
+          sortDirection={state.sortDirection}
+          onSort={state.onSort}
+          onApprove={state.onApprove}
+          onOpenReject={state.onOpenReject}
+          pendingIds={state.pendingIds}
+          error={
+            state.isError
+              ? {
+                  message:
+                    state.unavailableReason ??
+                    t('pages.admin.appRequests.error.loadAccess', 'Failed to load requests.'),
+                  onRetry: state.onRetry,
+                }
+              : undefined
+          }
+        />
 
+        {state.isError ? null : (
           <AdminPager
             offset={state.offset}
             pageSize={ADMIN_APP_REQUESTS_PAGE_SIZE}
@@ -229,8 +223,8 @@ function AppRequestsPage() {
             onOffset={state.onOffset}
             testId="admin-app-requests-pager"
           />
-        </Box>
-      )}
+        )}
+      </Box>
 
       <ApproveProjectRequestDialog
         request={state.approvingProject}

@@ -215,11 +215,7 @@ function ProjectsPage() {
                 aria-label={exportLabel}
                 sx={{ flexShrink: 0 }}
               >
-                {state.isExporting ? (
-                  <CircularProgress size={16} />
-                ) : (
-                  <FileDownloadOutlinedIcon fontSize="small" />
-                )}
+                {state.isExporting ? <CircularProgress size={16} /> : <FileDownloadOutlinedIcon fontSize="small" />}
               </IconButton>
             </span>
           </Tooltip>
@@ -245,27 +241,28 @@ function ProjectsPage() {
         </Alert>
       ) : null}
 
-      {state.isError ? (
-        <Alert severity="error">
-          {t('pages.admin.projects.error.load', 'Failed to load projects.')}
-        </Alert>
-      ) : (
-        <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, gap: 1 }}>
-          <AdminProjectsTable
-            projects={state.rows}
-            isLoading={state.isFetching}
-            sortField={state.sortField}
-            sortDirection={state.sortDirection}
-            onSort={state.onSort}
-            onToggleSuspended={state.onToggleSuspended}
-            onOpenMembers={state.onOpenMembers}
-            onOpenActivity={state.onOpenActivity}
-            onOpenCloudExecutor={state.onOpenCloudExecutor}
-            pendingIds={state.pendingIds}
-            selectedIds={provisioning.selectedIds}
-            onSelectionChange={provisioning.onSelectionChange}
-          />
+      <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, gap: 1 }}>
+        <AdminProjectsTable
+          projects={state.rows}
+          isLoading={state.isFetching}
+          sortField={state.sortField}
+          sortDirection={state.sortDirection}
+          onSort={state.onSort}
+          onToggleSuspended={state.onToggleSuspended}
+          onOpenMembers={state.onOpenMembers}
+          onOpenActivity={state.onOpenActivity}
+          onOpenCloudExecutor={state.onOpenCloudExecutor}
+          pendingIds={state.pendingIds}
+          selectedIds={provisioning.selectedIds}
+          onSelectionChange={provisioning.onSelectionChange}
+          error={
+            state.isError
+              ? { message: t('pages.admin.projects.error.load', 'Failed to load projects.'), onRetry: state.onRetry }
+              : undefined
+          }
+        />
 
+        {state.isError ? null : (
           <AdminPager
             offset={state.offset}
             pageSize={ADMIN_PROJECTS_PAGE_SIZE}
@@ -274,8 +271,8 @@ function ProjectsPage() {
             onOffset={state.onOffset}
             testId="admin-projects-pager"
           />
-        </Box>
-      )}
+        )}
+      </Box>
 
       <ProjectMemberDialog project={state.memberProject} onClose={state.onCloseMembers} />
       <ProjectActivityDrawer project={state.activityProject} onClose={state.onCloseActivity} />

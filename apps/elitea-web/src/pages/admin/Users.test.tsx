@@ -140,10 +140,10 @@ describe('Admin › Users', () => {
     expect(screen.getByText('ada@example.com')).toBeInTheDocument();
     expect(screen.getByText('Bo Blocked')).toBeInTheDocument();
 
-    const grid = screen.getByRole('grid');
+    const grid = screen.getByRole('table');
     const rows = within(grid)
       .getAllByRole('row')
-      .filter((row) => row.getAttribute('data-id'));
+      .filter((row) => row.getAttribute('data-row-key'));
     expect(rows).toHaveLength(2);
 
     // Status comes from the boolean `suspended`. The reference page reads a
@@ -166,7 +166,7 @@ describe('Admin › Users', () => {
     renderAdminRoute(<AdminUsers />);
     await screen.findByText('Ada Admin');
 
-    await user.click(screen.getAllByRole('button', { name: 'Suspend user' })[0]!);
+    await user.click(screen.getAllByRole('button', { name: /^Suspend user:/ })[0]!);
     // A suspend is dangerous (ADR-0059 R3.8b): nothing leaves before the dialog.
     expect(writes()).toHaveLength(0);
     await confirmDangerousAction(user, 'ada@example.com', { code: 'offboarding' });
@@ -185,7 +185,7 @@ describe('Admin › Users', () => {
     renderAdminRoute(<AdminUsers />);
     await screen.findByText('Bo Blocked');
 
-    await user.click(screen.getByRole('button', { name: 'Unsuspend user' }));
+    await user.click(screen.getByRole('button', { name: /^Unsuspend user:/ }));
 
     await waitFor(() => expect(writes()).toHaveLength(1));
     // `suspended: false`. The reference computes `user.status !== 'suspended'`
@@ -357,7 +357,7 @@ describe('Admin › Users', () => {
       ),
     );
     renderAdminRoute(<AdminUsers />);
-    expect(await screen.findByTestId('admin-users-load-error')).toHaveTextContent(
+    expect(await screen.findByTestId('admin-users-table-error')).toHaveTextContent(
       'You do not have the permission to see the users.',
     );
   });
@@ -367,7 +367,7 @@ describe('Admin › Users', () => {
     renderAdminRoute(<AdminUsers />);
     await screen.findByText('Ada Admin');
 
-    await user.click(screen.getAllByRole('button', { name: 'Delete user' })[0]!);
+    await user.click(screen.getAllByRole('button', { name: /^Delete:/ })[0]!);
 
     // Opening the modal must not itself write. Checked AFTER letting the event
     // loop settle: an eager `mutate()` on open resolves a tick later, so an
@@ -393,7 +393,7 @@ describe('Admin › Users', () => {
     renderAdminRoute(<AdminUsers />);
     await screen.findByText('Ada Admin');
 
-    await user.click(screen.getAllByRole('button', { name: 'Suspend user' })[0]!);
+    await user.click(screen.getAllByRole('button', { name: /^Suspend user:/ })[0]!);
     await confirmDangerousAction(user, 'ada@example.com');
 
     // The reference page catches and discards every mutation error, so a 403
@@ -409,7 +409,7 @@ describe('Admin › Users', () => {
     renderAdminRoute(<AdminUsers />);
     await screen.findByText('Ada Admin');
 
-    const activityButtons = screen.getAllByRole('button', { name: 'User activity' });
+    const activityButtons = screen.getAllByRole('button', { name: /^User activity:/ });
     expect(activityButtons).toHaveLength(2);
     activityButtons.forEach((button) => expect(button).toBeEnabled());
 
@@ -490,11 +490,11 @@ describe('Admin › Users', () => {
     await screen.findByText('Ada Admin');
 
     await findViewOnlyNotice();
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Delete user' })[0]).toBeDisabled());
-    expect(screen.getAllByRole('button', { name: 'Suspend user' })[0]).toBeDisabled();
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Delete:/ })[0]).toBeDisabled());
+    expect(screen.getAllByRole('button', { name: /^Suspend user:/ })[0]).toBeDisabled();
     expect(screen.getByTestId('admin-bulk-invite-open')).toBeDisabled();
     expect(enabledWriteControls()).toEqual([]);
-    expect(screen.getAllByRole('button', { name: 'User activity' })[0]).toBeEnabled();
+    expect(screen.getAllByRole('button', { name: /^User activity:/ })[0]).toBeEnabled();
     expect(screen.getByText('ada@example.com')).toBeInTheDocument();
     expect(recorded.filter((entry) => entry.method !== 'GET')).toEqual([]);
   });
@@ -513,7 +513,7 @@ describe('Admin › Users', () => {
     // System users are the platform's own service accounts; the legacy runtime
     // offered no role/suspend/delete control for them and neither does this
     // port.
-    expect(screen.queryByRole('button', { name: 'Delete user' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Delete:/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Administration roles' })).not.toBeInTheDocument();
 
     // Activity survives, and it is the whole reason the actions column is
@@ -521,7 +521,7 @@ describe('Admin › Users', () => {
     // || onDelete)`, and on this tab both are `undefined` — so restoring that
     // guard would delete this tab's only control with every other assertion
     // here still passing. One button per row of the (unfiltered) fixture.
-    expect(screen.getAllByRole('button', { name: 'User activity' })).toHaveLength(
+    expect(screen.getAllByRole('button', { name: /^User activity:/ })).toHaveLength(
       USERS_BODY.rows.length,
     );
   });
