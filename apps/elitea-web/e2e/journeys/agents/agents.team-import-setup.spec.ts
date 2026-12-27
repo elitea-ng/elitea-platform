@@ -26,8 +26,8 @@ async function teamZip(lead: string, implementer: string, team: string): Promise
     'team.yaml',
     `schema: elitea.team/v1\nname: ${team}\nlead: agents/lead.agent.md\nmembers:\n  - agents/lead.agent.md\n  - agents/impl.agent.md\nsetup:\n  agents:\n    - agent: agents/impl.agent.md\n      risk_tier: medium\n`,
   );
-  zip.file('agents/lead.agent.md', `---\nschema: elitea.agent/v1\nname: ${lead}\nagent_type: react\nnested_agents:\n  - name: ${implementer}\n---\nYou lead the team.\n`);
-  zip.file('agents/impl.agent.md', `---\nschema: elitea.agent/v1\nname: ${implementer}\nagent_type: react\ntoolkits:\n  - toolkit: repo\n    type: github\n---\nYou implement.\n`);
+  zip.file('agents/lead.agent.md', `---\nschema: elitea.agent/v1\nname: ${lead}\nnested_agents:\n  - name: ${implementer}\n---\nYou lead the team.\n`);
+  zip.file('agents/impl.agent.md', `---\nschema: elitea.agent/v1\nname: ${implementer}\ntoolkits:\n  - toolkit: repo\n    type: github\n---\nYou implement.\n`);
   return zip.generateAsync({ type: 'nodebuffer' });
 }
 
@@ -55,7 +55,9 @@ test('TEAM-SETUP-1: the grant is listed, the box starts empty, and an import tha
     expect(response.status(), await response.text()).toBe(201);
     expect((response.request().postDataJSON() as { setup?: { approve_delegations?: boolean } }).setup?.approve_delegations).toBe(false);
     const body = (await response.json()) as { setup?: { delegations?: { state: string }[] } };
-    expect(body.setup?.delegations?.every((row) => row.state !== 'approved')).toBe(true);
+    const states = (body.setup?.delegations ?? []).map((row) => row.state);
+    expect(states).toHaveLength(1);
+    expect(states).not.toContain('approved');
     await expect(dialog.getByTestId(/-setup-result$/)).toContainText('Review delegation');
 
     for (const name of [lead, implementer]) {
