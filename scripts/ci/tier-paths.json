@@ -1006,6 +1006,8 @@
         "docker-bake.hcl",
         "libs/go/tenantschema/**",
         "scripts/ci/guid-upgrade-*.mjs",
+        "scripts/ci/upgrade-from-guid-*.mjs",
+        "scripts/ci/guid-hidden-project*.mjs",
         "scripts/ci/guid-kind*.mjs",
         "scripts/ci/guid-switch-seed.mjs",
         "scripts/ci/stack-images.mjs",

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { checkHiddenProject, hiddenProjectPending, hiddenProjectProblems, parseCounts, parseMarkers } from "./guid-hidden-project.mjs";
+import { accountProblems, checkHiddenProject, hiddenProjectPending, hiddenProjectProblems, newAccountsSql, parseCounts, parseMarkers } from "./guid-hidden-project.mjs";
 
 const ready = [{ guid: "a", ready: true, row: true, schema: true }];
 const before = { projects: 13, schemas: 13 };
@@ -78,4 +78,20 @@ test("checkHiddenProject fails when the hidden project is never ready", async ()
 test("without the counts of the old release the marker and the old projects are still checked", () => {
   assert.deepEqual(hiddenProjectProblems({ before: null, after: good, markers: ready, missing: [] }), []);
   assert.match(hiddenProjectProblems({ before: null, after: good, markers: [], missing: [] }).join(), /0 hidden project markers/);
+});
+
+test("only the account of the hidden project and the account of the platform may be new", () => {
+  const guid = "01e51f00-0000-7000-8000-000000000001";
+  assert.deepEqual(accountProblems("", guid), []);
+  assert.deepEqual(accountProblems(`system@centry.user\nsystem_user_${guid}@centry.user\n`, guid), []);
+  assert.equal(accountProblems("system_user_01e51f00-0000-7000-8000-000000000002@centry.user", guid).length, 1);
+  assert.equal(accountProblems("someone@example.com", guid).length, 1);
+});
+
+test("the query of new accounts names only ids that were not there before", () => {
+  const [a, b] = ["01e51f00-0000-7000-8000-000000000001", "01e51f00-0000-7000-8000-000000000002"];
+  assert.equal(newAccountsSql(new Set([a]), new Set([a])), null);
+  const text = newAccountsSql(new Set([a]), new Set([a, b]));
+  assert.ok(text.includes(b));
+  assert.ok(!text.includes(a));
 });
