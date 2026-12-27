@@ -97,7 +97,7 @@ describe('AdminKillSwitch', () => {
     const row = await screen.findByTestId('kill-switch-row-00000012-0000-4000-8001-000000000000');
     expect(row).toHaveTextContent(`Project ${G(7)}, agent ${G(31)}`);
     expect(row).toHaveTextContent('Any administrator');
-    await user.click(within(row).getByRole('button', { name: 'Resume' }));
+    await user.click(within(row).getByRole('button', { name: /^Resume:/ }));
 
     await waitFor(() => {
       expect(resumes).toEqual(['00000012-0000-4000-8001-000000000000:resume']);
@@ -110,7 +110,7 @@ describe('AdminKillSwitch', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminKillSwitch refetchInterval={false} />);
 
-    await user.click(within(await screen.findByTestId('kill-switch-row-00000012-0000-4000-8001-000000000000')).getByRole('button', { name: 'Resume' }));
+    await user.click(within(await screen.findByTestId('kill-switch-row-00000012-0000-4000-8001-000000000000')).getByRole('button', { name: /^Resume:/ }));
     expect(await screen.findByText(/does not let you resume it/)).toBeInTheDocument();
   });
 
@@ -123,7 +123,7 @@ describe('AdminKillSwitch', () => {
     const reason = within(row).getByTestId('kill-switch-breaker-00000014-0000-4000-8001-000000000000');
     expect(reason).toHaveTextContent('Circuit breaker');
     expect(reason).toHaveTextContent('Error rate: 55 % (limit 50 %)');
-    await user.click(within(row).getByRole('button', { name: 'Resume' }));
+    await user.click(within(row).getByRole('button', { name: /^Resume:/ }));
 
     expect(await screen.findByTestId('kill-switch-info')).toHaveTextContent(
       'A different platform administrator must resume this suspension',
@@ -223,7 +223,7 @@ describe('view only', () => {
     const row = await screen.findByTestId('kill-switch-row-00000012-0000-4000-8001-000000000000');
     await findViewOnlyNotice();
     await waitFor(() => expect(screen.getByTestId('kill-switch-open')).toBeDisabled());
-    expect(within(row).getByRole('button', { name: 'Resume' })).toBeDisabled();
+    expect(within(row).getByRole('button', { name: /^Resume:/ })).toBeDisabled();
     // Showing the resumed suspensions is a read, and stays on.
     expect(screen.getByRole('switch', { name: 'Show resumed suspensions' })).toBeEnabled();
   });

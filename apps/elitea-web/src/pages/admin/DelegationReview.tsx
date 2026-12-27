@@ -20,11 +20,6 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import LinearProgress from '@mui/material/LinearProgress';
 import Link from '@mui/material/Link';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
@@ -32,6 +27,7 @@ import type { DelegationReview, DelegationReviewProject } from '@/shared/api/gen
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 import { ShortIds } from '@/shared/ui/IdText';
+import { DataTable, type GridTableColumn } from '@/shared/ui/grid-table';
 
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ITEM } from './adminItemIds';
@@ -65,21 +61,53 @@ function modeSentence(review: DelegationReview): string {
       );
 }
 
-function ProjectRow({ project }: { readonly project: DelegationReviewProject }): ReactNode {
-  return (
-    <TableRow data-testid={`delegation-review-project-${project.project_id}`} sx={rowSx}>
-      <TableCell>
-        <Typography variant="bodyMedium" sx={wrapSx}>
-          <ShortIds text={project.project_name === '' ? `#${project.project_id}` : project.project_name} />
-        </Typography>
-        <Typography variant="bodySmall" color="text.secondary">
-          <ShortIds text={`#${project.project_id}`} />
-        </Typography>
-      </TableCell>
-      <TableCell data-testid={`delegation-review-pending-${project.project_id}`}>{project.pending}</TableCell>
-      <TableCell>{project.legacy}</TableCell>
-      <TableCell>{project.stale}</TableCell>
-      <TableCell>
+function projectColumns(): GridTableColumn<DelegationReviewProject>[] {
+  return [
+    {
+      field: 'project',
+      label: t('pages.admin.delegationReview.column.project', 'Project'),
+      width: 'minmax(10rem, 1.2fr)',
+      render: (project) => (
+        <div>
+          <Typography variant="bodyMedium" component="div" sx={wrapSx}>
+            <ShortIds text={project.project_name === '' ? `#${project.project_id}` : project.project_name} />
+          </Typography>
+          <Typography variant="bodySmall" component="div" sx={{ color: 'role.textMuted' }}>
+            <ShortIds text={`#${project.project_id}`} />
+          </Typography>
+        </div>
+      ),
+    },
+    {
+      field: 'pending',
+      label: t('pages.admin.delegationReview.column.pending', 'Awaiting approval'),
+      width: '8rem',
+      align: 'right',
+      render: (project) => (
+        <span data-testid={`delegation-review-pending-${project.project_id}`}>{project.pending}</span>
+      ),
+    },
+    {
+      field: 'legacy',
+      label: t('pages.admin.delegationReview.column.legacy', 'From the migration'),
+      width: '8rem',
+      align: 'right',
+      hideBelow: 760,
+      render: (project) => String(project.legacy),
+    },
+    {
+      field: 'stale',
+      label: t('pages.admin.delegationReview.column.stale', 'Need re-approval'),
+      width: '8rem',
+      align: 'right',
+      hideBelow: 640,
+      render: (project) => String(project.stale),
+    },
+    {
+      field: 'agents',
+      label: t('pages.admin.delegationReview.column.agents', 'Calling agents to open'),
+      width: 'minmax(14rem, 2fr)',
+      render: (project) => (
         <Box component="ul" sx={listSx}>
           {project.callers.map((caller) => (
             <li key={caller.application_id}>
@@ -90,7 +118,7 @@ function ProjectRow({ project }: { readonly project: DelegationReviewProject }):
               >
                 <ShortIds text={caller.name === '' ? `#${caller.application_id}` : caller.name} />
               </Link>{' '}
-              <Typography component="span" variant="bodySmall" color="text.secondary">
+              <Typography component="span" variant="bodySmall" sx={{ color: 'role.textMuted' }}>
                 {t('pages.admin.delegationReview.callerCounts', '{{pending}} to approve, {{stale}} to re-approve', {
                   pending: caller.pending,
                   stale: caller.stale,
@@ -99,9 +127,9 @@ function ProjectRow({ project }: { readonly project: DelegationReviewProject }):
             </li>
           ))}
         </Box>
-      </TableCell>
-    </TableRow>
-  );
+      ),
+    },
+  ];
 }
 
 function Summary({ review }: { readonly review: DelegationReview }): ReactNode {
@@ -109,7 +137,10 @@ function Summary({ review }: { readonly review: DelegationReview }): ReactNode {
     <Box sx={summarySx} data-testid="delegation-review-summary">
       {review.pending + review.stale === 0 ? (
         <Alert severity="success" data-testid="delegation-review-clear">
-          {t('pages.admin.delegationReview.clear', 'No delegation awaits review. Every attached agent that holds more than its caller has an approved grant.')}
+          {t(
+            'pages.admin.delegationReview.clear',
+            'No delegation awaits review. Every attached agent that holds more than its caller has an approved grant.',
+          )}
         </Alert>
       ) : (
         <Alert severity="warning" data-testid="delegation-review-count">
@@ -155,9 +186,6 @@ function DelegationReviewPage(): ReactNode {
       <AdminViewOnlyNotice />
 
       {review.isFetching && <LinearProgress data-testid="delegation-review-loading" />}
-      {review.isError && (
-        <Alert severity="error">{t('pages.admin.delegationReview.loadError', 'Could not read the delegations awaiting review.')}</Alert>
-      )}
       {review.data !== undefined && <Summary review={review.data} />}
 
       <Box sx={actionsSx}>
@@ -179,35 +207,40 @@ function DelegationReviewPage(): ReactNode {
       </Box>
       {scan.isSuccess && (
         <Alert severity="success" onClose={() => scan.reset()} data-testid="delegation-review-scanned">
-          {t('pages.admin.delegationReview.scanned', 'Scanned {{edges}} compositions; {{created}} pending grants were written.', {
-            edges: scan.data.edges,
-            created: scan.data.created,
-          })}
+          {t(
+            'pages.admin.delegationReview.scanned',
+            'Scanned {{edges}} compositions; {{created}} pending grants were written.',
+            {
+              edges: scan.data.edges,
+              created: scan.data.created,
+            },
+          )}
         </Alert>
       )}
       {scan.isError && (
-        <Alert severity="error">{t('pages.admin.delegationReview.scanError', 'The scan did not finish. Try again.')}</Alert>
+        <Alert severity="error">
+          {t('pages.admin.delegationReview.scanError', 'The scan did not finish. Try again.')}
+        </Alert>
       )}
 
-      <Table size="small" data-testid="delegation-review-table">
-        <TableHead>
-          <TableRow>
-            <TableCell>{t('pages.admin.delegationReview.column.project', 'Project')}</TableCell>
-            <TableCell>{t('pages.admin.delegationReview.column.pending', 'Awaiting approval')}</TableCell>
-            <TableCell>{t('pages.admin.delegationReview.column.legacy', 'From the migration')}</TableCell>
-            <TableCell>{t('pages.admin.delegationReview.column.stale', 'Need re-approval')}</TableCell>
-            <TableCell>{t('pages.admin.delegationReview.column.agents', 'Calling agents to open')}</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {review.data?.projects.length === 0 && (
-            <TableRow>
-              <TableCell colSpan={5}>{t('pages.admin.delegationReview.empty', 'No project has a delegation to review.')}</TableCell>
-            </TableRow>
-          )}
-          {review.data?.projects.map((project) => <ProjectRow key={project.project_id} project={project} />)}
-        </TableBody>
-      </Table>
+      <DataTable
+        label={t('pages.admin.delegationReview.tableLabel', 'Delegations to review')}
+        columns={projectColumns()}
+        rows={review.data?.projects ?? []}
+        getRowKey={(project) => String(project.project_id)}
+        getRowTestId={(project) => `delegation-review-project-${project.project_id}`}
+        isLoading={review.isLoading}
+        error={
+          review.isError
+            ? {
+                message: t('pages.admin.delegationReview.loadError', 'Could not read the delegations awaiting review.'),
+                onRetry: () => void review.refetch(),
+              }
+            : undefined
+        }
+        emptyMessage={t('pages.admin.delegationReview.empty', 'No project has a delegation to review.')}
+        data-testid="delegation-review-table"
+      />
     </DrawerPage>
   );
 }
@@ -215,7 +248,12 @@ function DelegationReviewPage(): ReactNode {
 const titleSx: SxProps<Theme> = { marginBottom: '0.25rem' };
 const subtitleSx: SxProps<Theme> = { marginBottom: '1rem' };
 const summarySx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '1rem' };
-const actionsSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' };
-const rowSx: SxProps<Theme> = { verticalAlign: 'top' };
+const actionsSx: SxProps<Theme> = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: '0.75rem',
+  marginBottom: '1rem',
+};
 const wrapSx: SxProps<Theme> = { overflowWrap: 'anywhere' };
 const listSx: SxProps<Theme> = { margin: 0, paddingLeft: '1.25rem' };
