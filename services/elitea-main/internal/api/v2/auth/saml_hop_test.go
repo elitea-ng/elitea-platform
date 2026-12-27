@@ -127,7 +127,7 @@ func requestCookieCleared(recorder *httptest.ResponseRecorder) bool {
 // place; a replay is refused.
 func TestASAMLReauthenticationWithoutTheSessionCookieRenewsTheBoundSession(t *testing.T) {
 	rig := newHopRig(t)
-	requestCookie := rig.login(t, "max_age=900&target_to=%2Fadmin", true)
+	requestCookie := rig.login(t, "max_age=900&target_to=%2Fconsole", true)
 
 	hop := rig.post(t, identityProviderForm(), requestCookie)
 	if hop.Code != http.StatusOK || !strings.HasPrefix(hop.Header().Get("Content-Type"), "text/html") {
@@ -174,7 +174,7 @@ func TestASAMLReauthenticationWithoutTheSessionCookieRenewsTheBoundSession(t *te
 	// The hopped POST is same-site: the browser sends the session cookie,
 	// and the step-up renews THAT session in place.
 	stepped := rig.post(t, hoppedForm(), requestCookie, rig.session)
-	if stepped.Code != http.StatusFound || stepped.Header().Get("Location") != "/admin" {
+	if stepped.Code != http.StatusFound || stepped.Header().Get("Location") != "/console" {
 		t.Fatalf("the hopped POST: %d %q %s", stepped.Code, stepped.Header().Get("Location"), stepped.Body)
 	}
 	renewed := rig.store.only(t)
@@ -201,7 +201,7 @@ func TestASAMLReauthenticationWithoutTheSessionCookieRenewsTheBoundSession(t *te
 // sends no session cookie completes as an ordinary sign-in, in a new session.
 func TestTheHopPostNeverHopsAgain(t *testing.T) {
 	rig := newHopRig(t)
-	requestCookie := rig.login(t, "max_age=900&target_to=%2Fadmin", true)
+	requestCookie := rig.login(t, "max_age=900&target_to=%2Fconsole", true)
 	recorder := rig.post(t, hoppedForm(), requestCookie)
 	if recorder.Code != http.StatusFound || rig.verified != 1 || len(rig.store.rows) != 2 {
 		t.Fatalf("a second hop: %d, verified %d, %d sessions; want a redirect and a new session",
@@ -220,7 +220,7 @@ func TestAnUnboundSAMLSignInDoesNotHop(t *testing.T) {
 		fromSession bool
 	}{
 		"an ordinary sign-in from a session":    {"target_to=%2Fapp", true},
-		"a limited sign-in without a session":   {"max_age=900&target_to=%2Fadmin", false},
+		"a limited sign-in without a session":   {"max_age=900&target_to=%2Fconsole", false},
 		"an ordinary sign-in without a session": {"target_to=%2Fapp", false},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -268,7 +268,7 @@ func TestAHoppedSAMLSignInRenewsOnlyTheBoundSession(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			rig := newHopRig(t)
-			requestCookie := rig.login(t, "max_age=7200&target_to=%2Fadmin", true)
+			requestCookie := rig.login(t, "max_age=7200&target_to=%2Fconsole", true)
 			presented := c.setup(t, rig)
 			if c.instant != nil {
 				rig.instant = c.instant(rig)

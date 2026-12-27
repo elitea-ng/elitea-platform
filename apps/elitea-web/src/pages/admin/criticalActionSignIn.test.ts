@@ -152,7 +152,7 @@ describe('the round trip', () => {
     // A write kept under the previous address (the kept action carries the previous route name too).
     saveReauthenticationDraft('admin-critical-action', {
       action: 'POST /api/v2/admin/auth_users/{mode} set_admin_role', // Until 9.x: a draft kept before the address changed
-      request: { ...SET_ADMIN_ROLE, url: '/admin/auth_users/administration' },
+      request: { ...SET_ADMIN_ROLE, url: '/admin/auth_users/administration' }, // Until 9.x: the previous address
       page: PAGE,
     });
     expect(takeCriticalActionReplay(PAGE)).toBeNull();
@@ -161,7 +161,7 @@ describe('the round trip', () => {
     // The same write named by the previous url under the current action name is refused too: the url decides.
     saveReauthenticationDraft('admin-critical-action', {
       action: 'POST /api/v2/console/auth_users/{mode} set_admin_role',
-      request: { ...SET_ADMIN_ROLE, url: '/admin/auth_users/administration' },
+      request: { ...SET_ADMIN_ROLE, url: '/admin/auth_users/administration' }, // Until 9.x: the previous address
       page: PAGE,
     });
     expect(takeCriticalActionReplay(PAGE)).toBeNull();

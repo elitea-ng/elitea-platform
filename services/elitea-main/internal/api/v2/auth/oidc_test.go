@@ -543,7 +543,7 @@ func TestAnOIDCSignInStartedWithALimitSendsMaxAge(t *testing.T) {
 	provider := newFakeIdentityProvider(t)
 	handler := provider.handler(t, nil)
 
-	login := limitedLogin(handler, "max_age=600&target_to=%2Fadmin%2Faccess")
+	login := limitedLogin(handler, "max_age=600&target_to=%2Fconsole%2Faccess")
 	if login.Code != http.StatusFound {
 		t.Fatalf("status = %d, want 302: %s", login.Code, login.Body.String())
 	}
@@ -591,14 +591,14 @@ func TestAnOIDCCallbackWithAnOldOrAbsentAuthTimeIsRefused(t *testing.T) {
 		"auth_time is in the far future": &future,
 	} {
 		t.Run(name, func(t *testing.T) {
-			recorder := limitedCallback(t, provider, handler, "max_age=600&target_to=%2Fadmin", authTime)
+			recorder := limitedCallback(t, provider, handler, "max_age=600&target_to=%2Fconsole", authTime)
 			// Refused back to the sign-in page with its error and target. Every
 			// earlier refusal of a callback that carries a code is a plain
 			// error status, so this redirect is the auth_time check's: the
 			// token, its signature and its nonce all verified.
-			if recorder.Code != http.StatusFound || recorder.Header().Get("Location") != SignInErrorURL("/admin") {
+			if recorder.Code != http.StatusFound || recorder.Header().Get("Location") != SignInErrorURL("/console") {
 				t.Fatalf("status = %d, Location = %q; want 302 to %q: %s", recorder.Code,
-					recorder.Header().Get("Location"), SignInErrorURL("/admin"), recorder.Body.String())
+					recorder.Header().Get("Location"), SignInErrorURL("/console"), recorder.Body.String())
 			}
 			cleared := map[string]bool{}
 			clearedBase := func(base string) bool {
@@ -647,7 +647,7 @@ func TestALimitedSignInRefusesAnAbsoluteOrCrossOriginReturnPath(t *testing.T) {
 			}
 		})
 	}
-	if recorder := limitedLogin(handler, "max_age=600&target_to=%2Fadmin%2Fusers%3Ftab%3Droles"); recorder.Code != http.StatusFound {
+	if recorder := limitedLogin(handler, "max_age=600&target_to=%2Fconsole%2Fusers%3Ftab%3Droles"); recorder.Code != http.StatusFound {
 		t.Fatalf("a same-origin relative path was refused: %d", recorder.Code)
 	}
 }

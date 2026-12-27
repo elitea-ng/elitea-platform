@@ -245,7 +245,7 @@ func TestAnAgentAuthorizationRequestIsRefused(t *testing.T) {
 		"the address of before":       {map[string]string{"resource": testOrigin + "/mcp/admin"}, "invalid_target"}, // Until 9.x
 		"an endpoint of none":         {map[string]string{"resource": testOrigin + "/api/v2"}, "invalid_target"},
 		"a dot segment":               {map[string]string{"resource": testOrigin + "/llm/../mcp/admin"}, "invalid_target"},
-		"an encoded slash":            {map[string]string{"resource": testOrigin + "/mcp%2Fadmin"}, "invalid_target"},
+		"an encoded slash":            {map[string]string{"resource": testOrigin + "/mcp%2Fconsole"}, "invalid_target"},
 		"a query":                     {map[string]string{"resource": agentResource + "?x=1"}, "invalid_target"},
 		"another deployment":          {map[string]string{"resource": "https://other.example.test/mcp/console"}, "invalid_target"},
 		"a longer resource":           {map[string]string{"resource": agentResource + "/more"}, "invalid_target"},

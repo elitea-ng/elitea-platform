@@ -11,7 +11,7 @@ import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 test.use({ storageState: STORAGE_STATE.admin });
 
 const PAIRS = [
-  ['/admin', '/zz_none'],
+  ['/admin', '/zz_none'], // Until 9.x
   ['/admin/app/', '/zz_none/app/'], // Until 9.x
   ['/admin/app/users', '/zz_none/app/users'], // Until 9.x
   ['/api/v2/admin/access/tokens', '/api/v2/zz_none/access/tokens'], // Until 9.x

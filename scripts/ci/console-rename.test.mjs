@@ -295,3 +295,10 @@ test("the words gate names the files it could not read", async () => {
   assert.deepEqual(findings(["here.go", "gone.go"], read, [], unread), []);
   assert.deepEqual(unread, ["gone.go"]);
 });
+
+test("the words gate finds an old address in the pattern of a client's test, and only there", async () => {
+  const { findings } = await import("./check-console-words.mjs");
+  const text = "page.route('**/admin/gateway/x')\nexpect(uri).toContain('/admin')\nimport './admin/x'\nread('e2e/admin/x')\n";
+  const found = findings(["apps/elitea-web/e2e/a.spec.ts", "services/x/a.go"], () => text, []);
+  assert.deepEqual(found.map((f) => `${f.file}:${f.line}`), ["apps/elitea-web/e2e/a.spec.ts:1", "apps/elitea-web/e2e/a.spec.ts:2"]);
+});

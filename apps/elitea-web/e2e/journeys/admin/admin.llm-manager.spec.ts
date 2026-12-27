@@ -129,7 +129,7 @@ test('the LLM manager adds a provider, adopts a model, sets a budget and saves t
       if (frame === page.mainFrame()) visited.push(new URL(frame.url()).pathname);
     });
     // The provider's listing, which needs the gateway this stack does not run.
-    await page.route('**/admin/gateway/providers/*/models', (route) =>
+    await page.route('**/console/gateway/providers/*/models', (route) =>
       route.request().method() === 'POST'
         ? route.fulfill({ json: { models: [modelId], total: 1, truncated: false, type: 'open_ai' } })
         : route.fallback(),

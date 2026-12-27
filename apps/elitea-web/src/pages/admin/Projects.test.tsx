@@ -131,7 +131,7 @@ function useAdminProjectHandlers(): void {
       recorded.push({ method: 'DELETE-member', url: request.url, body: null });
       return HttpResponse.json({ msg: 'users successfully removed' });
     }),
-    // Provisioning. NOT on the `/admin/...` family: create and delete belong to
+    // Provisioning. NOT on the `/console/...` family: create and delete belong to
     // the projects handler, which drives the step pipeline.
     http.post('*/projects/project/console', async ({ request }) => {
       recorded.push({ method: 'POST-create', url: request.url, body: await request.json() });
