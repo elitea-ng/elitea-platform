@@ -234,6 +234,12 @@ type EliteaClientTokenContext struct {
 	// InternalRunToken is the signed eio1. internal OBO run token, served only
 	// when requested in X-Elitea-Runtime-Context-Accept ("internal-run-token").
 	InternalRunToken string `json:"internal_run_token,omitempty"`
+	// ConsoleAssistantGrant is the grant credential of a turn of the console
+	// assistant (ADR-0064 section 4), served only to a worker that lists
+	// "console-assistant-grant" in the accept header, only for a run of the
+	// assistant's hidden project, and only while the turn's panel is open. A
+	// turn that is claimed again gets a new one and the earlier one is refused.
+	ConsoleAssistantGrant string `json:"console_assistant_grant,omitempty"`
 }
 
 // ProjectSecretsHeaderReader reads one project's `secrets_header_value` — the
@@ -261,6 +267,7 @@ type EliteaClientTokenService struct {
 	browser       BrowserContextResolver
 	runTokens     RunTokenIssuer
 	internalOBO   InternalOBOIssuer
+	consoleGrants ConsoleAssistantGrantIssuer
 }
 
 // InternalOBOIssuer mints signed eio1. internal OBO run tokens bound to an active claim.

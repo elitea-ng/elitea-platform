@@ -7,6 +7,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/assistantgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"log/slog"
 	"os"
@@ -2226,6 +2227,13 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		}
 		if dependencies.InternalOBO != nil {
 			runtimeToken.WithInternalOBO(dependencies.InternalOBO)
+		}
+		if dependencies.AdmissionPool != nil {
+			// The console assistant's turn gets its grant credential here and
+			// nowhere else (ADR-0064 section 4).
+			runtimeToken.WithConsoleAssistantGrants(consoleAssistantGrants{
+				issuer: assistantgrant.RunIssuer{Pool: dependencies.AdmissionPool},
+			})
 		}
 	}
 	// nestedApplicationVersions is what makes agent-as-tool executable at all:
