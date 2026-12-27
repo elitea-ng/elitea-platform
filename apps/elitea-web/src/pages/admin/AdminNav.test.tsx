@@ -517,7 +517,7 @@ const EXPECTED_VIEWS: Record<string, readonly (readonly [string, number])[]> = {
   super_admin: [['people_projects', 6], ['models_spend', 7], ['agents', 7], ['security', 4], ['platform', 7]],
   admin: [['people_projects', 6], ['models_spend', 7], ['agents', 7], ['security', 4], ['platform', 7]],
   // The gateway tabs are pages of Models and spend since R3.5a (issue 2535).
-  llm_manager: [['people_projects', 1], ['models_spend', 7]],
+  llm_manager: [['people_projects', 1], ['models_spend', 7], ['agents', 1]],
   // SCIM is a page of its own since R3.6 (issue 2537).
   project_administrator: [['people_projects', 3], ['models_spend', 1]],
   // access.roles.view opens Access, at read (R3.6, R3.9a), and the access
