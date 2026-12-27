@@ -342,7 +342,7 @@ func placeAgentPolicies(sections []map[string]any) []map[string]any {
 // see analyticsSection() below and platformconfig.KeyAnalyticsEnabled.
 
 func configSections() []map[string]any {
-	return placeAgentPolicies([]map[string]any{
+	return applyFormTexts(placeAgentPolicies([]map[string]any{
 		guardrailsSection(),
 		agentMonitoringSection(),
 		defaultSecretsSection(),
@@ -393,7 +393,7 @@ func configSections() []map[string]any {
 		microsoftAppsSection(),
 		agenticAdministrationSection(),
 		codingClientsSection(),
-	})
+	}))
 }
 
 // serviceDescriptorsSection is declared HERE rather than appended by the page.
