@@ -31,7 +31,9 @@ import (
 	"io"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -85,6 +87,8 @@ type Set struct {
 
 	pendingGrace time.Duration
 	pageSize     int32
+
+	ignored sync.Once
 }
 
 // NewSet answers an empty set.
@@ -107,6 +111,23 @@ func storeName(cfg storage.Config) string {
 // the setting off and no copies from an earlier setting it returns inner itself.
 func (s *Set) Wrap(ctx context.Context, inner storage.ObjectStore, cfg storage.Config) (storage.ObjectStore, error) {
 	name := storeName(cfg)
+	if converted, err := Converted(ctx, s.pool); err != nil {
+		return nil, fmt.Errorf("guid copies: read the project table: %w", err)
+	} else if converted {
+		// The switch is done: the objects under the GUID are the live files, the
+		// project's number is gone, and the old names are only removed by
+		// RemoveOldNames, which works on the raw store. An operator is told to set
+		// copy before the upgrade, so the upgraded server starts with it: the
+		// setting is ignored, and the mode goes to off so that no pass starts.
+		if s.mode != ModeOff {
+			s.ignored.Do(func() {
+				s.logger.WarnContext(ctx, "guid copies: the switch to GUIDs is done and the setting is ignored: remove it",
+					"setting", ModeEnv, "value", string(s.mode))
+			})
+			s.mode = ModeOff
+		}
+		return inner, nil
+	}
 	wrapped := &store{ObjectStore: inner, set: s, name: name, keyPrefix: cfg.KeyPrefix, countRunes: cfg.Backend == "azure"}
 	if s.mode == ModeOff {
 		var copies bool
@@ -129,6 +150,19 @@ ON CONFLICT (store) DO UPDATE SET mode = EXCLUDED.mode, updated_at = clock_times
 	}
 	s.stores = append(s.stores, wrapped)
 	return wrapped, nil
+}
+
+// Converted reports whether the switch to GUIDs has run: centry.project.id is a
+// uuid then, and no project has a number any more.
+func Converted(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
+	var kind string
+	err := pool.QueryRow(ctx, `
+SELECT COALESCE((SELECT data_type FROM information_schema.columns
+                  WHERE table_schema = 'centry' AND table_name = 'project' AND column_name = 'id'), '')`).Scan(&kind)
+	if err != nil {
+		return false, err
+	}
+	return kind == "uuid", nil
 }
 
 func isUndefinedTable(err error) bool {
@@ -399,8 +433,9 @@ func projectOf(ref storage.ObjectRef) (int64, bool) {
 	if ref.ProjectID() == storage.PlatformScopeID {
 		return 0, false
 	}
-	var id int64
-	if _, err := fmt.Sscan(ref.ProjectID(), &id); err != nil {
+	// A whole number and nothing else: Sscan reads "31c3ce65-..." as 31.
+	id, err := strconv.ParseInt(ref.ProjectID(), 10, 64)
+	if err != nil || strconv.FormatInt(id, 10) != ref.ProjectID() {
 		return 0, false
 	}
 	return id, true

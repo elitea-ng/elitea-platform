@@ -74,6 +74,11 @@ kind: Deployment
 metadata:
   name: elitea-sandbox-supervisor
   namespace: {{ .Release.Namespace }}
+  # The Deployment carries the labels of its pods: the upgrade job finds the
+  # workloads of the release by the instance label (issue 4766). Only metadata:
+  # spec.selector is immutable and stays as it was.
+  labels:
+    {{- include "elitea-sandbox-supervisor.selectorLabels" . | nindent 4 }}
 spec:
   replicas: 1
   strategy:

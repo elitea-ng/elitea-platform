@@ -543,6 +543,29 @@ if render off --set main.migrations.enabled=false; then
   else pass "main.migrations.enabled=false renders no upgrade object"; fi
 fi
 
+# ── the sandbox supervisor is found by its labels (issue 4766) ───────────
+# The Deployment carries the instance label on itself, so the fence finds it by
+# either; spec.selector is immutable and must be exactly what the pods carry.
+if [ -f "$WORK/all.yaml" ]; then
+  sup="$(yq e 'select(.kind=="Deployment" and .metadata.name=="elitea-sandbox-supervisor")' "$WORK/all.yaml")"
+  if [ -z "$sup" ]; then fail "the sandbox supervisor is not rendered in the full render"
+  else
+    got="$(yq e '.metadata.labels["app.kubernetes.io/instance"]' <<<"$sup")"
+    if [ "$got" = "elitea" ]; then pass "the sandbox supervisor Deployment carries the instance label"; else fail "the sandbox supervisor Deployment has instance label '$got'"; fi
+    sel="$(yq e -o=json -I=0 '.spec.selector.matchLabels' <<<"$sup")"
+    tpl="$(yq e -o=json -I=0 '.spec.template.metadata.labels' <<<"$sup")"
+    if [ "$sel" = '{"app.kubernetes.io/component":"sandbox-supervisor","app.kubernetes.io/instance":"elitea"}' ] && [ "$sel" = "$tpl" ]; then
+      pass "the sandbox supervisor selector is unchanged and equals its pod labels"
+    else fail "the sandbox supervisor selector changed: $sel (pods: $tpl)"; fi
+  fi
+fi
+# upgrade.exempt reaches the job.
+if render exempt --set 'upgrade.exempt[0]=rustfs' --set 'upgrade.exempt[1]=other-store'; then
+  got="$(yq e 'select(.kind=="Job" and .metadata.name=="elitea-main-upgrade") | .spec.template.spec.containers[0].env[] | select(.name=="ELITEA_UPGRADE_EXEMPT") | .value' "$WORK/exempt.yaml" | grep -v '^---')"
+  if grep -q '^rustfs,other-store' <<<"$got"; then pass "upgrade.exempt is passed in ELITEA_UPGRADE_EXEMPT"; else fail "upgrade.exempt is not passed: '$got'"; fi
+fi
+refuse 'upgrade.exempt must be DNS names' 'exempt' --set 'upgrade.exempt[0]=Not A Name'
+
 # ── the chart carries the floor of the sidecar ───────────────────────────
 if grep -q '^kubeVersion: ">=1.29' "$CHART/Chart.yaml"; then pass "Chart.yaml: kubeVersion >= 1.29 (native sidecar)"; else fail "Chart.yaml has no kubeVersion >= 1.29"; fi
 
