@@ -416,15 +416,18 @@ steps below are therefore one breaking PR plus early PRs that nobody sees.
 - E. *Scripts*: `survey.mjs`, `api-paths.mjs` (this story) and the
   `apply.mjs` below.
 
-**An early RELEASE, visible only to the apps**
+**An early change, visible only to the apps**
 
 - F. *The neutral path for the client operation* (story 3's last part): add
-  `GET /security_signals/{signal_id}` (same operation, same permission) in a
-  minor contract of the 2.x line, with the v2 lock updated and the mobile
-  app moved to it. The path keeps no `admin` or `console` word, so it needs no
-  second move. It must be in a release that installed apps have updated to
-  before the breaking release. This is the only step with a calendar
-  dependency.
+  `GET /security_signals/{signal_id}` (same permission, same answer, its own
+  operation id) in a minor contract of the 2.x line, with the v2 lock updated
+  and the mobile app moved to it. The path keeps no `admin` or `console` word,
+  so it needs no second move. The old path stays until the breaking PR removes
+  it. There is no release between: the open branches and the rename ship
+  together in 10.0.0 (owner, 2026-12-27). An app that is not updated loses the
+  page with the details of a signal until it is updated; the upgrade note of
+  the breaking PR says so. "What the breaking PR does to the contract" is
+  below, after the steps.
 
 **The breaking step: one PR, one release**
 
@@ -443,6 +446,60 @@ steps below are therefore one breaking PR plus early PRs that nobody sees.
 - I. Story 8 (directory moves, `ADMIN_UI_STATIC_DIR`, `admin_ui_config`).
   Directory moves conflict with every web branch; do them after the four
   branches below have merged and while nothing else is open.
+
+### The breaking PR and the client contract
+
+Contract 2.0 is released, and its v2 lock is a promise: within one major, an
+operation of the client subset may not be removed (`clientcontract.Compare`,
+`CompareLocks` against the base branch). The breaking PR removes
+`GET /admin/security_signals/{signal_id}`, which the lock holds. Options:
+
+1. **Recommended: keep major 2, retire the one operation in the open.** Add a
+   `retired_operations` list to the lock, each entry with the operation key,
+   the contract minor in which it left and the reason; the comparison accepts
+   removal of a listed operation only, the minor goes to the next number in
+   the spec, the lock and `discovery.ClientContract` (the three statements that
+   `TestClientContractVersionAgrees` ties). Installed apps keep working: the
+   check they make at connect is the major of `client_contract` in the
+   discovery document (`assessDiscovery`, `SUPPORTED_CONTRACT_MAJOR`), and
+   `speaksContract(document, major, minor)` for a feature. They never compare
+   single operations, so the only effect is the one the owner accepted: the
+   signal detail page answers not found until the app is updated. The app that
+   moved to the neutral path (step F) is not affected.
+2. Major 3.0 with a `v3.lock.json` (the v2 lock stays, per the test's rule that
+   a superseded major keeps its lock). Cleaner as a promise, but every
+   installed app then reports `contract_unsupported` at connect, which is far
+   more than the loss the owner accepted. Not recommended for one operation.
+
+Either way the neutral path must be in the lock of the version that apps
+update to before they meet 10.0.0, which is the same 10.0.0 server for an app
+updated in the same window; an app that is not updated is the case above.
+
+Two findings from reading the lock and the app: the v2 lock is protected by an
+`unreleasedLocks` digest in `contract_test.go` (a lock may be replaced while
+its major is unreleased); after contract 2.0 shipped, that exemption must be
+gone, and a lock edit for step F is then checked against the base like any
+other. And the mobile app in this repository still states
+`SUPPORTED_CONTRACT_MAJOR = 1` (`src/api/discovery.ts`) while its generated
+client says contract 2.0: the app's move to major 2 is its own story, and the
+neutral path is only reachable by an app that speaks 2.
+
+### What must be tested for 8.x to 10.0.0 and 9.0.1 to 10.0.0
+
+Installations on 8.x go straight to 10.0.0, so every migration, setting and
+stored value between them meets the rename once. Listed so that the breaking PR
+has a test for each:
+
+| # | Test | Why |
+| --- | --- | --- |
+| T1 | Upgrade a database at the last 8.x and at 9.0.1 to 10.0.0; the server starts, the console loads at `/console`, and a request to `/admin/app` answers not found (no alias). | The address change meets both versions; 8.x may hold console state that 9.0.1 does not. |
+| T2 | A role, grant and token created under 8.x or 9.0.1 still work: permission names, `administration_roles`, `admin_scopes` and the stored mode `administration` do not change. | Stored values stay (section 4/5). |
+| T3 | A native token of the old MCP audience is refused after the migration of 4.6, and a new sign-in to `/mcp/console` works. | Sessions of both versions hold the old audience. |
+| T4 | Break-glass notices created before the upgrade and not yet sent carry the new address when the mail goes out (4.2); mails already sent open not found. | Rows from either version. |
+| T5 | The audit export after the upgrade: old rows keep `/api/v2/admin/...`, new rows carry the new route; the role suggestion reads old and new routes for 90 days (4.7). | Hash chain rows cannot change. |
+| T6 | The values file of an 8.x installation (the chart renders `ADMIN_UI_STATIC_DIR` and the console variables) renders and starts without a change. | 8.x installations upgrade with their own values. |
+| T7 | A client at contract 2.0 (9.0.1 app) connects: discovery is accepted, every operation it uses answers, the signal detail page is the one exception. | Item 1 above. |
+| T8 | A client older than contract 2 (8.x app) is refused by discovery as today, with the update message. | Not changed by the rename; keeps the claim honest. |
 
 ### `apply.mjs` (written with step E; `scripts/console-rename/apply.mjs`, tested in `scripts/ci/console-rename.test.mjs`)
 
@@ -610,7 +667,7 @@ All decided: D1 and D3 to D10 as recommended; D2 changed (`/console/capabilities
 | D1 | The URL value of `{mode}` and `{scope}` becomes `console`; the old value `administration` is refused on those routes. | Yes: one mapping helper, a test per route. Otherwise the old value would keep working under the new prefix. |
 | D2 | `/admin/console` becomes `/console/capabilities`. | **Decided by the owner (2026-12-27).** |
 | D3 | Read old audit routes (90 days) through a translation in the role suggestion. | Yes. It answers no request and can be removed after 90 days. Without it the suggestion is weaker for 90 days. |
-| D4 | The neutral client path. | `GET /security_signals/{signal_id}` in a 2.x minor, released before the rename. |
+| D4 | The neutral client path. | `GET /security_signals/{signal_id}` in a 2.x minor, added before the breaking PR; the old path leaves with it. |
 | D5 | Rename the spec tag `admin` (206 operations; directory `generated/admin/`; 146 importers)? | Not in story 3; do it in story 8 with the other names. |
 | D6 | `admin_scopes` stays; `administration_roles` stays; `admin_published_agents` becomes `published_agents/console`; `/elitea_core/admin/administration` is removed if nothing calls it. | As written. |
 | D7 | What's-new entries and unreleased upgrade notes of the open branches: rewrite link targets only? | Rewrite link targets and nothing else; leave released upgrade notes untouched. |
