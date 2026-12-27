@@ -189,5 +189,3 @@ export function AdminAssistantPanel({ onClose, onNavigate, navigator }: AdminAss
     </Box>
   );
 }
-
-export default AdminAssistantPanel;

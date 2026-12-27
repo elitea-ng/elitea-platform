@@ -200,7 +200,7 @@ function inlineAt(rest: string, context: Context): Found | null {
 const STARTS = new Set(['<', '[', '!', '`', '*', '_']);
 
 /** One line or paragraph of text into its parts. */
-export function inlinesOf(
+function inlinesOf(
   text: string,
   references: ReadonlyMap<string, string>,
   known: KnownRoutes,

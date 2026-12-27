@@ -39,7 +39,7 @@ export function takePanelReturn(currentPath: string): boolean {
   return typeof kept?.page === 'string' && kept.page === currentPath;
 }
 
-export type PanelPhase = 'opening' | 'open' | 'ended' | 'refused';
+type PanelPhase = 'opening' | 'open' | 'ended' | 'refused';
 
 export interface AssistantPanelState {
   readonly phase: PanelPhase;

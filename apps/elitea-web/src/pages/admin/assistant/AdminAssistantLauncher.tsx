@@ -16,7 +16,7 @@ import { t } from '@/shared/i18n';
 
 import { takePanelReturn } from './useAssistantPanel';
 
-const AdminAssistantPanel = lazy(() => import('./AdminAssistantPanel'));
+const AdminAssistantPanel = lazy(() => import('./AdminAssistantPanel').then((loaded) => ({ default: loaded.AdminAssistantPanel })));
 
 /** The button of the frame and the panel it opens, a sibling of the page in the frame's row. */
 export function AdminAssistantLauncher(): ReactNode {

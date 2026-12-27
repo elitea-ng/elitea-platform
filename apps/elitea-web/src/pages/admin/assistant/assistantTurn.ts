@@ -11,7 +11,7 @@ import { ANSWER_DELTA_TYPES, FRAME_TYPE, TURN_FAILURE_TYPES, type EventData } fr
 
 import { planCardOf, type PlanCardData } from './planOutput';
 
-export type TurnItem =
+type TurnItem =
   | { readonly kind: 'user'; readonly id: string; readonly text: string }
   | { readonly kind: 'answer'; readonly id: string; readonly text: string }
   | { readonly kind: 'plan'; readonly id: string; readonly plan: PlanCardData }

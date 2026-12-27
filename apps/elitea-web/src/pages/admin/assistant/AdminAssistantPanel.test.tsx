@@ -29,7 +29,7 @@ let closed: string[] = [];
 let asked: string[] = [];
 let sources: TestEventSourceRegistry;
 
-function serve(open: { readonly status?: number; readonly body?: unknown; readonly headers?: Record<string, string> } = {}, personalData: 'shown' | 'hidden' = 'hidden', expiresInMs = 900_000): void {
+function serve(open: { readonly status?: number; readonly body?: Record<string, unknown>; readonly headers?: Record<string, string> } = {}, personalData: 'shown' | 'hidden' = 'hidden', expiresInMs = 900_000): void {
   server.use(
     http.post('*/console/assistant/panels', () => {
       opened += 1;
