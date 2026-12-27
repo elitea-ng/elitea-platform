@@ -51,7 +51,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthContext, RouterContext } from '@/app/router-context';
 import { AppProviders } from '@/app/providers/AppProviders';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { spacingStep } from '@/shared/ui/lib/testTheme';
 
+import { rulesOf } from '../../../test/rulesOf';
 import { server } from '../../../test/setup';
 import { NotificationsPage } from '@/routes/-pages/Notifications';
 import { testTimeout } from '@/test/timeouts';
@@ -466,5 +468,27 @@ describe('E5.8 follow-up — ?notification=<id> highlights the pushed row', () =
 
     const rows = await screen.findAllByTestId('notifications-table-row');
     for (const row of rows) expect(row).not.toHaveAttribute('data-highlighted');
+  });
+});
+
+describe('spacing from the theme', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  // The row of the switch is the element before the list, in the browser and on the desktop.
+  it.each(['test', 'desktop'])('spaces the switch row and the list on the spacing scale (mode %s)', async (mode) => {
+    vi.stubEnv('MODE', mode);
+    server.use(http.get(LIST_PATH, () => HttpResponse.json({ rows: [], total: 0 })));
+    mountAt(authWith('personal-1', 'other-project'));
+
+    const list = (await screen.findByText('No notifications yet')).parentElement as HTMLElement;
+    const css = getComputedStyle(list);
+    expect([css.paddingTop, css.paddingBottom]).toEqual([spacingStep(2), spacingStep(2)]);
+    expect([css.paddingLeft, css.paddingRight]).toEqual([spacingStep(3), spacingStep(3)]);
+    expect(screen.queryByTestId('settings-system-notifications') !== null).toBe(mode === 'desktop');
+    const row = rulesOf(list.previousElementSibling as HTMLElement);
+    expect(row).toContain(`padding-inline: ${spacingStep(3)}`);
+    expect(row).toContain(`padding-block: ${spacingStep(1.5)}`);
   });
 });
