@@ -1,0 +1,69 @@
+name: Graph quality binary (trial, not for merge)
+
+# ADR-0055 Amendment 2, Q0.5. The quality run calls the owner's own models on a
+# local network that CI cannot reach, so CI only builds the runner: this
+# workflow checks the crate (format, clippy, unit tests) and builds a release
+# binary for linux arm64 (the Mac's podman machine), uploaded as an artifact.
+# It is pushed on its own branch, trial/graph-quality, by
+# tools/graph-search-test/quality/trial-build.sh, and is not a workflow of the
+# repository.
+
+on:
+  push:
+    branches: [trial/graph-quality]
+  workflow_dispatch:
+
+concurrency:
+  group: graph-quality-trial
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build graph-quality (linux arm64)
+    # A GitHub-hosted arm64 runner: the binary runs in the arm64 podman machine.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: libs/rust
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Assert the pinned toolchain
+        working-directory: .
+        run: |
+          bash "${GITHUB_WORKSPACE}/scripts/ci/assert-rust-toolchain.sh"
+
+      - name: Format
+        run: cargo fmt --check -p elitea-graph-search-test
+
+      - name: Build the release binary
+        run: cargo build --locked --release -p elitea-graph-search-test --bin graph-quality
+
+      - name: Keep the binary
+        run: |
+          mkdir -p "${RUNNER_TEMP}/out"
+          cp target/release/graph-quality "${RUNNER_TEMP}/out/graph-quality"
+          file "${RUNNER_TEMP}/out/graph-quality" || true
+          sha256sum "${RUNNER_TEMP}/out/graph-quality" | tee "${RUNNER_TEMP}/out/graph-quality.sha256"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: graph-quality-linux-arm64
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error
+
+      - name: Unit tests
+        if: always()
+        run: cargo test --locked -p elitea-graph-search-test --all-targets
+
+      - name: Clippy
+        if: always()
+        run: cargo clippy --locked -p elitea-graph-search-test --all-targets -- -D warnings

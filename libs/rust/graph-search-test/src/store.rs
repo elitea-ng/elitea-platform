@@ -9,10 +9,9 @@ use qdrant_client::qdrant::point_id::PointIdOptions;
 use qdrant_client::qdrant::{
     CollectionStatus, CreateCollectionBuilder, CreateFieldIndexCollectionBuilder, Datatype,
     DeleteCollectionBuilder, Distance, Document, FieldType, Filter, HnswConfigDiffBuilder,
-    KeywordIndexParamsBuilder, Modifier, PointId, PointStruct, PrefetchQueryBuilder,
-    QuantizationType, Query, QueryPointsBuilder, Rrf, ScalarQuantizationBuilder,
-    ScrollPointsBuilder, SparseVectorParamsBuilder, SparseVectorsConfigBuilder,
-    UpsertPointsBuilder, VectorParamsBuilder, VectorsConfigBuilder,
+    KeywordIndexParamsBuilder, Modifier, PointId, PointStruct, QuantizationType, Query,
+    QueryPointsBuilder, ScalarQuantizationBuilder, ScrollPointsBuilder, SparseVectorParamsBuilder,
+    SparseVectorsConfigBuilder, UpsertPointsBuilder, VectorParamsBuilder, VectorsConfigBuilder,
 };
 use qdrant_client::{Payload, Qdrant};
 use serde_json::Value;
@@ -23,7 +22,9 @@ use crate::model::{Graph, Scope};
 use crate::points::graph_points;
 
 /// The k of reciprocal rank fusion (the product's).
-const RRF_K: u32 = 60;
+const RRF_K: f32 = 60.0;
+/// Hits read beyond the length of a list, so a tie at its end is settled by id.
+const TIE_MARGIN: u64 = 20;
 /// The most points one read returns.
 const MAX_READ: u64 = 1000;
 /// Seconds before a call gives up.
@@ -280,7 +281,7 @@ impl Store {
     }
 
     /// Hybrid search: the dense vector and the BM25 text, each over
-    /// `prefetch` candidates of `filter`, fused by reciprocal rank. One call.
+    /// `prefetch` candidates of `filter`, fused by reciprocal rank in this client: two reads, one fusion.
     ///
     /// # Errors
     /// [`Error::Qdrant`] when the call fails.
@@ -292,28 +293,36 @@ impl Store {
         filter: &Filter,
         limit: u64,
     ) -> Result<Vec<Hit>, Error> {
-        let prefetch = limit.saturating_mul(4).min(MAX_READ);
-        let dense = PrefetchQueryBuilder::default()
+        // The two lists are read one by one and fused here, not by the server: when
+        // keyword scores are equal the server gives the tied chunks ranks in an order
+        // that changes from run to run, and so different fused scores. Each list is
+        // read a little beyond its length, put in the order of score and then id, cut,
+        // and fused by reciprocal rank; ties of the fused score are ordered by id.
+        let wanted = limit.saturating_mul(4).min(MAX_READ);
+        let read = wanted.saturating_add(TIE_MARGIN).min(MAX_READ);
+        let dense = QueryPointsBuilder::new(collection.as_str())
             .query(Query::new_nearest(vector.to_vec()))
             .using(DENSE)
             .filter(filter.clone())
-            .limit(prefetch);
-        let lexical = PrefetchQueryBuilder::default()
+            .limit(read)
+            .with_payload(true);
+        let lexical = QueryPointsBuilder::new(collection.as_str())
             .query(Query::new_nearest(Document::new(text, BM25_MODEL)))
             .using(BM25)
             .filter(filter.clone())
-            .limit(prefetch);
-        let query = QueryPointsBuilder::new(collection.as_str())
-            .add_prefetch(dense)
-            .add_prefetch(lexical)
-            .query(Query::new_rrf(Rrf {
-                k: Some(RRF_K),
-                weights: vec![1.0, 1.0],
-            }))
-            .filter(filter.clone())
-            .limit(limit.min(MAX_READ))
+            .limit(read)
             .with_payload(true);
-        self.run_query(query).await
+        let (dense, lexical) = Box::pin(futures_util::future::try_join(
+            self.run_query(dense),
+            self.run_query(lexical),
+        ))
+        .await?;
+        let wanted = usize::try_from(wanted).unwrap_or(usize::MAX);
+        Ok(fuse_lists(
+            [dense, lexical],
+            wanted,
+            usize::try_from(limit.min(MAX_READ)).unwrap_or(usize::MAX),
+        ))
     }
 
     /// Dense search over the points of `filter`: one filtered read, ranked by
@@ -343,11 +352,17 @@ impl Store {
             .query(query)
             .await
             .map_err(|error| Error::qdrant("query", &error))?;
-        Ok(response
+        let mut hits: Vec<Hit> = response
             .result
             .into_iter()
             .map(|point| hit(point.id, point.score, point.payload))
-            .collect())
+            .collect();
+        // Reciprocal-rank fusion gives exactly equal scores to a chunk that is
+        // first in one list and second in the other, and the server returns such
+        // a tie in a different order from one run to the next. Ties are put in the
+        // order of the point id, so that one question always reads the same passages.
+        hits.sort_by(|a, b| b.score.total_cmp(&a.score).then_with(|| a.id.cmp(&b.id)));
+        Ok(hits)
     }
 
     /// The points of `filter`, by scroll (no ranking), at most 1000.
@@ -377,6 +392,33 @@ impl Store {
     }
 }
 
+/// Reciprocal-rank fusion of ranked lists (each already in the order of score and
+/// then id), the first `wanted` of each list counted, best `limit` returned; ties
+/// of the fused score by id. The score of a hit is its fused score.
+fn fuse_lists(lists: [Vec<Hit>; 2], wanted: usize, limit: usize) -> Vec<Hit> {
+    let mut fused: std::collections::BTreeMap<String, (f32, Hit)> =
+        std::collections::BTreeMap::new();
+    for list in lists {
+        for (rank, hit) in list.into_iter().take(wanted).enumerate() {
+            let step = 1.0 / (RRF_K + f32::from(u16::try_from(rank).unwrap_or(u16::MAX)) + 1.0);
+            fused
+                .entry(hit.id.clone())
+                .and_modify(|(score, _)| *score += step)
+                .or_insert((step, hit));
+        }
+    }
+    let mut hits: Vec<Hit> = fused
+        .into_values()
+        .map(|(score, mut hit)| {
+            hit.score = score;
+            hit
+        })
+        .collect();
+    hits.sort_by(|a, b| b.score.total_cmp(&a.score).then_with(|| a.id.cmp(&b.id)));
+    hits.truncate(limit);
+    hits
+}
+
 fn hit(
     id: Option<PointId>,
     score: f32,
@@ -391,5 +433,33 @@ fn hit(
         id,
         score,
         payload: Value::from(Payload::from(payload)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fused_ties_are_ordered_by_id_whatever_the_order_read() {
+        let h = |id: &str| Hit {
+            id: id.to_owned(),
+            score: 0.0,
+            payload: Value::Null,
+        };
+        let one = fuse_lists(
+            [vec![h("a"), h("b"), h("c")], vec![h("b"), h("a"), h("d")]],
+            10,
+            10,
+        );
+        let two = fuse_lists(
+            [vec![h("a"), h("b"), h("c")], vec![h("b"), h("a"), h("d")]],
+            10,
+            3,
+        );
+        let ids: Vec<&str> = one.iter().map(|x| x.id.as_str()).collect();
+        assert_eq!(ids, ["a", "b", "c", "d"]);
+        assert_eq!(two.len(), 3);
+        assert!((one[0].score - one[1].score).abs() < f32::EPSILON);
     }
 }
