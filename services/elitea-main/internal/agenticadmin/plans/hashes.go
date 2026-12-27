@@ -24,6 +24,9 @@ type GrantRef struct {
 	ClientID string
 	// TokenID is the anchor of the session (auth_core__token), as text.
 	TokenID string
+	// Assistant says the grant is the console assistant's (a run credential):
+	// TokenID is then the id of the grant row, and there is no client.
+	Assistant bool
 }
 
 // GrantReader answers the hash of a grant as it is now. A grant that no longer
@@ -90,6 +93,9 @@ func (g PostgresGrants) Hash(ctx context.Context, ref GrantRef) (string, error) 
 	if g.Pool == nil {
 		return "", errors.New("plans: no database to read the grant from")
 	}
+	if ref.Assistant {
+		return g.assistantHash(ctx, ref)
+	}
 	token, err := objectids.ParseTokenID(ref.TokenID)
 	if err != nil || !token.Valid() {
 		return goneHash, nil
@@ -115,4 +121,26 @@ func (g PostgresGrants) Hash(ctx context.Context, ref GrantRef) (string, error) 
 	}
 	slices.Sort(scopes)
 	return digest("grant", id, client, resource, strings.Join(scopes, " ")), nil
+}
+
+// assistantHash is the hash of the live grant row of an assistant turn. A grant
+// that ended (the panel closed, fifteen minutes passed, the session, the
+// elevation, the roles or a switch ended it) hashes as goneHash, so a plan made
+// under it is stale and says so (CodeStaleGrant): the strict reading of
+// ADR-0064, which does not say that a plan outlives its grant.
+func (g PostgresGrants) assistantHash(ctx context.Context, ref GrantRef) (string, error) {
+	var id, panel string
+	err := g.Pool.QueryRow(ctx, `
+		SELECT a.id::text, COALESCE(a.panel_id::text, '')
+		  FROM elitea_auth.admin_assistant_grants AS a
+		  JOIN public.auth_core__user AS owner ON owner.id = a.person_id AND owner.suspended = false
+		 WHERE a.id::text = $1 AND a.person_id = $2
+		   AND a.revoked_at IS NULL AND a.expires_at > now()`, ref.TokenID, ref.PersonID).Scan(&id, &panel)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return goneHash, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return digest("assistant-grant", id, panel), nil
 }

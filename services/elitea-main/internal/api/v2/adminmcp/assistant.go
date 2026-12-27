@@ -61,7 +61,7 @@ type AssistantDB interface {
 // row that is not committed yet.
 //
 // The dispatcher refuses apply_plan and every other tool that writes, whatever
-// the person holds: only the reads are offered, and the step runner's own gate
+// the person holds: only the reads and the tools that make a plan are offered, and the step runner's own gate
 // (adminaccess.AssistantGate) refuses a step that would change anything even
 // for a tool that is not in the list.
 type Assistant struct {
@@ -85,28 +85,36 @@ func NewAssistant(
 	return &Assistant{tools: tools, db: db, settings: settings, permissions: permissions, now: time.Now, audit: recorder}
 }
 
-// offered says whether a tool is in this turn's list: a read that the scopes open.
-func offered(tool Tool, scopes []string) bool { return assistantMayCall(tool) && tool.openTo(scopes) }
+// offered says whether a tool is in this turn's list: a read that the scopes
+// open, and a plan tool while the deployment's writes are on.
+func offered(tool Tool, scopes []string, writes bool) bool {
+	return assistantMayCall(tool) && tool.openTo(scopes) && (writes || !tool.Writes)
+}
 
 // assistantList is the list of tool definitions a turn is offered, in the
-// catalogue's order. The golden of the assistant's list (testdata/tools) pins it.
-func assistantList(tools *Tools, scopes []string) []map[string]any {
+// catalogue's order. The goldens of the assistant's list (testdata/tools) pin it.
+func assistantList(tools *Tools, scopes []string, writes bool) []map[string]any {
 	listed := []map[string]any{}
 	for _, name := range tools.names {
-		if tool := tools.byName[name]; offered(tool, scopes) {
+		if tool := tools.byName[name]; offered(tool, scopes, writes) {
 			listed = append(listed, tool.definition())
 		}
 	}
 	return listed
 }
 
+// assistantMakesPlan says whether a tool is one that makes a plan: it writes
+// nothing itself, its Declaration names the steps a person may apply later, and
+// the person applies them in the console (ADR-0064 section 4). It is decided by
+// that property of the tool, never by its name. The three verbs on plans
+// (apply_plan, discard_plan and show_plan) have no declaration.
+func assistantMakesPlan(tool Tool) bool { return tool.Writes && tool.Declaration != nil }
+
 // assistantMayCall says whether a tool is one the assistant is offered: a tool
-// that reads. Every tool that writes, a plan tool and the three verbs on plans
-// (apply_plan, discard_plan and show_plan) included, is refused whatever the
-// person holds: a plan row needs the identity of an agent client and a session
-// of its own (plans.Create), which an assistant turn has not, and the person
-// applies a plan in the console only.
-func assistantMayCall(tool Tool) bool { return !tool.Writes }
+// that reads, or one that makes a plan. Every other tool that writes, and the
+// three verbs on plans, apply_plan included, is refused whatever the person
+// holds: a plan changes nothing until the person applies it in the console.
+func assistantMayCall(tool Tool) bool { return !tool.Writes || assistantMakesPlan(tool) }
 
 // assistantCall names the call a refusal row is written for: the RPC and the
 // tool (`tools/list` for the listing).
@@ -266,11 +274,11 @@ func internalModel(ctx context.Context) bool {
 // ListAdminTools answers the MCP `tools/list` result of this turn: the reads. The
 // list the model sees is this one.
 func (a *Assistant) ListAdminTools(ctx context.Context, credential string, person objectids.UserID) (json.RawMessage, error) {
-	user, _, err := a.admit(ctx, credential, person, assistantCall{route: assistantListRoute, tool: assistantListTool})
+	user, state, err := a.admit(ctx, credential, person, assistantCall{route: assistantListRoute, tool: assistantListTool})
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(map[string]any{"tools": assistantList(a.tools, user.CredentialScopes)})
+	return json.Marshal(map[string]any{"tools": assistantList(a.tools, user.CredentialScopes, state.WritesEnabled)})
 }
 
 // CallAdminTool runs one tool of the turn and answers its MCP `tools/call`
@@ -284,7 +292,7 @@ func (a *Assistant) CallAdminTool(
 		return nil, err
 	}
 	tool, known := a.tools.lookup(name)
-	if !known || !offered(tool, user.CredentialScopes) {
+	if !known || !offered(tool, user.CredentialScopes, state.WritesEnabled) {
 		return nil, a.refuse(ctx, person, assistantgrant.Grant{ID: user.AssistantGrantID, TurnID: user.AssistantTurnID},
 			call, faults.AdminAssistantToolNotOffered)
 	}

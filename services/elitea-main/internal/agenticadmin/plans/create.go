@@ -100,7 +100,11 @@ func (in NewPlan) validate(kinds *Kinds) error {
 		return fmt.Errorf("%w: no tool", ErrInvalid)
 	case in.Person.Kind != auth.CredentialKindMCP && in.Person.Kind != auth.CredentialKindRun:
 		return fmt.Errorf("%w: a plan is made under an mcp or a run credential", ErrInvalid)
-	case in.Person.TokenID == "" || in.Person.ClientID == "":
+	case in.Person.TokenID == "":
+		return fmt.Errorf("%w: a plan names its grant", ErrInvalid)
+	case in.Person.ClientID == "" && !assistantTurn(in.Person):
+		// Only the assistant's turn has a grant with no client: its grant is
+		// its own row (assistantgrant), not a device session.
 		return fmt.Errorf("%w: a plan names its grant and its client", ErrInvalid)
 	case len(in.Steps) == 0 || len(in.Steps) > MaxSteps:
 		return fmt.Errorf("%w: a plan has 1 to %d steps", ErrInvalid, MaxSteps)
@@ -238,11 +242,27 @@ func canonical(raw json.RawMessage) string {
 	return string(encoded)
 }
 
+// AssistantClientID is the client a plan of the console assistant is stored
+// under: the plan table names a client for every plan, and the assistant's
+// grant is not a registered client.
+const AssistantClientID = "console_assistant"
+
+// assistantTurn says whether a person is the assistant's turn: a run credential
+// that names its grant (ADR-0064 section 4).
+func assistantTurn(person steprunner.Person) bool {
+	return person.Kind == auth.CredentialKindRun && person.AssistantGrant != ""
+}
+
 // personOf is the person a stored plan was made for, as the resolver sees it.
+// A plan made by the assistant is stored with the grant row's id as its token.
 func (p Plan) personOf() steprunner.Person {
-	return steprunner.Person{
+	person := steprunner.Person{
 		UserID: p.PersonID, Kind: auth.CredentialKind(p.CredentialKind), TokenID: p.TokenID, ClientID: p.ClientID, Scopes: p.Scopes,
 	}
+	if person.Kind == auth.CredentialKindRun {
+		person.AssistantGrant = p.TokenID
+	}
+	return person
 }
 
 // standing is the hash of the person's standing set now. A person with no
@@ -264,7 +284,9 @@ func (s *Service) standing(ctx context.Context, person steprunner.Person) (strin
 }
 
 func (s *Service) grant(ctx context.Context, person steprunner.Person) (string, error) {
-	return s.cfg.Grants.Hash(ctx, GrantRef{PersonID: person.UserID, ClientID: person.ClientID, TokenID: person.TokenID})
+	return s.cfg.Grants.Hash(ctx, GrantRef{
+		PersonID: person.UserID, ClientID: person.ClientID, TokenID: person.TokenID, Assistant: assistantTurn(person),
+	})
 }
 
 // Create stores a plan. The plan tools call it after they validated the input
@@ -366,7 +388,7 @@ func (s *Service) Create(ctx context.Context, in NewPlan) (Plan, bool, error) {
 	err = tx.QueryRow(ctx, `
 		SELECT id FROM elitea_auth.admin_plans
 		 WHERE person_id = $1 AND client_id = $2 AND fingerprint = $3 AND state IN ('pending_slots', 'ready', 'applying')`,
-		in.Person.UserID, in.Person.ClientID, fingerprint).Scan(&existing)
+		in.Person.UserID, clientOf(in.Person), fingerprint).Scan(&existing)
 	if err == nil {
 		plan, err := load(ctx, tx, existing, in.Person.UserID)
 		if err != nil {
@@ -389,15 +411,19 @@ func (s *Service) Create(ctx context.Context, in NewPlan) (Plan, bool, error) {
 	if all >= settings.PendingPerDeployment {
 		return Plan{}, false, &CapError{Deployment: true, Limit: settings.PendingPerDeployment}
 	}
-	if err := s.checkRate(ctx, tx, in.Person.UserID, in.Person.ClientID, settings.RateLimits.PlansPerHour, LimitPlans); err != nil {
+	if err := s.checkRate(ctx, tx, in.Person.UserID, clientOf(in.Person), settings.RateLimits.PlansPerHour, LimitPlans); err != nil {
 		return Plan{}, false, err
+	}
+	clientID := in.Person.ClientID
+	if clientID == "" {
+		clientID = AssistantClientID
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO elitea_auth.admin_plans
 		    (id, person_id, client_id, token_id, scopes, credential_kind, tool, fingerprint, state, level, console_only, summary,
 		     steps, redacted_diff, standing_hash, grant_hash, expires_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, now() + make_interval(secs => $17))`,
-		id, in.Person.UserID, in.Person.ClientID, in.Person.TokenID, nonNilSlice(in.Person.Scopes), string(in.Person.Kind), in.Tool,
+		id, in.Person.UserID, clientID, in.Person.TokenID, nonNilSlice(in.Person.Scopes), string(in.Person.Kind), in.Tool,
 		fingerprint, string(state), string(level), consoleOnly, in.Summary, stepsJSON, recordDiff, standing, grantHash,
 		TTL.Seconds()); err != nil {
 		return Plan{}, false, err
@@ -474,4 +500,12 @@ func nonNilSlice(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// clientOf is the client a person's plans are counted under.
+func clientOf(person steprunner.Person) string {
+	if person.ClientID == "" {
+		return AssistantClientID
+	}
+	return person.ClientID
 }
