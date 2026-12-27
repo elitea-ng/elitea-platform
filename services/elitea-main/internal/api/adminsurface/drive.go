@@ -16,7 +16,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -589,7 +589,7 @@ func (d driver) path(pattern string, params map[string]string) string {
 			return v
 		}
 		if name == "mode" {
-			return consoleaddr.URLModeAdministration
+			return consolemode.URLAdministration
 		}
 		if isGUIDPlaceholder(name) {
 			return placeholderGUID

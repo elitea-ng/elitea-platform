@@ -4,14 +4,14 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 )
 
 // The stored administration mode and its spelling in consoleaddr are one
 // value; only the URL spelling is allowed to differ.
 func TestStoredModeIsThePermissionMode(t *testing.T) {
-	if ModeAdministration != consoleaddr.StoredModeAdministration {
-		t.Fatalf("ModeAdministration = %q, consoleaddr says %q", ModeAdministration, consoleaddr.StoredModeAdministration)
+	if ModeAdministration != consolemode.StoredAdministration {
+		t.Fatalf("ModeAdministration = %q, consolemode says %q", ModeAdministration, consolemode.StoredAdministration)
 	}
 }
 

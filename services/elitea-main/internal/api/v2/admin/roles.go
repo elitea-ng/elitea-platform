@@ -69,7 +69,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
@@ -122,7 +122,7 @@ const projectUserNameLikePattern = `project\_user\_%`
 // `roles`, one entry per column with its seed record (ADR-0059 R0.8c): the
 // Users page lists the assignable roles from it.
 func (h *Handler) AdminPermissions(w http.ResponseWriter, r *http.Request) {
-	scope := consoleaddr.ModeOfURL(chi.URLParam(r, "scope"))
+	scope := consolemode.OfURL(chi.URLParam(r, "scope"))
 	if !isKnownScope(scope) {
 		writeJSON(w, http.StatusNotFound,
 			map[string]any{"error": "unknown permission scope " + strconv.Quote(scope)})
@@ -133,7 +133,7 @@ func (h *Handler) AdminPermissions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	mode := consoleaddr.ModeOfURL(chi.URLParam(r, "mode"))
+	mode := consolemode.OfURL(chi.URLParam(r, "mode"))
 	matrix, err := h.readMatrix(r.Context(), scope, mode)
 	if err != nil {
 		writeMatrixError(w, err)
@@ -566,7 +566,7 @@ func scanGrants(rows pgx.Rows) (map[string]map[string]bool, error) {
 // `{"name": "<permission>", "<role>": true|false, …}` objects, exactly what the
 // GET returned.
 func (h *Handler) AdminPermissionsSave(w http.ResponseWriter, r *http.Request) {
-	scope := consoleaddr.ModeOfURL(chi.URLParam(r, "scope"))
+	scope := consolemode.OfURL(chi.URLParam(r, "scope"))
 	if !isKnownScope(scope) {
 		writeJSON(w, http.StatusNotFound,
 			map[string]any{"error": "unknown permission scope " + strconv.Quote(scope)})
@@ -584,7 +584,7 @@ func (h *Handler) AdminPermissionsSave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	mode := consoleaddr.ModeOfURL(chi.URLParam(r, "mode"))
+	mode := consolemode.OfURL(chi.URLParam(r, "mode"))
 	current, err := h.readMatrix(ctx, scope, mode)
 	if err != nil {
 		writeMatrixError(w, err)
@@ -1107,12 +1107,12 @@ WHERE role.id = override.role_id
 // three set-based statements below reach the same end state in one transaction,
 // so an interrupted sync cannot leave half the estate on the old matrix.
 func (h *Handler) AdminPermissionsSync(w http.ResponseWriter, r *http.Request) {
-	if consoleaddr.ModeOfURL(chi.URLParam(r, "scope")) != scopeAdministration {
+	if consolemode.OfURL(chi.URLParam(r, "scope")) != scopeAdministration {
 		writeJSON(w, http.StatusNotFound,
 			map[string]any{"error": "sync is only defined for the administration scope"})
 		return
 	}
-	if consoleaddr.ModeOfURL(chi.URLParam(r, "mode")) != centralFallbackMode {
+	if consolemode.OfURL(chi.URLParam(r, "mode")) != centralFallbackMode {
 		// The legacy guard, kept verbatim in meaning: the central matrix for
 		// `administration`/`developer` has no per-project counterpart to sync to.
 		writeJSON(w, http.StatusBadRequest,
