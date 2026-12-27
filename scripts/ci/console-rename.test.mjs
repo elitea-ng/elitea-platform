@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
 import { OVERRIDES, classify, plan, rename, shape, specPaths, surfaceRoutes } from "../console-rename/api-paths.mjs";
-import { USAGE, applyDocPaths, applyGoMounts, applyText, buildRules, parseOptions, releasedNotes, rewriteDocLinks, run } from "../console-rename/apply.mjs";
+import { USAGE, applyDocPaths, applyGoMounts, applyPrefix, applyText, buildRules, parseOptions, releasedNotes, rewriteDocLinks, run } from "../console-rename/apply.mjs";
 
 const SPEC = `openapi: 3.0.3
 paths:
@@ -203,7 +203,7 @@ test("run refuses a table that fails", (t) => {
 });
 
 test("the options are read, and one that is not listed is an error", () => {
-  assert.deepEqual(parseOptions(["--dry-run", "--root", "/x", "--routes", "r.txt", "--released-ref", "v9.0.1", "--table-ref", "abc"]).options, { root: "/x", dryRun: true, routes: "r.txt", releasedRef: "v9.0.1", tableRef: "abc" });
+  assert.deepEqual(parseOptions(["--dry-run", "--root", "/x", "--routes", "r.txt", "--released-ref", "v9.0.1", "--table-ref", "abc", "--only", "a/,b/"]).options, { root: "/x", dryRun: true, routes: "r.txt", releasedRef: "v9.0.1", tableRef: "abc", only: ["a/", "b/"] });
   assert.match(parseOptions(["--dryrun"]).error, /unknown option --dryrun/);
   assert.match(parseOptions(["--dry-run", "--released"]).error, /unknown option --released/);
   assert.match(parseOptions(["--root"]).error, /needs a value/);
@@ -255,4 +255,8 @@ test("a text that names a host and the old address is rewritten, and a table rea
 
 test("a path into the moved docs folder follows, and the old folder name stays elsewhere", () => {
   assert.equal(applyDocPaths('"../apps/elitea-docs/src/content/docs/admin/break-glass.mdx" "/docs/admin/authentication" /docs/administration/x'), '"../apps/elitea-docs/src/content/docs/console/break-glass.mdx" "/docs/console/authentication" /docs/administration/x');
+});
+
+test("the prefix of the API follows as a whole segment, not as a folder or a longer word", () => {
+  assert.equal(applyPrefix('"/api/v2/admin" "/api/v2/admin/gated" internal/api/v2/admin/roles.go /api/v2/adminaccess/x /api/v2/admin-x'), '"/api/v2/console" "/api/v2/console/gated" internal/api/v2/admin/roles.go /api/v2/adminaccess/x /api/v2/admin-x');
 });
