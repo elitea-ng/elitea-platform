@@ -231,9 +231,7 @@ export function validateManifest(root, items) {
 const ADDRESS_MOVES = [{ from: /\b((?:GET|POST|PUT|PATCH|DELETE)(?: request to)?) \/admin\//g, to: '$1 /console/' }];
 
 function withMovedAddresses(acceptance) {
-  return acceptance.map((line) =>
-    typeof line === 'string' ? ADDRESS_MOVES.reduce((text, { from, to }) => text.replace(from, to), line) : line,
-  );
+  return acceptance.map((line) => ADDRESS_MOVES.reduce((text, { from, to }) => text.replace(from, to), line));
 }
 
 /**
