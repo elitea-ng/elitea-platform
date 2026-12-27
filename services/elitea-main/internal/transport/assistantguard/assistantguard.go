@@ -48,9 +48,29 @@ func AdminToolMethods() []string {
 const refusal = "This credential is not accepted here."
 
 // Carries reports whether a value holds a grant credential: the credential
-// prefix anywhere in it, so a `Bearer` scheme, a cookie pair and a value in a
-// query string are all found.
-func Carries(value string) bool { return strings.Contains(value, assistantgrant.CredentialPrefix) }
+// prefix at the start of a token, so a `Bearer` scheme, a cookie pair, a quoted
+// value and a value in a query string are all found, and an ordinary value that
+// holds the same letters inside a longer word or number is not.
+func Carries(value string) bool {
+	offset := 0
+	for {
+		found := strings.Index(value[offset:], assistantgrant.CredentialPrefix)
+		if found < 0 {
+			return false
+		}
+		at := offset + found
+		if at == 0 || !tokenByte(value[at-1]) {
+			return true
+		}
+		offset = at + len(assistantgrant.CredentialPrefix)
+	}
+}
+
+// tokenByte is a byte that continues a token: a letter, a digit, '-', '_' or
+// '.'. The prefix is a credential only where no token runs into it.
+func tokenByte(b byte) bool {
+	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '-' || b == '_' || b == '.'
+}
 
 // RequestCarries reports whether an HTTP request carries a grant credential, or
 // the header that is made to carry one, in any header, cookie or query value.

@@ -137,3 +137,28 @@ func TestAStreamThatCarriesTheGrantIsRefused(t *testing.T) {
 		t.Fatalf("reached=%v err=%v", reached, err)
 	}
 }
+
+// The prefix is a credential where a token starts, and not inside a longer word
+// or number: an ordinary value that holds the same letters is not refused.
+func TestOnlyAValueThatStartsATokenWithThePrefixCarriesTheGrant(t *testing.T) {
+	for value, want := range map[string]bool{
+		"eag1.abc":                    true,
+		"Bearer eag1.abc":             true,
+		"session=x; grant=eag1.abc":   true,
+		`{"grant":"eag1.abc"}`:        true,
+		"a=1&grant=eag1.abc&b=2":      true,
+		"x eag1.abc eag1.def":         true,
+		"release-eag1.5":              false,
+		"beag1.5":                     false,
+		"name_eag1.txt":               false,
+		"1.eag1.2":                    false,
+		"video/mp4; codecs=avc1.eag1": false,
+		"":                            false,
+		"eag1":                        false,
+		"my.eag1.x then eag1.abc":     true,
+	} {
+		if got := assistantguard.Carries(value); got != want {
+			t.Errorf("Carries(%q) = %v, want %v", value, got, want)
+		}
+	}
+}
