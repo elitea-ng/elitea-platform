@@ -250,7 +250,7 @@ describe('responsiveColumns', () => {
       { field: 'name', label: 'Name', width: '2fr' },
       { field: 'expires', label: 'Expires', hideBelow: 900 },
     ];
-    expect(responsiveColumns(columns, 1200, true).gridTemplateColumns).toBe('3rem 2fr 1fr');
-    expect(responsiveColumns(columns, 800, false)).toMatchObject({ gridTemplateColumns: '2fr' });
+    expect(responsiveColumns(columns, 1200, true).gridTemplateColumns).toBe('3rem minmax(4.65rem, 2fr) minmax(6.45rem, 1fr)');
+    expect(responsiveColumns(columns, 800, false)).toMatchObject({ gridTemplateColumns: 'minmax(4.65rem, 2fr)' });
   });
 });

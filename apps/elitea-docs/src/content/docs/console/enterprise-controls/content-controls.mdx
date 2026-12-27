@@ -753,11 +753,11 @@ A project can change the marker text, but it cannot remove the marker. Only a pl
 
 ### Configure
 
-1. Under **Agent rules › AI Disclosure**, a platform administrator (permission `agents.governance.manage`) sets **Marker Text**. Empty is the default text.
-2. In the same section, **Toolkit Types a Project Can Opt Out Of** lists the toolkit types whose projects can turn the marker off. We recommend an empty list.
+1. Under **Agent rules › Approvals › AI disclosure**, a platform administrator (permission `agents.governance.manage`) sets **Marker text**. Empty is the default text.
+2. In the same section, **Projects can opt out** lists the toolkit types whose projects can turn the marker off. We recommend an empty list.
 3. A project admin (permission `models.project_settings.edit`) can add the project setting **AI disclosure**. Its **Marker text** replaces the platform's text for the project. Its **Opt-out toolkit types** turn the marker off for the project, but only for the types that the platform administrator allows.
 
-Until an administrator saves **Agent rules › AI Disclosure**, the worker uses the default text, and the project setting has no effect. Save the section only after every worker runs this release. A worker of an earlier release refuses commands that carry the content controls.
+Until an administrator saves **Agent rules › Approvals › AI disclosure**, the worker uses the default text, and the project setting has no effect. Save the section only after every worker runs this release. A worker of an earlier release refuses commands that carry the content controls.
 
 ### Evidence
 
@@ -798,7 +798,7 @@ When the main service admits an agent turn, it freezes the newest revision into 
 
 ### Configure
 
-Under **Agent rules › Platform Preamble**, a platform administrator (permission `agents.governance.manage`) sets **Preamble**. Save the section only after every worker runs this release.
+Under **Agent rules › Publishing and instructions › Platform preamble**, a platform administrator (permission `agents.governance.manage`) sets **Preamble**. Save the section only after every worker runs this release.
 
 ### Evidence
 
@@ -818,7 +818,7 @@ An answer, a message or a tool result can contain a markdown image. A client tha
 
 ### What is enforced
 
-The platform setting **Markdown Image Hosts** (`markdown_images`) has two keys:
+The platform setting **Markdown image hosts** (`markdown_images`) has two keys:
 
 | Key | Values | Default |
 | --- | --- | --- |
@@ -847,7 +847,7 @@ Until a client has read the setting after sign-in, it loads only images from the
 
 ### Configure
 
-Under **Configuration › Markdown image hosts**, an administrator with `platform.config.manage` sets **Mode** and **Allowed Hosts**; `platform.config.view` shows them. A save applies to the next platform settings read of each client. Before you switch an upgraded deployment to `allowlist`, list the hosts your users' answers show images from (an internal wiki, a diagram service), or those images become links. To let images from a new host load, add the host (or a `*.` entry for its subdomains) to **Allowed Hosts** and save; users see the images after their next page load.
+Under **Configuration › Markdown image hosts**, an administrator with `platform.config.manage` sets **Mode** and **Allowed hosts**; `platform.config.view` shows them. A save applies to the next platform settings read of each client. Before you switch an upgraded deployment to `allowlist`, list the hosts your users' answers show images from (an internal wiki, a diagram service), or those images become links. To let images from a new host load, add the host (or a `*.` entry for its subdomains) to **Allowed hosts** and save; users see the images after their next page load.
 
 ### Evidence
 
@@ -867,7 +867,7 @@ A share link is a bearer credential for conversation content: anyone who holds t
 
 ### What is enforced
 
-The longest lifetime of a link is a platform setting, **Configuration › Share links › Longest share-link lifetime**: `1d`, `7d`, `30d`, `90d`, `1y` or `never`. A workspace that never saved it uses `30d`. The share dialog offers only the expiries up to the setting and offers **Never expires** only when the setting is `never`. The server enforces the same limit when a link is created and refuses a longer expiry with 400, whatever a client sends. A read of the setting that fails counts as `30d`, never `never`.
+The longest lifetime of a link is a platform setting, **Configuration › Share links › Longest lifetime**: `1d`, `7d`, `30d`, `90d`, `1y` or `never`. A workspace that never saved it uses `30d`. The share dialog offers only the expiries up to the setting and offers **Never expires** only when the setting is `never`. The server enforces the same limit when a link is created and refuses a longer expiry with 400, whatever a client sends. A read of the setting that fails counts as `30d`, never `never`.
 
 **`never` is an opt-in by the administrator.** Only while the setting is `never` can a link be created with no expiry. Choose it only if you accept links that stay readable until someone revokes them. Every other value keeps an end date on every new link.
 
@@ -966,7 +966,7 @@ The rule applies to root agents, nested agents and pipeline LLM nodes. The rule 
 
 ### Configure
 
-The envelope and the built-in preamble are always on. The rule is in **Agent rules › Approval Policy › Tiers With the Read Untrusted, Then Act Rule**. The default is `high` and `critical`. See [Tool categories and approval policy](/console/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).
+The envelope and the built-in preamble are always on. The rule is in **Agent rules › Approvals › Approval policy › Read, then act**. The default is `high` and `critical`. See [Tool categories and approval policy](/console/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).
 
 ### Evidence
 

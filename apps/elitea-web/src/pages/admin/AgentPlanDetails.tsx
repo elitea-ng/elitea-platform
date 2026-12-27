@@ -132,7 +132,7 @@ function stepColumns(): readonly GridTableColumn<PlanStep>[] {
     {
       field: 'index',
       label: t('pages.admin.agentPlan.column.number', 'No.'),
-      width: '3rem',
+      width: '4.5rem',
       render: (step) => step.index + 1,
     },
     {

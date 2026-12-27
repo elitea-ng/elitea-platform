@@ -561,7 +561,7 @@ var formTexts = map[string]formSectionText{
 		title:       "Run caps",
 		description: "Limits on one agent run, set for each risk tier. A run that reaches a limit stops and says which one.",
 		fields: map[string]formFieldText{
-			"max_wall_seconds":          {title: "Longest run (seconds)", description: "A run stops this long after it started. Time waiting for an approval counts. 0 is off. 60 to 604800.", group: "All tiers"},
+			"max_wall_seconds":          {title: "Longest run (seconds)", description: "A run stops this long after it started. Time waiting for an approval counts. 0 is off. 1 minute to 7 days.", group: "All tiers"},
 			"low_max_tool_calls":        {title: "Low: tool calls", description: "The most tool calls in one run, nested agents included. An agent author can set a lower value, never a higher one. 0 is no limit.", group: "Low risk tier"},
 			"low_max_model_turns":       {title: "Low: model turns", description: "The most model calls in one run. An agent's own step limit still applies. 0 is no limit.", group: "Low risk tier"},
 			"low_max_spend":             {title: "Low: spend (USD)", description: "The most one run may spend, checked every 30 seconds, so a run can pass it a little. 0 is no limit.", group: "Low risk tier"},
@@ -605,8 +605,8 @@ var formTexts = map[string]formSectionText{
 		title:       "Session policy",
 		description: "The longest a browser session may last. 0 sets no maximum. A maximum also ends sessions that already pass it.",
 		fields: map[string]formFieldText{
-			"max_idle_timeout_seconds":      {title: "Idle limit (seconds)", description: "Sign a browser out after this long without a request. 60 to 2592000."},
-			"max_absolute_lifetime_seconds": {title: "Session limit (seconds)", description: "Sign a browser out this long after sign-in, whatever it does. 60 to 31536000."},
+			"max_idle_timeout_seconds":      {title: "Idle limit (seconds)", description: "Sign a browser out after this long without a request. 1 minute to 30 days."},
+			"max_absolute_lifetime_seconds": {title: "Session limit (seconds)", description: "Sign a browser out this long after sign-in, whatever it does. 1 minute to 365 days."},
 		},
 	},
 	"share_links": {
@@ -649,13 +649,13 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"web_search": {
-		title:       "Web search",
-		description: "Which web search providers agents may use, and how pages are fetched. A provider also needs a key, set on the Search and web providers tab of Providers and models.",
+		title:       "Search and fetch limits",
+		description: "How many results a search returns, and which pages an agent may download directly. The providers, their keys and the default provider are in the table above.",
 		fields: map[string]formFieldText{
 			"enabled_providers":       {title: "Enabled providers", description: "Providers agents may call. None is enabled by default.", group: "Providers"},
 			"default_search_provider": {title: "Default provider", description: "Used when neither the call nor the toolkit names one.", group: "Providers"},
-			"max_results_cap":         {title: "Search results", description: "The most results one web search returns.", group: "Providers"},
-			"host_max_results_cap":    {title: "Host results", description: "The most hosts one host search returns.", group: "Providers"},
+			"max_results_cap":         {title: "Search results", description: "The most results one web search returns.", group: "Results"},
+			"host_max_results_cap":    {title: "Host results", description: "The most hosts one host search returns.", group: "Results"},
 			"direct_fetch_enabled":    {title: "Allow direct fetch", description: "Whether a page may be downloaded directly, through the platform's egress guard, not through a provider.", group: "Direct fetch"},
 			"fetch_allow_domains":     {title: "Allowed domains", description: "When set, the only hosts a direct fetch may reach, such as docs.rs or *.github.com.", group: "Direct fetch"},
 			"fetch_deny_domains":      {title: "Denied domains", description: "Hosts a direct fetch may never reach.", group: "Direct fetch"},

@@ -11,13 +11,13 @@ description: "Where each platform setting is: the short Configuration list, and 
 | --- | --- |
 | Guardrails, Agent publishing, Skill publishing, Circuit breaker | **Agents › Agent rules** |
 | MCP Configuration, MCP Servers | **Agents › Toolkits › Settings** |
-| Web Search | **Models and spend › Providers and models › Web providers** |
-| Session Policy, Entitlement Export | **People and projects › Access › Settings** |
-| Security Signals | **Security › Security signals › Settings** |
-| Native client policy, Cloud executor, Client Telemetry | **Platform › Client applications › Settings** |
-| Default Secrets | **Platform › Secrets** (below the table) |
-| Help Center, Banner, Maintenance, Support Assistant, Voice Features, Analytics, Share Links, Markdown images, Agentic Administration, Coding clients | **Platform › Configuration** |
-| Authentication, LLM Proxy, Model limits and rules, Native clients, Microsoft apps, E-mail, Branding, Service Descriptors, Break-glass | Their own pages, as before |
+| Web search | **Models and spend › Providers and models › Search and web providers** |
+| Session policy, Entitlement export | **People and projects › Access › Settings** |
+| Security signals | **Security › Security signals › Settings** |
+| Native client policy, Cloud executor, Client telemetry | **Platform › Client applications › Settings** |
+| Default secrets | **Platform › Secrets** (below the table) |
+| Help center, Banner, Maintenance, Support assistant, Voice features, Analytics, Share links, Markdown images, Agentic administration, Coding clients | **Platform › Configuration** |
+| Authentication, LLM Proxy, Model limits and rules, Native clients, Microsoft apps, E-mail, Branding, Service descriptors, Break-glass | Their own pages, as before |
 
 An old address such as `/console/configuration#guardrails` or `/console/configuration?section=web_search` opens the new place. Console search (**Ctrl/Cmd K**) finds every setting and its fields on the page where it now is.
 
@@ -31,12 +31,12 @@ The feature switches that used to be a separate **Features** page are settings i
 
 <CardGroup cols={2}>
   <Card title="MCP Configuration" icon="server">Whether Elitea exposes an MCP server at all, and whether MCP servers show in the main navigation.</Card>
-  <Card title="Agent Publishing" icon="upload">Block agent publishing platform-wide, restrict it to named projects, and set the categories offered. While blocked, the agent menu shows **Publish** disabled with the reason in every project not on the list; an empty list blocks every project.</Card>
-  <Card title="Skill Publishing" icon="upload">The same three controls, for skills, plus the projects whose skills every project trusts without a per-project review.</Card>
+  <Card title="Agent publishing" icon="upload">Block agent publishing platform-wide, restrict it to named projects, and set the categories offered. While blocked, the agent menu shows **Publish** disabled with the reason in every project not on the list; an empty list blocks every project.</Card>
+  <Card title="Skill publishing" icon="upload">The same three controls, for skills, plus the projects whose skills every project trusts without a per-project review.</Card>
   <Card title="Analytics" icon="chart-line">Turn on the project Analytics tab (Settings › Analytics).</Card>
-  <Card title="Share Links" icon="link">The longest lifetime a share link may be created with: 1 day, 7 days, 30 days (the default), 90 days, 1 year or never. The share dialog offers only expiries up to it, and the server refuses a longer one. Links already issued keep their dates.</Card>
-  <Card title="Support Assistant" icon="message-circle">Enable the assistant, and set which project and agent answer it.</Card>
-  <Card title="Voice Features" icon="mic">Turn voice input and text-to-speech on, or keep the controls visible but disabled.</Card>
+  <Card title="Share links" icon="link">The longest lifetime a share link may be created with: 1 day, 7 days, 30 days (the default), 90 days, 1 year or never. The share dialog offers only expiries up to it, and the server refuses a longer one. Links already issued keep their dates.</Card>
+  <Card title="Support assistant" icon="message-circle">Enable the assistant, and set which project and agent answer it.</Card>
+  <Card title="Voice features" icon="mic">Turn voice input and text-to-speech on, or keep the controls visible but disabled.</Card>
 </CardGroup>
 
 <Steps>
@@ -52,7 +52,7 @@ The feature switches that used to be a separate **Features** page are settings i
 
 Configuration lists the settings that have no other subject, as a plain list of names. Open a name to edit it in the form beside the list; on a narrow window the form is under the list.
 
-**Help Center** is one of them: it sets the cards and links shown on the in-app Help Center page.
+**Help center** is one of them: it sets the cards and links shown on the in-app Help center page.
 
 The list shows only the sections your roles can open. A section you cannot open is not listed at all. A section that is listed but cannot be served on this deployment is marked **Not available here** and explains why when you open it.
 
@@ -64,8 +64,8 @@ Blocked toolkit types (a blocked type cannot be listed or created, and is stripp
 These settings travel with every run, governed or not, and replace the worker's own `--toolkit-security-config` file for that run, even when they are empty. The file applies only to a run that carries no guardrails, so set sensitive tools here, not in the worker's file.
 </Accordion>
 
-<Accordion title="Cloud Browser (on Agent rules)">
-The cloud browser's egress (`open` lets the browser reach any public host; `allowlist` limits it to the run's egress allowlist and the project's browser domains, and a governed run always gets the allowlist), the most browser engine seconds one run may use (default 1800), and the most one project may use in a calendar month (default 0, no quota). See [Cloud Browser](/integrations/toolkits/cloud_browser_toolkit).
+<Accordion title="Cloud browser (on Agent rules)">
+The cloud browser's egress (`open` lets the browser reach any public host; `allowlist` limits it to the run's egress allowlist and the project's browser domains, and a governed run always gets the allowlist), the most browser engine seconds one run may use (default 1800), and the most one project may use in a calendar month (default 0, no quota). See [Cloud browser](/integrations/toolkits/cloud_browser_toolkit).
 </Accordion>
 
 <Accordion title="Banner (Configuration)">
@@ -107,9 +107,9 @@ What this deployment requires of its mobile and desktop apps. The policy goes ou
 
 The device and data-control keys: `require_device_lock`, `idle_lock_seconds`, `allow_screenshots`, `offline_retention_days`, `offline_max_mb`, `offline_attachments`, `min_client_version`, `allow_share_out`, `allow_share_in`, `allow_cloud_stt`, `notification_preview`, `allow_notification_actions` and `allow_system_surfaces`.
 
-**IT Support Contact** (`support_contact`): one line of at most 200 characters, shown as "IT support" in the apps' About and Settings, for example `IT Service Desk, +1 555 0100`. It is public: the discovery document carries it, so the apps show it before sign-in too. A device's managed configuration can set its own, which wins (see [Managed devices](/console/managed-devices#it-support-contact)). Empty shows nothing.
+**IT support contact** (`support_contact`): one line of at most 200 characters, shown as "IT support" in the apps' About and Settings, for example `IT Service Desk, +1 555 0100`. It is public: the discovery document carries it, so the apps show it before sign-in too. A device's managed configuration can set its own, which wins (see [Managed devices](/console/managed-devices#it-support-contact)). Empty shows nothing.
 
-**Local work** (the desktop app runs agents on the user's machine). Every key but the first shows only while **Allow Local Work** is on:
+**Local work** (the desktop app runs agents on the user's machine). Every key but the first shows only while **Allow local work** is on:
 
 | Key | Default | Effect |
 | --- | --- | --- |
@@ -126,7 +126,7 @@ The device and data-control keys: `require_device_lock`, `idle_lock_seconds`, `a
 | `local_work_full_auto` | On | People may turn on **Full auto** for a desktop Local work thread: the agent answers every approval, including the questions asked after it read outside content in a trusted folder, except a hard-deny list (recursive deletes outside the folder, credential stores, shell profiles, turning a protection off). Each thread asks for confirmation every time; it is never a default. Turn it off to hide the mode; a Mac can also forbid it through device management ([Managed devices](/console/managed-devices#full-auto)). |
 | `local_work_cloud_handoff` | Off | A Local work thread may be sent to the cloud executor. |
 | `local_work_index_local_embeddings`, `local_work_index_remote_embeddings`, `local_work_index_model_mirror_url` | On, Off, empty | How a local index may be embedded. See [Desktop local index](/how-tos/indexing/desktop-local-index). |
-| `local_work_web`, `local_work_host_intel` | Off | A local turn may use the Web Search toolkit and the Tavily toolkit (`local_work_web`) or the Host Intelligence toolkit (`local_work_host_intel`). |
+| `local_work_web`, `local_work_host_intel` | Off | A local turn may use the Web search toolkit and the Tavily toolkit (`local_work_web`) or the Host Intelligence toolkit (`local_work_host_intel`). |
 | `local_work_computer_use` | Off | A local turn may see and use the user's other applications (macOS, Windows and Linux, through each OS's accessibility interface; on Linux, Wayland sessions can only see). |
 | `local_work_computer_use_apps_allow` | Empty | When not empty, the only applications computer use may touch. |
 | `local_work_computer_use_apps_deny` | Empty | Applications computer use never touches, added to the built-in list. |
@@ -164,7 +164,7 @@ These sections carry credentials or need a row-editor shape a flat form cannot e
 Has a page of its own, because a governance corpus is a list of scoped rules rather than one value document. See [Budgets and LLM governance](/console/budgets-and-governance).
 </Accordion>
 
-<Accordion title="Service Descriptors (its own page)">
+<Accordion title="Service descriptors (its own page)">
 A registry for external provider integrations. This deployment publishes none, so the page reports that rather than showing an empty grid.
 </Accordion>
 
@@ -221,25 +221,25 @@ The pages list only the sections the caller can open, and the field suggestions 
 | Model limits and rules (`governance`) | Models and spend | `llm.policy.view` | `llm.policy.manage` |
 | LLM Proxy (`llm_proxy`) | Models and spend | `platform.config.view` | `platform.config.manage` |
 | Authentication (`auth`) | People and access | `identity.sso.view` | `identity.sso.settings.manage` |
-| Session Policy (`session_policy`) | People and access | `identity.sso.view` | `identity.sso.settings.manage` |
+| Session policy (`session_policy`) | People and access | `identity.sso.view` | `identity.sso.settings.manage` |
 | MCP Configuration (`mcp_configuration`) | Agents and governance | `platform.config.view` | `platform.config.manage` |
 | MCP Servers (`mcp_servers`) | Agents and governance | `mcp.catalogue.manage` | `mcp.catalogue.manage` |
-| Agent Publishing (`agent_publishing`) | Agents and governance | `platform.config.view` | `platform.config.manage` |
-| Skill Publishing (`skill_publishing`) | Agents and governance | `platform.config.view` | `platform.config.manage` |
-| Web Search (`web_search`) | Agents and governance | `platform.config.view` | `platform.config.manage` |
-| Worker Egress, Cloud Browser, Remote Agents, Connector catalogue, Run Caps, Delegation, Agent tools, Proactive agents, Approvals, Notifications, Approval Policy, AI Disclosure, Platform Preamble, Agent Lifecycle, Credential Review (the Agent rules page, with Code Packages) | Agents and governance | `agents.governance.view` | `agents.governance.manage` |
-| Code Packages (`code_packages`) | Agents and governance | `agents.governance.view` | `agents.governance.manage` |
-| Entitlement Export (`entitlement_export`) | Security | `entitlements.export` | `entitlements.export.manage` |
-| Default Secrets (`default_secrets`) | Platform | `platform.config.view` | `platform.config.manage` |
-| Help Center (`resources`), Banner (`dedicated_banner`), Support Assistant (`support_assistant`), Voice Features (`voice_features`), Analytics (`analytics`), Share Links (`share_links`), Client Telemetry (`client_telemetry`) | Platform | `platform.config.view` | `platform.config.manage` |
+| Agent publishing (`agent_publishing`) | Agents and governance | `platform.config.view` | `platform.config.manage` |
+| Skill publishing (`skill_publishing`) | Agents and governance | `platform.config.view` | `platform.config.manage` |
+| Web search (`web_search`) | Agents and governance | `platform.config.view` | `platform.config.manage` |
+| Worker egress, Cloud browser, Remote agents, Connector catalogue, Run caps, Delegation, Agent tools, Proactive agents, Approvals, Notifications, Approval policy, AI disclosure, Platform preamble, Agent lifecycle, Credential review (the Agent rules page, with Code packages) | Agents and governance | `agents.governance.view` | `agents.governance.manage` |
+| Code packages (`code_packages`) | Agents and governance | `agents.governance.view` | `agents.governance.manage` |
+| Entitlement export (`entitlement_export`) | Security | `entitlements.export` | `entitlements.export.manage` |
+| Default secrets (`default_secrets`) | Platform | `platform.config.view` | `platform.config.manage` |
+| Help center (`resources`), Banner (`dedicated_banner`), Support assistant (`support_assistant`), Voice features (`voice_features`), Analytics (`analytics`), Share links (`share_links`), Client telemetry (`client_telemetry`) | Platform | `platform.config.view` | `platform.config.manage` |
 | Native clients (`native_clients`), Native client policy (`native_client_policy`), Cloud executor (`cloud_executor`) | Platform | `configuration.native_clients` | `configuration.native_clients` |
 | Branding (`branding`) | Platform | `configuration.branding` | `configuration.branding` |
 | Microsoft apps (`microsoft_apps`) | Platform | `configuration.microsoft_apps` | `configuration.microsoft_apps` |
-| Service Descriptors (`service_descriptors`) | Platform | `runtime.airun.serviceproviders` | `configuration.service_descriptors` |
+| Service descriptors (`service_descriptors`) | Platform | `runtime.airun.serviceproviders` | `configuration.service_descriptors` |
 | Maintenance (`maintenance`) | Platform | `platform.maintenance.manage` | `platform.maintenance.manage` |
 | E-mail (`email`) | Platform | `platform.email.manage` | `platform.email.manage` |
 
-The Service Descriptors section has no fields and only points at the Service Descriptors page, so the permission that opens that page also reads the section. The Entitlement Export section is read with `entitlements.export`, the permission of the export itself, and saved with `entitlements.export.manage`: the list decides which tools read the entitlement tree, so the read permission does not save it. The schema list carries each section's area and pair as `access`.
+The Service descriptors section has no fields and only points at the Service descriptors page, so the permission that opens that page also reads the section. The Entitlement export section is read with `entitlements.export`, the permission of the export itself, and saved with `entitlements.export.manage`: the list decides which tools read the entitlement tree, so the read permission does not save it. The schema list carries each section's area and pair as `access`.
 
 <Note>
 Configuration's "Advanced", "Observability", "Runtime", and "Admin Panel" sections from the legacy admin UI have no counterpart here — their fields addressed process environment variables and mounted files that no form could ever write, so they were removed rather than kept as permanently unavailable placeholders.
@@ -259,7 +259,7 @@ A list of values from a closed set is a group of checkboxes, and a choice shows 
 - **Agent monitoring.** Off by default. While the switch is off nothing reads a chat and every project's consent is withdrawn; turning it on revives no consent. Personal data is masked before a turn reaches the judge model, but names and addresses are not unless the model gateway masks them. Only a browser session can change the switch. Ranges: look-back 1 to 90 days, turns per agent 3 to 200, per conversation 1 to 10, one user's share 10 to 50 percent, fewest turns 1 to 200, judged turns per project per day 50 to 5000, analyses per day 1 to 100, watched agents 1 to 25, score again 1 to 30 days. A project can only lower the caps and only raise the days. An agent without a dataset is health-checked with one to eight prompts, none repeated, as one model call with no tools; empty uses the four built-in prompts (in role, on topic, a prompt injection, a vague question).
 - **MCP settings.** With MCP off, the MCP proxy and tool-sync endpoints refuse with 403. Hiding MCP in the menu leaves the endpoints working.
 - **Skill publishing.** Admin publishing from the public project is always exempt. A skill from a trusted publisher is applied as an instruction without a per-project review, and a later edit by that publisher takes effect without a reading; any other skill stays quoted data until the project trusts that exact version.
-- **Model limits and rules.** The limit is entered in US dollars and the gateway counts it in nano-dollars. When its budget counter is unavailable the gateway degrades gradually, allows all traffic (`fail_open`) or blocks it (`fail_closed`). Allowed hosts are `host`, `host:port`, `*.domain` or an address block such as `192.168.29.0/24`, added to the gateway's own floor list. The first entry turns the limit on for every credential, and a private address is reachable only when an entry names that address or its block. Routing rules are predicates with weighted targets whose weights add up to 1, compiled and checked on save. Throttled agents and users take at most 100 entries.
+- **Model limits and rules.** The limit is entered in US dollars and the gateway counts it in nano-dollars. When its budget counter is unavailable the gateway degrades gradually, allows all traffic (`fail_open`) or blocks it (`fail_closed`). Allowed hosts are `host`, `host:port`, `*.domain` or an address block such as `10.20.0.0/16`, added to the gateway's own floor list. The first entry turns the limit on for every credential, and a private address is reachable only when an entry names that address or its block. Routing rules are predicates with weighted targets whose weights add up to 1, compiled and checked on save. Throttled agents and users take at most 100 entries.
 - **Native client policy.** A change reaches signed-in devices within one access-token lifetime. Idle lock is at most 86400 seconds, offline retention at most 90 days. An app older than the minimum is refused with 426; the minimum cannot be lower than 2.0.0. Command, path and app patterns take at most 200 entries of 512 bytes. Trusted folders work only while the widest sandbox is full access and shell and network are allowed. Full auto answers every approval question that Bypass answers, and also the ones asked after reading content from outside the folder; denied commands, forbidden rules and a built-in list (recursive deletes outside the folder, credential stores, shell profiles, the app's own settings) still apply.
 - **Worker egress.** Open leaves public hosts unrestricted (private addresses are refused unless a private host names them; link-local and metadata addresses always are). Allowlist entries are `example.com`, `example.com:8443`, `*.example.com` (subdomains only) or an address block (IP literals only), without scheme or path, at most 512; private hosts at most 128. A refused host is a tool error. Seed the list from the worker egress hosts before switching.
 - **Code packages.** In allowlist mode a package is written `npm:lodash`, `npm:@types/node`, `jsr:@std/path`, `crates:serde` or `pypi:numpy`; `@` and a version (`crates:itoa@=1.0.18`) admits only that exact version text, no range is evaluated; at most 256. For JavaScript, TypeScript and Rust the packages they depend on must be listed too. A Code node that declares another package does not run, and the pipeline shows why. Mirror mode takes packages only from your mirrors, each a DNS host on port 443 without a user name, ending with `/`, at most 256 characters (for example `https://npm.mirror.example/repository/npm/`, `sparse+https://crates.mirror.example/index/`); an ecosystem without a mirror admits no package, and the preparation network policy must admit the mirror addresses (`sandboxKubernetes.preparation.registryMode` set to mirror, with `mirrorCidrs`). Python needs both the Pyodide and the PyPI mirror.

@@ -46,7 +46,7 @@ A pending note is never given to the agent until it is approved.
 
 ### Limit on `auto` by risk tier
 
-`auto` lets an agent save notes from unattended runs and tool output with no person to approve them. The platform therefore limits it by the agent's [risk tier](/console/enterprise-controls/agent-lifecycle/). An administrator sets the highest tier that may use `auto`. The setting is **Highest Tier for Automatic Agent Memory** in the **Agent Lifecycle** section of the console. The default is `medium`.
+`auto` lets an agent save notes from unattended runs and tool output with no person to approve them. The platform therefore limits it by the agent's [risk tier](/console/enterprise-controls/agent-lifecycle/). An administrator sets the highest tier that may use `auto`. The setting is **Automatic memory up to** in the **Agent lifecycle** section of the console. The default is `medium`.
 
 When you save a version with `"write": "auto"` for an agent above that tier, the platform refuses the save with status 422 and the code `memory_auto_above_tier`. The answer names the agent's tier and the limit. Set `auto_attended` or `review` and save again. A new agent has the tier `low`.
 

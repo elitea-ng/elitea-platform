@@ -24,7 +24,7 @@ The menu shows one **work view** at a time, named by the job you are doing. At t
 | **Models and spend** | Providers and models, Models and pricing, Tool prices, Usage, Logs, Model limits and rules, Budgets and alerts |
 | **Agents** | Agent registry, Connector requests, Delegations awaiting review, Toolkits, Agent credentials, Kill switch, Agent rules |
 | **Security** | Security signals, Audit, Break-glass, Data retention |
-| **Platform** | Configuration, Branding, E-mail, Schedules and tasks, Service Descriptors, Platform secrets, Client applications |
+| **Platform** | Configuration, Branding, E-mail, Schedules and tasks, Service descriptors, Platform secrets, Client applications |
 
 Every page is in exactly one view and keeps its address, so an old link, a bookmark or a link in an e-mail shows the right menu.
 
@@ -41,7 +41,7 @@ If your roles open **Kill switch**, a red outlined link **Open Kill switch** sta
 
 **Agent registry** is one item for four pages, as tabs: the registry, **Agent identities**, **Grants** and **Mandates**. The last three manage the [governed agents](/console/enterprise-controls/governed-agents) of a deployment with credential governance on.
 
-**Access** shows who holds which administration role and changes it, what each role opens, the tokens with administration access and the permission matrix, each as a tab; a holder of `access.breakglass.manage` also sees a card that links to **Security › Break-glass**, the one home of break-glass (see [Users and roles](/console/users-and-roles#the-access-page)). The old matrix address, `/console/roles`, opens the Matrix tab. **Identity providers**, **SCIM** and **Client applications** are the editors that used to be sections of **Configuration**; each is a page of its own, and Configuration has no row for them (see [Where each setting is](/console/features-and-configuration#where-each-setting-is)). The LLM gateway tabs that were in **Configuration › LLM Proxy** are the pages of **Models and spend** (see [LLM proxy](/console/llm-proxy#where-the-pages-were)).
+**Access** shows who holds which administration role and changes it, what each role opens, the tokens with administration access and the permission matrix, each as a tab; a holder of `access.breakglass.manage` also sees a card that links to **Security › Break-glass**, the one home of break-glass (see [Users and roles](/console/users-and-roles#the-access-page)). The old matrix address, `/console/roles`, opens the Matrix tab. **Identity providers**, **SCIM** and **Client applications** are the editors that used to be sections of **Configuration**; each is a page of its own, and Configuration has no row for them (see [Where each setting is](/console/features-and-configuration#where-each-setting-is)). The LLM gateway tabs that were in **Configuration › LLM gateway** are the pages of **Models and spend** (see [LLM proxy](/console/llm-proxy#where-the-pages-were)).
 
 ## What a narrow role sees
 
@@ -215,18 +215,18 @@ The console has no theme switch of its own. It uses the theme that you choose in
 </CardGroup>
 
 <CardGroup cols={2}>
-  <Card title="Configuration" icon="settings">Help Center, MCP servers, banner, maintenance, and the feature switches (MCP exposure, publishing, analytics, Support Assistant, Voice), as a set of schema-driven sections. The Features page is part of it.</Card>
+  <Card title="Configuration" icon="settings">Help center, MCP servers, banner, maintenance, and the feature switches (MCP exposure, publishing, analytics, Support assistant, Voice), as a set of schema-driven sections. The Features page is part of it.</Card>
   <Card title="Agent rules" icon="list-checks">The limits, approvals, notices and connectors that govern every agent, on one page in the Agents view.</Card>
   <Card title="Client applications" icon="monitor-smartphone">The native desktop and mobile clients, and the Microsoft app registrations.</Card>
   <Card title="Branding" icon="palette">The white-label pack — colors, assets, and fonts.</Card>
   <Card title="E-mail" icon="mail">The outbound mail relay.</Card>
-  <Card title="Service Descriptors" icon="server">A read-only provider registry; most of it reports "not available" rather than data.</Card>
+  <Card title="Service descriptors" icon="server">A read-only provider registry; most of it reports "not available" rather than data.</Card>
   <Card title="Schedules and tasks" icon="calendar-clock">Cron schedules and background job status.</Card>
   <Card title="Platform secrets" icon="key">The global secret vault, merged into every project. A project's own secrets are in its Settings › Secrets.</Card>
 </CardGroup>
 
 <Note>
-There is no LiteLLM section. LiteLLM has been replaced by a standalone gateway service; its former admin screen is gone rather than kept as a dead link. A "Service Descriptors" entry is present even though the legacy admin UI never linked to it — it now answers honestly that this platform has no external provider hub, which is more useful than a page nothing could reach.
+There is no LiteLLM section. LiteLLM has been replaced by a standalone gateway service; its former admin screen is gone rather than kept as a dead link. A "Service descriptors" entry is present even though the legacy admin UI never linked to it — it now answers honestly that this platform has no external provider hub, which is more useful than a page nothing could reach.
 </Note>
 
 ## What each page can and cannot decide

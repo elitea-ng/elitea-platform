@@ -141,8 +141,8 @@ impl AdoClientError {
                 format!(
                     "search is served from {host}, a different address from the rest of Azure DevOps, \
                      and the worker egress allowlist does not contain it. An administrator must add {host} \
-                     to the allowlist (Agent rules > Worker Egress, or the project's worker egress entries). \
-                     Nothing was sent."
+                     to the allowlist (Agent rules > Toolkits and runtime > Worker egress, or the \
+                     project's worker egress entries). Nothing was sent."
                 )
                 .into_boxed_str(),
             ),

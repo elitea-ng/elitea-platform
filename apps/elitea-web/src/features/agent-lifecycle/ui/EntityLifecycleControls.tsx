@@ -304,7 +304,7 @@ function publishMenuActions(
       ...unpublish,
       publishBlockedReason: t(
         'features.agentLifecycle.publish.blockedByPolicy',
-        'Publishing is blocked on this deployment for this project. An administrator can change that on Features, under Agent Publishing.',
+        'Publishing is blocked on this deployment for this project. An administrator can change that in Agent rules, under Agent publishing.',
       ),
     };
   }

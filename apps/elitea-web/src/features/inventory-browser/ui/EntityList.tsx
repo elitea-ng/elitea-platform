@@ -152,6 +152,12 @@ function visibleColumns(entities: readonly InventoryEntity[]): readonly Column[]
 }
 
 /** The table columns: the visible fields, then the row actions when offered. */
+/** Layer and Type hold single long words ("infrastructure"): their columns keep room for the whole word. */
+function widthOf(field: Column['field']): string {
+  if (field === 'name' || field === 'file') return '2fr';
+  return field === 'layer' || field === 'type' ? 'minmax(9.5rem, 1fr)' : '1fr';
+}
+
 function tableColumns(
   columns: readonly Column[],
   actions: EntityRowActions | undefined,
@@ -160,7 +166,7 @@ function tableColumns(
     field: column.field,
     label: column.label(),
     sortable: column.sort !== undefined,
-    width: column.field === 'name' || column.field === 'file' ? '2fr' : '1fr',
+    width: widthOf(column.field),
     ...(column.field === 'degree' ? { align: 'right' as const } : {}),
     render: (entity: InventoryEntity) => cellText(entity, column.field),
   }));
@@ -179,7 +185,11 @@ function tableColumns(
 
 /** The CSS grid template the header and the rows share. */
 function template(columns: readonly GridTableColumn<InventoryEntity>[]): string {
-  return columns.map((column) => (column.width === '2fr' || column.width === '1fr' ? `minmax(0, ${column.width})` : column.width ?? '1fr')).join(' ');
+  return columns
+    .map((column) =>
+      column.width === '2fr' || column.width === '1fr' ? `minmax(0, ${column.width})` : (column.width ?? '1fr'),
+    )
+    .join(' ');
 }
 
 /** The header's sort: the active column and its one direction. */
@@ -249,7 +259,10 @@ function EntityTable({
         labelRowsPerPage={t('inventory.entities.rowsPerPage', 'Rows per page')}
         labelDisplayedRows={({ from, to, count: all }) =>
           all === -1
-            ? t('inventory.entities.rangeUnknown', '{{from}}–{{to}}', { from: from.toLocaleString(), to: to.toLocaleString() })
+            ? t('inventory.entities.rangeUnknown', '{{from}}–{{to}}', {
+                from: from.toLocaleString(),
+                to: to.toLocaleString(),
+              })
             : t('inventory.entities.range', '{{from}}–{{to}} of {{total}}', {
                 from: from.toLocaleString(),
                 to: to.toLocaleString(),

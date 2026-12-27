@@ -141,6 +141,23 @@ export function isOwnPage(place: SectionHome | OwnPage): place is OwnPage {
   return typeof place !== 'string';
 }
 
+/**
+ * Fields of a placed section that the page already owns as a control of its
+ * own: the form leaves them out, and a save never sends them, so what the
+ * page's control stored stays as it is. The Search and web providers table
+ * holds the switches and the default provider (`useWebSearchPolicy`).
+ */
+const OWNED_BY_THE_PAGE: Readonly<Record<string, readonly string[]>> = {
+  web_search: ['enabled_providers', 'default_search_provider'],
+};
+
+/** The section as its page's form shows it: without the fields the page owns. */
+export function formOfSection(section: AdminConfigSection): AdminConfigSection {
+  const owned = OWNED_BY_THE_PAGE[section.id];
+  if (owned === undefined || section.fields === undefined) return section;
+  return { ...section, fields: section.fields.filter((field) => !owned.includes(field.key)) };
+}
+
 /** The sections drawn at a home, in schema order. */
 export function sectionsAt(sections: readonly AdminConfigSection[], home: SectionHome): readonly AdminConfigSection[] {
   return sections.filter((section) => homeOf(section) === home);
@@ -153,7 +170,9 @@ export function bestHomeLevel(
 ): 'read' | 'write' | null {
   const levels = sections.flatMap((section) => {
     const place = homeOf(section);
-    return !isOwnPage(place) && place === home ? [section.level === 'write' ? ('write' as const) : ('read' as const)] : [];
+    return !isOwnPage(place) && place === home
+      ? [section.level === 'write' ? ('write' as const) : ('read' as const)]
+      : [];
   });
   if (levels.includes('write')) return 'write';
   return levels.length > 0 ? 'read' : null;
@@ -165,7 +184,11 @@ export function placedSectionIds(): readonly string[] {
 }
 
 /** The path and hash that open a section: the new place of an old `/configuration#id` address. */
-export function sectionLocation(section: Pick<AdminConfigSection, 'id' | 'page'>): { readonly to: string; readonly search?: Record<string, string>; readonly hash?: string } {
+export function sectionLocation(section: Pick<AdminConfigSection, 'id' | 'page'>): {
+  readonly to: string;
+  readonly search?: Record<string, string>;
+  readonly hash?: string;
+} {
   const place = homeOf(section);
   if (isOwnPage(place)) return { to: place.page };
   switch (place) {

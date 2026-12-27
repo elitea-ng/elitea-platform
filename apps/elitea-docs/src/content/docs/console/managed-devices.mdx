@@ -133,7 +133,7 @@ Windows shows a notification only for an app that its Start Menu shortcut or its
 
 ### IT support contact
 
-The apps show an **IT support** line in About and Settings, so people know whom to ask. Set it for every device in **Console › Client applications › Settings › Native client policy › IT Support Contact**, or per device through the device management with the key `support_contact`. The device's value wins. One line of at most 200 characters; an `https://` address, an email address or a phone number in it becomes a link. Without either, the apps show no line.
+The apps show an **IT support** line in About and Settings, so people know whom to ask. Set it for every device in **Console › Client applications › Settings › Native client policy › IT support contact**, or per device through the device management with the key `support_contact`. The device's value wins. One line of at most 200 characters; an `https://` address, an email address or a phone number in it becomes a link. Without either, the apps show no line.
 
 | App | Where it shows | Device management key |
 |---|---|---|
@@ -145,7 +145,7 @@ On the desktop app an `https://` line opens in the browser; an email address or 
 
 ### Full auto
 
-**Full auto** is a desktop Local work mode in which the agent answers every approval for the person, including the questions asked after it read outside content ([Full auto](/how-tos/chat-conversations/desktop-full-auto)). Forbid it for every device in **Console › Client applications › Settings › Native client policy › Allow Full Auto Mode** (`local_work_full_auto`), or on a Mac through the device management: the boolean key `local_work_full_auto` set to `false` in a configuration profile with a Custom Settings (`com.apple.ManagedClient.preferences`) payload for the app's bundle identifier. Only a value the profile enforces counts. A device value can only forbid it, never allow what the policy forbids. A forbidden mode is not offered in the composer, and the app refuses a turn that asks for it. Windows and Linux follow the policy only.
+**Full auto** is a desktop Local work mode in which the agent answers every approval for the person, including the questions asked after it read outside content ([Full auto](/how-tos/chat-conversations/desktop-full-auto)). Forbid it for every device in **Console › Client applications › Settings › Native client policy › Allow full auto** (`local_work_full_auto`), or on a Mac through the device management: the boolean key `local_work_full_auto` set to `false` in a configuration profile with a Custom Settings (`com.apple.ManagedClient.preferences`) payload for the app's bundle identifier. Only a value the profile enforces counts. A device value can only forbid it, never allow what the policy forbids. A forbidden mode is not offered in the composer, and the app refuses a turn that asks for it. Windows and Linux follow the policy only.
 
 ### Client telemetry level
 

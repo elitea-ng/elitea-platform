@@ -63,8 +63,8 @@ Three settings in the native client policy control embeddings:
 
 | Setting | Default | Effect |
 | --- | --- | --- |
-| **Allow On-Device Index Embeddings** | On | People may download a model and embed folders on their computer. Nothing leaves the device. |
-| **Allow Index Embeddings Through This Deployment** | Off | People may embed folders through the deployment's embeddings endpoint. Code is sent to the deployment. |
-| **Embedding Model Mirror URL** | Empty | An `https` URL that serves the models laid out as Hugging Face does (`<mirror>/<repo>/resolve/<revision>/<file>`). Empty: Hugging Face. Downloads are still checked against the checksums built into the app. |
+| **On-device embeddings** | On | People may download a model and embed folders on their computer. Nothing leaves the device. |
+| **Embeddings through server** | Off | People may embed folders through the deployment's embeddings endpoint. Code is sent to the deployment. |
+| **Embedding model mirror** | Empty | An `https` URL that serves the models laid out as Hugging Face does (`<mirror>/<repo>/resolve/<revision>/<file>`). Empty: Hugging Face. Downloads are still checked against the checksums built into the app. |
 
 Both need **Local work** and the **local index** to be allowed. When a setting is turned off, the desktop app stops using that kind of embedding at once and deletes the vectors it made.

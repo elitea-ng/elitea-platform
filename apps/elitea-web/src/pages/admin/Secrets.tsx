@@ -235,7 +235,7 @@ function SecretsPage() {
         copy={{ title: t('pages.admin.secrets.deleteModal.title', 'Delete secret') }}
         data-testid="admin-secrets-delete-modal"
       />
-      <ConfigSectionsOnPage home="secrets" />
+      <ConfigSectionsOnPage home="secrets" belowOtherContent />
     </DrawerPage>
   );
 }

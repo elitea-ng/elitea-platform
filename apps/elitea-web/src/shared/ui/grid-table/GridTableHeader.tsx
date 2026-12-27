@@ -199,7 +199,7 @@ function labelSx(active: boolean, alignEnd: boolean): SxProps<Theme> {
     transition: 'color 0.2s ease',
     'th:hover &': { color: theme.vars.palette.role.text },
     // A header is never cut: a long label takes a second line.
-    overflowWrap: 'anywhere',
+    overflowWrap: 'break-word',
     // A wrapped label follows the alignment of its column.
     textAlign: alignEnd ? 'right' : 'left',
   });

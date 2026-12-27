@@ -229,10 +229,10 @@ Governs where elitea-main may dial for OpenID Connect discovery, the JWKS fetch 
 --set-string main.env.ELITEA_IDENTITY_PROVIDER_EGRESS_ALLOWLIST="10.20.0.0/16"
 ```
 </Tab>
-<Tab title="Agent tools — Agent rules › Worker Egress">
+<Tab title="Agent tools — Agent rules › Worker egress">
 Governs the public hosts an agent's tools reach from the **worker**: web fetches, toolkit clients, OpenAPI tools, remote MCP servers, index runs and the workspace pull-request push. It is a console setting, not an environment variable: section `worker_egress`, with `mode` (`open`, the default, or `allowlist`) and `allowlist` (at most 512 entries, the same grammar as above). A project adds its own entries with a `worker_egress` project configuration (at most 256). In `allowlist` mode each run may reach the platform's entries, its project's entries and the hosts its own toolkits and MCP servers are configured with. Runs under the governed credential profile always use `allowlist` mode.
 
-**Private destinations.** In both modes the worker checks every address a toolkit, OpenAPI tool, index run or remote MCP server connects to, IP literals included. It refuses loopback, RFC 1918, unique-local (`fc00::/7`), CGNAT (`100.64.0.0/10`), link-local, multicast and cloud metadata addresses. It connects only to the address it checked. To let toolkits reach on-premises hosts on a private network (a self-hosted Jira, GitLab or Confluence), list them in **Private Permit** (`private_permit`, at most 128 entries, the same grammar):
+**Private destinations.** In both modes the worker checks every address a toolkit, OpenAPI tool, index run or remote MCP server connects to, IP literals included. It refuses loopback, RFC 1918, unique-local (`fc00::/7`), CGNAT (`100.64.0.0/10`), link-local, multicast and cloud metadata addresses. It connects only to the address it checked. To let toolkits reach on-premises hosts on a private network (a self-hosted Jira, GitLab or Confluence), list them in **Private hosts** (`private_permit`, at most 128 entries, the same grammar):
 
 - A host name, `host:port` or `*.domain` admits the private addresses that name resolves to.
 - A CIDR block or IP literal admits the addresses inside it.
@@ -331,13 +331,13 @@ The overlay sets `ELITEA_RUNTIME_SANDBOX_AUDIENCES` and `ELITEA_CODE_SANDBOX_LAN
 
 ### Code package allowlist
 
-A Code node can declare third-party packages: `npm:` and `jsr:` imports in JavaScript and TypeScript, a `[dependencies]` table in Rust, and `micropip.install` requirements in Python. The sandbox resolves them once, when it prepares the node, and every later run uses that prepared copy offline. The **Code Packages** section of Configuration (`code_packages`, next to Worker Egress) controls which packages preparation may resolve.
+A Code node can declare third-party packages: `npm:` and `jsr:` imports in JavaScript and TypeScript, a `[dependencies]` table in Rust, and `micropip.install` requirements in Python. The sandbox resolves them once, when it prepares the node, and every later run uses that prepared copy offline. The **Code packages** section of Configuration (`code_packages`, next to Worker egress) controls which packages preparation may resolve.
 
 | Mode | Effect |
 |---|---|
 | `open` | Any package, from the public registries. This is the default, and the behaviour of earlier releases. |
-| `allowlist` | Only the packages in **Allowed Packages**. A Code node that declares another package does not run; the pipeline stops with "The Code node did not run because it declares a package that the platform's Code package allowlist does not name." No preparation job starts, so the refused package never reaches a registry. |
-| `mirror` | Packages come only from your mirror registries (see [Registry mirrors](#registry-mirrors)). A package of an ecosystem with no mirror is refused with the same message. If **Allowed Packages** has entries, they narrow the mirror exactly as in `allowlist`; an empty list does not. |
+| `allowlist` | Only the packages in **Allowed packages**. A Code node that declares another package does not run; the pipeline stops with "The Code node did not run because it declares a package that the platform's Code package allowlist does not name." No preparation job starts, so the refused package never reaches a registry. |
+| `mirror` | Packages come only from your mirror registries (see [Registry mirrors](#registry-mirrors)). A package of an ecosystem with no mirror is refused with the same message. If **Allowed packages** has entries, they narrow the mirror exactly as in `allowlist`; an empty list does not. |
 
 Each entry is `<ecosystem>:<name>` or `<ecosystem>:<name>@<version>`, where the ecosystem is `npm`, `jsr`, `pypi` or `crates`. The matching rule is exact:
 
@@ -853,7 +853,7 @@ To rotate, give your receiver the new key first, then list it beside the old one
 
 `main.securitySignals` sets the boot defaults of the security signal store (ADR-0058). Each key renders one `ELITEA_SECURITY_SIGNALS_*` variable in elitea-main's ConfigMap, always, so the ConfigMap states every value. `values.schema.json` holds the same bounds elitea-main checks at start-up: `helm lint` and `helm template` refuse a value outside them, an unknown key under the block, and a `main.env` or `llmGateway.env` entry of one of these variables, and elitea-main refuses to start on a bad value with an error that names the variable and the chart key. Do not set these variables in `main.env`. The Docker Compose and native stacks set none of them, so they run with the defaults below.
 
-**Precedence.** A key that also exists in the console's **Security Signals** section (`security_signals`, see [Configure security signals](/console/enterprise-controls/audit-evidence-and-retention#configure-security-signals-severity-overrides)) is only the default the section shows until a platform administrator saves it. Once saved, the section wins and the chart value no longer matters for that key. The other keys have no console setting, so the chart value is the value.
+**Precedence.** A key that also exists in the console's **Security signals** section (`security_signals`, see [Configure security signals](/console/enterprise-controls/audit-evidence-and-retention#configure-security-signals-severity-overrides)) is only the default the section shows until a platform administrator saves it. Once saved, the section wins and the chart value no longer matters for that key. The other keys have no console setting, so the chart value is the value.
 
 | Key | Variable | Default | Values | Console key |
 | --- | --- | --- | --- | --- |
@@ -903,7 +903,7 @@ Nothing in the console says that the store is off yet; the console's security po
 
 To stop only the export of signals to sinks while still recording them, set `exportEnabled: false` instead.
 
-**Other keys.** `enabledCategories` is applied at ingest: a signal of a category that is not listed is not recorded, except a floor type, and is counted as `rejected_category_disabled`. A value saved in the console's **Security Signals** section wins over it (see [Configure security signals](/console/enterprise-controls/audit-evidence-and-retention#configure-security-signals-severity-overrides)). `contentLevelCeiling` is the most content any sink's signals can carry; a sink gets the lower of it and its own `contentLevel` (see [Content levels](/console/enterprise-controls/audit-evidence-and-retention#content-levels)). A changed chart value, `addressTruncation.export: full` among them, raises its signal at the next start.
+**Other keys.** `enabledCategories` is applied at ingest: a signal of a category that is not listed is not recorded, except a floor type, and is counted as `rejected_category_disabled`. A value saved in the console's **Security signals** section wins over it (see [Configure security signals](/console/enterprise-controls/audit-evidence-and-retention#configure-security-signals-severity-overrides)). `contentLevelCeiling` is the most content any sink's signals can carry; a sink gets the lower of it and its own `contentLevel` (see [Content levels](/console/enterprise-controls/audit-evidence-and-retention#content-levels)). A changed chart value, `addressTruncation.export: full` among them, raises its signal at the next start.
 
 **Security contact.** `securityContact` is mailed on every floor-type signal, independent of notification routes, with no content beyond the type, severity, time and ids. It needs outbound e-mail. A value that is not one plain address is refused by `helm lint` and stops elitea-main at start-up.
 
@@ -977,7 +977,7 @@ The call goes through the egress guard: loopback, private, link-local and cloud 
 
 ## Agentic administration
 
-Agentic administration is off on every install; a global administrator turns it on in **Configuration › Agentic Administration** ([Agentic administration](/console/agentic-administration)). To make sure a deployment never serves it, set `ELITEA_AGENTIC_ADMIN_FORCE_OFF` on Main (Helm: `main.env.ELITEA_AGENTIC_ADMIN_FORCE_OFF`). Empty, `false`, `0`, `no` and `off` leave the section in charge; any other value, `true` included, forces the endpoint, the assistant panel and every plan off whatever the section says, and a mistyped value also forces it off. Main reads the flag at start, so a change needs a restart. The saved settings are kept.
+Agentic administration is off on every install; a global administrator turns it on in **Configuration › Agentic administration** ([Agentic administration](/console/agentic-administration)). To make sure a deployment never serves it, set `ELITEA_AGENTIC_ADMIN_FORCE_OFF` on Main (Helm: `main.env.ELITEA_AGENTIC_ADMIN_FORCE_OFF`). Empty, `false`, `0`, `no` and `off` leave the section in charge; any other value, `true` included, forces the endpoint, the assistant panel and every plan off whatever the section says, and a mistyped value also forces it off. Main reads the flag at start, so a change needs a restart. The saved settings are kept.
 
 Coding clients (the project MCP server and the model endpoint that clients sign in to) are off on every install; a global administrator switches each one in **Configuration › Coding clients** ([Agentic administration](/console/agentic-administration#the-addresses-a-sign-in-can-name)), and a change applies on every replica without a restart. Three start-up settings on Main stay: `ELITEA_CODING_CLIENTS_ENABLED` (empty leaves the section in charge; `true` makes both switches read as on until a value is saved; `false` keeps both closed whatever is saved), `ELITEA_CODING_CLIENTS_PROJECT_MCP_ISSUER` (the default of the issuer setting) and `ELITEA_CODING_CLIENTS_CONSENT_MAX_AGE` (the default of the consent window). The flags never open more than the section allows.
 
