@@ -74,6 +74,8 @@ func TestTheCapabilityDocumentAgreesWithTheAdmissionForEveryRow(t *testing.T) {
 		}, false},
 		{"no model resolves", func(w *hiddenWorld, _ *Config, _ *auth.User) { w.models.items, w.models.def = nil, "" }, false},
 		{"a model that no longer exists", func(w *hiddenWorld, _ *Config, _ *auth.User) { w.state.AssistantModel = "gone" }, false},
+		{"agent execution not wired", func(_ *hiddenWorld, c *Config, _ *auth.User) { c.Start = nil }, false},
+		{"no chat store", func(_ *hiddenWorld, c *Config, _ *auth.User) { c.Chat = nil }, false},
 		{"no catalogue", func(_ *hiddenWorld, c *Config, _ *auth.User) { c.Models = nil }, false},
 		{"a running elevation", func(w *hiddenWorld, _ *Config, _ *auth.User) {
 			var approver string

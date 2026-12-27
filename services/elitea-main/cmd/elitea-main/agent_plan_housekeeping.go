@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -75,6 +76,17 @@ func agentPlanHousekeepingPass(ctx context.Context, pool *pgxpool.Pool, logger *
 		}
 	}
 	if err == nil {
+		// The panels that ran out of their fifteen minutes end with their grants,
+		// and a run that still goes on in one is stopped (best effort).
+		var runs []assistantgrant.Running
+		if runs, err = assistantgrant.EndPanelsOfTime(ctx, pool); len(runs) > 0 {
+			logger.Info("console assistant panels ended", "runs", len(runs))
+			if stop := endedPanelRuns.Load(); stop != nil {
+				(*stop)(ctx, runs)
+			}
+		}
+	}
+	if err == nil {
 		var removed int64
 		if removed, err = assistantgrant.Housekeep(ctx, pool); removed > 0 {
 			logger.Info("console assistant grants removed", "grants", removed)
@@ -96,6 +108,10 @@ func agentPlanHousekeepingPass(ctx context.Context, pool *pgxpool.Pool, logger *
 	}
 	return routines.OutcomeOK, nil
 }
+
+// endedPanelRuns stops the runs of the panels the pass above ended. It is set
+// once the chat's stop is composed, after this routine started.
+var endedPanelRuns atomic.Pointer[func(context.Context, []assistantgrant.Running)]
 
 func missingRelation(err error) bool {
 	var pgErr *pgconn.PgError

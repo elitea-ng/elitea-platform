@@ -977,9 +977,6 @@
                     },
                     "tls": {
                       "type": "string"
-                    },
-                    "username": {
-                      "type": "string"
                     }
                   },
                   "type": "object"
@@ -1014,9 +1011,6 @@
                       "type": "string"
                     },
                     "tls": {
-                      "type": "string"
-                    },
-                    "username": {
                       "type": "string"
                     }
                   },

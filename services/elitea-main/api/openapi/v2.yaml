@@ -38216,7 +38216,10 @@ paths:
               schema:
                 $ref: '#/components/schemas/AgentPlanRefusal'
         '409':
-          description: The panel is closed or its fifteen minutes passed (`admin_assistant.panel_closed`).
+          description: >-
+            The panel is closed or its fifteen minutes passed
+            (`admin_assistant.panel_closed`), or the last turn of the panel has
+            no run yet (`admin_assistant.turn_pending`, retry in a moment).
           content:
             application/json:
               schema:

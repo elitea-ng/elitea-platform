@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/assistantgrant"
@@ -284,8 +285,9 @@ func TestASecondTurnWaitsForTheFirstToBeBound(t *testing.T) {
 	w := newHiddenWorld(t)
 	_, err := assistantgrant.AddTurn(t.Context(), w.db.Pool, w.panel.ID, w.person)
 	require.NoError(t, err)
-	code, _ := w.post(w.panel.ID, "question")
+	code, body := w.post(w.panel.ID, "question")
 	require.Equal(t, http.StatusConflict, code)
+	require.Contains(t, body, string(faults.AdminAssistantTurnPending))
 	require.Empty(t, w.start.requests)
 	require.Equal(t, 1, w.turns())
 }
@@ -389,4 +391,34 @@ func TestTheEventsOfATurnAreForItsOwnPersonOnly(t *testing.T) {
 	require.ErrorIs(t, err, executionapi.ErrExecutionEventsForbidden)
 	err = ask(w.person, w.session, objectids.ProjectIDFromTestNumber(77))
 	require.ErrorIs(t, err, executionapi.ErrExecutionEventsForbidden)
+}
+
+// The start fails after the run was enqueued: the person sees the failure, and
+// the run is stopped, not left going on behind it.
+func TestARunThatFailedToStartAfterItWasEnqueuedIsStopped(t *testing.T) {
+	w := newHiddenWorld(t)
+	w.start.err = errors.New("the outbox is down")
+	code, _ := w.post(w.panel.ID, "question")
+	require.Equal(t, http.StatusBadGateway, code)
+	require.Len(t, w.cancel.requests, 1)
+	require.Equal(t, w.start.response, w.cancel.requests[0].ResponseMessageID)
+	require.Zero(t, w.turns())
+}
+
+// The close of a panel stops the run of a turn that still goes on.
+func TestClosingAPanelStopsTheRunOfItsTurn(t *testing.T) {
+	w := newHiddenWorld(t)
+	code, body := w.post(w.panel.ID, "question")
+	require.Equal(t, http.StatusAccepted, code, body)
+	require.Empty(t, w.cancel.requests)
+	router := chi.NewRouter()
+	w.handler.Register(router)
+	request := httptest.NewRequest(http.MethodDelete, PanelPath+"/"+w.panel.ID, nil).WithContext(
+		auth.ContextWithAuthenticatedUser(context.Background(), w.user(w.person, w.session), auth.AuthenticationSourceSession))
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	require.Equal(t, http.StatusNoContent, response.Code)
+	require.Len(t, w.cancel.requests, 1)
+	require.Equal(t, w.start.response, w.cancel.requests[0].ResponseMessageID)
+	require.Equal(t, w.project, w.cancel.requests[0].ProjectID)
 }

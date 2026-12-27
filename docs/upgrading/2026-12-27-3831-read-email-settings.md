@@ -7,4 +7,4 @@ of the person (`platform.email.manage`). The tool is listed only for a person wh
 holds that permission. The answer says whether a login password is set and never
 holds it. The contract has the operation `getAdminEmailSettings` for this route.
 
-**What to do.** Nothing. There is no migration.
+**What to do.** Nothing. This tool needs no migration of its own.

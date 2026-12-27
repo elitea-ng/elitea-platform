@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -32,7 +34,7 @@ func (r RunIssuer) IssueConsoleAssistantGrant(
 	if r.Pool == nil {
 		return "", false, errors.New("assistantgrant: no database to issue from")
 	}
-	hidden, err := assistantproject.IsHidden(ctx, r.Pool, project)
+	hidden, err := isHiddenProject(ctx, r.Pool, project)
 	if err != nil || !hidden {
 		return "", false, err
 	}
@@ -49,4 +51,36 @@ func (r RunIssuer) IssueConsoleAssistantGrant(
 		return "", true, fmt.Errorf("assistantgrant: issue at redemption: %w", err)
 	}
 	return credential, true, nil
+}
+
+// The hidden project is made once and never changes its id, so the redemption
+// of every other project's run does not ask the database each time: the id is
+// kept per pool once it is known, and "there is none yet" is kept for a short
+// time only.
+type hiddenKnown struct {
+	id    objectids.ProjectID
+	found bool
+	until time.Time
+}
+
+var hiddenCache sync.Map // *pgxpool.Pool -> hiddenKnown
+
+const hiddenAbsentFor = 15 * time.Second
+
+func isHiddenProject(ctx context.Context, pool *pgxpool.Pool, project objectids.ProjectID) (bool, error) {
+	if v, ok := hiddenCache.Load(pool); ok {
+		known := v.(hiddenKnown)
+		if known.found {
+			return known.id == project, nil
+		}
+		if time.Now().Before(known.until) {
+			return false, nil
+		}
+	}
+	id, found, err := assistantproject.Current(ctx, pool)
+	if err != nil {
+		return false, err
+	}
+	hiddenCache.Store(pool, hiddenKnown{id: id, found: found, until: time.Now().Add(hiddenAbsentFor)})
+	return found && id == project, nil
 }

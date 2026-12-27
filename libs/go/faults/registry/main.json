@@ -1538,6 +1538,14 @@
       "owner": "elitea-main"
     },
     {
+      "code": "admin_assistant.turn_pending",
+      "sentence": "The assistant is still starting the last turn of this panel, so a new turn was not started.",
+      "action": "Wait a moment, then send the question again.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
       "code": "admin_assistant.wrong_person",
       "sentence": "The grant of this assistant turn belongs to another person, so the call was refused.",
       "action": "Ask the assistant again from your own session.",

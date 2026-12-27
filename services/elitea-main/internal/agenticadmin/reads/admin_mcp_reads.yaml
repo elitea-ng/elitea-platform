@@ -206,5 +206,6 @@ tools:
         operation: getAdminEmailSettings
         permission: platform.email.manage
         personal_data: false
-        omit: [password_set, password_source]
+        # The login name of the relay can be a mailbox of a person, and the tool has no use for it.
+        omit: [password_set, password_source, username]
         paging: { style: none }

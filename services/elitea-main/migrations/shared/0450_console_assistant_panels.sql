@@ -41,6 +41,9 @@ CREATE TABLE IF NOT EXISTS elitea_auth.admin_assistant_turns (
     panel_id     uuid        NOT NULL REFERENCES elitea_auth.admin_assistant_panels (id) ON DELETE CASCADE,
     person_id    uuid        NOT NULL,
     execution_id text,
+    -- The chat message the run answers in, noted once the run is admitted: the
+    -- stop of a run that still goes on when its panel closes names it.
+    response_message_id text,
     created_at   timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT admin_assistant_turns_execution_unique UNIQUE (execution_id)
 );
@@ -51,3 +54,5 @@ CREATE INDEX IF NOT EXISTS admin_assistant_turns_person_idx
     ON elitea_auth.admin_assistant_turns (person_id, created_at) WHERE execution_id IS NULL;
 
 ALTER TABLE elitea_auth.admin_assistant_grants ADD COLUMN IF NOT EXISTS panel_id uuid;
+CREATE INDEX IF NOT EXISTS admin_assistant_grants_panel_idx
+    ON elitea_auth.admin_assistant_grants (panel_id) WHERE panel_id IS NOT NULL;

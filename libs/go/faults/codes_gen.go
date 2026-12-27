@@ -30,6 +30,8 @@ const (
 	AdminAssistantSwitchedOff Code = "admin_assistant.switched_off"
 	// This administration tool is not offered to the assistant, so nothing was run.
 	AdminAssistantToolNotOffered Code = "admin_assistant.tool_not_offered"
+	// The assistant is still starting the last turn of this panel, so a new turn was not started.
+	AdminAssistantTurnPending Code = "admin_assistant.turn_pending"
 	// The grant of this assistant turn belongs to another person, so the call was refused.
 	AdminAssistantWrongPerson Code = "admin_assistant.wrong_person"
 	// The tool arguments are not valid for this tool, so nothing was run.

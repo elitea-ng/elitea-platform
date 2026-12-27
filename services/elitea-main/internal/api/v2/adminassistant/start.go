@@ -13,12 +13,14 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/assistantgrant"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/assistantproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
@@ -133,7 +135,7 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 	}
 	if errors.Is(err, assistantgrant.ErrTurnPending) {
 		// One turn at a time: the panel's last turn has no run yet.
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "The assistant is still starting the last turn."})
+		writeFault(w, http.StatusConflict, faults.AdminAssistantTurnPending)
 		return
 	}
 	if err != nil {
@@ -147,6 +149,12 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		h.dropTurn(ctx, turn)
+		// The start may fail after the run was enqueued, and the worker may have
+		// bound the turn already (the redemption does): the run is stopped and its
+		// grant ends, so nothing goes on behind the 502 the person sees.
+		if outcome.ExecutionID != "" || outcome.ResponseMessageID != "" {
+			h.endTurn(ctx, project, person, turn, outcome.ResponseMessageID)
+		}
 		slog.ErrorContext(ctx, "console assistant: the run could not be started", "error", err)
 		writeFault(w, http.StatusBadGateway, faults.AdminAssistantNotReady)
 		return
@@ -163,6 +171,9 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 		slog.ErrorContext(ctx, "console assistant: the run could not be bound to its turn", "error", err)
 		writeFault(w, http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
 		return
+	}
+	if err := assistantgrant.NoteResponse(ctx, h.cfg.Pool, turn, outcome.ResponseMessageID); err != nil {
+		slog.ErrorContext(ctx, "console assistant: the answer message of the turn could not be noted", "error", err)
 	}
 	writeJSON(w, http.StatusAccepted, StartResponse{
 		TurnID: turn, ExecutionID: outcome.ExecutionID,
@@ -206,6 +217,39 @@ func (h *Handler) stopRun(ctx context.Context, project objectids.ProjectID, pers
 	})
 	if err != nil {
 		slog.ErrorContext(ctx, "console assistant: a run without a turn could not be stopped", "error", err)
+	}
+}
+
+// endTurn ends the grant of a turn and stops its run.
+func (h *Handler) endTurn(ctx context.Context, project objectids.ProjectID, person objectids.UserID, turn, responseMessageID string) {
+	if _, err := assistantgrant.Revoke(context.WithoutCancel(ctx), h.cfg.Pool, turn, assistantgrant.Ended); err != nil {
+		slog.ErrorContext(ctx, "console assistant: the grant of a failed turn could not be ended", "error", err)
+	}
+	h.stopRun(ctx, project, person, responseMessageID)
+}
+
+// stopRuns stops the runs of a panel that closed, best effort: the grants of the
+// panel ended with the close in any case.
+func (h *Handler) stopRuns(ctx context.Context, runs []assistantgrant.Running) {
+	StopRuns(ctx, h.cfg.Pool, h.cfg.Cancel, runs)
+}
+
+// StopRuns stops runs that may still go on in a panel that closed, in the hidden
+// project, through the chat's own stop. A failure is logged only.
+func StopRuns(ctx context.Context, pool *pgxpool.Pool, cancel CancelUseCase, runs []assistantgrant.Running) {
+	if cancel == nil || pool == nil || len(runs) == 0 {
+		return
+	}
+	project, ready, err := assistantproject.ID(ctx, pool)
+	if err != nil || !ready {
+		return
+	}
+	for _, run := range runs {
+		if _, err := cancel.Cancel(context.WithoutCancel(ctx), agentexecutionapp.CurrentAgentCancelRequest{
+			ProjectID: project, ActorUserID: run.Person, ResponseMessageID: run.ResponseMessageID,
+		}); err != nil {
+			slog.ErrorContext(ctx, "console assistant: a run of a closed panel could not be stopped", "error", err)
+		}
 	}
 }
 

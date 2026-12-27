@@ -17,6 +17,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/assistantgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
 	browserapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
@@ -3079,6 +3080,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			supportAssistantStart = publicRoutes.AgentStart
 			if publicRoutes.AgentCancel != nil {
 				consoleAssistantCancel = publicRoutes.AgentCancel
+				stopEnded := func(ctx context.Context, runs []assistantgrant.Running) {
+					v2adminassistant.StopRuns(ctx, pool, publicRoutes.AgentCancel, runs)
+				}
+				endedPanelRuns.Store(&stopEnded)
 			}
 			mcpAgentStart = publicRoutes.AgentStart
 			evalAgentStart = publicRoutes.AgentStart

@@ -135,6 +135,13 @@ func (h *Handler) Open(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	// A person keeps a few panels open: opening one more closes the oldest, and
+	// stops the run that may still go on in it.
+	older, err := assistantgrant.CloseOldest(ctx, h.cfg.Pool, person, assistantgrant.MaxOpenPanels-1)
+	if err != nil {
+		slog.ErrorContext(ctx, "console assistant: the oldest panels could not be closed", "error", err)
+	}
+	h.stopRuns(ctx, older)
 	panel, err := assistantgrant.OpenPanel(ctx, h.cfg.Pool, person, principal.Credential().BrowserSessionRef)
 	if err != nil {
 		slog.ErrorContext(ctx, "console assistant: the panel could not be opened", "error", err)
@@ -189,6 +196,10 @@ func (h *Handler) Availability(ctx context.Context, principal auth.User, signInR
 	state := h.cfg.Settings(ctx)
 	if !state.Enabled || !state.AssistantEnabled || state.ForcedOff {
 		return refusal("switched_off", http.StatusForbidden, faults.AdminAssistantSwitchedOff)
+	}
+	if h.cfg.Start == nil || h.cfg.Chat == nil {
+		// Agent execution is not wired on this deployment: no turn could start.
+		return refusal("", http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
 	}
 	if signInRecent != nil && !signInRecent() {
 		out := refusal("sign_in_not_recent", 0, "")
@@ -265,7 +276,20 @@ func (h *Handler) Close(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
+	var running []assistantgrant.Running
 	err := pgx.BeginFunc(ctx, h.cfg.Pool, func(tx pgx.Tx) error {
+		// Only the person's own panel names runs to stop.
+		var owns bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elitea_auth.admin_assistant_panels WHERE id = $1::uuid AND person_id = $2)`,
+			panelID, person).Scan(&owns); err != nil {
+			return err
+		}
+		if owns {
+			var err error
+			if running, err = assistantgrant.RunningOfPanel(ctx, tx, panelID); err != nil {
+				return err
+			}
+		}
 		return assistantgrant.ClosePanel(ctx, tx, panelID, person, assistantgrant.PanelClose)
 	})
 	if err != nil {
@@ -273,6 +297,8 @@ func (h *Handler) Close(w http.ResponseWriter, r *http.Request) {
 		writeFault(w, http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
 		return
 	}
+	// The grants ended with the close; a run that still goes on is stopped too.
+	h.stopRuns(ctx, running)
 	w.WriteHeader(http.StatusNoContent)
 }
 

@@ -182,7 +182,10 @@ const ClaimWindow = 2 * time.Minute
 // Main knows the conversation of the run from the execution it admitted
 // (elitea_runtime.agent_execution_jobs.client_stream_id), never from the worker.
 // Two panels have two conversations, so a run never takes the turn of the other
-// panel; a panel holds one unbound turn at most (AddTurn).
+// panel; a panel holds one unbound turn at most (AddTurn). The statement WAITS
+// for a turn row that BindExecution holds (bounded by the statement timeout)
+// and then finds it bound to this very run, rather than skipping it and
+// leaving the run with no turn.
 func claimUnbound(ctx context.Context, q Querier, executionID string, person objectids.UserID) error {
 	_, err := q.Exec(ctx, `
 		UPDATE elitea_auth.admin_assistant_turns SET execution_id = $1
@@ -195,7 +198,7 @@ func claimUnbound(ctx context.Context, q Querier, executionID string, person obj
 		                     AND p.conversation_id::text IN (SELECT j.client_stream_id
 		                                                       FROM elitea_runtime.agent_execution_jobs AS j
 		                                                      WHERE j.execution_id = $1)
-		                   ORDER BY t.created_at LIMIT 1 FOR UPDATE OF t SKIP LOCKED)`,
+		                   ORDER BY t.created_at LIMIT 1 FOR UPDATE OF t)`,
 		executionID, person, ClaimWindow.Seconds())
 	if err != nil {
 		return fmt.Errorf("assistantgrant: claim an unbound turn: %w", err)
@@ -253,6 +256,18 @@ func ClosePanel(ctx context.Context, q Querier, panelID string, person objectids
 func IssueForExecution(ctx context.Context, q Querier, executionID string, actor objectids.UserID) (string, Grant, error) {
 	if err := claimUnbound(ctx, q, executionID, actor); err != nil {
 		return "", Grant{}, err
+	}
+	// The panel row is locked before the turn row, and held to the end of the
+	// caller's transaction: ClosePanel, AddTurn (its foreign key) and the cascade
+	// of HousekeepPanels take the panel first as well. A close that commits after
+	// this lock revokes the grant inserted below, and a close that committed
+	// before it is read below, because the statement that follows takes a new
+	// snapshot after the lock is granted.
+	if _, err := q.Exec(ctx, `
+		SELECT 1 FROM elitea_auth.admin_assistant_panels
+		 WHERE id = (SELECT panel_id FROM elitea_auth.admin_assistant_turns WHERE execution_id = $1 AND person_id = $2)
+		 FOR UPDATE`, executionID, actor); err != nil {
+		return "", Grant{}, fmt.Errorf("assistantgrant: lock the panel: %w", err)
 	}
 	var (
 		turn, panel string
@@ -331,4 +346,139 @@ func HousekeepPanels(ctx context.Context, q Querier) (int64, error) {
 		return 0, fmt.Errorf("assistantgrant: housekeep panels: %w", err)
 	}
 	return tag.RowsAffected(), nil
+}
+
+// NoteResponse keeps the chat message the run of a turn answers in, so that the
+// close of the panel can stop a run that still goes on.
+func NoteResponse(ctx context.Context, q Querier, turnID, responseMessageID string) error {
+	if _, err := q.Exec(ctx, `
+		UPDATE elitea_auth.admin_assistant_turns SET response_message_id = $2 WHERE turn_id = $1::uuid`,
+		turnID, responseMessageID); err != nil {
+		return fmt.Errorf("assistantgrant: note response: %w", err)
+	}
+	return nil
+}
+
+// Running is a run that may still go on in a panel that closed.
+type Running struct {
+	Panel             string
+	Person            objectids.UserID
+	ResponseMessageID string
+}
+
+// RunningOfPanel answers the runs of the turns of a panel (the newest few),
+// for the stop that follows its close. It cannot tell a run that ended from one
+// that goes on: stopping an ended run is the stop use case's no-op.
+func RunningOfPanel(ctx context.Context, q RowsQuerier, panelID string) ([]Running, error) {
+	return runningWhere(ctx, q, `t.panel_id = $1::uuid`, panelID)
+}
+
+// EndPanelsOfTime closes the panels that ran out of their fifteen minutes and
+// ends their grants, and answers the runs that may still go on in them. The
+// grants end by their own date in any case; this makes the end explicit and
+// names the runs to stop.
+func EndPanelsOfTime(ctx context.Context, q RowsQuerier) ([]Running, error) {
+	rows, err := q.Query(ctx, `
+		UPDATE elitea_auth.admin_assistant_panels SET closed_at = now()
+		 WHERE closed_at IS NULL AND opened_at + make_interval(secs => $1) <= now()
+		RETURNING id::text`, MaxLifetime.Seconds())
+	if err != nil {
+		return nil, fmt.Errorf("assistantgrant: end panels of time: %w", err)
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("assistantgrant: end panels of time: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("assistantgrant: end panels of time: %w", err)
+	}
+	var all []Running
+	for _, id := range ids {
+		if _, err := q.Exec(ctx, `
+			UPDATE elitea_auth.admin_assistant_grants SET revoked_at = now(), revoked_reason = $2
+			 WHERE panel_id = $1::uuid AND revoked_at IS NULL`, id, string(PanelClose)); err != nil {
+			return all, fmt.Errorf("assistantgrant: end panels of time: revoke grants: %w", err)
+		}
+		running, err := RunningOfPanel(ctx, q, id)
+		if err != nil {
+			return all, err
+		}
+		all = append(all, running...)
+	}
+	return all, nil
+}
+
+// RowsQuerier is a Querier that can also read several rows: a pool or a
+// transaction.
+type RowsQuerier interface {
+	Querier
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+// MaxOpenPanels is the most panels one person keeps open; opening one more
+// closes the oldest.
+const MaxOpenPanels = 5
+
+// CloseOldest closes the person's oldest open panels so that at most keep stay
+// open, ends their grants, and answers the runs that may still go on in them.
+func CloseOldest(ctx context.Context, q RowsQuerier, person objectids.UserID, keep int) ([]Running, error) {
+	rows, err := q.Query(ctx, `
+		SELECT id::text FROM elitea_auth.admin_assistant_panels
+		 WHERE person_id = $1 AND closed_at IS NULL
+		 ORDER BY opened_at DESC OFFSET $2`, person, keep)
+	if err != nil {
+		return nil, fmt.Errorf("assistantgrant: close oldest: %w", err)
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("assistantgrant: close oldest: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("assistantgrant: close oldest: %w", err)
+	}
+	var all []Running
+	for _, id := range ids {
+		running, err := RunningOfPanel(ctx, q, id)
+		if err != nil {
+			return all, err
+		}
+		if err := ClosePanel(ctx, q, id, person, PanelClose); err != nil {
+			return all, err
+		}
+		all = append(all, running...)
+	}
+	return all, nil
+}
+
+func runningWhere(ctx context.Context, q RowsQuerier, where string, arg any) ([]Running, error) {
+	rows, err := q.Query(ctx, `
+		SELECT t.panel_id::text, t.person_id, t.response_message_id
+		  FROM elitea_auth.admin_assistant_turns AS t
+		 WHERE `+where+` AND t.execution_id IS NOT NULL AND t.response_message_id IS NOT NULL
+		 ORDER BY t.created_at DESC LIMIT 3`, arg)
+	if err != nil {
+		return nil, fmt.Errorf("assistantgrant: running turns: %w", err)
+	}
+	defer rows.Close()
+	var out []Running
+	for rows.Next() {
+		var r Running
+		if err := rows.Scan(&r.Panel, &r.Person, &r.ResponseMessageID); err != nil {
+			return nil, fmt.Errorf("assistantgrant: running turns: %w", err)
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }
