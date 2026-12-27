@@ -162,11 +162,13 @@ describe('the rendered navigation', () => {
 describe('collapsed state', () => {
   it('hides the labels but keeps every item reachable', async () => {
     await mountAdmin('/schedules');
-    expect(screen.getByText('Schedules and tasks')).toBeInTheDocument();
+    // Only the menu: the page behind it has the same words as its title, once it has loaded.
+    const menu = within(screen.getByTestId('admin-nav'));
+    expect(menu.getByText('Schedules and tasks')).toBeInTheDocument();
 
     await userEvent.click(screen.getByTestId('admin-nav-collapse-toggle'));
 
-    expect(screen.queryByText('Schedules and tasks')).toBeNull();
+    expect(within(screen.getByTestId('admin-nav')).queryByText('Schedules and tasks')).toBeNull();
     // The LINK survives — collapsing must not remove navigation, only its text.
     expect(navItem('schedules-tasks')).toBeInTheDocument();
     expect(screen.queryByText('Elitea Console')).toBeNull();
