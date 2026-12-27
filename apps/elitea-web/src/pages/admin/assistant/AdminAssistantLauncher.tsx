@@ -18,8 +18,13 @@ import { takePanelReturn } from './useAssistantPanel';
 
 const AdminAssistantPanel = lazy(() => import('./AdminAssistantPanel').then((loaded) => ({ default: loaded.AdminAssistantPanel })));
 
-/** The button of the frame and the panel it opens, a sibling of the page in the frame's row. */
-export function AdminAssistantLauncher(): ReactNode {
+/**
+ * The button shows while the document says the assistant is available. A panel
+ * that is open stays open when a later read says otherwise: the server ends it,
+ * and the panel then says why.
+ *
+ * The button of the frame and the panel it opens, a sibling of the page in the frame's row. */
+export function AdminAssistantLauncher({ available }: { readonly available: boolean }): ReactNode {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -36,7 +41,7 @@ export function AdminAssistantLauncher(): ReactNode {
   const label = t('pages.admin.assistant.open', 'Open the console assistant');
   return (
     <>
-      {open ? null : (
+      {open || !available ? null : (
         <Tooltip title={label}>
           <IconButton
             ref={button}

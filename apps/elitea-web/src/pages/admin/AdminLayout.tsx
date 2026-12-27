@@ -58,7 +58,7 @@ import { useCriticalActionSignIn } from './useCriticalActionSignIn';
 import { AdminAssistantLauncher } from './assistant/AdminAssistantLauncher';
 
 export function AdminLayout(): ReactNode {
-  const { status, retry, itemLevel: consoleLevel, holdsAction, elevation } = useAdminConsole();
+  const { status, retry, itemLevel: consoleLevel, holdsAction, assistantAvailable } = useAdminConsole();
   // The page of a setting opens, with the part the caller may see, when only the setting is open (issue 4788).
   const holdsSettings = useHoldsSettings();
   const itemLevel = useSectionAwareLevel(consoleLevel, status === 'success' && holdsSettings);
@@ -90,8 +90,8 @@ export function AdminLayout(): ReactNode {
           {areas === undefined ? <Outlet /> : <AdminConsoleOutlet itemLevel={itemLevel} areas={areas} />}
         </Box>
       </Box>
-      {/* The console assistant (ADR-0064 section 4): offered to a person whose document opens an area and who is not in an elevation; the server decides the rest on the opening. */}
-      {hasPalette && elevation === null ? <AdminAssistantLauncher /> : null}
+      {/* The console assistant (ADR-0064 section 4): offered when the document says it is available. An open panel stays until the server ends it. */}
+      {status === 'success' ? <AdminAssistantLauncher available={assistantAvailable} /> : null}
       {hasPalette ? (
         <AdminPalette open={paletteOpen} onClose={closePalette} areas={areas} itemLevel={itemLevel} holds={holdsAction} />
       ) : null}

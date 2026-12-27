@@ -168,10 +168,14 @@ describe('AdminLayout once the document answers', () => {
 describe('AdminLayout and the console assistant', () => {
   const PANEL = '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b';
 
-  it('offers the assistant to a person whose document opens an area, and opens the panel from the button', async () => {
-    const closed: string[] = [];
+  /** The document with the server's one answer, or without the field (an older server). */
+  function consoleDocument(available: boolean | undefined): Record<string, unknown> {
+    const { assistant_available: _dropped, ...rest } = getGetAdminConsoleDocumentResponseMock() as Record<string, unknown>;
+    return { ...rest, elevation: null, ...(available === undefined ? {} : { assistant_available: available }) };
+  }
+
+  function servePanel(closed: string[] = []): void {
     server.use(
-      getGetAdminConsoleDocumentMockHandler({ ...getGetAdminConsoleDocumentResponseMock(), elevation: null }),
       http.post('*/console/assistant/panels', () =>
         HttpResponse.json({ panel_id: PANEL, expires_at: new Date(Date.now() + 900_000).toISOString(), personal_data: 'hidden' }, { status: 201 }),
       ),
@@ -180,6 +184,12 @@ describe('AdminLayout and the console assistant', () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
+  }
+
+  it('offers the assistant when the document says it is available, and opens the panel from the button', async () => {
+    const closed: string[] = [];
+    server.use(getGetAdminConsoleDocumentMockHandler(consoleDocument(true) as never));
+    servePanel(closed);
     await mountLayout();
     await userEvent.click(await screen.findByTestId('assistant-open'));
     expect(await screen.findByTestId('assistant-panel')).toBeInTheDocument();
@@ -191,25 +201,29 @@ describe('AdminLayout and the console assistant', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('assistant-open')));
   });
 
-  it('does not offer it in an elevation', async () => {
-    const elevation = {
-      id: '0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a',
-      level: 'admin',
-      expires_at: new Date(Date.now() + 3_600_000).toISOString(),
-      server_time: new Date().toISOString(),
-    };
-    server.use(getGetAdminConsoleDocumentMockHandler({ ...getGetAdminConsoleDocumentResponseMock(), elevation }));
+  it.each([
+    ['says it is not', false],
+    ['has no such field (an older server)', undefined],
+  ])('does not offer it when the document %s', async (_name, available) => {
+    server.use(getGetAdminConsoleDocumentMockHandler(consoleDocument(available) as never));
     await mountLayout();
     await screen.findByTestId('admin-nav');
     expect(screen.queryByTestId('assistant-open')).not.toBeInTheDocument();
   });
 
-  it('does not offer it to a person whose document opens no area', async () => {
-    server.use(
-      getGetAdminConsoleDocumentMockHandler({ ...getGetAdminConsoleDocumentResponseMock(), areas: [], roles: [], elevation: null }),
-    );
+  it('keeps an open panel open when a later read says the assistant is not available', async () => {
+    server.use(getGetAdminConsoleDocumentMockHandler(consoleDocument(true) as never));
+    servePanel();
     await mountLayout();
-    await waitFor(() => expect(screen.queryByTestId('admin-console-loading')).not.toBeInTheDocument());
+    await userEvent.click(await screen.findByTestId('assistant-open'));
+    expect(await screen.findByTestId('assistant-input')).toBeInTheDocument();
+    server.use(getGetAdminConsoleDocumentMockHandler(consoleDocument(false) as never));
+    window.dispatchEvent(new Event('focus'));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(screen.getByTestId('assistant-panel')).toBeInTheDocument();
+    // Closed by the person, the button does not come back.
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByTestId('assistant-panel')).not.toBeInTheDocument());
     expect(screen.queryByTestId('assistant-open')).not.toBeInTheDocument();
   });
 });

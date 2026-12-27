@@ -73,6 +73,12 @@ export interface AdminConsole {
   readonly roles: readonly AdminConsoleRole[] | undefined;
   /** The active elevation; `null` when there is none; `undefined` while unknown. */
   readonly elevation: AdminConsoleElevation | null | undefined;
+  /**
+   * Whether the console assistant may be offered to the caller now: the
+   * server's one answer (switches, elevation, session, permission). False
+   * while unknown and for a document without the field (an older server).
+   */
+  readonly assistantAvailable: boolean;
 }
 
 /** One read, aborted after `CONSOLE_TIMEOUT_MS` or when the query is cancelled. */
@@ -150,6 +156,7 @@ export function useAdminConsole(): AdminConsole {
     holdsAction: (action) => known?.actions?.includes(action),
     roles: known?.roles,
     elevation: known === undefined ? undefined : known.elevation,
+    assistantAvailable: (known as { readonly assistant_available?: unknown } | undefined)?.assistant_available === true,
   };
 }
 
