@@ -805,11 +805,11 @@ async function openUsers(page: Page): Promise<void> {
   await noProgressBar(page);
 }
 
-async function shootAdmin(page: Page, name: string): Promise<void> {
+async function shootAdmin(page: Page, name: string, moreMasks: Locator[] = []): Promise<void> {
   await settle(page);
   await expect(page).toHaveScreenshot(`${name}.png`, {
     fullPage: false,
-    mask: adminVolatileRegions(page),
+    mask: [...adminVolatileRegions(page), ...moreMasks],
     stylePath: ADMIN_SCREENSHOT_STYLE,
     ...SNAPSHOT_TOLERANCE,
   });
@@ -826,10 +826,11 @@ test('@visual admin-account-menu', async ({ page }) => {
 });
 
 /*
- * The command palette (issue 4202), open over the Users page with a query that
- * only the pages, tabs and settings answer: "audit" has no seeded user, project
- * or model, so no entity group draws. The status line is empty once the lists
- * have answered, which is what the shot waits for.
+ * The command palette (issue 4202), open over the Users page. "audit" is
+ * answered by every group: a page, a tab, a setting, the seeded auditor and
+ * their personal project. The name of that project holds a random id, so its
+ * row is masked. The status line holds the count once the lists have answered,
+ * which is what the shot waits for.
  */
 test('@visual admin-command-palette', async ({ page }) => {
   await openUsers(page);
@@ -839,7 +840,9 @@ test('@visual admin-command-palette', async ({ page }) => {
   await dialog.getByTestId('admin-palette-input').fill('audit');
   await expect(dialog.getByTestId('admin-palette-results').getByRole('option', { name: /Access history/ })).toBeVisible();
   await expect(dialog.getByTestId('admin-palette-status')).toHaveText(/^\d+ results?$/, { timeout: 15_000 });
-  await shootAdmin(page, 'admin-command-palette');
+  const personalProject = dialog.getByRole('option', { name: /project_user_/ });
+  await expect(personalProject).toHaveCount(1);
+  await shootAdmin(page, 'admin-command-palette', [personalProject]);
 });
 
 /*

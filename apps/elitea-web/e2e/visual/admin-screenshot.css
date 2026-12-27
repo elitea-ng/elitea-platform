@@ -36,3 +36,12 @@
 [data-testid='admin-access-review-date'] {
   width: 10rem !important;
 }
+
+/* The time of the last login is masked, but in a narrow column it takes one
+   line more or less depending on the hour (4:05 or 11:05), and the row grows
+   with it. On one line, cut at the column, the rows keep their height. */
+[data-testid$='-column-value-last_login'],
+[data-testid$='-column-value-last_login'] * {
+  overflow: hidden !important;
+  white-space: nowrap !important;
+}
