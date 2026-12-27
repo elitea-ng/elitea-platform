@@ -34,6 +34,7 @@ export interface GridTableSelectAll {
   readonly indeterminate: boolean;
   readonly onChange: () => void;
   readonly label: string;
+  readonly disabled?: boolean | undefined;
 }
 
 /** A row's checkbox (`useRowSelection`). */
@@ -41,4 +42,5 @@ export interface GridTableRowSelect {
   readonly checked: boolean;
   readonly onChange: () => void;
   readonly label: string;
+  readonly disabled?: boolean | undefined;
 }

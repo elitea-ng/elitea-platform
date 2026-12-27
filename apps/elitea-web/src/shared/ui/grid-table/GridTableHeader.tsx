@@ -65,6 +65,7 @@ export function GridTableHeader<Row>({
               checked={selectAll.checked}
               indeterminate={selectAll.indeterminate}
               aria-label={selectAll.label}
+              disabled={selectAll.disabled}
               onChange={selectAll.onChange}
             />
           </Box>

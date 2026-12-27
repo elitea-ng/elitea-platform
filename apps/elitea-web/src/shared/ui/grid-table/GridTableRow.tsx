@@ -81,6 +81,7 @@ export function GridTableRow<Row>({
             size="small"
             checked={select.checked}
             aria-label={select.label}
+            disabled={select.disabled}
             onChange={select.onChange}
           />
         </Box>

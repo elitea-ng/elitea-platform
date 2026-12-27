@@ -15,6 +15,8 @@ export interface GridTableProps {
   readonly isEmpty?: boolean;
   readonly emptyMessage?: ReactNode;
   readonly loadingMessage?: ReactNode;
+  /** The accessible name of the table. */
+  readonly label?: string | undefined;
   readonly 'data-testid'?: string | undefined;
 }
 
@@ -45,6 +47,7 @@ export function GridTable({
   isEmpty = false,
   emptyMessage = t('shared.ui.gridTable.empty', 'No data'),
   loadingMessage = t('shared.ui.gridTable.loading', 'Loading...'),
+  label,
   'data-testid': dataTestId,
 }: GridTableProps): ReactNode {
   if (isLoading || isEmpty) {
@@ -65,6 +68,7 @@ export function GridTable({
   return (
     <Box
       component="table"
+      aria-label={label}
       data-testid={dataTestId}
       sx={tableSx}
     >
