@@ -183,3 +183,77 @@ func TestKubeProbeAcceptsThePodsOfACronJobAndOfAListedJob(t *testing.T) {
 	fe, env := kubeFence(t, f, srv, tok)
 	require.NoError(t, fe.Probe(tctx(t), env))
 }
+
+func TestChartOfReadsTheNameOfAHelmChartLabel(t *testing.T) {
+	for label, want := range map[string]string{
+		"rustfs-0.8.0":                 "rustfs",
+		"elitea-9.0.0":                 "elitea",
+		"elitea-sandbox-runtime-9.0.0": "elitea-sandbox-runtime",
+		"prometheus-adapter-5.3.0":     "prometheus-adapter",
+		"keda-2.21.0":                  "keda",
+		"elitea-9.0.1-rc.1_build":      "elitea",
+		"nameonly":                     "nameonly",
+	} {
+		require.Equal(t, want, chartOf(label), label)
+	}
+}
+
+// RustFS installed as release "rel" has the instance label and asks for replicas:
+// stopping it would lose the object store that the copy of the files needs, and
+// the window with it. It is a refusal in step A1, before anything stops.
+func TestKubeProbeRefusesAForeignChartThatWouldBeStopped(t *testing.T) {
+	setup := func(t *testing.T, replicas int, exempt []string) (*fakeAPI, *fence, Env) {
+		f, srv, tok := newFakeAPI(t)
+		f.release()
+		f.deployments["rustfs"] = &fDeploy{labels: inst("rel", LabelChart, "rustfs-0.8.0"), replicas: replicas}
+		if replicas > 0 {
+			f.pods["rustfs-a"] = &fPod{labels: inst("rel"), owner: "rustfs-6b7f", kind: "ReplicaSet", phase: "Running"}
+		}
+		cfg := f.cfg(srv, tok)
+		cfg.OpenReplicas = map[string]int{"elitea-main": 2}
+		cfg.Exempt = exempt
+		fe, _ := NewKubeFence(cfg)
+		return f, fastFence(fe), fenceEnv(t, newMemLedger())
+	}
+	t.Run("refused", func(t *testing.T) {
+		f, fe, env := setup(t, 1, nil)
+		err := fe.Probe(tctx(t), env)
+		require.ErrorIs(t, err, ErrRefused)
+		require.Contains(t, err.Error(), "rustfs (chart rustfs-0.8.0)")
+		require.Contains(t, err.Error(), "upgrade.exempt")
+		require.Contains(t, err.Error(), "scale it to 0")
+		require.Equal(t, 1, f.replicas("rustfs"), "nothing was stopped")
+	})
+	t.Run("passes when exempt", func(t *testing.T) {
+		_, fe, env := setup(t, 1, []string{"rustfs"})
+		require.NoError(t, fe.Probe(tctx(t), env))
+	})
+	t.Run("passes at zero replicas", func(t *testing.T) {
+		_, fe, env := setup(t, 0, nil)
+		require.NoError(t, fe.Probe(tctx(t), env))
+	})
+}
+
+// A Deployment of an older release of our own chart that the new chart no longer
+// renders is still stopped (and the log names it).
+func TestKubeStopsADeploymentOfOurOwnChartThatIsNoLongerRendered(t *testing.T) {
+	f, srv, tok := newFakeAPI(t)
+	f.release()
+	f.deployments["elitea-retired"] = &fDeploy{labels: inst("rel", LabelChart, "elitea-8.1.0"), replicas: 1}
+	f.pods["elitea-retired-a"] = &fPod{labels: inst("rel"), owner: "elitea-retired-6b7f", kind: "ReplicaSet", phase: "Running"}
+	cfg := f.cfg(srv, tok)
+	cfg.OpenReplicas = map[string]int{"elitea-main": 2}
+	fe, _ := NewKubeFence(cfg)
+	fe = fastFence(fe)
+	env := fenceEnv(t, newMemLedger())
+	var buf strings.Builder
+	env.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	ctx := tctx(t)
+
+	require.NoError(t, fe.Probe(ctx, env))
+	require.Contains(t, buf.String(), "deployment=elitea-retired")
+	require.NoError(t, fe.Record(ctx, env))
+	require.NoError(t, fe.Stop(ctx, env, WaveOne))
+	require.NoError(t, fe.Stop(ctx, env, WaveTwo))
+	require.Equal(t, 0, f.replicas("elitea-retired"))
+}

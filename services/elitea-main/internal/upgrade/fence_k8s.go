@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -48,6 +49,8 @@ const (
 	LabelInstance = "app.kubernetes.io/instance"
 	// LabelName is the name label of a workload: elitea-main, elitea-scheduler.
 	LabelName = "app.kubernetes.io/name"
+	// LabelChart is the label Helm sets on the objects of a chart: <name>-<version>.
+	LabelChart = "helm.sh/chart"
 	// LabelExempt marks the workloads of the upgrade itself.
 	LabelExempt = "elitea.ai/upgrade-exempt"
 	// ExemptValue is the value of LabelExempt.
@@ -189,6 +192,29 @@ type kubePlatform struct {
 func (k *kubePlatform) name() string { return "kubernetes" }
 
 /* ── the REST client ───────────────────────────────────────────────────── */
+
+// ownCharts are the names of the charts that this platform has released, read
+// from deploy/helm at v7.0.0, v7.11.0, v8.1.0 and v9.0.0 and from the history of
+// the chart directory: the platform chart, the sandbox runtime chart, the
+// subcharts it depends on, and the charts that older releases shipped apart. A
+// Deployment of one of them that the new chart no longer renders is still ours:
+// it is stopped, and the log says so.
+var ownCharts = map[string]bool{
+	"elitea": true, "elitea-sandbox-runtime": true,
+	"nats": true, "qdrant": true, "keda": true, "prometheus-adapter": true,
+	"elitea-main": true, "elitea-web": true, "elitea-scheduler": true, "elitea-llm-gateway": true,
+	"otel-collector": true, "nats-bootstrap": true, "pylon-indexer": true,
+}
+
+var chartVersion = regexp.MustCompile(`^(.+?)-v?\d+\.\d+`)
+
+// chartOf is the chart name in a helm.sh/chart label ("rustfs-0.8.0" is "rustfs").
+func chartOf(label string) string {
+	if m := chartVersion.FindStringSubmatch(label); m != nil {
+		return m[1]
+	}
+	return label
+}
 
 type kubeError struct {
 	Method, Path string
@@ -550,13 +576,23 @@ func (k *kubePlatform) probe(ctx context.Context, env Env) error {
 		return err
 	}
 	probed := false
+	var foreign []string
 	for _, d := range deps {
 		if k.skipDeployment(ctx, d) {
 			continue
 		}
-		if _, known := k.cfg.OpenReplicas[d.Metadata.Name]; !known && len(k.cfg.OpenReplicas) > 0 {
-			env.Log.WarnContext(ctx, "the upgrade will stop a Deployment that this chart does not render: if it is not part of the platform, name it in upgrade.exempt (ELITEA_UPGRADE_EXEMPT)",
-				"deployment", d.Metadata.Name, "release", k.release)
+		if _, known := k.cfg.OpenReplicas[d.Metadata.Name]; !known {
+			label := d.Metadata.Labels[LabelChart]
+			if label == "" {
+				label = d.Spec.Template.Metadata.Labels[LabelChart]
+			}
+			asked := d.Spec.Replicas == nil || *d.Spec.Replicas > 0
+			if label != "" && !ownCharts[chartOf(label)] && asked {
+				foreign = append(foreign, d.Metadata.Name+" (chart "+label+")")
+			} else if len(k.cfg.OpenReplicas) > 0 {
+				env.Log.WarnContext(ctx, "the upgrade will stop a Deployment that this chart does not render: if it is not part of the platform, name it in upgrade.exempt (ELITEA_UPGRADE_EXEMPT)",
+					"deployment", d.Metadata.Name, "chart", label, "release", k.release)
+			}
 		}
 		if probed {
 			continue
@@ -570,6 +606,11 @@ func (k *kubePlatform) probe(ctx context.Context, env Env) error {
 			return Refusef("a dry-run scale of Deployment %s failed: %v", d.Metadata.Name, err)
 		}
 		probed = true
+	}
+	if len(foreign) > 0 {
+		return Refusef("the upgrade would stop %s: it carries the label %s=%s of this release, belongs to a chart that is not one of ours, and "+
+			"asks for replicas. If it must keep running, name it in upgrade.exempt (%s). If it writes to the platform's stores, scale it to 0 first",
+			strings.Join(foreign, ", "), LabelInstance, k.release, EnvExempt)
 	}
 	if !probed {
 		env.Log.WarnContext(ctx, "no Deployment of the release was found: the fence has nothing to stop", "release", k.release, "namespace", k.cfg.Namespace)

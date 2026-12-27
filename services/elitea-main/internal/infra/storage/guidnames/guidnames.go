@@ -33,6 +33,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -86,6 +87,8 @@ type Set struct {
 
 	pendingGrace time.Duration
 	pageSize     int32
+
+	ignored sync.Once
 }
 
 // NewSet answers an empty set.
@@ -113,9 +116,15 @@ func (s *Set) Wrap(ctx context.Context, inner storage.ObjectStore, cfg storage.C
 	} else if converted {
 		// The switch is done: the objects under the GUID are the live files, the
 		// project's number is gone, and the old names are only removed by
-		// RemoveOldNames, which works on the raw store.
+		// RemoveOldNames, which works on the raw store. An operator is told to set
+		// copy before the upgrade, so the upgraded server starts with it: the
+		// setting is ignored, and the mode goes to off so that no pass starts.
 		if s.mode != ModeOff {
-			return nil, fmt.Errorf("%s=%s is refused: the database has been switched to GUIDs and there are no copies to make or remove; unset the setting", ModeEnv, s.mode)
+			s.ignored.Do(func() {
+				s.logger.WarnContext(ctx, "guid copies: the switch to GUIDs is done and the setting is ignored: remove it",
+					"setting", ModeEnv, "value", string(s.mode))
+			})
+			s.mode = ModeOff
 		}
 		return inner, nil
 	}

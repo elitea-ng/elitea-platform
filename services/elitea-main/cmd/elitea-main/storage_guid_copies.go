@@ -40,6 +40,9 @@ const (
 // window: the switch to GUIDs happens in one, and needs the last comparison.
 func startStorageGUIDCopies(ctx context.Context, pool *pgxpool.Pool, copies *guidnames.Set, logger *slog.Logger) {
 	if pool == nil || copies == nil || copies.Mode() == guidnames.ModeOff {
+		return // after the switch Wrap has set the mode to off
+	}
+	if converted, err := guidnames.Converted(ctx, pool); err == nil && converted {
 		return
 	}
 	loop := &routines.Loop{
@@ -86,6 +89,12 @@ func runStorageGUIDCopies(ctx context.Context, args []string, lookup func(string
 	defer pool.Close()
 
 	if *run {
+		if converted, err := guidnames.Converted(ctx, pool); err != nil {
+			return fail("read the project table", err)
+		} else if converted {
+			_, _ = fmt.Fprintln(stderr, "--run is refused: the database has been switched to GUIDs, there is nothing to copy or remove. Remove "+guidnames.ModeEnv+" and run the command without --run to read the status")
+			return storageGUIDCopiesExitUsage
+		}
 		mode, err := guidnames.ModeFromEnv(lookup)
 		if err != nil || mode == guidnames.ModeOff {
 			_, _ = fmt.Fprintf(stderr, "--run needs %s=copy or remove\n", guidnames.ModeEnv)
@@ -115,7 +124,7 @@ func runStorageGUIDCopies(ctx context.Context, args []string, lookup func(string
 	if err := encoder.Encode(status); err != nil {
 		return fail("print the status", err)
 	}
-	if !status.Equal {
+	if !status.Equal && !status.Converted {
 		return storageGUIDCopiesExitNotEqual
 	}
 	return storageGUIDCopiesExitEqual

@@ -31,47 +31,70 @@ func converted(t *testing.T, pool *pgxpool.Pool, guids ...uuid.UUID) {
 	}
 }
 
-func TestAfterTheSwitchTheStoreIsNotWrappedAndDeletesWorkWhateverTheGUIDBeginsWith(t *testing.T) {
-	pool, m := database(t), newMemory()
+// The documentation tells an operator to set copy before the upgrade, so the
+// upgraded server starts with the setting that it must now ignore.
+func TestAfterTheSwitchTheStoreIsNotWrappedWhateverTheSettingAndDeletesWorkWhateverTheGUIDBeginsWith(t *testing.T) {
 	digit, letter := uuid.MustParse("31c3ce65-0000-4000-8000-000000000001"), uuid.MustParse("a1c3ce65-0000-4000-8000-000000000002")
-	converted(t, pool, digit, letter)
+	for _, mode := range []Mode{ModeOff, ModeCopy, ModeRemove} {
+		t.Run(string(mode), func(t *testing.T) {
+			pool, m := database(t), newMemory()
+			converted(t, pool, digit, letter)
 
-	var logs bytes.Buffer
-	set := NewSet(pool, ModeOff, slog.New(slog.NewTextHandler(&logs, nil)))
-	s, err := set.Wrap(context.Background(), m, storage.Config{Backend: "s3", Container: "bucket"})
-	require.NoError(t, err)
-	require.Same(t, m, s)
-	require.NotContains(t, logs.String(), "copies exist")
-
-	ctx := context.Background()
-	for _, guid := range []uuid.UUID{digit, letter} {
-		for _, name := range []string{"one", "two", "three"} {
-			r, err := storage.NewObjectRef(guid.String(), "docs", name)
+			var logs bytes.Buffer
+			set := NewSet(pool, mode, slog.New(slog.NewTextHandler(&logs, nil)))
+			cfg := storage.Config{Backend: "s3", Container: "bucket"}
+			s, err := set.Wrap(context.Background(), m, cfg)
 			require.NoError(t, err)
-			put(t, s, r, name)
-		}
-		one, err := storage.NewObjectRef(guid.String(), "docs", "one")
-		require.NoError(t, err)
-		require.NoError(t, s.Delete(ctx, one))
-		two, _ := storage.NewObjectRef(guid.String(), "docs", "two")
-		three, _ := storage.NewObjectRef(guid.String(), "docs", "three")
-		result, err := s.DeleteBatch(ctx, []storage.ObjectRef{two, three})
-		require.NoError(t, err)
-		require.Empty(t, result.Failed)
-		require.Len(t, result.Deleted, 2)
+			require.Same(t, m, s)
+			_, err = set.Wrap(context.Background(), m, cfg) // the workspace store
+			require.NoError(t, err)
+			require.Equal(t, ModeOff, set.Mode(), "no background pass starts")
+			require.NoError(t, set.Pass(context.Background()), "a pass of a set without stores does nothing")
+			require.NotContains(t, logs.String(), "copies exist")
+			if mode == ModeOff {
+				require.NotContains(t, logs.String(), "ignored")
+			} else {
+				require.Equal(t, 1, strings.Count(logs.String(), "the setting is ignored"), "one warning for all stores")
+			}
+
+			ctx := context.Background()
+			for _, guid := range []uuid.UUID{digit, letter} {
+				for _, name := range []string{"one", "two", "three"} {
+					r, err := storage.NewObjectRef(guid.String(), "docs", name)
+					require.NoError(t, err)
+					put(t, s, r, name)
+				}
+				one, _ := storage.NewObjectRef(guid.String(), "docs", "one")
+				require.NoError(t, s.Delete(ctx, one))
+				two, _ := storage.NewObjectRef(guid.String(), "docs", "two")
+				three, _ := storage.NewObjectRef(guid.String(), "docs", "three")
+				result, err := s.DeleteBatch(ctx, []storage.ObjectRef{two, three})
+				require.NoError(t, err)
+				require.Empty(t, result.Failed)
+				require.Len(t, result.Deleted, 2)
+			}
+			require.Empty(t, m.objects)
+		})
 	}
-	require.Empty(t, m.objects)
 }
 
-func TestAfterTheSwitchCopyAndRemoveAreRefused(t *testing.T) {
-	for _, mode := range []Mode{ModeCopy, ModeRemove} {
-		pool, m := database(t), newMemory()
-		converted(t, pool, uuid.New())
-		set := NewSet(pool, mode, slog.New(slog.DiscardHandler))
-		_, err := set.Wrap(context.Background(), m, storage.Config{Backend: "s3", Container: "bucket"})
-		require.ErrorContains(t, err, "refused")
-		require.ErrorContains(t, err, "switched to GUIDs")
-	}
+func TestTheStatusAfterTheSwitchReadsWithoutComparingNumbersToGUIDs(t *testing.T) {
+	pool := database(t)
+	converted(t, pool, uuid.New(), uuid.New())
+	_, err := pool.Exec(context.Background(), `INSERT INTO elitea_storage.guid_stores (store, mode) VALUES ('s3:bucket/', 'copy')`)
+	require.NoError(t, err)
+	s, err := ReadStatus(context.Background(), pool)
+	require.NoError(t, err)
+	require.True(t, s.Converted)
+	require.False(t, s.Equal)
+	require.Len(t, s.Stores, 1)
+	require.EqualValues(t, 2, s.Stores[0].Projects, "the projects whose old names are not removed yet")
+
+	require.NoError(t, DropState(context.Background(), pool))
+	s, err = ReadStatus(context.Background(), pool)
+	require.NoError(t, err)
+	require.True(t, s.Converted)
+	require.Empty(t, s.Stores)
 }
 
 func TestBeforeTheSwitchTheDatabaseIsNotConverted(t *testing.T) {
