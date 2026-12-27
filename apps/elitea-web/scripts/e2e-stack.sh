@@ -769,10 +769,13 @@ WHERE section IN ('mcp_configuration', 'agent_publishing', 'voice_features');
 -- Agentic administration is on in this stack (ADR-0064 M0.3): the consent
 -- journey (admin.agent-consent.spec.ts) needs the endpoint, and turning it off
 -- ends every agent session, so two browser projects cannot toggle it. Writes are
--- on for the plan page journey (admin.agent-plan-page.spec.ts).
+-- on for the plan page journey (admin.agent-plan-page.spec.ts). Personal data
+-- is open to a client too, so the conformance client (conformance/adminmcp)
+-- reads the views of people, projects and audit rows as every built-in role.
 INSERT INTO centry.platform_config (section, key, value, updated_at)
 VALUES ('agentic_administration', 'enabled', 'true'::jsonb, now() AT TIME ZONE 'UTC'),
-       ('agentic_administration', 'writes_enabled', 'true'::jsonb, now() AT TIME ZONE 'UTC')
+       ('agentic_administration', 'writes_enabled', 'true'::jsonb, now() AT TIME ZONE 'UTC'),
+       ('agentic_administration', 'personal_data_external', 'true'::jsonb, now() AT TIME ZONE 'UTC')
 ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at;
 
 -- A permission that exists ONLY in the database, granted to the administration

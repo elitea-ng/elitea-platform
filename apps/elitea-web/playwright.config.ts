@@ -99,6 +99,14 @@ export const STORAGE_STATE = {
  */
 export const AUDIT_FIXTURE_ANCHOR = path.join(STATE_DIR, 'audit-fixture.json');
 
+/**
+ * What the administration MCP conformance client wrote about the sessions it
+ * kept for the browser journey (issue 3819): people, session ids, names and
+ * scopes. No credential is in it. It lives beside the persona states because
+ * CI mounts this directory into the Playwright container.
+ */
+export const ADMIN_MCP_EVIDENCE = path.join(STATE_DIR, 'admin-mcp-evidence.json');
+
 // Default 8082 locally: centry legacy stack occupies 8080; CI sets E2E_PORT=8080.
 export const BASE_URL = process.env['PLAYWRIGHT_BASE_URL'] ?? 'http://localhost:8082';
 
@@ -365,6 +373,17 @@ const SEALED_BREAK_GLASS_JOURNEY = /journeys\/admin\/break-glass\.sealed\.spec\.
  */
 const SAML_JOURNEYS = /journeys\/admin\/saml\/.+\.spec\.ts/;
 
+/**
+ * The browser half of the administration MCP conformance run (ADR-0064 M0.10,
+ * issue 3819). The Go client in `conformance/adminmcp` signs in as every
+ * built-in role, reads, and keeps one session per person; this journey reads
+ * what it wrote (`ADMIN_MCP_EVIDENCE`) and shows those sessions in the
+ * administrator's drawer and the agent rows in the Audit Trail. Without the
+ * evidence there is nothing to show, so no engine project runs it: ci-web-e2e.yml
+ * runs the Go client, then this project, on the smoke leg.
+ */
+const ADMIN_MCP_READS_JOURNEY = /journeys\/admin\/admin\.agent-mcp-reads\.spec\.ts/;
+
 const PLATFORM_FLAG_JOURNEYS = [
   /journeys\/admin\/admin\.agent-publishing-guardrails\.spec\.ts/,
   /journeys\/admin\/admin\.branding\.spec\.ts/,
@@ -623,6 +642,7 @@ export default defineConfig({
         FIXTURE_ISOLATION_JOURNEY,
         SEALED_BREAK_GLASS_JOURNEY,
         SAML_JOURNEYS,
+        ADMIN_MCP_READS_JOURNEY,
         ...PLATFORM_FLAG_JOURNEYS,
       ],
       use: {
@@ -649,6 +669,7 @@ export default defineConfig({
         FIXTURE_ISOLATION_JOURNEY,
         SEALED_BREAK_GLASS_JOURNEY,
         SAML_JOURNEYS,
+        ADMIN_MCP_READS_JOURNEY,
         ...PLATFORM_FLAG_JOURNEYS,
       ],
       use: {
@@ -775,6 +796,29 @@ export default defineConfig({
         launchOptions: { args: ['--no-sandbox'] },
       },
       testMatch: SAML_JOURNEYS,
+      retries: 0,
+      workers: 1,
+      fullyParallel: false,
+    },
+
+    /*
+     * ── admin-mcp-reads (issue 3819) ───────────────────────────────────────
+     *
+     * Only after the Go client of `conformance/adminmcp` (see
+     * ADMIN_MCP_READS_JOURNEY above). No `dependencies`: the leg's own run
+     * already saved the states it reads. Chromium only, one worker, no
+     * retries: the journey ends the sessions the client kept, so a second
+     * attempt would find nothing to show and hide the first failure.
+     */
+    {
+      name: 'admin-mcp-reads',
+      use: {
+        ...devices['Desktop Chrome'],
+        ...JOURNEY_MOTION,
+        storageState: STORAGE_STATE.admin,
+        launchOptions: CHROMIUM_LAUNCH_OPTIONS,
+      },
+      testMatch: ADMIN_MCP_READS_JOURNEY,
       retries: 0,
       workers: 1,
       fullyParallel: false,
