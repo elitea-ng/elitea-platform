@@ -1,0 +1,10 @@
+# Run-wide fanout budget and checkpoint writer root thread (#4725)
+
+- **What changed.**
+  - Migration `services/elitea-main/migrations/agentstate/0021_checkpoint_writer_run_root_thread.sql` adds nullable `run_root_thread_id` (`octet_length BETWEEN 1 AND 1024`), `budget_origin_execution_id` (`octet_length BETWEEN 1 AND 256`), and `budget_settled_at` (`isfinite`) columns plus a partial composite index (`WHERE run_root_thread_id IS NOT NULL AND budget_settled_at IS NULL`) on `elitea_runtime.agent_graph_checkpoint_writers`. The migration is idempotent and needs no backfill.
+  - `elitea-worker-rust` enforces the `MAX_CHILD_THREADS` (`129`) limit over **concurrently live** graph threads within one `(run_root_thread_id, budget_origin_execution_id)` scope (keeping the origin execution across HITL pause/resume), while keeping each member's own limits unchanged.
+  - When a fan-out settles, its child writer rows are marked with `budget_settled_at` inside the join checkpoint transaction (stale-writer fence rows are never deleted), and its in-memory thread leases are released. Separate messages in the same chat and sequential fan-outs in one run do not consume each other's thread budget.
+  - Existing `ContainsParallel` and `CodeBelowRoot` refusals stay unchanged.
+- **Who is affected.** Operators deploying `elitea-main` and `elitea-worker-rust` with the `agentstate` database.
+- **What to do.** Apply the `agentstate` migration `0021` before you deploy the updated workers. No configuration setting changes are required.
+  - During a rolling upgrade, rows written by a worker that predates `0021` keep NULL budget columns, so such a run counts fewer threads than it holds until a new worker activates them again. If an older worker reactivates a thread after a newer worker has already settled it during a rollback or dual-version window, the older worker does not clear `budget_settled_at` until a newer worker reactivates that thread. New workers on a database without `0021` fail at the first fan-out.

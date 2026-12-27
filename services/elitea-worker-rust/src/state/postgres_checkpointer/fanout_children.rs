@@ -128,12 +128,14 @@ impl PostgresCheckpointer {
     pub(super) async fn activate_fanout_child(
         &self,
         thread_id: String,
+        budget_origin_execution_id: Option<&str>,
     ) -> Result<Self, GraphError> {
         let authority = self.scope.authority.for_thread(thread_id)?;
-        Self::activate_under_root(
+        Self::activate_under_root_for_origin(
             self.pool.clone(),
             authority,
             &self.run_root_thread_id,
+            budget_origin_execution_id,
             self.limits,
             Arc::clone(&self.state_writer_lease),
             &self.io,
