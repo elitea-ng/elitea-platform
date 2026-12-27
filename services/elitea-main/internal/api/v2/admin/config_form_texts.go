@@ -401,7 +401,7 @@ var formTexts = map[string]formSectionText{
 			"blocked_tools":                     {title: "Blocked tools", description: "Single tools that are blocked inside a toolkit that is otherwise allowed. Spelling and case do not matter."},
 			"sensitive_tools":                   {title: "Tools that need approval", description: "The agent asks the person before each call of these tools. Use * as the toolkit to cover every toolkit."},
 			"sensitive_action_company_name":     {title: "Organization name", description: "The name shown in the approval question. Empty shows \"Your organization\"."},
-			"sensitive_action_message_template": {title: "Approval message", description: "The question people see. Empty shows the default wording."},
+			"sensitive_action_message_template": {title: "Approval message", description: "The question people see; empty shows the default. Use {company_name}, {action_name}, {tool_name} and {toolkit_name} for the names."},
 		},
 	},
 	"llm_proxy": {
@@ -582,9 +582,9 @@ var formTexts = map[string]formSectionText{
 		title:       "Security signals",
 		description: "How security signals are rated and exported, and what they may carry. A saved value applies to new signals within 15 seconds.",
 		fields: map[string]formFieldText{
-			"enabled_categories":            {title: "Recorded categories", description: "The signal categories that are recorded. Platform cannot be removed.", group: "What is recorded"},
-			"severity_overrides":            {title: "Severity overrides", description: "Change how serious a type of signal is, written as type=severity. A floor type never goes below its default.", group: "What is recorded"},
-			"coalescing_window_seconds":     {title: "Repeat window (seconds)", description: "Repeats of one signal inside this window become one row. 10 to 3600.", group: "What is recorded"},
+			"enabled_categories":            {title: "Recorded categories", description: "The signal categories that are recorded. Turning one off is recorded as a signal itself.", group: "What is recorded"},
+			"severity_overrides":            {title: "Severity overrides", description: "Written as type=severity or type:disposition=severity, with info, low, medium, high or critical. At most 256; lowering one is recorded as a signal itself.", group: "What is recorded"},
+			"coalescing_window_seconds":     {title: "Repeat window (seconds)", description: "Repeats of one signal inside this window become one row. 10 to 3600; a longer window is recorded as a signal itself.", group: "What is recorded"},
 			"content_level_ceiling":         {title: "Content ceiling", description: "The most an export may carry: metadata, a reference, or an excerpt. A sink above it exports at the ceiling.", group: "Privacy"},
 			"default_identity_mode":         {title: "Default identity mode", description: "Whether a new sink names people or uses pseudonyms. Naming people needs a reason.", group: "Privacy"},
 			"address_truncation":            {title: "Address truncation", description: "Exports keep part of an IP address or all of it. Keeping all of it raises a signal.", group: "Privacy"},
@@ -742,13 +742,13 @@ func orderConfiguration(sections []map[string]any) []map[string]any {
 
 // The circuit breaker's rules by risk tier are one grid, not twenty-four
 // fields: each field names its row and column, and the form draws the table.
-var circuitBreakerRows = []struct{ suffix, label string }{
-	{"error_rate_percent", "Error rate (%)"},
-	{"spend_per_hour_usd", "Spend per hour (USD)"},
-	{"tool_failure_streak", "Same tool failing in a row"},
-	{"runs_per_hour", "Runs per hour"},
-	{"guardrail_block_rate_percent", "Runs blocked by guardrails (%)"},
-	{"resume_requires", "Who can resume"},
+var circuitBreakerRows = []struct{ suffix, label, help string }{
+	{"error_rate_percent", "Error rate (%)", "Trips when more than this share of the window's runs failed. 0 turns it off."},
+	{"spend_per_hour_usd", "Spend per hour (USD)", "Trips when spend in the last hour is over this amount. 0 turns it off."},
+	{"tool_failure_streak", "Same tool failing in a row", "Trips when one tool fails this many times in a row in one run. 0 turns it off."},
+	{"runs_per_hour", "Runs per hour", "Trips when more runs ended in the last hour. 0 turns it off."},
+	{"guardrail_block_rate_percent", "Runs blocked by guardrails (%)", "Trips when guardrails blocked more than this share of the window's runs. A trip is never resumed automatically. 0 turns it off."},
+	{"resume_requires", "Who can resume", "Any administrator, a platform administrator, or two different platform administrators."},
 }
 
 var riskTiers = []struct{ key, label string }{{"low", "Low"}, {"medium", "Medium"}, {"high", "High"}, {"critical", "Critical"}}
@@ -767,7 +767,7 @@ func applyCircuitBreakerTable(section map[string]any) {
 					"name":   "Limits by risk tier",
 					"row":    row.label,
 					"column": tier.label,
-					"note":   "0 turns a rule off.",
+					"help":   row.help,
 				}
 				field["group"] = "Limits by risk tier"
 			}

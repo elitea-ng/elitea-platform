@@ -4,6 +4,8 @@
  * its column (`table`); the rows and columns come in the order the server
  * lists them, and each cell is the field's own number box or choice.
  */
+import { useId } from 'react';
+
 import Box from '@mui/material/Box';
 import TextField from '@mui/material/TextField';
 import MenuItem from '@mui/material/MenuItem';
@@ -29,8 +31,9 @@ function distinct(names: readonly string[]): readonly string[] {
   return [...new Set(names)];
 }
 
-function Cell({ field, value, disabled, onChange, label }: Omit<TableProps, 'fields' | 'values'> & {
+function Cell({ field, value, disabled, onChange, label, describedBy }: Omit<TableProps, 'fields' | 'values'> & {
   readonly field: AdminConfigField;
+  readonly describedBy: string | undefined;
   readonly value: unknown;
   readonly label: string;
 }) {
@@ -41,7 +44,7 @@ function Cell({ field, value, disabled, onChange, label }: Omit<TableProps, 'fie
         size="small"
         value={typeof value === 'string' ? value : ''}
         disabled={disabled}
-        slotProps={{ htmlInput: { 'aria-label': label } }}
+        slotProps={{ htmlInput: { 'aria-label': label, 'aria-describedby': describedBy } }}
         onChange={(event) => {
           onChange(field.key, event.target.value);
         }}
@@ -61,7 +64,7 @@ function Cell({ field, value, disabled, onChange, label }: Omit<TableProps, 'fie
       type="number"
       value={typeof value === 'number' ? String(value) : ''}
       disabled={disabled}
-      slotProps={{ htmlInput: { 'aria-label': label } }}
+      slotProps={{ htmlInput: { 'aria-label': label, 'aria-describedby': describedBy } }}
       onChange={(event) => {
         onChange(field.key, event.target.value === '' ? null : Number(event.target.value));
       }}
@@ -74,14 +77,10 @@ export function ConfigurationTable({ fields, values, disabled, onChange }: Table
   const cells = fields.flatMap((field) => (field.table === undefined ? [] : [{ field, ...field.table }]));
   const rows = distinct(cells.map((cell) => cell.row));
   const columns = distinct(cells.map((cell) => cell.column));
-  const note = cells.find((cell) => cell.note !== undefined && cell.note !== '')?.note;
+  const idBase = useId();
+  const helpOf = (row: string): string | undefined => cells.find((cell) => cell.row === row)?.help;
   return (
     <>
-      {note === undefined ? null : (
-        <Typography variant="bodySmall" color="text.secondary" component="div">
-          {note}
-        </Typography>
-      )}
       <Box component="table" aria-label={cells[0]?.name ?? ''} sx={tableSx}>
         <thead>
           <tr>
@@ -94,10 +93,15 @@ export function ConfigurationTable({ fields, values, disabled, onChange }: Table
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
+          {rows.map((row, rowIndex) => (
             <tr key={row}>
               <Box component="th" scope="row" sx={rowHeadSx}>
                 {row}
+                {helpOf(row) === undefined ? null : (
+                  <Typography id={`${idBase}-row${rowIndex}`} variant="bodySmall" color="text.secondary" component="div">
+                    {helpOf(row)}
+                  </Typography>
+                )}
               </Box>
               {columns.map((column) => {
                 const cell = cells.find((entry) => entry.row === row && entry.column === column);
@@ -110,6 +114,7 @@ export function ConfigurationTable({ fields, values, disabled, onChange }: Table
                         disabled={disabled}
                         onChange={onChange}
                         label={`${row} — ${column}`}
+                        describedBy={helpOf(row) === undefined ? undefined : `${idBase}-row${rowIndex}`}
                       />
                     )}
                   </Box>

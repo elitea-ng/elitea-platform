@@ -64,8 +64,8 @@ export interface AdminConfigField {
    * Fields that follow each other and share a group show it once.
    */
   readonly group?: string;
-  /** The grid this field is a cell of: its name, row, column and the note shown once above it. */
-  readonly table?: { readonly name: string; readonly row: string; readonly column: string; readonly note?: string };
+  /** The grid this field is a cell of: its name, row, column and the help of its row, shown as a small line under the row's name. */
+  readonly table?: { readonly name: string; readonly row: string; readonly column: string; readonly help?: string };
   readonly format?: string;
   readonly enum?: readonly string[];
   readonly default?: unknown;

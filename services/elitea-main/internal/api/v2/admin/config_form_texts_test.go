@@ -156,3 +156,55 @@ func TestHelpUsesTheShownNames(t *testing.T) {
 		}
 	}
 }
+
+// The circuit breaker's limits are one table: a row for each rule, a column for
+// each risk tier, the help of a rule on its row, and no note that 0 turns a
+// rule off over the choice row.
+func TestCircuitBreakerIsOneTable(t *testing.T) {
+	t.Parallel()
+	for _, section := range configSections() {
+		if section["id"] != "circuit_breaker" {
+			continue
+		}
+		fields, _ := section["fields"].([]map[string]any)
+		cells := 0
+		for _, field := range fields {
+			table, ok := field["table"].(map[string]any)
+			if !ok {
+				continue
+			}
+			cells++
+			if table["name"] != "Limits by risk tier" || table["row"] == "" || table["column"] == "" {
+				t.Errorf("field %v has an incomplete table entry %v", field["key"], table)
+			}
+			if help, _ := table["help"].(string); help == "" {
+				t.Errorf("field %v: its rule has no help line", field["key"])
+			}
+			if _, has := table["note"]; has {
+				t.Errorf("field %v carries a table note, which would stand over the choice row", field["key"])
+			}
+		}
+		if want := len(circuitBreakerRows) * len(riskTiers); cells != want {
+			t.Errorf("the circuit breaker table has %d cells, want %d", cells, want)
+		}
+		return
+	}
+	t.Fatal("no circuit_breaker section")
+}
+
+// Configuration lists its sections in the order people use them.
+func TestConfigurationOrder(t *testing.T) {
+	t.Parallel()
+	var seen []string
+	for _, section := range configSections() {
+		id, _ := section["id"].(string)
+		for _, want := range configurationOrder {
+			if id == want {
+				seen = append(seen, id)
+			}
+		}
+	}
+	if strings.Join(seen, ",") != strings.Join(configurationOrder, ",") {
+		t.Errorf("configuration sections come as %v, want %v", seen, configurationOrder)
+	}
+}
