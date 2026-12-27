@@ -264,7 +264,13 @@ impl ParallelChildCheckpointerFactory for FanoutTurnAuthority {
     }
 }
 
-impl ParallelCheckpointAuthority for FanoutTurnAuthority {}
+impl ParallelCheckpointAuthority for FanoutTurnAuthority {
+    fn run_fanout_budget(
+        &self,
+    ) -> Option<Arc<elitea_agent_runtime::graph::fanout::run_budget::RunFanoutBudget>> {
+        self.inner.run_fanout_budget()
+    }
+}
 
 /// The store's own conflict code, so the claim machinery treats it alike.
 fn turn_error(message: &str) -> GraphError {

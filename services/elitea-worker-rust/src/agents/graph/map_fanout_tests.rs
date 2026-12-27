@@ -1409,5 +1409,169 @@ async fn a_map_stopped_by_a_failed_item_ends_the_run_with_readable_chat_text() {
     assert_fanout_stop_reaches_the_chat_readably(&codes.await.expect("codes"));
 }
 
+struct LeasedMemoryCheckpointer {
+    inner: Arc<dyn Checkpointer>,
+    _lease: elitea_agent_runtime::graph::fanout::run_budget::ThreadReservationGuard,
+}
+
+#[async_trait]
+impl Checkpointer for LeasedMemoryCheckpointer {
+    async fn save(&self, checkpoint: &Checkpoint) -> Result<String, GraphError> {
+        self.inner.save(checkpoint).await
+    }
+    async fn load(&self, thread_id: &str) -> Result<Option<Checkpoint>, GraphError> {
+        self.inner.load(thread_id).await
+    }
+    async fn load_by_id(&self, checkpoint_id: &str) -> Result<Option<Checkpoint>, GraphError> {
+        self.inner.load_by_id(checkpoint_id).await
+    }
+    async fn list(&self, thread_id: &str) -> Result<Vec<Checkpoint>, GraphError> {
+        self.inner.list(thread_id).await
+    }
+    async fn delete(&self, thread_id: &str) -> Result<(), GraphError> {
+        self.inner.delete(thread_id).await
+    }
+}
+
+struct BudgetedMemoryAuthority {
+    inner: Arc<MemoryAuthority>,
+    budget: Arc<elitea_agent_runtime::graph::fanout::run_budget::RunFanoutBudget>,
+}
+
+#[async_trait]
+impl Checkpointer for BudgetedMemoryAuthority {
+    async fn save(&self, checkpoint: &Checkpoint) -> Result<String, GraphError> {
+        self.inner.save(checkpoint).await
+    }
+    async fn load(&self, thread_id: &str) -> Result<Option<Checkpoint>, GraphError> {
+        self.inner.load(thread_id).await
+    }
+    async fn load_by_id(&self, checkpoint_id: &str) -> Result<Option<Checkpoint>, GraphError> {
+        self.inner.load_by_id(checkpoint_id).await
+    }
+    async fn list(&self, thread_id: &str) -> Result<Vec<Checkpoint>, GraphError> {
+        self.inner.list(thread_id).await
+    }
+    async fn delete(&self, thread_id: &str) -> Result<(), GraphError> {
+        self.inner.delete(thread_id).await
+    }
+}
+
+#[async_trait]
+impl ParallelCheckpointAppender for BudgetedMemoryAuthority {
+    async fn append_after(
+        &self,
+        expected: Option<&Checkpoint>,
+        candidate: &Checkpoint,
+    ) -> Result<String, GraphError> {
+        self.inner.append_after(expected, candidate).await
+    }
+}
+
+#[async_trait]
+impl ParallelChildCheckpointerFactory for BudgetedMemoryAuthority {
+    fn child_origin(
+        &self,
+        activation: &ParallelActivation,
+    ) -> Result<ParallelChildOrigin, GraphError> {
+        self.inner.child_origin(activation)
+    }
+    fn branch_thread_id(
+        &self,
+        activation: &ParallelActivation,
+        branch: &ParallelBranchDefinition,
+        ordinal: usize,
+        input_digest: &[u8; 32],
+        origin: &ParallelChildOrigin,
+    ) -> Result<String, GraphError> {
+        self.inner
+            .branch_thread_id(activation, branch, ordinal, input_digest, origin)
+    }
+    async fn for_branch(
+        &self,
+        activation: &ParallelActivation,
+        branch: &ParallelBranchDefinition,
+        ordinal: usize,
+        input_digest: &[u8; 32],
+        origin: &ParallelChildOrigin,
+    ) -> Result<ParallelChildCheckpoint, GraphError> {
+        let mut child = self
+            .inner
+            .for_branch(activation, branch, ordinal, input_digest, origin)
+            .await?;
+        let lease = self
+            .budget
+            .reserve_thread_guarded(&child.thread_id)
+            .map_err(|_| {
+                GraphError::CheckpointError("the run's child thread limit is exceeded".to_owned())
+            })?;
+        child.checkpointer = Arc::new(LeasedMemoryCheckpointer {
+            inner: child.checkpointer,
+            _lease: lease,
+        });
+        Ok(child)
+    }
+}
+
+impl ParallelCheckpointAuthority for BudgetedMemoryAuthority {
+    fn run_fanout_budget(
+        &self,
+    ) -> Option<Arc<elitea_agent_runtime::graph::fanout::run_budget::RunFanoutBudget>> {
+        Some(Arc::clone(&self.budget))
+    }
+}
+
+#[tokio::test]
+async fn three_sequential_maps_of_64_items_succeed_with_one_run_budget() {
+    const THREE_MAPS_64: &str = r"
+entry_point: map_1
+state:
+  entities: {type: list, value: []}
+  item_result: {type: str, value: ''}
+  mapped_1: {type: list, value: []}
+  mapped_2: {type: list, value: []}
+  mapped_3: {type: list, value: []}
+nodes:
+  - {id: map_1, type: map, worker: render_1, source: entities, item: entity, index: item_index, outputs: [item_result], destination: mapped_1, max_items: 64, max_concurrency: 8, reduction: ordered_collection, transition: map_2}
+  - {id: map_2, type: map, worker: render_2, source: entities, item: entity, index: item_index, outputs: [item_result], destination: mapped_2, max_items: 64, max_concurrency: 8, reduction: ordered_collection, transition: map_3}
+  - {id: map_3, type: map, worker: render_3, source: entities, item: entity, index: item_index, outputs: [item_result], destination: mapped_3, max_items: 64, max_concurrency: 8, reduction: ordered_collection, transition: END}
+  - {id: render_1, type: state_modifier, input: [entity, item_index], output: [item_result], template: '{{ entity }}-{{ item_index }}'}
+  - {id: render_2, type: state_modifier, input: [entity, item_index], output: [item_result], template: '{{ entity }}-{{ item_index }}'}
+  - {id: render_3, type: state_modifier, input: [entity, item_index], output: [item_result], template: '{{ entity }}-{{ item_index }}'}
+";
+    let definition = PipelineDefinition::from_yaml(THREE_MAPS_64).expect("3x64 Map YAML");
+    let budget = Arc::new(elitea_agent_runtime::graph::fanout::run_budget::RunFanoutBudget::new());
+    let root_lease = budget.reserve_thread_guarded("root-3x64").expect("root");
+    let authority = Arc::new(BudgetedMemoryAuthority {
+        inner: Arc::new(MemoryAuthority::default()),
+        budget: Arc::clone(&budget),
+    });
+    let checkpointer: Arc<dyn Checkpointer> = authority.clone();
+    let runtimes =
+        PipelineNodeRuntimes::default().with_parallel(ParallelCompilerBinding::for_tests(
+            authority.clone(),
+            tokio::time::Instant::now() + Duration::from_secs(30),
+            None,
+        ));
+    let graph = definition
+        .compile_subgraph_with_runtime(checkpointer, &runtimes)
+        .expect("compile 3x64 pipeline");
+    let entities: Vec<Value> = (0..64).map(|i| json!(format!("e{i}"))).collect();
+    let state = graph
+        .invoke(
+            HashMap::from([("entities".to_owned(), Value::Array(entities))]),
+            ExecutionConfig::new("root-3x64"),
+        )
+        .await
+        .expect("3 sequential Maps of 64 items succeed");
+    for key in ["mapped_1", "mapped_2", "mapped_3"] {
+        assert_eq!(state[key].as_array().map(Vec::len), Some(64), "{key}");
+    }
+    assert_eq!(authority.inner.children.issued.lock().await.len(), 192);
+    assert_eq!(budget.thread_count(), 1, "only root lease stays live");
+    drop(root_lease);
+    assert_eq!(budget.thread_count(), 0);
+}
+
 #[path = "fanout_code_child_tests.rs"]
 mod code_child_tests;
