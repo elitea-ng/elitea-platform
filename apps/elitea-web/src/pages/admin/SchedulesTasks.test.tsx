@@ -118,6 +118,19 @@ describe('AdminSchedulesTasks - the listing', () => {
     expect(screen.getAllByText('Default')).toHaveLength(2);
   });
 
+  it('reads title, description, toolbar, table in that order', async () => {
+    renderAdminRoute(<AdminSchedulesTasks />);
+    await waitForRoutines();
+    const title = screen.getByRole('heading', { level: 1 });
+    const description = screen.getByText(/Recurring routines the platform runs/u);
+    const toolbar = screen.getByTestId('admin-toolbar');
+    const table = screen.getByRole('table');
+    const before = (a: Node, b: Node): boolean => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(before(title, description)).toBe(true);
+    expect(before(description, toolbar)).toBe(true);
+    expect(before(toolbar, table)).toBe(true);
+  });
+
   it('renders a switched-off routine with its switch off rather than hiding it', async () => {
     renderAdminRoute(<AdminSchedulesTasks />);
     await waitForRoutines();

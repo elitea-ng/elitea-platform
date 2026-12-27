@@ -79,6 +79,7 @@ function ConnectorRequestsPage(): ReactNode {
   );
   const [pending, setPending] = useState<Pending>();
   const viewOnly = useAdminWriteControl().disabled;
+  const inventoryRequests = useInventoryRequests();
   const list = useAdminConnectorRequests(filters.state, { limit: pageSize, offset });
   const rows = list.data?.rows ?? [];
   const total = list.data?.total ?? 0;
@@ -98,7 +99,7 @@ function ConnectorRequestsPage(): ReactNode {
 
       <AdminViewOnlyNotice />
 
-      <InventoryAction />
+      <InventoryResult create={inventoryRequests} />
 
       <AdminTable
         label={t('pages.admin.connectorRequests.tableLabel', 'Connector requests')}
@@ -119,6 +120,7 @@ function ConnectorRequestsPage(): ReactNode {
         emptyMessage={t('pages.admin.connectorRequests.empty', 'No connector request in this state.')}
         data-testid="connector-requests-table"
         bar={{
+          action: <InventoryAction create={inventoryRequests} />,
           filters: (
             <TextField
               select
@@ -158,34 +160,48 @@ function ConnectorRequestsPage(): ReactNode {
  * request covers, and the button that creates a submitted request for each
  * one without an open or approved request.
  */
-function InventoryAction(): ReactNode {
+function useInventoryRequests() {
+  const access = useAdminWritable(ADMIN_ITEM.connectorRequests);
+  return access.guard(useCreateInventoryRequests());
+}
+
+type InventoryRequests = ReturnType<typeof useInventoryRequests>;
+
+/** The button, and beside it how many connectors still have no approved request. */
+function InventoryAction({ create }: { readonly create: InventoryRequests }): ReactNode {
   const inventory = useConnectorInventory();
   const access = useAdminWritable(ADMIN_ITEM.connectorRequests);
-  const create = access.guard(useCreateInventoryRequests());
   const missing = inventory.data?.without_approval;
 
   return (
-    <Box sx={inventorySx} data-testid="connector-inventory">
-      <Box sx={inventoryRowSx}>
-        <Button
-          size="small"
-          variant="contained"
-          disabled={!access.writable || create.isPending || missing === 0}
-          onClick={() => create.mutate()}
-          data-testid="connector-inventory-create"
-        >
-          {t('pages.admin.connectorRequests.inventory.create', 'Create requests for connectors in use')}
-        </Button>
-        {missing !== undefined && (
-          <Typography variant="bodySmall" color="text.secondary" data-testid="connector-inventory-count">
-            {t(
-              'pages.admin.connectorRequests.inventory.count',
-              '{{missing}} of {{inUse}} connectors in use have no approved request.',
-              { missing, inUse: inventory.data?.in_use ?? 0 },
-            )}
-          </Typography>
-        )}
-      </Box>
+    <Box sx={inventoryRowSx} data-testid="connector-inventory">
+      {missing !== undefined && (
+        <Typography variant="bodySmall" color="text.secondary" data-testid="connector-inventory-count">
+          {t(
+            'pages.admin.connectorRequests.inventory.count',
+            '{{missing}} of {{inUse}} connectors in use have no approved request.',
+            { missing, inUse: inventory.data?.in_use ?? 0 },
+          )}
+        </Typography>
+      )}
+      <Button
+        size="small"
+        variant="contained"
+        disabled={!access.writable || create.isPending || missing === 0}
+        onClick={() => create.mutate()}
+        data-testid="connector-inventory-create"
+      >
+        {t('pages.admin.connectorRequests.inventory.create', 'Create requests for connectors in use')}
+      </Button>
+    </Box>
+  );
+}
+
+/** What the button did: created, skipped, failed. */
+function InventoryResult({ create }: { readonly create: InventoryRequests }): ReactNode {
+  if (!create.isSuccess && !create.isError) return null;
+  return (
+    <Box sx={inventorySx}>
       {create.isSuccess && (
         <Alert severity="success" onClose={() => create.reset()} data-testid="connector-inventory-created">
           {t(

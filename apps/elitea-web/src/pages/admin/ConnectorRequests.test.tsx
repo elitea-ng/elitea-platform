@@ -108,6 +108,16 @@ describe('AdminConnectorRequests', () => {
     expect(queries[0]).toBe('submitted');
   });
 
+  it('puts the filter at the start of the bar and the button, with its count, at the end', async () => {
+    renderAdminRoute(<AdminConnectorRequests />);
+    const bar = await screen.findByTestId('admin-toolbar');
+    expect(bar).toContainElement(screen.getByTestId('connector-requests-state'));
+    expect(bar).toContainElement(screen.getByTestId('connector-inventory-create'));
+    expect(bar).toContainElement(await screen.findByTestId('connector-inventory-count'));
+    const order = [...bar.querySelectorAll('[data-testid="connector-requests-state"], [data-testid="connector-inventory-create"]')];
+    expect(order[0]).toBe(screen.getByTestId('connector-requests-state'));
+  });
+
   it('counts the connectors in use without approval and creates requests for them', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminConnectorRequests />);
