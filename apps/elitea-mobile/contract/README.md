@@ -43,6 +43,14 @@ and its links change in the same step as the app's minimum contract major (`SUPP
 in `src/api/discovery.ts`) and its version, which the server's minimum for native clients (2.0.0)
 requires. Users, messages, folders, participants, notifications and all other objects have GUIDs too.
 
+The app accepts client contract 2 only (`SUPPORTED_CONTRACT_MAJOR`). A server of 1.x gets the message
+that the server is older and its administrator has to upgrade it; a server of 3.0 or later, that the app
+needs an update. Contract 2.0 holds everything of 1.x, so the `speaksContract(document, 1, n)` gates below are
+always true for a supported server (`speaksContract` treats a later major as holding an earlier one); a function added
+after 2.0 is gated with `speaksContract(document, 2, n)`. Tests run against the discovery document the server's
+own tests write (`src/api/serverDiscovery.test.ts`), and `scripts/ci/check-client-contract-major.mjs` fails when the
+server and the app name different majors.
+
 An object has one id, `id`: the second fields `uuid` and `uid` are gone, and so are the ids of the address from
 the request bodies (`project_id`, `conversation_uuid`, `message_id`, `stream_id`). The body of a queued message
 does not name its project or its conversation; the outbox row does. `listProjects` is

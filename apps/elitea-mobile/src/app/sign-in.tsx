@@ -7,7 +7,7 @@ import { signInWithWorkspace, type NativeSignInError } from '@/auth/nativeAuth';
 import { SupportReference } from '@/components/SupportReference';
 import { identity } from '@/config/identity';
 import { useDesign } from '@/design/DesignProvider';
-import { displayHost } from '@/features/connect/connectFlow';
+import { contractUnsupportedText, displayHost } from '@/features/connect/connectFlow';
 import { SignInView, type NativeSignInState } from '@/features/entry/SignInView';
 import { useActiveWorkspace } from '@/features/workspaces/activeWorkspace';
 import { useSession } from '@/state/session';
@@ -127,7 +127,7 @@ function useNativeSignIn(): NativeSignInState {
       text:
         assessment.kind === 'native_auth_unavailable'
           ? `This workspace hasn't enabled ${identity.displayName} sign-in. Ask your administrator to register the app.`
-          : `This workspace needs a different version of ${identity.displayName}.`,
+          : contractUnsupportedText(assessment.side, identity.displayName),
     };
   }
   return { kind: 'ready', busy, error, supportRef, onSignIn: () => void onSignIn() };

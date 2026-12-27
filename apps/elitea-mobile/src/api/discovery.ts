@@ -24,7 +24,7 @@ import { isBelowMinimum } from '@/lib/semver';
 /** Path of the document, at the origin root (RFC 8615). */
 export const DISCOVERY_PATH = '/.well-known/elitea-client';
 /** The only client contract major version this app speaks. */
-export const SUPPORTED_CONTRACT_MAJOR = 1;
+export const SUPPORTED_CONTRACT_MAJOR = 2;
 /** The native brand pack route; the discovery `brand_pack_url` must point at it. */
 export const BRAND_PACK_PATH = '/api/v2/branding/pack.json';
 
@@ -205,10 +205,17 @@ export type DiscoveryAssessment =
   | { kind: 'ready' }
   /** No registered native client (`native_auth: null`), or no S256 PKCE. */
   | { kind: 'native_auth_unavailable' }
-  /** The server speaks a client contract major this app does not. */
-  | { kind: 'contract_unsupported'; serverContract: string }
+  /**
+   * The server speaks a client contract major this app does not. `server_older`: the server is
+   * older than the app (the administrator upgrades it); `app_older`: the server is newer (the
+   * person updates the app).
+   */
+  | { kind: 'contract_unsupported'; serverContract: string; side: ContractSide }
   /** This app is older than the workspace's minimum. */
   | { kind: 'upgrade_required'; minVersion: string };
+
+/** Which side has to move when the contract major differs. */
+export type ContractSide = 'server_older' | 'app_older';
 
 /** The effective minimum for this app: its own entry, else the deployment-wide one. */
 export function minimumVersionFor(document: DiscoveryDocument, clientId: string = identity.bundleId): string {
@@ -226,12 +233,19 @@ export function contractMinor(contract: string): number | null {
   return match ? Number(match[2] ?? '0') : null;
 }
 
-/** True when the document's contract is `major.minor` or newer within the same major. */
+/**
+ * True when the document's contract holds the function added in `major.minor`. A later major
+ * holds everything of an earlier one (2.0 holds all of 1.x), so only the same major compares the
+ * minor. Every function added after 2.0 needs this gate; a function of 1.x is in every server the
+ * app connects to and needs none.
+ */
 export function speaksContract(document: Pick<DiscoveryDocument, 'client_contract'> | null | undefined, major: number, minor: number): boolean {
   if (!document) return false;
   const docMajor = contractMajor(document.client_contract);
   const docMinor = contractMinor(document.client_contract);
-  return docMajor === major && docMinor !== null && docMinor >= minor;
+  if (docMajor === null || docMinor === null) return false;
+  if (docMajor !== major) return docMajor > major;
+  return docMinor >= minor;
 }
 
 export function assessDiscovery(
@@ -239,8 +253,13 @@ export function assessDiscovery(
   clientVersion: string = getClientVersion(),
   clientId: string = identity.bundleId,
 ): DiscoveryAssessment {
-  if (contractMajor(document.client_contract) !== SUPPORTED_CONTRACT_MAJOR) {
-    return { kind: 'contract_unsupported', serverContract: document.client_contract };
+  const major = contractMajor(document.client_contract);
+  if (major !== SUPPORTED_CONTRACT_MAJOR) {
+    return {
+      kind: 'contract_unsupported',
+      serverContract: document.client_contract,
+      side: major !== null && major < SUPPORTED_CONTRACT_MAJOR ? 'server_older' : 'app_older',
+    };
   }
   const minimum = minimumVersionFor(document, clientId);
   if (isBelowMinimum(clientVersion, minimum)) return { kind: 'upgrade_required', minVersion: minimum };
