@@ -17,7 +17,7 @@ pub struct Args {
 }
 
 impl Args {
-    /// Parses `--name value` pairs and the flags of [`FLAGS`].
+    /// Parses `--name value` pairs and the flags of `FLAGS`.
     ///
     /// # Errors
     /// A message for an argument that is not a flag, or a name without a value.
