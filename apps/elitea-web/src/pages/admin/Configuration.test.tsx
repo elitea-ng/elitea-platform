@@ -656,21 +656,16 @@ describe('AdminConfiguration — turning maintenance on', () => {
     });
   });
 
-  it('asks for a reason on any other save of the section too, since the server cannot tell them apart', async () => {
+  it('saves the text of the section, or turns the mode off, at once with no reason', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminConfiguration />);
     const title = await screen.findByRole('textbox', { name: 'Splash Title' });
     await waitFor(() => expect(title).toBeEnabled());
     await user.type(title, '!');
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByRole('heading', { name: 'Save the maintenance settings' })).toBeInTheDocument();
-    await confirmDangerousAction(user, 'maintenance', { code: 'correction', text: 'typo' });
     await waitFor(() => expect(writes()).toHaveLength(1));
-    expect(writes()[0]!.body).toEqual({
-      values: { maintenance_title: 'Back soon!' },
-      reason_code: 'correction',
-      reason: 'typo',
-    });
+    expect(screen.queryByTestId('admin-dangerous-dialog')).not.toBeInTheDocument();
+    expect(writes()[0]!.body).toEqual({ values: { maintenance_title: 'Back soon!' } });
   });
 
   it('saves another section at once, with no reason', async () => {

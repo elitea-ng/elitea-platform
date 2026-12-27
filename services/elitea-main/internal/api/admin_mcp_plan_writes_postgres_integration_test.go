@@ -84,6 +84,13 @@ func permissionsOfDecls() []string {
 	var all []string
 	for _, decl := range adminmcp.WriteDecls() {
 		for _, entry := range decl.Entries {
+			// The sections no tool changes are declared, because the tool reaches
+			// their route; the person of the journeys does not hold their
+			// permissions (the break-glass policy, the global administrator's).
+			if section, _, _ := strings.Cut(entry.Name, ":"); decl.Tool == adminmcp.ToolPlanConfigSection &&
+				adminmcp.RefusedSection(section, adminmcp.SectionEntries(section)) {
+				continue
+			}
 			if row, ok := adminaccess.ActionTable().Lookup(entry.Method, entry.Pattern, entry.Name); ok && !slices.Contains(all, row.Permission) {
 				all = append(all, row.Permission)
 			}

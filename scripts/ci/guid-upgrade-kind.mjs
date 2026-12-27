@@ -139,10 +139,16 @@ function pausedScaledObjects() {
     .map((o) => o.metadata.name);
 }
 
+/**
+ * The pods that should serve and do not. A pod of a Job that has not failed is
+ * left out: it is never "ready" for long, and the watchdog CronJob starts one
+ * every five minutes, so a single look can meet it in its first second.
+ */
 function notReadyPods() {
   const r = kn(["get", "pods", "-o", "json"]);
   return JSON.parse(r.out || '{"items":[]}').items
     .filter((p) => p.status?.phase !== "Succeeded")
+    .filter((p) => p.status?.phase === "Failed" || !(p.metadata.ownerReferences ?? []).some((o) => o.kind === "Job"))
     .filter((p) => !(p.status?.conditions ?? []).some((c) => c.type === "Ready" && c.status === "True"))
     .map((p) => p.metadata.name);
 }

@@ -38,6 +38,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/planexpiry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -250,7 +251,25 @@ func RevokePersonAccess(ctx context.Context, tx pgx.Tx, userID objectids.UserID,
 		return 0, err
 	}
 	EndPersonElevations(ctx, tx, appender, userID, end.ElevationEnd, actor, at)
+	// The open plans of the person end with the person: an administration
+	// client of a suspended account must not apply what it prepared before
+	// (ADR-0064 section 11). Every apply reads the person again; this is the
+	// cleanup, in the same transaction.
+	if err := expirePersonPlans(ctx, tx, userID); err != nil {
+		return 0, err
+	}
 	return families, nil
+}
+
+func expirePersonPlans(ctx context.Context, tx pgx.Tx, userID objectids.UserID) error {
+	present, err := relationPresent(ctx, tx, "elitea_auth.admin_plans")
+	if err != nil || !present {
+		return err
+	}
+	if _, err := planexpiry.ExpireOpen(ctx, tx, planexpiry.PersonSuspended, userID.String()); err != nil {
+		return fmt.Errorf("expire the open plans of the person: %w", err)
+	}
+	return nil
 }
 
 // relationPresent reports whether the table exists. Every deployment has the

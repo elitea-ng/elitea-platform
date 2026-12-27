@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"slices"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/approvals"
 )
@@ -56,9 +57,13 @@ type ctxKeyInProcessApproval struct{}
 
 // InProcessApproval is the approval of a critical plan that this call consumed,
 // as the route sees it: for ONE method and ONE route pattern, the step the apply
-// admitted it for.
+// admitted it for, and for the entries of the action table that step is. A route
+// that carries many entries (the Configuration sections share one pattern) is
+// opened for those entries only.
 type InProcessApproval struct {
 	Method, Pattern string
+	// Actions are the names of the entries the step was admitted as.
+	Actions []string
 }
 
 // ContextWithInProcessApproval records, on a context the process made itself,
@@ -73,11 +78,11 @@ type InProcessApproval struct {
 // principal of the admin MCP kind, only for this method and pattern, and never
 // for an entry marked console only. It is not a recent sign-in: nothing that
 // asks for one reads it.
-func ContextWithInProcessApproval(ctx context.Context, consumed *approvals.Consumed, method, pattern string) context.Context {
+func ContextWithInProcessApproval(ctx context.Context, consumed *approvals.Consumed, method, pattern string, actions ...string) context.Context {
 	if !consumed.Valid() || method == "" || pattern == "" {
 		return ctx
 	}
-	return context.WithValue(ctx, ctxKeyInProcessApproval{}, InProcessApproval{Method: method, Pattern: pattern})
+	return context.WithValue(ctx, ctxKeyInProcessApproval{}, InProcessApproval{Method: method, Pattern: pattern, Actions: slices.Clone(actions)})
 }
 
 // InProcessApprovalOf answers the approval the process vouched for on ctx.
