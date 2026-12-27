@@ -169,6 +169,7 @@ GET /api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{user
 GET /api/v2/elitea_core/user_budgets/administration/{projectID} | no_contract_operation | The per-person budgets of a project
 GET /api/v2/secrets/secret/administration/{name} | secrets | Reads one secret, including its plaintext value; no tool reads a secret value, ever
 GET /api/v2/secrets/secrets/administration | secrets | Lists the secret names of the platform; the names are the index of what the platform holds, and secrets are handled through the secret slot page only
+GET /api/v2/security_signals/{signal_id} | read_pending | The signal detail at the address the mobile app uses; it is the same read as GET /api/v2/admin/security_signals/{signal_id}, which the signal tool reaches, so a second tool for the same answer would add nothing
 GET /api/v2/tracing/status/administration | read_pending | Reads the tracing ingest status and its configuration; a platform-area read with no view yet
 POST /api/v2/admin/access/legacy_permissions/{role}/replace | role_matrix | Replaces the legacy permissions of one custom role with narrow ones: an edit of a role, critical, console_only and refused under elevation
 POST /api/v2/admin/agent_identities | write_console | Proposes an agent identity binding, which names what an agent may act as; bindings have no plan tool in the first set
