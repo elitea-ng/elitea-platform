@@ -106,7 +106,7 @@ func TestAPlanOutlivesTheEndOfThePanelAndIsAppliedJustAfter(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)
 			p, grant := h.assistantPerson(adminaccess.RoleLLMManager)
-			plan := h.make(p, "a")
+			plan := h.show(p.Person, h.make(p, "a").ID)
 			before := h.grantHash(p, grant)
 			end(h, grant)
 			if after := h.grantHash(p, grant); after != before {
@@ -149,7 +149,7 @@ func TestAnEventAfterThePanelEndedStalesThePlan(t *testing.T) {
 			t.Run(ended+", then "+event, func(t *testing.T) {
 				h := newHarness(t)
 				p, grant := h.assistantPerson(adminaccess.RoleLLMManager)
-				plan := h.make(p, "a")
+				plan := h.show(p.Person, h.make(p, "a").ID)
 				end(h, grant)
 				want.do(h, p, grant)
 				shown := h.show(p.Person, plan.ID)
