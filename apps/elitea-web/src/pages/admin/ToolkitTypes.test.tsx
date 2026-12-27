@@ -214,7 +214,7 @@ describe('AdminToolkitTypes decisions', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminToolkitTypes />);
 
-    await user.click((await screen.findAllByRole('button', { name: 'Decide' }))[0]!);
+    await user.click((await screen.findAllByRole('button', { name: /^Decide:/ }))[0]!);
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('radio', { name: /Disabled/ }));
 
@@ -234,7 +234,7 @@ describe('AdminToolkitTypes decisions', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminToolkitTypes />);
 
-    await user.click((await screen.findAllByRole('button', { name: 'Decide' }))[0]!);
+    await user.click((await screen.findAllByRole('button', { name: /^Decide:/ }))[0]!);
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('radio', { name: /Disabled/ }));
 
@@ -261,7 +261,7 @@ describe('AdminToolkitTypes decisions', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminToolkitTypes />);
 
-    await user.click((await screen.findAllByRole('button', { name: 'Decide' }))[0]!);
+    await user.click((await screen.findAllByRole('button', { name: /^Decide:/ }))[0]!);
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('radio', { name: /Default/ }));
     await user.click(within(dialog).getByRole('button', { name: 'Save decision' }));
@@ -282,7 +282,7 @@ describe('AdminToolkitTypes decisions', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminToolkitTypes />);
 
-    await user.click((await screen.findAllByRole('button', { name: 'Decide' }))[0]!);
+    await user.click((await screen.findAllByRole('button', { name: /^Decide:/ }))[0]!);
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('radio', { name: /Disabled/ }));
     await user.type(within(dialog).getByLabelText(/Reason/), 'reviewed');
@@ -303,8 +303,8 @@ describe('AdminToolkitTypes project exceptions', () => {
     renderAdminRoute(<AdminToolkitTypes />);
 
     expect(await screen.findByText('GitHub')).toBeInTheDocument();
-    expect(await screen.findAllByRole('button', { name: 'Decide' })).toHaveLength(2);
-    expect(await screen.findAllByRole('button', { name: 'Projects' })).toHaveLength(1);
+    expect(await screen.findAllByRole('button', { name: /^Decide:/ })).toHaveLength(2);
+    expect(await screen.findAllByRole('button', { name: /^Projects:/ })).toHaveLength(1);
   });
 
   it('lists the recorded exceptions, adds one, and revokes one', async () => {
@@ -313,7 +313,7 @@ describe('AdminToolkitTypes project exceptions', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminToolkitTypes />);
 
-    await user.click(await screen.findByRole('button', { name: 'Projects' }));
+    await user.click(await screen.findByRole('button', { name: /^Projects:/ }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByTestId('admin-toolkit-types-grants')).toHaveTextContent(
       'contract 4471',
@@ -351,7 +351,7 @@ describe('AdminToolkitTypes project exceptions', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminToolkitTypes />);
 
-    await user.click(await screen.findByRole('button', { name: 'Projects' }));
+    await user.click(await screen.findByRole('button', { name: /^Projects:/ }));
     const dialog = await screen.findByRole('dialog');
     const add = within(dialog).getByRole('button', { name: 'Add exception' });
     expect(add).toBeDisabled();
@@ -436,7 +436,7 @@ describe('view only', () => {
     renderAdminRoute(<AdminToolkitTypes />);
     await screen.findByText('GitHub');
     await findViewOnlyNotice();
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Decide' })[0]).toBeDisabled());
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Decide:/ })[0]).toBeDisabled());
     expect(screen.getByRole('button', { name: 'Apply to listed' })).toBeDisabled();
     expect(enabledWriteControls()).toEqual([]);
   });

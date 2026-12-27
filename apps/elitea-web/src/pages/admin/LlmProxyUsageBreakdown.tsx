@@ -9,7 +9,7 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
-import { GridTable, GridTableBody, GridTableHeader, GridTableRow, type GridTableColumn } from '@/shared/ui/grid-table';
+import { DataTable, type GridTableColumn } from '@/shared/ui/grid-table';
 
 import { AdminPager } from './AdminPager';
 import { LLM_USAGE_PAGE_SIZE, type LlmUsageSlice } from './api/adminLlmUsageApi';
@@ -34,35 +34,32 @@ export function countLabel(value: number): string {
   return value.toLocaleString('en-US');
 }
 
-/**
- * The tracks of `breakdownColumns`, shared by the header and the rows. The
- * figures have a least width, because a cell cuts what does not fit and a cut
- * amount reads as another amount.
- */
-const GRID_TEMPLATE = 'minmax(8rem, 2fr) minmax(5rem, 1.2fr) minmax(6rem, 1fr) minmax(8rem, 1.2fr) minmax(7rem, 1fr)';
-/** The least widths above, added up: narrower than this, the table scrolls sideways. */
+/** The least width a breakdown asks for in the usage page's row of tables. */
 const TABLE_MIN_WIDTH = '34rem';
 
 /**
  * A metered tool row has no tokens: it is labelled as the tool and shows the
  * units it was billed in.
  */
-function breakdownColumns(title: string, detailHeading: string): readonly GridTableColumn<LlmUsageSlice>[] {
+function breakdownColumns(title: string, detailHeading: string): GridTableColumn<LlmUsageSlice>[] {
   return [
     {
       field: 'label',
       label: title,
+      width: 'minmax(8rem, 2fr)',
       render: (row) => (row.operation === 'tool' ? meteredRowLabel(row.label, row.detail) : row.label),
     },
-    { field: 'detail', label: detailHeading },
+    { field: 'detail', label: detailHeading, width: 'minmax(5rem, 1.2fr)', hideBelow: 520 },
     {
       field: 'requests',
+      width: 'minmax(6rem, 1fr)',
       label: t('pages.admin.llmProxy.usage.requests', 'Requests'),
       align: 'right',
       render: (row) => <Figure>{countLabel(row.requests)}</Figure>,
     },
     {
       field: 'tokens',
+      width: 'minmax(8rem, 1.2fr)',
       label: t('pages.admin.llmProxy.usage.tokens', 'Tokens'),
       align: 'right',
       render: (row) => (
@@ -73,6 +70,7 @@ function breakdownColumns(title: string, detailHeading: string): readonly GridTa
     },
     {
       field: 'spend',
+      width: 'minmax(7rem, 1fr)',
       label: t('pages.admin.llmProxy.usage.spend', 'Spend'),
       align: 'right',
       render: (row) => <Figure>{costLabel(row.cost_usd)}</Figure>,
@@ -118,10 +116,16 @@ export function UsageBreakdown({
   useClampOffset(error === undefined, { offset, pageSize: LLM_USAGE_PAGE_SIZE, shown: rows.length, total }, onOffset);
   const columns = breakdownColumns(title, detailHeading);
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', flex: `1 1 ${rows.length > 0 ? TABLE_MIN_WIDTH : '22rem'}`, minWidth: 0 }}>
-      <Typography variant="headingSmall">
-        {title}
-      </Typography>
+    <Box
+      sx={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '0.5rem',
+        flex: `1 1 ${rows.length > 0 ? TABLE_MIN_WIDTH : '22rem'}`,
+        minWidth: 0,
+      }}
+    >
+      <Typography variant="headingSmall">{title}</Typography>
 
       {/* Stated where the table would be. A breakdown that FAILED and one with
           no spend in it look identical otherwise, and the second is the
@@ -139,18 +143,7 @@ export function UsageBreakdown({
       ) : null}
 
       {rows.length > 0 ? (
-        <Box sx={{ overflowX: 'auto' }}>
-          <Box sx={{ minWidth: TABLE_MIN_WIDTH }}>
-            <GridTable data-testid={testId}>
-              <GridTableHeader columns={columns} gridTemplateColumns={GRID_TEMPLATE} />
-              <GridTableBody>
-                {rows.map((row) => (
-                  <GridTableRow key={row.key} row={row} columns={columns} gridTemplateColumns={GRID_TEMPLATE} />
-                ))}
-              </GridTableBody>
-            </GridTable>
-          </Box>
-        </Box>
+        <DataTable label={title} columns={columns} rows={rows} getRowKey={(row) => row.key} data-testid={testId} />
       ) : null}
 
       <AdminPager

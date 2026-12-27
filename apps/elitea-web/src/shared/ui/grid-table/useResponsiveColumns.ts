@@ -13,11 +13,14 @@ export function responsiveColumns<Row>(
   columns: readonly GridTableColumn<Row>[],
   containerWidth: number,
   showCheckbox: boolean,
-): { visibleColumns: GridTableColumn<Row>[]; gridTemplateColumns: string } {
-  const visibleColumns = columns.filter((column) => column.hideBelow === undefined || containerWidth >= column.hideBelow);
+): { visibleColumns: GridTableColumn<Row>[]; detailColumns: GridTableColumn<Row>[]; gridTemplateColumns: string } {
+  const kept = columns.filter((column) => column.dropBelow === undefined || containerWidth >= column.dropBelow);
+  const visibleColumns = kept.filter((column) => column.hideBelow === undefined || containerWidth >= column.hideBelow);
+  const detailColumns = kept.filter((column) => !visibleColumns.includes(column));
   const tracks = visibleColumns.map((column) => column.width ?? '1fr');
   return {
     visibleColumns,
+    detailColumns,
     gridTemplateColumns: (showCheckbox ? [CHECKBOX_TRACK, ...tracks] : tracks).join(' '),
   };
 }
@@ -40,5 +43,8 @@ export function useResponsiveColumns<Row>({
   containerWidth = Number.POSITIVE_INFINITY,
   showCheckbox = false,
 }: UseResponsiveColumnsOptions<Row>) {
-  return useMemo(() => responsiveColumns(columns, containerWidth, showCheckbox), [columns, containerWidth, showCheckbox]);
+  return useMemo(
+    () => responsiveColumns(columns, containerWidth, showCheckbox),
+    [columns, containerWidth, showCheckbox],
+  );
 }

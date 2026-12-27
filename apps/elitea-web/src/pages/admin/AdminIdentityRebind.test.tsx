@@ -63,7 +63,7 @@ describe('Authentication › re-bind accounts (#2624)', () => {
     serve();
     const user = userEvent.setup();
     renderAdminRoute(<AdminIdentityProvidersEditor />);
-    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    await user.click(await screen.findByRole('button', { name: /^Edit:/ }));
     await user.click(screen.getByTestId('identity-provider-save'));
     await confirmDangerousAction(user, 'corporate');
 

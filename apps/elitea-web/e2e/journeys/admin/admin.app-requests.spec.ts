@@ -224,7 +224,7 @@ async function openAppRequests(page: Page): Promise<void> {
     response?.status(),
     'the admin SPA must serve the app-requests route, not 404',
   ).toBeLessThan(400);
-  await expect(page.getByRole('grid')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('table')).toBeVisible({ timeout: 20_000 });
 }
 
 /** The POST the application catalogue's "Request Access" button makes. */
@@ -330,7 +330,7 @@ adminTest('J34: the queue is the moderation table, read from the database', asyn
 
   // The read is gated on `admin.moderation`; the admin persona holds it via the
   // seed, so this banner appearing would mean the gate and the seed drifted.
-  await expect(page.getByTestId('admin-app-requests-unavailable')).toHaveCount(0);
+  await expect(page.getByTestId('admin-app-requests-table-error')).toHaveCount(0);
 
   const row = page.getByRole('row').filter({ hasText: entity });
   await expect(row).toHaveCount(1, { timeout: 20_000 });
@@ -381,7 +381,7 @@ adminTest('J34b: a request filed through the PRODUCT endpoint reaches the queue'
 
   // Leave the queue as it was found: decided, so the Pending tab does not grow
   // by one row per run.
-  await row.getByRole('button', { name: 'Approve request: E2E Filed Probe' }).click();
+  await row.getByRole('button', { name: /^Approve request: E2E Filed Probe/ }).click();
   await expect(page.getByTestId('admin-app-requests-saved')).toBeVisible();
 });
 

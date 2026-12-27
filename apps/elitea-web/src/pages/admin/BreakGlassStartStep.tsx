@@ -108,7 +108,8 @@ export function BreakGlassStartStep({ request, navigator = browserNavigator }: B
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mount, for the request on screen
   }, []);
 
-  const refusal = start.isError && recentSignInRequest(start.error) === null ? elevationFailureReason(start.error) : undefined;
+  const refusal =
+    start.isError && recentSignInRequest(start.error) === null ? elevationFailureReason(start.error) : undefined;
   return (
     <Stack spacing={1.5} data-testid="break-glass-start-step">
       <Typography variant="bodyMedium">
@@ -141,7 +142,8 @@ export function BreakGlassStartStep({ request, navigator = browserNavigator }: B
           color="alarm"
           disabled={control.disabled || start.isPending || start.isSuccess}
           data-testid="break-glass-start"
-          onClick={() => run(false)}>
+          onClick={() => run(false)}
+        >
           {t('pages.admin.breakGlass.start.button', 'Start elevation')}
         </Button>
       </Box>

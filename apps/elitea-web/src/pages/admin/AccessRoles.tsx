@@ -12,16 +12,12 @@ import type { ReactNode } from 'react';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import { useGetAccessRoleDefinitions } from '@/shared/api/generated/admin/admin';
 import type { AccessRoleDefinition } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { DataTable, formatNumber, type GridTableColumn } from '@/shared/ui/grid-table';
 
 import { consoleItemLabel, refusalLabel, roleStatusLabel } from './accessCopy';
 import { AccessReadState } from './accessRead';
@@ -88,54 +84,84 @@ function RoleKind({ role }: { readonly role: AccessRoleDefinition }): ReactNode 
   );
 }
 
-function RoleRow({ role }: { readonly role: AccessRoleDefinition }): ReactNode {
-  return (
-    <TableRow data-testid={`admin-access-role-${role.name}`}>
-      <TableCell>
-        {/* Block elements: these variants render as inline spans in this theme. */}
-        <Typography variant="bodyMedium" component="div">
-          {definitionLabel(role)}
-        </Typography>
-        {role.held_by_caller ? (
-          <Typography variant="bodySmall" component="div" color="role.text" data-testid="admin-access-yours">
-            {t('pages.admin.access.yours', 'You hold this role')}
+function roleColumns(): GridTableColumn<AccessRoleDefinition>[] {
+  return [
+    {
+      field: 'role',
+      label: t('pages.admin.access.table.role', 'Role'),
+      width: 'minmax(10rem, 1fr)',
+      render: (role) => (
+        <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+          {/* Block elements: these variants render as inline spans in this theme. */}
+          <Typography variant="bodyMedium" component="div">
+            {definitionLabel(role)}
           </Typography>
-        ) : null}
-      </TableCell>
-      <TableCell data-testid={`admin-access-status-${role.name}`} data-status={role.status}>
-        <RoleKind role={role} />
-      </TableCell>
-      <TableCell>{role.permission_count}</TableCell>
-      <TableCell>
-        <RoleOpens role={role} />
-      </TableCell>
-      <TableCell data-testid={`admin-access-assignable-${role.name}`} data-assignable={role.assignable_by_caller}>
-        {role.assignable_by_caller
-          ? t('pages.admin.access.assignable', 'You can assign it')
-          : refusalLabel(role.refusal_code)}
-      </TableCell>
-    </TableRow>
-  );
+          {role.held_by_caller ? (
+            <Typography
+              variant="bodySmall"
+              component="div"
+              sx={{ color: 'role.textMuted' }}
+              data-testid="admin-access-yours"
+            >
+              {t('pages.admin.access.yours', 'You hold this role')}
+            </Typography>
+          ) : null}
+        </Box>
+      ),
+    },
+    {
+      field: 'status',
+      label: t('pages.admin.access.table.status', 'Kind'),
+      width: 'minmax(8rem, 0.8fr)',
+      render: (role) => (
+        <Box data-testid={`admin-access-status-${role.name}`} data-status={role.status}>
+          <RoleKind role={role} />
+        </Box>
+      ),
+    },
+    {
+      field: 'permissions',
+      label: t('pages.admin.access.table.permissions', 'Permissions'),
+      width: '8rem',
+      align: 'right',
+      hideBelow: 700,
+      render: (role) => formatNumber(role.permission_count),
+    },
+    {
+      field: 'opens',
+      label: t('pages.admin.access.table.opens', 'What it opens'),
+      width: 'minmax(14rem, 2.5fr)',
+      hideBelow: 900,
+      render: (role) => <RoleOpens role={role} />,
+    },
+    {
+      field: 'assign',
+      label: t('pages.admin.access.table.assign', 'Assignment'),
+      width: 'minmax(9rem, 1fr)',
+      hideBelow: 760,
+      render: (role) => (
+        <span data-testid={`admin-access-assignable-${role.name}`} data-assignable={role.assignable_by_caller}>
+          {role.assignable_by_caller
+            ? t('pages.admin.access.assignable', 'You can assign it')
+            : refusalLabel(role.refusal_code)}
+        </span>
+      ),
+    },
+  ];
 }
+
+const roleKey = (role: AccessRoleDefinition): string => role.name;
 
 function RolesTable({ roles }: { readonly roles: readonly AccessRoleDefinition[] }): ReactNode {
   return (
-    <Table size="small" aria-label={t('pages.admin.access.table.label', 'Administration roles')}>
-      <TableHead>
-        <TableRow>
-          <TableCell>{t('pages.admin.access.table.role', 'Role')}</TableCell>
-          <TableCell>{t('pages.admin.access.table.status', 'Kind')}</TableCell>
-          <TableCell>{t('pages.admin.access.table.permissions', 'Permissions')}</TableCell>
-          <TableCell>{t('pages.admin.access.table.opens', 'What it opens')}</TableCell>
-          <TableCell>{t('pages.admin.access.table.assign', 'Assignment')}</TableCell>
-        </TableRow>
-      </TableHead>
-      <TableBody>
-        {roles.map((role) => (
-          <RoleRow key={role.name} role={role} />
-        ))}
-      </TableBody>
-    </Table>
+    <DataTable
+      label={t('pages.admin.access.table.label', 'Administration roles')}
+      columns={roleColumns()}
+      rows={roles}
+      getRowKey={roleKey}
+      getRowTestId={(role) => `admin-access-role-${role.name}`}
+      data-testid="admin-access-roles-table"
+    />
   );
 }
 

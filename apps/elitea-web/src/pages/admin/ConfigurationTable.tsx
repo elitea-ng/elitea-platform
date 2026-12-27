@@ -11,13 +11,11 @@ import TextField from '@mui/material/TextField';
 import MenuItem from '@mui/material/MenuItem';
 import Typography from '@mui/material/Typography';
 
+import type { GridTableColumn } from '@/shared/ui/grid-table';
+
+import { AdminTable } from './AdminTable';
 import { choiceLabel } from './ConfigurationChoiceFields';
 import type { AdminConfigField } from './api/adminConfigurationApi';
-
-const tableSx = { borderCollapse: 'collapse', maxWidth: '45rem', width: '100%' } as const;
-const cellSx = { padding: '0.375rem 0.5rem', borderBottom: '1px solid', borderColor: 'role.border' } as const;
-const headSx = { ...cellSx, textAlign: 'left', fontWeight: 600 } as const;
-const rowHeadSx = { ...headSx, fontWeight: 400 } as const;
 
 interface TableProps {
   readonly fields: readonly AdminConfigField[];
@@ -73,57 +71,65 @@ function Cell({ field, value, disabled, onChange, label, describedBy }: Omit<Tab
   );
 }
 
+interface Rule {
+  readonly name: string;
+  readonly help: string | undefined;
+  readonly id: string;
+}
+
 export function ConfigurationTable({ fields, values, disabled, onChange }: TableProps) {
   const cells = fields.flatMap((field) => (field.table === undefined ? [] : [{ field, ...field.table }]));
-  const rows = distinct(cells.map((cell) => cell.row));
-  const columns = distinct(cells.map((cell) => cell.column));
   const idBase = useId();
-  const helpOf = (row: string): string | undefined => cells.find((cell) => cell.row === row)?.help;
+  const rules: readonly Rule[] = distinct(cells.map((cell) => cell.row)).map((name, index) => ({
+    name,
+    help: cells.find((cell) => cell.row === name)?.help,
+    id: `${idBase}-row${index}`,
+  }));
+  const columns: GridTableColumn<Rule>[] = [
+    {
+      field: 'rule',
+      label: '',
+      width: 'minmax(12rem, 2fr)',
+      render: (rule) => (
+        <Box>
+          <Typography variant="bodyMedium" component="div">
+            {rule.name}
+          </Typography>
+          {rule.help === undefined ? null : (
+            <Typography id={rule.id} variant="bodySmall" color="text.secondary" component="div">
+              {rule.help}
+            </Typography>
+          )}
+        </Box>
+      ),
+    },
+    ...distinct(cells.map((cell) => cell.column)).map(
+      (column): GridTableColumn<Rule> => ({
+        field: column,
+        label: column,
+        width: 'minmax(7rem, 1fr)',
+        render: (rule) => {
+          const cell = cells.find((entry) => entry.row === rule.name && entry.column === column);
+          return cell === undefined ? null : (
+            <Cell
+              field={cell.field}
+              value={values[cell.field.key]}
+              disabled={disabled}
+              onChange={onChange}
+              label={`${rule.name} — ${column}`}
+              describedBy={rule.help === undefined ? undefined : rule.id}
+            />
+          );
+        },
+      }),
+    ),
+  ];
   return (
-    <>
-      <Box component="table" aria-label={cells[0]?.name ?? ''} sx={tableSx}>
-        <thead>
-          <tr>
-            <Box component="td" sx={cellSx} />
-            {columns.map((column) => (
-              <Box component="th" scope="col" key={column} sx={headSx}>
-                {column}
-              </Box>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, rowIndex) => (
-            <tr key={row}>
-              <Box component="th" scope="row" sx={rowHeadSx}>
-                {row}
-                {helpOf(row) === undefined ? null : (
-                  <Typography id={`${idBase}-row${rowIndex}`} variant="bodySmall" color="text.secondary" component="div">
-                    {helpOf(row)}
-                  </Typography>
-                )}
-              </Box>
-              {columns.map((column) => {
-                const cell = cells.find((entry) => entry.row === row && entry.column === column);
-                return (
-                  <Box component="td" key={column} sx={cellSx}>
-                    {cell === undefined ? null : (
-                      <Cell
-                        field={cell.field}
-                        value={values[cell.field.key]}
-                        disabled={disabled}
-                        onChange={onChange}
-                        label={`${row} — ${column}`}
-                        describedBy={helpOf(row) === undefined ? undefined : `${idBase}-row${rowIndex}`}
-                      />
-                    )}
-                  </Box>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </Box>
-    </>
+    <AdminTable
+      columns={columns}
+      rows={rules}
+      getRowKey={(rule) => rule.id}
+      label={cells[0]?.name ?? ''}
+    />
   );
 }

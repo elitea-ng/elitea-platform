@@ -5,12 +5,11 @@
 import type { ReactNode } from 'react';
 
 import Alert from '@mui/material/Alert';
-import Box from '@mui/material/Box';
 import LinearProgress from '@mui/material/LinearProgress';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
-import { GridTable, GridTableBody, GridTableHeader, GridTableRow, type GridTableColumn } from '@/shared/ui/grid-table';
+import { DataTable, type GridTableColumn } from '@/shared/ui/grid-table';
 import { StatusChip } from '@/shared/ui/status-chip';
 import { ShortIds } from '@/shared/ui/IdText';
 
@@ -49,28 +48,16 @@ function Table<Row extends { readonly id: string }>({
   readonly columns: readonly GridTableColumn<Row>[];
   readonly empty: string;
 }): ReactNode {
-  const template = columns.map((column) => column.width ?? '1fr').join(' ');
   return (
-    <Box component="section" tabIndex={0} aria-label={label} sx={{ overflowX: 'auto' }}>
-      <GridTable
-        isEmpty={rows.length === 0}
-        emptyMessage={empty}
-        data-testid={rows.length === 0 ? `${stem}-empty` : `${stem}-table`}
-      >
-        <GridTableHeader columns={columns} gridTemplateColumns={template} />
-        <GridTableBody>
-          {rows.map((row) => (
-            <GridTableRow
-              key={row.id}
-              row={row}
-              columns={columns}
-              gridTemplateColumns={template}
-              data-testid={`${stem}-row-${row.id}`}
-            />
-          ))}
-        </GridTableBody>
-      </GridTable>
-    </Box>
+    <DataTable
+      label={label}
+      columns={columns}
+      rows={rows}
+      getRowKey={(row) => row.id}
+      getRowTestId={(row) => `${stem}-row-${row.id}`}
+      emptyMessage={empty}
+      data-testid={rows.length === 0 ? `${stem}-empty` : `${stem}-table`}
+    />
   );
 }
 
@@ -139,16 +126,20 @@ const DENY_COLUMNS: readonly GridTableColumn<WouldDenyRow>[] = [
     width: 'minmax(12rem, 1fr)',
     render: (row) => (
       <ShortIds
-        text={t('pages.admin.credentialGovernance.wouldDeny.where', 'Version {{version}}, project {{project}}{{toolkit}}', {
-          version: row.version,
-          project: row.project,
-          toolkit:
-            row.toolkit === undefined
-              ? ''
-              : t('pages.admin.credentialGovernance.wouldDeny.toolkit', ', toolkit {{toolkit}}', {
-                  toolkit: row.toolkit,
-                }),
-        })}
+        text={t(
+          'pages.admin.credentialGovernance.wouldDeny.where',
+          'Version {{version}}, project {{project}}{{toolkit}}',
+          {
+            version: row.version,
+            project: row.project,
+            toolkit:
+              row.toolkit === undefined
+                ? ''
+                : t('pages.admin.credentialGovernance.wouldDeny.toolkit', ', toolkit {{toolkit}}', {
+                    toolkit: row.toolkit,
+                  }),
+          },
+        )}
       />
     ),
   },
@@ -168,6 +159,7 @@ const DENY_COLUMNS: readonly GridTableColumn<WouldDenyRow>[] = [
     field: 'count',
     label: t('pages.admin.credentialGovernance.wouldDeny.count', 'Times'),
     width: '6rem',
+    align: 'right',
     render: (row) => String(row.occurrences),
   },
 ];

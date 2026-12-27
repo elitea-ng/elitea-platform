@@ -28,15 +28,11 @@ import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { useScrollAccess } from '@/shared/ui/lib/useScrollAccess';
+import { plainTableSx } from '@/shared/ui/grid-table';
 
 import { useAuditSpans, type AuditTraceRow } from './api/adminAuditApi';
-import {
-  AuditUserCell,
-  EventTypeIcon,
-  SortableHeaderCell,
-  StatusCodeCell,
-  TextCell,
-} from './AuditTableParts';
+import { AuditUserCell, EventTypeIcon, SortableHeaderCell, StatusCodeCell, TextCell } from './AuditTableParts';
 import { formatAction, formatDuration, formatTimestamp } from './auditFormat';
 
 /**
@@ -76,6 +72,7 @@ export const AuditTraceTable = memo(function AuditTraceTable({
   onSort,
   onTraceSelect,
 }: AuditTraceTableProps) {
+  const scroll = useScrollAccess(t('pages.admin.audit.table.traces', 'Audit traces'), true);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
 
   if (rows.length === 0) {
@@ -99,8 +96,8 @@ export const AuditTraceTable = memo(function AuditTraceTable({
   const sortProps = { sortField, sortDirection, onSort };
 
   return (
-    <TableContainer>
-      <Table size="small" aria-label={t('pages.admin.audit.table.traces', 'Audit traces')}>
+    <TableContainer ref={scroll.ref} {...scroll.props}>
+      <Table sx={plainTableSx} size="small" aria-label={t('pages.admin.audit.table.traces', 'Audit traces')}>
         <TableHead>
           <TableRow>
             {/*
@@ -114,18 +111,10 @@ export const AuditTraceTable = memo(function AuditTraceTable({
                 {t('pages.admin.audit.column.expand', 'Expand')}
               </Box>
             </TableCell>
-            <SortableHeaderCell
-              field="start_time"
-              label={t('pages.admin.audit.column.time', 'Time')}
-              {...sortProps}
-            />
+            <SortableHeaderCell field="start_time" label={t('pages.admin.audit.column.time', 'Time')} {...sortProps} />
             <TableCell>{t('pages.admin.audit.column.type', 'Type')}</TableCell>
             <TableCell>{t('pages.admin.audit.column.action', 'Action')}</TableCell>
-            <SortableHeaderCell
-              field="user_email"
-              label={t('pages.admin.audit.column.user', 'User')}
-              {...sortProps}
-            />
+            <SortableHeaderCell field="user_email" label={t('pages.admin.audit.column.user', 'User')} {...sortProps} />
             <SortableHeaderCell
               field="duration_ms"
               label={t('pages.admin.audit.column.duration', 'Duration')}

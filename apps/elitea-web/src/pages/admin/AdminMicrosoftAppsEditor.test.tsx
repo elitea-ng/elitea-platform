@@ -271,7 +271,7 @@ describe('AdminMicrosoftAppsEditor', { timeout: testTimeout(20_000) }, () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminMicrosoftAppsEditor />);
 
-    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    await user.click(await screen.findByRole('button', { name: /^Edit:/ }));
     const secretInput = await screen.findByTestId('microsoft-app-secret');
     expect(secretInput).toHaveValue('');
     expect(screen.getByText(/cannot be shown/)).toBeVisible();
@@ -292,7 +292,7 @@ describe('AdminMicrosoftAppsEditor', { timeout: testTimeout(20_000) }, () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminMicrosoftAppsEditor />);
 
-    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    await user.click(await screen.findByRole('button', { name: /^Edit:/ }));
     await user.click(await screen.findByRole('checkbox', { name: /Remove the stored secret/ }));
     expect(screen.getByTestId('microsoft-app-secret')).toBeDisabled();
     await user.click(screen.getByTestId('microsoft-app-save'));
@@ -346,7 +346,7 @@ describe('AdminMicrosoftAppsEditor', { timeout: testTimeout(20_000) }, () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminMicrosoftAppsEditor />);
 
-    await user.click(await screen.findByRole('button', { name: 'Test' }));
+    await user.click(await screen.findByRole('button', { name: /^Test:/ }));
 
     const panel = await screen.findByTestId('microsoft-app-test-result');
     expect(within(panel).getByTestId('microsoft-app-check-authority')).toHaveTextContent('could not reach login.microsoftonline.com');

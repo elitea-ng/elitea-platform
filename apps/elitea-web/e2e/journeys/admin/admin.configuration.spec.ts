@@ -449,7 +449,7 @@ adminTest('J34l: platform providers are authored from the admin panel', async ({
   await expect(
     page.getByTestId('llm-providers-table').or(page.getByTestId('llm-providers-empty')),
   ).toBeVisible();
-  await expect(page.getByTestId('llm-providers-load-error')).toHaveCount(0);
+  await expect(page.getByTestId('llm-providers-table-error')).toHaveCount(0);
   await expect(page.getByTestId('llm-providers-add')).toBeVisible();
 
   // NO CREDENTIAL IS PUBLISHED HERE. These journeys share one deployment in
@@ -478,7 +478,7 @@ adminTest('J34l: platform providers are authored from the admin panel', async ({
   await expect(
     page.getByTestId('platform-models-table').or(page.getByTestId('platform-models-empty')),
   ).toBeVisible();
-  await expect(page.getByTestId('platform-models-load-error')).toHaveCount(0);
+  await expect(page.getByTestId('platform-models-table-error')).toHaveCount(0);
   await expect(page.getByTestId('platform-models-add')).toBeVisible();
 
   await checkA11y(page);
@@ -574,7 +574,7 @@ adminTest('J34m: the LLM Proxy request log is authorised and answers', async ({ 
   // request was still in flight.
   await expect(page.getByTestId('llm-logs-summary')).toBeVisible();
   await expect(page.getByTestId('llm-logs-load-error')).toHaveCount(0);
-  await expect(page.getByTestId('llm-logs-error')).toHaveCount(0);
+  await expect(page.getByTestId('llm-logs-table-error')).toHaveCount(0);
   await expect(page.getByTestId('llm-logs-summary-error')).toHaveCount(0);
 
   // Either rows or the explained empty state — both prove the page resolved.

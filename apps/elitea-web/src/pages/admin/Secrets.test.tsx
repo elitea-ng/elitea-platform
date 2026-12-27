@@ -110,10 +110,10 @@ async function findUserSecretRow(): Promise<HTMLElement> {
   // Wait for the CELL, not just the grid: the grid element exists before the
   // listing resolves, so finding it first would search an empty body.
   await screen.findByText('shared_marker');
-  const grid = screen.getByRole('grid');
+  const grid = screen.getByRole('table');
   const row = within(grid)
     .getAllByRole('row')
-    .find((candidate) => candidate.getAttribute('data-id') === 'shared_marker');
+    .find((candidate) => candidate.getAttribute('data-row-key') === 'shared_marker');
   if (!row) throw new Error('no grid row for shared_marker');
   return row;
 }
@@ -279,7 +279,7 @@ describe('Admin › Secrets', () => {
 
     renderAdminRoute(<AdminSecrets />);
 
-    const banner = await screen.findByTestId('admin-secrets-unavailable');
+    const banner = await screen.findByTestId('admin-secrets-table-error');
     expect(banner).toHaveTextContent('global vault is unreadable');
     expect(banner).not.toHaveTextContent('Failed to load the global secrets.');
   });

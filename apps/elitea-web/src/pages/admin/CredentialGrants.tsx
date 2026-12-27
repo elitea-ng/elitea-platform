@@ -27,6 +27,7 @@ import {
   GovernanceRowActions,
   GovernanceStateChip,
 } from './AgentGovernanceParts';
+import { ItemTabsHere } from './AdminItemTabs';
 import { AdminViewOnlyNotice, AdminWritable, AdminWriteControl } from './AdminWritable';
 import { capabilityLabel, identityName, obligationLabel, referenceName } from './agentGovernanceCopy';
 import { GOVERNANCE_STATES, governanceTime } from './agentGovernanceModel';
@@ -60,13 +61,17 @@ function grantScope(row: CredentialUseGrant): readonly string[] {
   return [
     row.operation_scopes.join(', '),
     row.capabilities.map(capabilityLabel).join(', '),
-    row.resource_scopes.length === 0 ? t('pages.admin.credentialGrants.allResources', 'Every resource of the target') : row.resource_scopes.join(', '),
+    row.resource_scopes.length === 0
+      ? t('pages.admin.credentialGrants.allResources', 'Every resource of the target')
+      : row.resource_scopes.join(', '),
     row.obligations.map(obligationLabel).join(', '),
   ];
 }
 
 function grantEnd(row: CredentialUseGrant): string {
-  return row.expires_at === null ? t('pages.admin.credentialGrants.noExpiry', 'No end date') : governanceTime(row.expires_at);
+  return row.expires_at === null
+    ? t('pages.admin.credentialGrants.noExpiry', 'No end date')
+    : governanceTime(row.expires_at);
 }
 
 function grantDetails(row: CredentialUseGrant): readonly string[] {
@@ -78,7 +83,9 @@ function grantDetails(row: CredentialUseGrant): readonly string[] {
     ...grantScope(row),
     t('pages.admin.agentGovernance.detail.until', 'Valid until: {{time}}', { time: grantEnd(row) }),
     t('pages.admin.agentGovernance.detail.identity', 'Agent identity: {{id}}', { id: row.agent_binding_id }),
-    t('pages.admin.credentialGrants.detail.reference', 'Credential reference: {{id}}', { id: row.credential_reference_id }),
+    t('pages.admin.credentialGrants.detail.reference', 'Credential reference: {{id}}', {
+      id: row.credential_reference_id,
+    }),
   ];
 }
 
@@ -89,7 +96,12 @@ function columns(onAction: (pending: Pending) => void): readonly GridTableColumn
       label: t('pages.admin.credentialGrants.column.identity', 'Agent identity and toolkit'),
       width: 'minmax(14rem, 1.5fr)',
       render: (row) => (
-        <GovernanceLines lines={[t('pages.admin.credentialGrants.toolkit', 'Toolkit {{toolkit}}', { toolkit: row.toolkit_id }), row.agent_binding_id]} />
+        <GovernanceLines
+          lines={[
+            t('pages.admin.credentialGrants.toolkit', 'Toolkit {{toolkit}}', { toolkit: row.toolkit_id }),
+            row.agent_binding_id,
+          ]}
+        />
       ),
     },
     {
@@ -98,7 +110,12 @@ function columns(onAction: (pending: Pending) => void): readonly GridTableColumn
       width: 'minmax(14rem, 1.5fr)',
       render: (row) => <GovernanceLines lines={grantScope(row)} />,
     },
-    { field: 'state', label: t('pages.admin.agentGovernance.column.state', 'State'), width: '11rem', render: (row) => <GovernanceStateChip state={row.state} /> },
+    {
+      field: 'state',
+      label: t('pages.admin.agentGovernance.column.state', 'State'),
+      width: '11rem',
+      render: (row) => <GovernanceStateChip state={row.state} />,
+    },
     {
       field: 'expires',
       label: t('pages.admin.agentGovernance.column.validUntil', 'Valid until'),
@@ -136,17 +153,26 @@ function confirmCopy(action: GrantAction): { readonly title: string; readonly bo
     case 'approve':
       return {
         title: t('pages.admin.credentialGrants.confirm.approve.title', 'Approve this grant?'),
-        body: t('pages.admin.credentialGrants.confirm.approve.body', 'The agent identity can use the credential for the operations the grant names, until the grant ends or you stop it.'),
+        body: t(
+          'pages.admin.credentialGrants.confirm.approve.body',
+          'The agent identity can use the credential for the operations the grant names, until the grant ends or you stop it.',
+        ),
       };
     case 'suspend':
       return {
         title: t('pages.admin.credentialGrants.confirm.suspend.title', 'Suspend this grant?'),
-        body: t('pages.admin.credentialGrants.confirm.suspend.body', 'The agent identity cannot use the credential through this grant from its next use. A new approval starts the grant again.'),
+        body: t(
+          'pages.admin.credentialGrants.confirm.suspend.body',
+          'The agent identity cannot use the credential through this grant from its next use. A new approval starts the grant again.',
+        ),
       };
     case 'revoke':
       return {
         title: t('pages.admin.credentialGrants.confirm.revoke.title', 'Revoke this grant?'),
-        body: t('pages.admin.credentialGrants.confirm.revoke.body', 'This is final. The agent identity cannot use the credential through this grant from its next use. To allow it again, create and approve a new grant.'),
+        body: t(
+          'pages.admin.credentialGrants.confirm.revoke.body',
+          'This is final. The agent identity cannot use the credential through this grant from its next use. To allow it again, create and approve a new grant.',
+        ),
       };
   }
 }
@@ -160,7 +186,13 @@ export function AdminCredentialGrants(): ReactNode {
 }
 
 /** The form with the project's identities and references; both load only while it is open. */
-function GrantForm({ projectId, busy, error, onClose, onCreate }: {
+function GrantForm({
+  projectId,
+  busy,
+  error,
+  onClose,
+  onCreate,
+}: {
   readonly projectId: ProjectId;
   readonly busy: boolean;
   readonly error: Error | null;
@@ -174,7 +206,9 @@ function GrantForm({ projectId, busy, error, onClose, onCreate }: {
       projectId={projectId}
       identityNote={choiceLimitNote(identities.data?.length ?? 0)}
       referenceNote={choiceLimitNote(references.data?.length ?? 0)}
-      identities={(identities.data ?? []).filter((row) => row.state !== 'revoked').map((row) => ({ id: row.id, label: identityName(row) }))}
+      identities={(identities.data ?? [])
+        .filter((row) => row.state !== 'revoked')
+        .map((row) => ({ id: row.id, label: identityName(row) }))}
       references={(references.data ?? [])
         .filter((row) => row.state !== 'retired')
         .map((row) => ({ id: row.id, label: referenceName(row), target: row.target_binding_id }))}
@@ -228,11 +262,15 @@ function CredentialGrantsPage(): ReactNode {
           </AdminWriteControl>
         }
       />
+      <ItemTabsHere />
       <AdminViewOnlyNotice />
       <GovernanceFilters stem={STEM} filter={filter} states={GOVERNANCE_STATES} projectRequired onChange={setFilter} />
       {projectId === undefined ? (
         <Typography variant="bodyMedium" sx={{ color: 'role.textMuted' }} data-testid={`${STEM}-choose-project`}>
-          {t('pages.admin.credentialGrants.chooseProject', 'Grants belong to a project. Enter a project id to see its grants.')}
+          {t(
+            'pages.admin.credentialGrants.chooseProject',
+            'Grants belong to a project. Enter a project id to see its grants.',
+          )}
         </Typography>
       ) : null}
       <GovernanceList

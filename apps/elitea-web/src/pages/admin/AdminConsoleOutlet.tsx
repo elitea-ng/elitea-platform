@@ -43,9 +43,7 @@ import { movedAnchor } from './configurationAnchors';
 import { visibleWorkViews } from './adminWorkViews';
 
 const AdminHome = lazy(() => import('./Home').then((module) => ({ default: module.AdminHome })));
-const AdminConsoleNoAccess = lazy(() =>
-  import('./Home').then((module) => ({ default: module.AdminConsoleNoAccess })),
-);
+const AdminConsoleNoAccess = lazy(() => import('./Home').then((module) => ({ default: module.AdminConsoleNoAccess })));
 
 export interface AdminConsoleOutletProps {
   readonly itemLevel: ConsoleItemLevel;

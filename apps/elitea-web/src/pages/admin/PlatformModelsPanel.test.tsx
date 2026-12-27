@@ -28,13 +28,7 @@ import { PlatformModelsPanel } from './PlatformModelsPanel';
 import { confirmDangerousAction } from './__tests__/dangerousDialog';
 import { renderAdminRoute } from './__tests__/testRouter';
 
-const MODEL_TYPES = [
-  'asr_model',
-  'embedding_model',
-  'image_generation_model',
-  'llm_model',
-  'tts_model',
-];
+const MODEL_TYPES = ['asr_model', 'embedding_model', 'image_generation_model', 'llm_model', 'tts_model'];
 
 const GPT4O = {
   id: '00000011-0000-4000-8001-000000000000',
@@ -167,9 +161,7 @@ describe('PlatformModelsPanel', () => {
     useModels([{ ...GPT4O, credential_name: '', credential_resolves: false, status_ok: false }]);
     renderAdminRoute(<PlatformModelsPanel />);
 
-    expect(await screen.findByTestId('platform-models-table')).toHaveTextContent(
-      'no provider linked',
-    );
+    expect(await screen.findByTestId('platform-models-table')).toHaveTextContent('no provider linked');
     // Named in the alert, by its own model id: the table says WHICH column is
     // wrong, and the alert says the row is not being served.
     const warning = screen.getByTestId('platform-models-unresolved');
@@ -180,7 +172,7 @@ describe('PlatformModelsPanel', () => {
     // no provider chosen, so Save waits for one. A form that pre-selected the
     // first published provider would let one click attribute a model to a
     // credential nobody chose for it.
-    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Edit:/ }));
     expect(await screen.findByTestId('platform-model-save')).toBeDisabled();
   });
 
@@ -197,20 +189,16 @@ describe('PlatformModelsPanel', () => {
 
     // Otherwise an empty provider list reads as "no providers are published",
     // which sends an operator to create a duplicate.
-    expect(await screen.findByTestId('platform-models-credential-error')).toHaveTextContent(
-      'timeout',
-    );
+    expect(await screen.findByTestId('platform-models-credential-error')).toHaveTextContent('timeout');
   });
 
   it('does not claim there are no models when the read failed', async () => {
     server.use(
-      http.get('*/admin/gateway/platform_models', () =>
-        HttpResponse.json({ error: 'access_denied' }, { status: 403 }),
-      ),
+      http.get('*/admin/gateway/platform_models', () => HttpResponse.json({ error: 'access_denied' }, { status: 403 })),
     );
     renderAdminRoute(<PlatformModelsPanel />);
 
-    expect(await screen.findByTestId('platform-models-load-error')).toBeVisible();
+    expect(await screen.findByTestId('platform-models-table-error')).toBeVisible();
     expect(screen.queryByTestId('platform-models-empty')).toBeNull();
   });
 
@@ -328,7 +316,7 @@ describe('PlatformModelsPanel', () => {
     );
     renderAdminRoute(<PlatformModelsPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
     // Addressed by ROLE for the checked state: the test id sits on MUI's own
     // root span, and only the input underneath carries `checked`.
     expect(screen.getByRole('checkbox', { name: /high-tier/ })).toBeChecked();
@@ -376,7 +364,7 @@ describe('PlatformModelsPanel', () => {
     );
     renderAdminRoute(<PlatformModelsPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
     // The stored values are what the form opens on — a form that opened on the
     // registry defaults would write those defaults over the row.
     expect(await screen.findByTestId('platform-model-context-window')).toHaveValue(400000);
@@ -420,7 +408,7 @@ describe('PlatformModelsPanel', () => {
     );
     renderAdminRoute(<PlatformModelsPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
     await userEvent.click(await screen.findByTestId('platform-model-supports-vision'));
     await userEvent.click(screen.getByTestId('platform-model-save'));
 
@@ -502,7 +490,6 @@ describe('PlatformModelsPanel', () => {
   });
 });
 
-
 describe('PlatformModelsPanel — deletion', () => {
   // Withdrawing a model from every project at once is not something a single
   // click on a table row should do, and the providers table beside this one
@@ -520,7 +507,7 @@ describe('PlatformModelsPanel — deletion', () => {
     );
     renderAdminRoute(<PlatformModelsPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Delete:/ }));
 
     const confirm = await screen.findByTestId('admin-dangerous-dialog');
     expect(confirm).toHaveTextContent('every project at once');
@@ -546,7 +533,7 @@ describe('PlatformModelsPanel — deletion', () => {
     );
     renderAdminRoute(<PlatformModelsPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Delete:/ }));
 
     const impact = await screen.findByTestId('platform-models-delete-default-impact');
     expect(impact).toHaveTextContent('platform default');
@@ -563,7 +550,7 @@ describe('PlatformModelsPanel — deletion', () => {
     );
     renderAdminRoute(<PlatformModelsPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Delete:/ }));
 
     const impact = await screen.findByTestId('platform-models-delete-default-impact');
     expect(impact).toHaveTextContent('Could not count');
@@ -573,7 +560,7 @@ describe('PlatformModelsPanel — deletion', () => {
     useModels([GPT4O]);
     renderAdminRoute(<PlatformModelsPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Delete:/ }));
     expect(await screen.findByTestId('admin-dangerous-dialog')).toBeVisible();
     expect(screen.queryByTestId('platform-models-delete-default-impact')).toBeNull();
   });
@@ -589,7 +576,7 @@ describe('PlatformModelsPanel — deletion', () => {
     );
     renderAdminRoute(<PlatformModelsPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Delete:/ }));
     await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
 
     await waitFor(() => {
@@ -598,7 +585,6 @@ describe('PlatformModelsPanel — deletion', () => {
     expect(deletes).toEqual([]);
   });
 });
-
 
 /**
  * The GRANT: which projects a platform model is offered to.
@@ -620,9 +606,7 @@ describe('PlatformModelsPanel — who the model is available to', () => {
     // A NEW model is offered to everyone, which is what publishing one meant
     // before the grant existed. Opening on "no project" would make the ordinary
     // case the one that needs a second decision.
-    expect(await screen.findByRole('combobox', { name: /Available to/ })).toHaveTextContent(
-      'All projects',
-    );
+    expect(await screen.findByRole('combobox', { name: /Available to/ })).toHaveTextContent('All projects');
     await fillNewModel();
     await userEvent.click(screen.getByTestId('platform-model-save'));
 
@@ -694,12 +678,10 @@ describe('PlatformModelsPanel — who the model is available to', () => {
     );
     renderAdminRoute(<PlatformModelsPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
     // The `data` column is replaced whole, so a form that opened on the default
     // would write "every project" over a model somebody had restricted.
-    expect(await screen.findByRole('combobox', { name: /Available to/ })).toHaveTextContent(
-      'Selected projects',
-    );
+    expect(await screen.findByRole('combobox', { name: /Available to/ })).toHaveTextContent('Selected projects');
     await userEvent.click(screen.getByTestId('platform-model-save'));
 
     await waitFor(() => expect(bodies).toHaveLength(1));
@@ -720,7 +702,7 @@ describe('PlatformModelsPanel — who the model is available to', () => {
     );
     renderAdminRoute(<PlatformModelsPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
     await userEvent.click(await screen.findByRole('combobox', { name: /Available to/ }));
     await userEvent.click(await screen.findByRole('option', { name: 'All projects' }));
     await userEvent.click(screen.getByTestId('platform-model-save'));
@@ -737,7 +719,13 @@ describe('PlatformModelsPanel — who the model is available to', () => {
     useModels([
       { ...GPT4O, id: '00000001-0000-4000-8001-000000000000', elitea_title: 'to-all', share_scope: 'all' },
       { ...GPT4O, id: '00000002-0000-4000-8001-000000000000', elitea_title: 'to-none', share_scope: 'none' },
-      { ...GPT4O, id: '00000003-0000-4000-8001-000000000000', elitea_title: 'to-two', share_scope: 'projects', shared_with: ['00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000'] },
+      {
+        ...GPT4O,
+        id: '00000003-0000-4000-8001-000000000000',
+        elitea_title: 'to-two',
+        share_scope: 'projects',
+        shared_with: ['00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000'],
+      },
       // A server that predates the field sends neither. Every such model is
       // offered to every project, so the chip must say so — a blank there reads
       // as "granted to nobody" for the whole deployment.
@@ -747,12 +735,7 @@ describe('PlatformModelsPanel — who the model is available to', () => {
 
     await screen.findByTestId('platform-models-table');
     const chips = screen.getAllByTestId('platform-model-scope');
-    expect(chips.map((chip) => chip.textContent)).toEqual([
-      'All projects',
-      'No project',
-      '2 projects',
-      'All projects',
-    ]);
+    expect(chips.map((chip) => chip.textContent)).toEqual(['All projects', 'No project', '2 projects', 'All projects']);
   });
 });
 

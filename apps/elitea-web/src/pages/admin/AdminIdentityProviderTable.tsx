@@ -5,22 +5,20 @@
  * row's rendering — the mask, the live/not-in-use chip, the actions — is the
  * part most likely to change independently of the page's state machine.
  */
-import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableContainer from '@mui/material/TableContainer';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
+import { useMemo } from 'react';
+
+import LinkOutlinedIcon from '@mui/icons-material/LinkOutlined';
+import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 
+import { monoFontFamily } from '@/shared/brand/typeScale';
 import { t } from '@/shared/i18n';
+import { DataTable, RowActions, type GridTableColumn, type RowAction } from '@/shared/ui/grid-table';
+import { StatusChip } from '@/shared/ui/status-chip';
 
 import { useIdentityTrustLocked } from './AdminIdentityTrustNotice';
-import { useAdminWriteControl } from './adminWriteAccess';
+import { useAdminWriteControl, viewOnlyReason } from './adminWriteAccess';
 import type { AdminIdentityProvider } from './api/adminIdentityProvidersApi';
-import { monoFontFamily } from '@/shared/brand/typeScale';
 
 function protocolLabel(kind: AdminIdentityProvider['kind']): string {
   return kind === 'oidc'
@@ -30,10 +28,10 @@ function protocolLabel(kind: AdminIdentityProvider['kind']): string {
 
 /** The endpoint an operator identifies a provider by, whichever protocol it is. */
 function providerEndpoint(provider: AdminIdentityProvider): string {
-  return provider.kind === 'oidc'
-    ? (provider.oidc?.issuer ?? '')
-    : (provider.saml?.idp_sso_url ?? '');
+  return provider.kind === 'oidc' ? (provider.oidc?.issuer ?? '') : (provider.saml?.idp_sso_url ?? '');
 }
+
+const providerKey = (provider: AdminIdentityProvider): string => provider.key;
 
 /** The provider table. */
 export function ProviderTable({
@@ -51,103 +49,110 @@ export function ProviderTable({
   const viewOnly = useAdminWriteControl().disabled;
   // Removing a provider is a trust action (ADR-0059 R0.4c, R3.6).
   const trustLocked = useIdentityTrustLocked();
+  const columns = useMemo<GridTableColumn<AdminIdentityProvider>[]>(
+    () => [
+      {
+        field: 'name',
+        label: t('pages.admin.identityProviders.column.name', 'Name'),
+        width: 'minmax(9rem, 1.2fr)',
+        render: (provider) => (
+          <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+            <Typography variant="bodyMedium" sx={{ overflowWrap: 'anywhere' }}>
+              {provider.display_name}
+            </Typography>
+            <Typography variant="bodySmall" sx={{ color: 'role.textMuted', overflowWrap: 'anywhere' }}>
+              {provider.key}
+            </Typography>
+          </Box>
+        ),
+      },
+      {
+        field: 'protocol',
+        label: t('pages.admin.identityProviders.column.protocol', 'Protocol'),
+        width: '9rem',
+        hideBelow: 760,
+        render: (provider) => protocolLabel(provider.kind),
+      },
+      {
+        field: 'endpoint',
+        label: t('pages.admin.identityProviders.column.endpoint', 'Endpoint'),
+        width: 'minmax(10rem, 1.6fr)',
+        hideBelow: 640,
+        render: (provider) => providerEndpoint(provider),
+      },
+      {
+        field: 'secret',
+        label: t('pages.admin.identityProviders.column.secret', 'Secret'),
+        width: '9rem',
+        hideBelow: 900,
+        render: (provider) =>
+          // The mask, exactly as the server sent it. There is no reveal
+          // control because there is nothing to reveal.
+          provider.secret !== undefined && provider.secret !== '' ? (
+            <Typography variant="bodySmall" sx={{ fontFamily: monoFontFamily }}>
+              {provider.secret}
+            </Typography>
+          ) : (
+            t('pages.admin.identityProviders.noSecret', 'None')
+          ),
+      },
+      {
+        field: 'status',
+        label: t('pages.admin.identityProviders.column.status', 'Status'),
+        width: '8rem',
+        render: (provider) => (
+          <StatusChip
+            variant="chip"
+            tone={provider.enabled ? 'success' : 'neutral'}
+            label={
+              provider.enabled
+                ? t('pages.admin.identityProviders.enabled', 'Live')
+                : t('pages.admin.identityProviders.disabled', 'Not in use')
+            }
+          />
+        ),
+      },
+      {
+        field: 'actions',
+        label: t('pages.admin.identityProviders.column.actions', 'Actions'),
+        width: '8rem',
+        align: 'right',
+        render: (provider) => {
+          const actions: RowAction[] = [
+            {
+              kind: 'edit',
+              disabled: viewOnly,
+              disabledReason: viewOnlyReason(viewOnly),
+              onClick: () => onEdit(provider),
+            },
+            {
+              kind: 'custom',
+              label: t('pages.admin.identityProviders.rebind.action', 'Re-bind accounts'),
+              icon: <LinkOutlinedIcon fontSize="small" />,
+              disabled: viewOnly || trustLocked,
+              'data-testid': `admin-identity-providers-rebind-${provider.key}`,
+              onClick: () => onRebind(provider),
+            },
+            {
+              kind: 'remove',
+              disabled: viewOnly || trustLocked,
+              disabledReason: viewOnlyReason(viewOnly),
+              onClick: () => onRemove(provider),
+            },
+          ];
+          return <RowActions rowName={provider.display_name} actions={actions} />;
+        },
+      },
+    ],
+    [viewOnly, trustLocked, onEdit, onRebind, onRemove],
+  );
   return (
-    <TableContainer>
-      {/* Named, so the table has an accessible name for a screen reader and a
-          stable handle for the journey and visual specs. */}
-      <Table
-        size="small"
-        aria-label={t('pages.admin.identityProviders.tableLabel', 'Identity providers')}
-        data-testid="admin-identity-providers-table"
-      >
-        <TableHead>
-          <TableRow>
-            <TableCell>{t('pages.admin.identityProviders.column.name', 'Name')}</TableCell>
-            <TableCell>{t('pages.admin.identityProviders.column.protocol', 'Protocol')}</TableCell>
-            <TableCell>{t('pages.admin.identityProviders.column.endpoint', 'Endpoint')}</TableCell>
-            <TableCell>{t('pages.admin.identityProviders.column.secret', 'Secret')}</TableCell>
-            <TableCell>{t('pages.admin.identityProviders.column.status', 'Status')}</TableCell>
-            <TableCell align="right">
-              {t('pages.admin.identityProviders.column.actions', 'Actions')}
-            </TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {providers.map((provider) => (
-            <TableRow key={provider.key} hover>
-              <TableCell>
-                <Typography variant="bodyMedium">{provider.display_name}</Typography>
-                <Typography variant="bodySmall" color="text.secondary">
-                  {provider.key}
-                </Typography>
-              </TableCell>
-              <TableCell>{protocolLabel(provider.kind)}</TableCell>
-              <TableCell sx={{ wordBreak: 'break-all' }}>{providerEndpoint(provider)}</TableCell>
-              <TableCell>
-                {provider.secret !== undefined && provider.secret !== '' ? (
-                  // The mask, exactly as the server sent it. There is no reveal
-                  // control because there is nothing to reveal.
-                  <Typography variant="bodySmall" sx={{ fontFamily: monoFontFamily }}>{provider.secret}</Typography>
-                ) : (
-                  <Typography variant="bodyMedium" color="text.secondary">
-                    {t('pages.admin.identityProviders.noSecret', 'None')}
-                  </Typography>
-                )}
-              </TableCell>
-              <TableCell>
-                <Chip
-                  size="small"
-                  label={
-                    provider.enabled
-                      ? t('pages.admin.identityProviders.enabled', 'Live')
-                      : t('pages.admin.identityProviders.disabled', 'Not in use')
-                  }
-                  color={provider.enabled ? 'success' : 'default'}
-                  variant="outlined"
-                />
-              </TableCell>
-              <TableCell align="right">
-                <Button
-            variant="elitea" color="tertiary"
-                  size="small"
-                  disabled={viewOnly}
-                  onClick={() => {
-                    onEdit(provider);
-                  }}
-                  sx={{ textTransform: 'none' }}
-                >
-                  {t('pages.admin.identityProviders.edit', 'Edit')}
-                </Button>
-                <Button
-                  variant="elitea"
-                  color="tertiary"
-                  size="small"
-                  disabled={viewOnly || trustLocked}
-                  onClick={() => {
-                    onRebind(provider);
-                  }}
-                  sx={{ textTransform: 'none' }}
-                  data-testid={`admin-identity-providers-rebind-${provider.key}`}
-                >
-                  {t('pages.admin.identityProviders.rebind.action', 'Re-bind accounts')}
-                </Button>
-                <Button
-            variant="elitea" color="alarm"
-                  size="small"
-                  disabled={viewOnly || trustLocked}
-                  onClick={() => {
-                    onRemove(provider);
-                  }}
-                  sx={{ textTransform: 'none' }}
-                >
-                  {t('pages.admin.identityProviders.remove', 'Remove')}
-                </Button>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
+    <DataTable
+      label={t('pages.admin.identityProviders.tableLabel', 'Identity providers')}
+      columns={columns}
+      rows={providers}
+      getRowKey={providerKey}
+      data-testid="admin-identity-providers-table"
+    />
   );
 }
-

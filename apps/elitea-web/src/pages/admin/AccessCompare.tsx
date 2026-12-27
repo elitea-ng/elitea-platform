@@ -12,16 +12,12 @@ import FormControl from '@mui/material/FormControl';
 import InputLabel from '@mui/material/InputLabel';
 import MenuItem from '@mui/material/MenuItem';
 import Select from '@mui/material/Select';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import { useCompareAccessRoleDefinitions, useGetAccessRoleDefinitions } from '@/shared/api/generated/admin/admin';
 import type { AccessRoleComparison, AccessRoleDefinition } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { DataTable, type GridTableColumn } from '@/shared/ui/grid-table';
 
 import { consoleItemLabel } from './accessCopy';
 import { AccessReadState } from './accessRead';
@@ -63,7 +59,15 @@ function RolePicker({ side, label, value, roles, onChange }: RolePickerProps): R
   );
 }
 
-function PermissionList({ title, names, testId }: { readonly title: string; readonly names: readonly string[]; readonly testId: string }): ReactNode {
+function PermissionList({
+  title,
+  names,
+  testId,
+}: {
+  readonly title: string;
+  readonly names: readonly string[];
+  readonly testId: string;
+}): ReactNode {
   return (
     <Box data-testid={testId} sx={{ flex: '1 1 14rem', minWidth: 0 }}>
       <Typography variant="labelMedium" component="h3">
@@ -76,29 +80,46 @@ function PermissionList({ title, names, testId }: { readonly title: string; read
   );
 }
 
+type ComparisonItem = AccessRoleComparison['items'][number];
+
+const itemKey = (entry: ComparisonItem): string => entry.id;
+
+function comparisonColumns(nameA: string, nameB: string): GridTableColumn<ComparisonItem>[] {
+  return [
+    {
+      field: 'item',
+      label: t('pages.admin.access.compare.item', 'Console page'),
+      width: 'minmax(10rem, 2fr)',
+      render: (entry) => consoleItemLabel(entry.id),
+    },
+    {
+      field: 'a',
+      label: nameA,
+      width: 'minmax(6rem, 1fr)',
+      render: (entry) => <span data-level={entry.level_a}>{levelLabel(entry.level_a)}</span>,
+    },
+    {
+      field: 'b',
+      label: nameB,
+      width: 'minmax(6rem, 1fr)',
+      render: (entry) => <span data-level={entry.level_b}>{levelLabel(entry.level_b)}</span>,
+    },
+  ];
+}
+
 function ComparisonTable({ comparison }: { readonly comparison: AccessRoleComparison }): ReactNode {
   const nameA = comparison.a.display_name ?? comparison.a.name;
   const nameB = comparison.b.display_name ?? comparison.b.name;
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }} data-testid="admin-access-comparison">
-      <Table size="small" aria-label={t('pages.admin.access.compare.table', 'Roles compared by console page')}>
-        <TableHead>
-          <TableRow>
-            <TableCell>{t('pages.admin.access.compare.item', 'Console page')}</TableCell>
-            <TableCell>{nameA}</TableCell>
-            <TableCell>{nameB}</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {comparison.items.map((entry) => (
-            <TableRow key={entry.id} data-testid={`admin-access-compare-item-${entry.id}`}>
-              <TableCell>{consoleItemLabel(entry.id)}</TableCell>
-              <TableCell data-level={entry.level_a}>{levelLabel(entry.level_a)}</TableCell>
-              <TableCell data-level={entry.level_b}>{levelLabel(entry.level_b)}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <DataTable
+        label={t('pages.admin.access.compare.table', 'Roles compared by console page')}
+        columns={comparisonColumns(nameA, nameB)}
+        rows={comparison.items}
+        getRowKey={itemKey}
+        getRowTestId={(entry) => `admin-access-compare-item-${entry.id}`}
+        data-testid="admin-access-compare-table"
+      />
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
         <PermissionList
           title={t('pages.admin.access.compare.both', 'Both hold')}

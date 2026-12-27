@@ -264,7 +264,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     // And the same screen, editing the existing row, addresses it by id.
     const row = screen.getByText("Platform Team").closest("tr");
     const edit = Array.from(row?.querySelectorAll("button") ?? []).find(
-      (button) => button.textContent === "Edit",
+      (button) => button.getAttribute("aria-label")?.startsWith("Edit:"),
     );
     await user.click(edit as HTMLElement);
     await user.click(screen.getByTestId("admin-scim-binding-save"));
@@ -291,7 +291,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
 
     const row = screen.getByText("Platform Team").closest("tr");
     const edit = Array.from(row?.querySelectorAll("button") ?? []).find(
-      (button) => button.textContent === "Edit",
+      (button) => button.getAttribute("aria-label")?.startsWith("Edit:"),
     );
     await user.click(edit as HTMLElement);
     await user.click(screen.getByTestId("admin-scim-binding-save"));
@@ -311,7 +311,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
 
     const row = screen.getByText("Platform Team").closest("tr");
     const remove = Array.from(row?.querySelectorAll("button") ?? []).find(
-      (button) => button.textContent === "Remove",
+      (button) => button.getAttribute("aria-label")?.startsWith("Remove:"),
     );
     await user.click(remove as HTMLElement);
 

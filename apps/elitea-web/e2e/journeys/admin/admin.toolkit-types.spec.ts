@@ -87,7 +87,7 @@ adminTest('J38: the page lists every toolkit type this platform can serve', asyn
   await openToolkitTypes(page);
 
   await expect(
-    page.getByRole('grid', { name: 'Toolkit types this platform can serve' }),
+    page.getByRole('table', { name: 'Toolkit types this platform can serve' }),
   ).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('admin-toolkit-types-unavailable')).toHaveCount(0);
   await expect(page.getByTestId('admin-toolkit-types-error')).toHaveCount(0);

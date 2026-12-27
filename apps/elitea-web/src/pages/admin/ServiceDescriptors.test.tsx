@@ -427,7 +427,7 @@ describe('AdminServiceDescriptors activation (migration 0109)', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminServiceDescriptors />);
 
-    await user.click(await screen.findByRole('button', { name: 'Activate' }));
+    await user.click(await screen.findByRole('button', { name: /^Activate:/ }));
     await user.type(await screen.findByLabelText(/Reason/), 'reviewed the wikis toolkit');
     await user.click(screen.getByRole('button', { name: 'Activate', hidden: false }));
 
@@ -450,7 +450,7 @@ describe('AdminServiceDescriptors activation (migration 0109)', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminServiceDescriptors />);
 
-    await user.click(await screen.findByRole('button', { name: 'Activate' }));
+    await user.click(await screen.findByRole('button', { name: /^Activate:/ }));
     const confirm = await screen.findByRole('button', { name: 'Activate', hidden: false });
     expect(confirm).toBeDisabled();
     // Whitespace is not a reason.
@@ -469,7 +469,7 @@ describe('AdminServiceDescriptors activation (migration 0109)', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminServiceDescriptors />);
 
-    await user.click(await screen.findByRole('button', { name: 'Activate' }));
+    await user.click(await screen.findByRole('button', { name: /^Activate:/ }));
     await user.type(await screen.findByLabelText(/Reason/), 'reviewed');
     await user.click(screen.getByRole('button', { name: 'Activate', hidden: false }));
 
@@ -492,8 +492,8 @@ describe('AdminServiceDescriptors activation (migration 0109)', () => {
 
     renderAdminRoute(<AdminServiceDescriptors />);
 
-    expect(await screen.findByRole('button', { name: 'Deactivate' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Activate' })).toBeNull();
+    expect(await screen.findByRole('button', { name: /^Deactivate:/ })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^Activate:/ })).toBeNull();
   });
 
   it('offers no Activate for a row with no manifest digest', async () => {
@@ -505,7 +505,7 @@ describe('AdminServiceDescriptors activation (migration 0109)', () => {
 
     renderAdminRoute(<AdminServiceDescriptors />);
     await screen.findByText('wikis');
-    expect(screen.queryByRole('button', { name: 'Activate' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Activate:/ })).toBeNull();
   });
 
   it('states the posture, because `inactive` means two different things without it', async () => {
@@ -559,7 +559,7 @@ describe('AdminServiceDescriptors - view only', () => {
     serveConsoleLevel('read', 'service-descriptors');
     renderAdminRoute(<AdminServiceDescriptors />);
 
-    const activate = await screen.findByRole('button', { name: 'Activate' });
+    const activate = await screen.findByRole('button', { name: /^Activate:/ });
     await findViewOnlyNotice();
     await waitFor(() => expect(activate).toBeDisabled());
     expect(enabledWriteControls()).toEqual([]);

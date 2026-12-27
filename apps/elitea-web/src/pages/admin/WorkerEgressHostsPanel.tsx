@@ -14,15 +14,11 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import MenuItem from '@mui/material/MenuItem';
 import Select from '@mui/material/Select';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 import { handleCopy } from '@/shared/lib/clipboard';
 import { t } from '@/shared/i18n';
 import { ShortIds } from '@/shared/ui/IdText';
+import { DataTable, formatDateTime, type DataTableError, type GridTableColumn } from '@/shared/ui/grid-table';
 import { allowlistFromReached, useWorkerEgressHosts } from './api/adminWorkerEgressApi';
 import type { AgentId } from '@elitea/client-core/ids';
 
@@ -54,21 +50,41 @@ export function WorkerEgressHostsPanel() {
         )}
       </Typography>
       <Toolbar days={days} onDays={setDays} data={hosts.data} />
-      {hosts.isError && (
-        <Alert severity="error">{t('pages.admin.workerEgress.loadError', 'Could not read the reached hosts.')}</Alert>
-      )}
       {truncated && (
         <Alert severity="info">
-          {t('pages.admin.workerEgress.truncated', 'Only the most used hosts are shown. Narrow the time window to see the rest.')}
+          {t(
+            'pages.admin.workerEgress.truncated',
+            'Only the most used hosts are shown. Narrow the time window to see the rest.',
+          )}
         </Alert>
       )}
-      <ReachedTable data={hosts.data} loading={hosts.isLoading} />
+      <ReachedTable
+        data={hosts.data}
+        loading={hosts.isLoading}
+        fetching={hosts.isFetching}
+        error={
+          hosts.isError
+            ? {
+                message: t('pages.admin.workerEgress.loadError', 'Could not read the reached hosts.'),
+                onRetry: () => void hosts.refetch(),
+              }
+            : undefined
+        }
+      />
       <RefusedTable data={hosts.data} />
     </Box>
   );
 }
 
-function Toolbar({ days, onDays, data }: { readonly days: number; readonly onDays: (days: number) => void; readonly data: Hosts }) {
+function Toolbar({
+  days,
+  onDays,
+  data,
+}: {
+  readonly days: number;
+  readonly onDays: (days: number) => void;
+  readonly data: Hosts;
+}) {
   // "Copied" belongs to the list that was copied: another window, or a
   // refetch that changed the list, shows the button again, as does the timeout.
   const [copiedFrom, setCopiedFrom] = useState<Hosts>(undefined);
@@ -102,78 +118,117 @@ function Toolbar({ days, onDays, data }: { readonly days: number; readonly onDay
         }}
         sx={{ textTransform: 'none' }}
       >
-        {copied ? t('pages.admin.workerEgress.copied', 'Copied') : t('pages.admin.workerEgress.copy', 'Copy as allowlist')}
+        {copied
+          ? t('pages.admin.workerEgress.copied', 'Copied')
+          : t('pages.admin.workerEgress.copy', 'Copy as allowlist')}
       </Button>
     </Box>
   );
 }
 
-function ReachedTable({ data, loading }: { readonly data: Hosts; readonly loading: boolean }) {
-  const reached = data?.reached ?? [];
+type Reached = NonNullable<Hosts>['reached'][number];
+type Refused = NonNullable<Hosts>['refused'][number];
+
+function hostColumns<Row extends Reached | Refused>(
+  hostLabel: string,
+  extra: readonly GridTableColumn<Row>[],
+  last: GridTableColumn<Row>,
+): GridTableColumn<Row>[] {
+  return [
+    { field: 'host', label: hostLabel, width: 'minmax(10rem, 1.4fr)', render: (row) => row.host },
+    {
+      field: 'port',
+      label: t('pages.admin.workerEgress.column.port', 'Port'),
+      width: '5rem',
+      align: 'right',
+      render: (row) => String(row.port),
+    },
+    ...extra,
+    {
+      field: 'project',
+      label: t('pages.admin.workerEgress.column.project', 'Project'),
+      width: 'minmax(8rem, 1fr)',
+      hideBelow: 760,
+      render: (row) => <ShortIds text={row.project_id} />,
+    },
+    {
+      field: 'agent',
+      label: t('pages.admin.workerEgress.column.agent', 'Agent'),
+      width: 'minmax(8rem, 1fr)',
+      hideBelow: 900,
+      render: (row) => agentLabel(row.agent_id),
+    },
+    last,
+    {
+      field: 'lastSeen',
+      label: t('pages.admin.workerEgress.column.lastSeen', 'Last seen'),
+      width: '11rem',
+      render: (row) => <span data-testid="worker-egress-time">{formatDateTime(row.last_seen)}</span>,
+    },
+  ];
+}
+
+function ReachedTable({
+  data,
+  loading,
+  fetching,
+  error,
+}: {
+  readonly data: Hosts;
+  readonly loading: boolean;
+  readonly fetching: boolean;
+  readonly error: DataTableError | undefined;
+}) {
+  const columns = hostColumns<Reached>(t('pages.admin.workerEgress.column.host', 'Host'), [], {
+    field: 'runs',
+    label: t('pages.admin.workerEgress.column.runs', 'Runs'),
+    width: '5rem',
+    align: 'right',
+    render: (row) => String(row.executions),
+  });
   return (
-    <Table size="small" aria-label={t('pages.admin.workerEgress.reached', 'Reached hosts')} data-testid="worker-egress-reached">
-      <TableHead>
-        <TableRow>
-          <TableCell>{t('pages.admin.workerEgress.column.host', 'Host')}</TableCell>
-          <TableCell>{t('pages.admin.workerEgress.column.port', 'Port')}</TableCell>
-          <TableCell>{t('pages.admin.workerEgress.column.project', 'Project')}</TableCell>
-          <TableCell>{t('pages.admin.workerEgress.column.agent', 'Agent')}</TableCell>
-          <TableCell>{t('pages.admin.workerEgress.column.runs', 'Runs')}</TableCell>
-          <TableCell>{t('pages.admin.workerEgress.column.lastSeen', 'Last seen')}</TableCell>
-        </TableRow>
-      </TableHead>
-      <TableBody>
-        {reached.length === 0 && !loading && (
-          <TableRow>
-            <TableCell colSpan={6}>
-              {t('pages.admin.workerEgress.emptyReached', 'No public host was reached in this window.')}
-            </TableCell>
-          </TableRow>
-        )}
-        {reached.map((row) => (
-          <TableRow key={`${row.project_id}-${row.agent_id ?? 'none'}-${row.host}-${row.port}`}>
-            <TableCell>{row.host}</TableCell>
-            <TableCell>{row.port}</TableCell>
-            <TableCell><ShortIds text={row.project_id} /></TableCell>
-            <TableCell>{agentLabel(row.agent_id)}</TableCell>
-            <TableCell>{row.executions}</TableCell>
-            <TableCell data-testid="worker-egress-time">{new Date(row.last_seen).toLocaleString()}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <DataTable
+      label={t('pages.admin.workerEgress.reached', 'Reached hosts')}
+      columns={columns}
+      rows={data?.reached ?? []}
+      getRowKey={(row) => `${row.project_id}-${row.agent_id ?? 'none'}-${row.host}-${row.port}`}
+      isLoading={loading}
+      isFetching={fetching}
+      error={error}
+      emptyMessage={t('pages.admin.workerEgress.emptyReached', 'No public host was reached in this window.')}
+      data-testid="worker-egress-reached"
+    />
   );
 }
 
 function RefusedTable({ data }: { readonly data: Hosts }) {
   const refused = data?.refused ?? [];
   if (refused.length === 0) return null;
+  const columns = hostColumns<Refused>(
+    t('pages.admin.workerEgress.column.refusedHost', 'Refused host'),
+    [
+      {
+        field: 'reason',
+        label: t('pages.admin.workerEgress.column.reason', 'Reason'),
+        width: 'minmax(8rem, 1fr)',
+        render: (row) => row.reason,
+      },
+    ],
+    {
+      field: 'count',
+      label: t('pages.admin.workerEgress.column.count', 'Refusals'),
+      width: '6rem',
+      align: 'right',
+      render: (row) => String(row.count),
+    },
+  );
   return (
-    <Table size="small" aria-label={t('pages.admin.workerEgress.refused', 'Refused hosts')} data-testid="worker-egress-refused">
-      <TableHead>
-        <TableRow>
-          <TableCell>{t('pages.admin.workerEgress.column.refusedHost', 'Refused host')}</TableCell>
-          <TableCell>{t('pages.admin.workerEgress.column.port', 'Port')}</TableCell>
-          <TableCell>{t('pages.admin.workerEgress.column.reason', 'Reason')}</TableCell>
-          <TableCell>{t('pages.admin.workerEgress.column.project', 'Project')}</TableCell>
-          <TableCell>{t('pages.admin.workerEgress.column.agent', 'Agent')}</TableCell>
-          <TableCell>{t('pages.admin.workerEgress.column.count', 'Refusals')}</TableCell>
-          <TableCell>{t('pages.admin.workerEgress.column.lastSeen', 'Last seen')}</TableCell>
-        </TableRow>
-      </TableHead>
-      <TableBody>
-        {refused.map((row) => (
-          <TableRow key={`${row.project_id}-${row.agent_id ?? 'none'}-${row.host}-${row.port}-${row.reason}`}>
-            <TableCell>{row.host}</TableCell>
-            <TableCell>{row.port}</TableCell>
-            <TableCell>{row.reason}</TableCell>
-            <TableCell><ShortIds text={row.project_id} /></TableCell>
-            <TableCell>{agentLabel(row.agent_id)}</TableCell>
-            <TableCell>{row.count}</TableCell>
-            <TableCell data-testid="worker-egress-time">{new Date(row.last_seen).toLocaleString()}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <DataTable
+      label={t('pages.admin.workerEgress.refused', 'Refused hosts')}
+      columns={columns}
+      rows={refused}
+      getRowKey={(row) => `${row.project_id}-${row.agent_id ?? 'none'}-${row.host}-${row.port}-${row.reason}`}
+      data-testid="worker-egress-refused"
+    />
   );
 }

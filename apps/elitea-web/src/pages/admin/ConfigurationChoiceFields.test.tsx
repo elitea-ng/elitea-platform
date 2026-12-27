@@ -8,6 +8,8 @@ import { describe, expect, it } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { renderWithQueryAndTheme } from '@/test/renderWithQueryAndTheme';
+
 import { ConfigurationSectionForm, fieldsWithGroupTitles } from './ConfigurationSectionForm';
 import { ChoiceListField, chosenOptions, choiceLabel, splitUnit } from './ConfigurationChoiceFields';
 import type { AdminConfigField } from './api/adminConfigurationApi';
@@ -123,10 +125,11 @@ describe('fields that form a grid', () => {
   ];
 
   it('is one table with a row per rule and a column per tier, and the help of a rule under its name', async () => {
-    render(<Harness fields={GRID} initial={{ enabled: true, low_rate: 50, low_runs: 0, high_rate: 20, high_runs: 5 }} />);
+    renderWithQueryAndTheme(<Harness fields={GRID} initial={{ enabled: true, low_rate: 50, low_runs: 0, high_rate: 20, high_runs: 5 }} />);
     const table = screen.getByRole('table', { name: 'Limits by risk tier' });
-    expect(within(table).getAllByRole('columnheader').map((cellNode) => cellNode.textContent)).toEqual(['Low', 'High']);
-    expect(within(table).getAllByRole('rowheader').map((rowNode) => rowNode.textContent)).toEqual(['Error rate (%)Help of Error rate (%).', 'Runs per hourHelp of Runs per hour.']);
+    expect(within(table).getAllByRole('columnheader').map((cellNode) => cellNode.textContent)).toEqual(['', 'Low', 'High']);
+    expect(within(table).getByText('Error rate (%)')).toBeInTheDocument();
+    expect(within(table).getByText('Help of Runs per hour.')).toBeInTheDocument();
     expect(screen.getByRole('spinbutton', { name: 'Runs per hour — Low' })).toHaveAccessibleDescription('Help of Runs per hour.');
     expect(screen.queryByText('0 turns a rule off.')).toBeNull();
 

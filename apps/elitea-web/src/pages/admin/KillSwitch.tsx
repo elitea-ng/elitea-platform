@@ -17,50 +17,23 @@ import { useState, type ReactNode } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import LinearProgress from '@mui/material/LinearProgress';
 import Switch from '@mui/material/Switch';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import type { SxProps, Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
-import {
-  BREAKER_SOURCE,
-  breakerSummary,
-  describeSuspensionError,
-  type ExecutionSuspensionRow,
-} from '@/features/kill-switch';
+import { describeSuspensionError } from '@/features/kill-switch';
 import { t } from '@/shared/i18n';
-import { ShortIds } from '@/shared/ui/IdText';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminWritable } from './adminWriteAccess';
-import { AdminSuspendDialog, PLATFORM_STOP_CONFIRMATION, resumeRuleLabel, scopeLabel } from './AdminSuspendDialog';
+import { AdminSuspendDialog, PLATFORM_STOP_CONFIRMATION } from './AdminSuspendDialog';
+import { KillSwitchTable } from './KillSwitchTable';
 import { useAdminDangerousConfirm } from './useAdminDangerousConfirm';
 import { useAdminSuspensions, useCreateAdminSuspension, useResumeAdminSuspension } from './api/adminKillSwitchApi';
-
-/** What the suspension covers, in one cell. */
-export function suspensionTarget(row: ExecutionSuspensionRow): string {
-  switch (row.scope) {
-    case 'platform':
-      return t('pages.admin.killSwitch.target.platform', 'Every run on the platform');
-    case 'project':
-      return `${t('pages.admin.killSwitch.target.project', 'Project')} ${row.project_id ?? ''}`;
-    case 'agent':
-      return `${t('pages.admin.killSwitch.target.project', 'Project')} ${row.project_id ?? ''}, ${t('pages.admin.killSwitch.target.agent', 'agent')} ${row.application_id ?? ''}`;
-    case 'toolkit_type':
-      return row.toolkit_type ?? '';
-    default:
-      return row.scope;
-  }
-}
 
 export interface AdminKillSwitchProps {
   /** The auto-refresh interval in milliseconds, or false for none (tests). */
@@ -114,7 +87,8 @@ function KillSwitchPage(props: AdminKillSwitchProps): ReactNode {
           variant="contained"
           data-testid="kill-switch-open"
           disabled={!access.writable}
-          onClick={() => setDialogOpen(true)}>
+          onClick={() => setDialogOpen(true)}
+        >
           {t('pages.admin.killSwitch.suspend', 'Suspend')}
         </Button>
         <FormControlLabel
@@ -124,11 +98,10 @@ function KillSwitchPage(props: AdminKillSwitchProps): ReactNode {
       </Box>
 
       {list.isFetching && <LinearProgress data-testid="kill-switch-loading" />}
-      {list.isError && (
-        <Alert severity="error">{t('pages.admin.killSwitch.loadError', 'Could not read the suspensions.')}</Alert>
-      )}
       {error !== undefined && (
-        <Alert severity="error" onClose={() => setError(undefined)}>{error}</Alert>
+        <Alert severity="error" onClose={() => setError(undefined)}>
+          {error}
+        </Alert>
       )}
       {info !== undefined && (
         <Alert severity="info" data-testid="kill-switch-info" onClose={() => setInfo(undefined)}>
@@ -136,83 +109,36 @@ function KillSwitchPage(props: AdminKillSwitchProps): ReactNode {
         </Alert>
       )}
 
-      <Table size="small" data-testid="kill-switch-table">
-        <TableHead>
-          <TableRow>
-            <TableCell>{t('pages.admin.killSwitch.column.scope', 'Scope')}</TableCell>
-            <TableCell>{t('pages.admin.killSwitch.column.target', 'Target')}</TableCell>
-            <TableCell>{t('pages.admin.killSwitch.column.reason', 'Reason')}</TableCell>
-            <TableCell>{t('pages.admin.killSwitch.column.created', 'Suspended')}</TableCell>
-            <TableCell>{t('pages.admin.killSwitch.column.cancelled', 'Runs cancelled')}</TableCell>
-            <TableCell>{t('pages.admin.killSwitch.column.resume', 'Who can resume')}</TableCell>
-            <TableCell />
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {rows.length === 0 && !list.isLoading && (
-            <TableRow>
-              <TableCell colSpan={7}>
-                {t('pages.admin.killSwitch.empty', 'No suspension is active. Every run is admitted.')}
-              </TableCell>
-            </TableRow>
-          )}
-          {rows.map((row) => (
-            <TableRow key={row.id} data-testid={`kill-switch-row-${row.id}`}>
-              <TableCell>{scopeLabel(row.scope)}</TableCell>
-              <TableCell>{suspensionTarget(row)}</TableCell>
-              <TableCell>
-                <SuspensionReason row={row} />
-              </TableCell>
-              <TableCell>{new Date(row.created_at).toLocaleString()}</TableCell>
-              <TableCell>{row.cancelled_runs}</TableCell>
-              <TableCell>
-                {resumeRuleLabel(row.resume_requires)}
-                {row.active && row.resume_approved_by !== undefined && row.resume_approved_by !== null && (
-                  <Typography
-                    variant="bodySmall"
-                    color="text.secondary"
-                    component="div"
-                    data-testid={`kill-switch-approved-${row.id}`}
-                  >
-                    {t('pages.admin.killSwitch.approvedBy', 'Approved by user')} <ShortIds text={row.resume_approved_by} />
-                  </Typography>
-                )}
-              </TableCell>
-              <TableCell align="right">
-                {row.active ? (
-                  <Button
-                    size="small"
-                    disabled={!access.writable || resume.isPending}
-                    onClick={() =>
-                      resume.mutate(
-                        { id: row.id, reason: '' },
-                        {
-                          onSuccess: (outcome) =>
-                            setInfo(
-                              outcome.approvalRecorded
-                                ? t(
-                                    'pages.admin.killSwitch.approvalRecorded',
-                                    'Your approval is recorded. A different platform administrator must resume this suspension.',
-                                  )
-                                : undefined,
-                            ),
-                          onError: (failure) => setError(describeSuspensionError(failure)),
-                        },
+      <KillSwitchTable
+        rows={rows}
+        isLoading={list.isLoading}
+        error={
+          list.isError
+            ? {
+                message: t('pages.admin.killSwitch.loadError', 'Could not read the suspensions.'),
+                onRetry: () => void list.refetch(),
+              }
+            : undefined
+        }
+        canResume={access.writable && !resume.isPending}
+        onResume={(row) =>
+          resume.mutate(
+            { id: row.id, reason: '' },
+            {
+              onSuccess: (outcome) =>
+                setInfo(
+                  outcome.approvalRecorded
+                    ? t(
+                        'pages.admin.killSwitch.approvalRecorded',
+                        'Your approval is recorded. A different platform administrator must resume this suspension.',
                       )
-                    }
-                  >
-                    {t('pages.admin.killSwitch.resume', 'Resume')}
-                  </Button>
-                ) : (
-                  <Typography variant="bodySmall" color="text.secondary">
-                    {t('pages.admin.killSwitch.resumed', 'Resumed')}
-                  </Typography>
-                )}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+                    : undefined,
+                ),
+              onError: (failure) => setError(describeSuspensionError(failure)),
+            },
+          )
+        }
+      />
 
       <AdminSuspendDialog
         key={dialogKey}
@@ -244,31 +170,6 @@ function KillSwitchPage(props: AdminKillSwitchProps): ReactNode {
   );
 }
 
-/** The reason, and for a circuit breaker stop the rule with its observed value and limit. */
-function SuspensionReason({ row }: { readonly row: ExecutionSuspensionRow }): ReactNode {
-  const summary = breakerSummary(row);
-  if (row.source !== BREAKER_SOURCE) return row.reason;
-  return (
-    <Box data-testid={`kill-switch-breaker-${row.id}`}>
-      <Chip
-        size="small"
-        color="warning"
-        sx={chipSx}
-        label={t('pages.admin.killSwitch.breakerSource', 'Circuit breaker')}
-      />
-      {summary !== undefined && (
-        <Typography variant="bodySmall" component="div">
-          {summary}
-        </Typography>
-      )}
-      <Typography variant="bodySmall" color="text.secondary" component="div">
-        {row.reason}
-      </Typography>
-    </Box>
-  );
-}
-
-const chipSx: SxProps<Theme> = (theme) => ({ marginBottom: theme.spacing(0.5) });
 const titleSx: SxProps<Theme> = (theme) => ({ marginBottom: theme.spacing(0.5) });
 const subtitleSx: SxProps<Theme> = (theme) => ({ marginBottom: theme.spacing(2) });
 const toolbarSx: SxProps<Theme> = (theme) => ({

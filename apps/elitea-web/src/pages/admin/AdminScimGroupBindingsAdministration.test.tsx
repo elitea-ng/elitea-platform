@@ -144,7 +144,7 @@ describe("Admin › SCIM group bindings › administration role", () => {
 
     // An existing administration binding opens read-only.
     const row = await screen.findByTestId("admin-scim-group-binding-8");
-    await user.click(within(row).getByRole("button", { name: "Edit" }));
+    await user.click(within(row).getByRole("button", { name: /^Edit:/ }));
     expect(await screen.findByTestId("admin-scim-binding-admin-locked")).toHaveTextContent("llm_manager");
     expect(screen.getByTestId("admin-scim-binding-save")).toBeDisabled();
   });
@@ -160,7 +160,7 @@ describe("Admin › SCIM group bindings › administration role", () => {
     renderAdminRoute(<AdminScimGroupBindingsEditor />);
 
     const row = await screen.findByTestId("admin-scim-group-binding-8");
-    await user.click(within(row).getByRole("button", { name: "Edit" }));
+    await user.click(within(row).getByRole("button", { name: /^Edit:/ }));
     expect(await screen.findByTestId("admin-scim-binding-admin-failed")).toBeInTheDocument();
     expect(screen.queryByTestId("admin-scim-binding-admin-locked")).toBeNull();
     expect(screen.getByTestId("admin-scim-binding-save")).toBeDisabled();
@@ -172,7 +172,7 @@ describe("Admin › SCIM group bindings › administration role", () => {
     renderAdminRoute(<AdminScimGroupBindingsEditor />);
 
     const row = await screen.findByTestId("admin-scim-group-binding-8");
-    await user.click(within(row).getByRole("button", { name: "Edit" }));
+    await user.click(within(row).getByRole("button", { name: /^Edit:/ }));
     await waitFor(() => expect(screen.getByTestId("admin-scim-binding-save")).toBeEnabled());
     await user.click(screen.getByTestId("admin-scim-binding-save"));
     await confirmDangerousAction(user, "LLM Managers");

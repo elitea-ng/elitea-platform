@@ -13,21 +13,17 @@ import CancelOutlinedIcon from '@mui/icons-material/CancelOutlined';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlineOutlined';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
-import LinearProgress from '@mui/material/LinearProgress';
-import Paper from '@mui/material/Paper';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableContainer from '@mui/material/TableContainer';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
-import { t } from '@/shared/i18n';
+import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined';
+import ScienceOutlinedIcon from '@mui/icons-material/ScienceOutlined';
+import SyncOutlinedIcon from '@mui/icons-material/SyncOutlined';
 
-import { useAdminWriteControl } from './adminWriteAccess';
+import { t } from '@/shared/i18n';
+import { DataTable, RowActions, type GridTableColumn } from '@/shared/ui/grid-table';
+import { StatusChip } from '@/shared/ui/status-chip';
+
+import { useAdminWriteControl, viewOnlyReason } from './adminWriteAccess';
 import { providerTypeLabel } from './llmProviderForm';
 import { configFailureReason } from './api/adminConfigurationApi';
 import type { LlmProvider, LlmProviderCheckResult } from './api/adminLlmProvidersApi';
@@ -64,13 +60,11 @@ export interface ProviderRowActions {
  * `ModelCatalogueAlerts`, for the same reason.
  */
 export function ProviderAlerts({
-  loadError,
   saveError,
   deleteError,
   revalidateError,
   unsealed,
 }: {
-  readonly loadError: unknown;
   readonly saveError: string | undefined;
   readonly deleteError: unknown;
   readonly revalidateError: unknown;
@@ -78,13 +72,6 @@ export function ProviderAlerts({
 }): ReactNode {
   return (
     <>
-      {loadError != null ? (
-        <Alert severity="warning" data-testid="llm-providers-load-error">
-          {configFailureReason(loadError) ??
-            t('pages.admin.llmProviders.loadError', 'Failed to load the platform providers.')}
-        </Alert>
-      ) : null}
-
       {saveError !== undefined ? (
         <Alert severity="error" data-testid="llm-providers-save-error">
           {saveError}
@@ -131,7 +118,13 @@ export function ProviderAlerts({
  * — collapsing them into one indicator would hide exactly the case an
  * operator presses Test to find.
  */
-function ProviderCheckResult({ id, result }: { readonly id: string; readonly result: LlmProviderCheckResult }): ReactNode {
+function ProviderCheckResult({
+  id,
+  result,
+}: {
+  readonly id: string;
+  readonly result: LlmProviderCheckResult;
+}): ReactNode {
   return (
     <Box
       data-testid={`admin-provider-check-result-${String(id)}`}
@@ -151,156 +144,153 @@ function ProviderCheckResult({ id, result }: { readonly id: string; readonly res
   );
 }
 
+function providerColumns(
+  rowActions: ProviderRowActions,
+  viewOnly: boolean,
+  onEdit: (row: LlmProvider) => void,
+  onDelete: (row: LlmProvider) => void,
+): GridTableColumn<LlmProvider>[] {
+  const { onCheck, onRevalidate, onAdopt, checkResults, checkingId, revalidatingId } = rowActions;
+  return [
+    {
+      field: 'status',
+      label: t('pages.admin.llmProviders.column.status', 'Status'),
+      width: 'minmax(10rem, 1fr)',
+      render: (row) => {
+        const checkResult = checkResults[row.id];
+        return (
+          <div>
+            {/* The words matter. "Inactive" would read as a switch someone
+                turned off; the credential did not RESOLVE, and re-saving it
+                with a corrected endpoint or key is the action. */}
+            <StatusChip
+              variant="chip"
+              tone={row.status_ok ? 'success' : 'warning'}
+              label={
+                row.status_ok
+                  ? t('pages.admin.llmProviders.status.live', 'In use')
+                  : t('pages.admin.llmProviders.status.unresolved', 'Not resolving')
+              }
+            />
+            {/* The LIVE result, distinct from the chip above: see
+                ProviderCheckResult's own header for why they never merge. */}
+            {checkResult !== undefined ? <ProviderCheckResult id={row.id} result={checkResult} /> : null}
+          </div>
+        );
+      },
+    },
+    {
+      field: 'name',
+      label: t('pages.admin.llmProviders.column.name', 'Name'),
+      width: 'minmax(10rem, 1.4fr)',
+      render: (row) => row.elitea_title,
+    },
+    {
+      field: 'provider',
+      label: t('pages.admin.llmProviders.column.provider', 'Provider'),
+      width: '8rem',
+      hideBelow: 760,
+      render: (row) => providerTypeLabel(row.type),
+    },
+    {
+      field: 'endpoint',
+      label: t('pages.admin.llmProviders.column.endpoint', 'Endpoint'),
+      width: 'minmax(10rem, 1.2fr)',
+      hideBelow: 900,
+      render: (row) => (row.endpoint === '' ? '—' : row.endpoint),
+    },
+    {
+      field: 'actions',
+      label: t('pages.admin.llmProviders.column.actions', 'Actions'),
+      width: '12rem',
+      align: 'right',
+      render: (row) => (
+        <RowActions
+          rowName={row.elitea_title}
+          actions={[
+            { kind: 'edit', disabled: viewOnly, disabledReason: viewOnlyReason(viewOnly), onClick: () => onEdit(row) },
+            {
+              kind: 'custom',
+              label:
+                checkingId === row.id
+                  ? t('pages.admin.llmProviders.checking', 'Testing…')
+                  : t('pages.admin.llmProviders.check', 'Test'),
+              icon: <ScienceOutlinedIcon fontSize="small" />,
+              disabled: viewOnly || checkingId === row.id,
+              onClick: () => onCheck(row),
+              'data-testid': `admin-provider-check-${String(row.id)}`,
+            },
+            {
+              kind: 'custom',
+              label:
+                revalidatingId === row.id
+                  ? t('pages.admin.llmProviders.revalidating', 'Re-validating…')
+                  : t('pages.admin.llmProviders.revalidate', 'Re-validate'),
+              icon: <SyncOutlinedIcon fontSize="small" />,
+              disabled: viewOnly || revalidatingId === row.id,
+              onClick: () => onRevalidate(row),
+              'data-testid': `admin-provider-revalidate-${String(row.id)}`,
+            },
+            {
+              kind: 'custom',
+              label: t('pages.admin.llmProviders.adopt', 'Adopt models…'),
+              icon: <DownloadOutlinedIcon fontSize="small" />,
+              disabled: viewOnly,
+              onClick: () => onAdopt(row),
+              'data-testid': `admin-provider-adopt-${String(row.id)}`,
+            },
+            {
+              kind: 'delete',
+              disabled: viewOnly,
+              disabledReason: viewOnlyReason(viewOnly),
+              onClick: () => onDelete(row),
+            },
+          ]}
+        />
+      ),
+    },
+  ];
+}
+
 export function ProviderTable({
   items,
   onEdit,
   onDelete,
   rowActions,
+  state,
 }: {
   readonly items: readonly LlmProvider[];
   readonly onEdit: (row: LlmProvider) => void;
   readonly onDelete: (row: LlmProvider) => void;
   readonly rowActions: ProviderRowActions;
+  /** The read: loading, refreshing, or failed. A failed read is never drawn as "no providers". */
+  readonly state: {
+    readonly isLoading: boolean;
+    readonly isFetching: boolean;
+    readonly failure: string | undefined;
+    readonly onRetry: () => void;
+  };
 }): ReactNode {
-  const { onCheck, onRevalidate, onAdopt, checkResults, checkingId, revalidatingId } = rowActions;
   // View-only mode (R3.4b, issue 2613): every row action is disabled, not hidden.
   const viewOnly = useAdminWriteControl().disabled;
   return (
-    <TableContainer component={Paper} variant="outlined">
-      {/* FIXED column widths, so a row's own content can never resize the
-          others. Auto layout let the live-check line below (and the busy
-          "Testing…"/"Re-validating…" labels) widen Status and narrow Actions,
-          re-wrapping and re-heighting EVERY row. Chromium then hit-tested the
-          rows React had not re-rendered at their pre-change offsets: in the
-          chat-stream-real journey a click on one row's Delete landed on the
-          NEXT row's Re-validate, on every retry, at every scroll position. */}
-      <Table size="small" data-testid="llm-providers-table" sx={{ tableLayout: 'fixed' }}>
-        <TableHead>
-          <TableRow>
-            <TableCell sx={{ width: '10rem' }}>{t('pages.admin.llmProviders.column.status', 'Status')}</TableCell>
-            <TableCell>{t('pages.admin.llmProviders.column.name', 'Name')}</TableCell>
-            <TableCell sx={{ width: '7rem' }}>{t('pages.admin.llmProviders.column.provider', 'Provider')}</TableCell>
-            <TableCell sx={{ width: '10rem' }}>{t('pages.admin.llmProviders.column.endpoint', 'Endpoint')}</TableCell>
-            <TableCell align="right" sx={{ width: '10rem' }}>
-              {t('pages.admin.llmProviders.column.actions', 'Actions')}
-            </TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {items.map((row) => {
-            const checkResult = checkResults[row.id];
-            return (
-            <TableRow key={row.id}>
-              <TableCell>
-                {/* The words matter. "Inactive" would read as a switch someone
-                    turned off; the credential did not RESOLVE, and re-saving it
-                    with a corrected endpoint or key is the action. */}
-                <Chip
-                  size="small"
-                  color={row.status_ok ? 'success' : 'warning'}
-                  variant="outlined"
-                  label={
-                    row.status_ok
-                      ? t('pages.admin.llmProviders.status.live', 'In use')
-                      : t('pages.admin.llmProviders.status.unresolved', 'Not resolving')
-                  }
-                />
-                {/* The LIVE result, distinct from the chip above: see
-                    ProviderCheckResult's own header for why they never merge. */}
-                {checkResult !== undefined ? <ProviderCheckResult id={row.id} result={checkResult} /> : null}
-              </TableCell>
-              {/* `anywhere`: under a fixed layout an unbroken title or URL
-                  would otherwise overflow into the next column. */}
-              <TableCell sx={{ overflowWrap: 'anywhere' }}>{row.elitea_title}</TableCell>
-              <TableCell>{providerTypeLabel(row.type)}</TableCell>
-              <TableCell sx={{ overflowWrap: 'anywhere' }}>
-                <Typography variant="bodySmall" color="text.secondary">
-                  {row.endpoint === '' ? '—' : row.endpoint}
-                </Typography>
-              </TableCell>
-              <TableCell align="right">
-                <Button
-            variant="elitea" color="tertiary" size="small" disabled={viewOnly} onClick={() => onEdit(row)}>
-                  {t('pages.admin.llmProviders.edit', 'Edit')}
-                </Button>
-                <Button
-                  variant="elitea" color="tertiary" size="small"
-                  data-testid={`admin-provider-check-${String(row.id)}`}
-                  disabled={viewOnly || checkingId === row.id}
-                  onClick={() => onCheck(row)}
-                >
-                  {checkingId === row.id
-                    ? t('pages.admin.llmProviders.checking', 'Testing…')
-                    : t('pages.admin.llmProviders.check', 'Test')}
-                </Button>
-                <Button
-                  variant="elitea" color="tertiary" size="small"
-                  data-testid={`admin-provider-revalidate-${String(row.id)}`}
-                  disabled={viewOnly || revalidatingId === row.id}
-                  onClick={() => onRevalidate(row)}
-                >
-                  {revalidatingId === row.id
-                    ? t('pages.admin.llmProviders.revalidating', 'Re-validating…')
-                    : t('pages.admin.llmProviders.revalidate', 'Re-validate')}
-                </Button>
-                <Button
-                  variant="elitea" color="tertiary" size="small"
-                  data-testid={`admin-provider-adopt-${String(row.id)}`}
-                  disabled={viewOnly}
-                  onClick={() => onAdopt(row)}
-                >
-                  {t('pages.admin.llmProviders.adopt', 'Adopt models…')}
-                </Button>
-                <Button
-            variant="elitea" color="alarm" size="small" disabled={viewOnly} onClick={() => onDelete(row)}>
-                  {t('pages.admin.llmProviders.delete', 'Delete')}
-                </Button>
-              </TableCell>
-            </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-    </TableContainer>
-  );
-}
-
-/**
- * The listing's three terminal states: loading, empty, or a table.
- *
- * The empty state is suppressed when the read FAILED, because "no platform
- * providers yet" and "this could not be read" are different facts and the first
- * is the one an operator would act on — by publishing a duplicate of a
- * credential that already exists.
- */
-export function ProviderResults({
-  isPending,
-  failed,
-  items,
-  onEdit,
-  onDelete,
-  rowActions,
-}: {
-  readonly isPending: boolean;
-  readonly failed: boolean;
-  readonly items: readonly LlmProvider[];
-  readonly onEdit: (row: LlmProvider) => void;
-  readonly onDelete: (row: LlmProvider) => void;
-  readonly rowActions: ProviderRowActions;
-}): ReactNode {
-  if (isPending) {
-    return <LinearProgress aria-label={t('pages.admin.llmProviders.loading', 'Loading providers')} />;
-  }
-  if (items.length > 0) {
-    return <ProviderTable items={items} onEdit={onEdit} onDelete={onDelete} rowActions={rowActions} />;
-  }
-  if (failed) return null;
-  return (
-    <Typography variant="bodyMedium" color="text.secondary" data-testid="llm-providers-empty">
-      {t(
+    <DataTable
+      label={t('pages.admin.llmProviders.tableLabel', 'Platform providers')}
+      columns={providerColumns(rowActions, viewOnly, onEdit, onDelete)}
+      rows={items}
+      getRowKey={(row) => String(row.id)}
+      isLoading={state.isLoading}
+      isFetching={state.isFetching}
+      error={state.failure === undefined ? undefined : { message: state.failure, onRetry: state.onRetry }}
+      emptyMessage={t(
         'pages.admin.llmProviders.empty',
         'No platform providers yet. Until one is published, every project must configure its own provider credentials.',
       )}
-    </Typography>
+      data-testid={
+        items.length === 0 && !state.isLoading && state.failure === undefined
+          ? 'llm-providers-empty'
+          : 'llm-providers-table'
+      }
+    />
   );
 }

@@ -95,8 +95,8 @@ describe('Access › Compare', () => {
     for (const entry of example.items) {
       const row = screen.getByTestId(`admin-access-compare-item-${entry.id}`);
       const [, levelA, levelB] = within(row).getAllByRole('cell');
-      expect(levelA).toHaveAttribute('data-level', entry.level_a);
-      expect(levelB).toHaveAttribute('data-level', entry.level_b);
+      expect(levelA?.querySelector('[data-level]')).toHaveAttribute('data-level', entry.level_a);
+      expect(levelB?.querySelector('[data-level]')).toHaveAttribute('data-level', entry.level_b);
     }
     expect(screen.getByTestId('admin-access-compare-both')).toHaveTextContent(example.permissions.both.join(', '));
     expect(screen.getByTestId('admin-access-compare-only-a')).toHaveTextContent(example.permissions.only_a.join(', '));
