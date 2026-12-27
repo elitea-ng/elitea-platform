@@ -14,7 +14,7 @@
  *    rendering a control;
  *  - that the reason shown is the SERVER's, not one the page invented;
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
@@ -287,6 +287,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   resetGeneratedClient();
 });
 
@@ -416,6 +417,8 @@ describe('AdminConfiguration (the sections of the retired Features page) — the
   });
 
   it('does not carry a draft across a section change', async () => {
+    // The person agrees to lose the edits (declining keeps them: ConfigurationUnsaved.test.tsx).
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
     await waitForMcpSection();
 

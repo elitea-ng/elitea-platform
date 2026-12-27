@@ -55,6 +55,7 @@ import { SimpleSearchBar } from '@/shared/ui/SimpleSearchBar';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
+import { PageFrame, PageHeader } from '@/shared/ui/page-frame';
 import { ConfigSectionsOnPage } from './ConfigSectionsOnPage';
 import { useAdminItemAccess } from './adminWriteAccess';
 
@@ -114,12 +115,10 @@ export function AdminSecrets() {
   const secrets = useAdminItemAccess(ADMIN_ITEM.secrets) !== 'none';
   if (!secrets) {
     return (
-      <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }}>
-        <Typography variant="headingLarge" component="h1">
-          {t('pages.admin.nav.platformSecrets', 'Platform secrets')}
-        </Typography>
+      <PageFrame>
+        <PageHeader title={t('pages.admin.nav.platformSecrets', 'Platform secrets')} />
         <ConfigSectionsOnPage home="secrets" />
-      </DrawerPage>
+      </PageFrame>
     );
   }
   return (

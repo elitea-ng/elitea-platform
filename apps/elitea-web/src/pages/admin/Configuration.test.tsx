@@ -10,7 +10,7 @@
  *  - that a section with no backend states a REASON instead of rendering a form;
  *  - that the reason shown is the SERVER's, not one the page invented.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
@@ -132,6 +132,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   resetGeneratedClient();
 });
 
@@ -295,6 +296,8 @@ describe('AdminConfiguration — the save', () => {
   });
 
   it('discards edits when the operator switches section, rather than carrying them across', async () => {
+    // The person agrees to lose the edits (declining keeps them: ConfigurationUnsaved.test.tsx).
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderAdminRoute(<AdminConfiguration />);
     await waitForResources();
 
