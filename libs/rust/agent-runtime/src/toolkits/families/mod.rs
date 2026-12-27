@@ -20,6 +20,7 @@ pub mod browser;
 pub(crate) mod carrier;
 pub(crate) mod confluence;
 pub(crate) mod connector_client;
+pub mod console_assistant;
 #[cfg(feature = "toolkit-data-analysis")]
 pub mod data_analysis;
 #[cfg(feature = "toolkit-delta-lake")]
@@ -39,7 +40,6 @@ pub(crate) mod imagegen;
 #[cfg(feature = "toolkit-office")]
 pub(crate) mod office_common;
 pub mod office_host;
-pub mod console_assistant;
 pub mod provider;
 // Public only to the worker's composition suites (`test-support`).
 #[cfg(any(test, feature = "test-support"))]

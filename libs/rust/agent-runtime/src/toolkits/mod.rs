@@ -104,6 +104,8 @@ mod carrier_tests;
 mod confluence_attachment_tests;
 #[cfg(test)]
 mod confluence_tests;
+#[cfg(test)]
+mod console_assistant_tests;
 #[cfg(all(test, feature = "toolkit-data-analysis"))]
 mod data_analysis_tests;
 #[cfg(all(test, feature = "toolkit-delta-lake"))]
@@ -180,8 +182,6 @@ mod policy_tests;
 mod postman_tests;
 #[cfg(all(test, feature = "toolkit-office"))]
 mod pptx_tests;
-#[cfg(test)]
-mod console_assistant_tests;
 #[cfg(test)]
 mod provider_tests;
 #[cfg(test)]
@@ -270,6 +270,10 @@ pub use families::browser::{
     classify_with_focus as classify_browser_call_with_focus,
     contract_name as browser_contract_name, offered_browser_toolset,
 };
+pub use families::console_assistant::{
+    CONSOLE_ASSISTANT_TOOLS, CONSOLE_ASSISTANT_TOOLSET, ConsoleAssistantFailure,
+    ConsoleAssistantHost, console_assistant_toolset,
+};
 #[cfg(feature = "toolkit-data-analysis")]
 pub use families::data_analysis::code::{
     AnalysisCodeError, AnalysisCodeFailure, AnalysisCodeRequest, AnalysisCodeRunner,
@@ -307,10 +311,6 @@ pub use families::office_host::{
     MAX_IMAGES_PER_REQUEST, MAX_OFFICE_OBJECT_BYTES, OfficeBucketCreated, OfficeFailure,
     OfficeHostError, OfficeModelRequest, OfficeObjectWritten, OfficeToolHost, SharedOfficeToolHost,
     TOOLKIT_BUDGET_REASON, TOOLKIT_BUDGET_SENTENCE, TextExtractionFailure, valid_upload_file_name,
-};
-pub use families::console_assistant::{
-    CONSOLE_ASSISTANT_TOOLS, CONSOLE_ASSISTANT_TOOLSET, ConsoleAssistantFailure,
-    ConsoleAssistantHost, console_assistant_toolset,
 };
 pub use families::provider::{PROVIDER_TOOLKIT_TYPES, ProviderToolHost, is_provider_toolkit_type};
 pub use families::sharepoint::tools::{

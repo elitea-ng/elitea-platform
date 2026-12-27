@@ -30,6 +30,9 @@ POST	/api/v2/console/agent_identities/{id}:approve	-	none	false	allow	allowed	fa
 POST	/api/v2/console/agent_identities/{id}:repin	-	none	false	allow	allowed	false
 POST	/api/v2/console/agent_identities/{id}:revoke	-	none	false	allow	allowed	false
 POST	/api/v2/console/agent_identities/{id}:suspend	-	none	false	allow	allowed	false
+POST	/api/v2/console/assistant/panels	-	none	false	allow	never	false
+DELETE	/api/v2/console/assistant/panels/{panelID}	-	none	false	allow	never	false
+POST	/api/v2/console/assistant/panels/{panelID}/turns	-	none	false	allow	never	false
 POST	/api/v2/console/audit_export/chain_reanchor	-	none	false	deny	allowed	false
 POST	/api/v2/console/audit_export/sinks	-	none	false	deny	allowed	false
 DELETE	/api/v2/console/audit_export/sinks/{sink_id}	-	none	false	deny	allowed	false

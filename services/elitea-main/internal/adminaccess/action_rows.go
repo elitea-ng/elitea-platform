@@ -74,6 +74,15 @@ const (
 	PlanSlotPattern             = PlanPattern + "/slots/{step}"
 )
 
+// The console assistant's panel (ADR-0064 section 4, issue 3831). A panel is the
+// person's own record; the routes take a browser session only, and what the
+// assistant then does is asked of the person's own grant, call by call.
+const (
+	AssistantPanelsPattern    = adminPrefix + "/assistant/panels"
+	AssistantPanelPattern     = AssistantPanelsPattern + "/{panelID}"
+	AssistantPanelTurnPattern = AssistantPanelPattern + "/turns"
+)
+
 // The routes whose handler classifies the write and applies the token rule
 // itself (TokenRuleInHandler, issue 2993): the gateway governance rows
 // (GovernanceRowAction), the global provider update
@@ -224,6 +233,10 @@ func actionRows() []Action {
 		post(PlanConfirmPattern, "").ownRecord().dangerous().elevation(deny).tokenNever(),
 		post(PlanApplyPattern, "").ownRecord().critical(deny),
 		post(PlanDiscardPattern, "").ownRecord().tokenNever(),
+		// The console assistant's panel: opened, closed and spoken to by its owner.
+		post(AssistantPanelsPattern, "").ownRecord().tokenNever(),
+		del(AssistantPanelPattern, "").ownRecord().tokenNever(),
+		post(AssistantPanelTurnPattern, "").ownRecord().tokenNever(),
 		// The approval of a critical plan that a client made (issue 3836). Asking is
 		// a decision about a critical change, so it needs a reason as the
 		// confirmation does; the person signs in again before the completion
