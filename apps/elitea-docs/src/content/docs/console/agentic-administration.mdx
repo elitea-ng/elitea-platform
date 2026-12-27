@@ -249,8 +249,9 @@ The other reads come in groups, one tool for each part of the console. A tool ta
 | `read_access` | `administrators`, `role_definitions`, `role_comparison`, `posture`, `role_suggestion`, `history` |
 | `read_budgets` | `project_budgets` |
 | `read_security` | `audit_event_types`, `audit_trail`, `signals`, `signal`, `signal_aggregates`, `signals_posture` |
+| `read_platform` | `email_settings` |
 
-These areas are not in the catalogue yet: projects, agents and governance, platform, and the gateway routes. The next releases add them.
+The `email_settings` view needs the permission to manage e-mail. It says whether a login password is set and never returns it. These areas are not in the catalogue yet: projects, agents and governance, the rest of the platform, and the gateway routes. The next releases add them.
 
 A view makes the same read as the console, and no other. The call passes the step runner and then the real route: the route's own gates and handler answer, with the live permissions of the person. A change of role takes effect on the next call. The view is listed for a client when it holds the read scope of the area of the view's permission.
 

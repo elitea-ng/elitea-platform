@@ -110,6 +110,10 @@ func (in NewPlan) validate(kinds *Kinds) error {
 		return fmt.Errorf("%w: a plan has 1 to %d steps", ErrInvalid, MaxSteps)
 	case len([]rune(in.Target.Name)) > maxTargetLen || strings.TrimSpace(in.Target.Name) != in.Target.Name:
 		return fmt.Errorf("%w: the name of the target is too long or has outer spaces", ErrInvalid)
+	case assistantTurn(in.Person) && in.Target.Name == "":
+		// The person confirms in the console what the plan is about, so the plan
+		// of the assistant always names it.
+		return fmt.Errorf("%w: a plan of the assistant names its target", ErrInvalid)
 	case len(in.Summary) > maxSummaryLen || len(in.Diff) > maxDiffEntries:
 		return fmt.Errorf("%w: the summary or the diff is too long", ErrInvalid)
 	}

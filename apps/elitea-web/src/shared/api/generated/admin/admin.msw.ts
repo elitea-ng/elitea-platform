@@ -55,6 +55,7 @@ import type {
   AdminAuthUsersPage,
   AdminConsoleDocument,
   AdminConsoleItem,
+  AdminEmailSettings,
   AdministrationAccessTokens,
   AdministrationRoleHistory,
   AdministrationRoleHolders,
@@ -462,6 +463,43 @@ export const getAdminAuthUsersActionResponseMock =
     role_name: null,
     role_names: ["admin", "llm_manager"],
   });
+
+export const getGetAdminEmailSettingsResponseMock = (
+  overrideResponse: Partial<Extract<AdminEmailSettings, object>> = {},
+): AdminEmailSettings => ({
+  settings: {
+    host: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    port: faker.number.int(),
+    username: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    tls: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    from: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    reply_to: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    public_base_url: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  },
+  effective: {
+    host: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    port: faker.number.int(),
+    username: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    tls: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    from: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    reply_to: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    public_base_url: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  },
+  sources: {
+    [faker.string.alphanumeric(5)]: faker.string.alpha({
+      length: { min: 10, max: 20 },
+    }),
+  },
+  password_set: faker.datatype.boolean(),
+  password_source: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  configured: faker.datatype.boolean(),
+  reason: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  saved: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+  ...overrideResponse,
+});
 
 export const getGetAdminConsoleDocumentResponseMock =
   (): AdminConsoleDocument => ({
@@ -8377,6 +8415,32 @@ export const getAdminAuthUsersActionMockHandler = (
   );
 };
 
+export const getGetAdminEmailSettingsMockHandler = (
+  overrideResponse?:
+    | AdminEmailSettings
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AdminEmailSettings> | AdminEmailSettings),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/console/email/console",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetAdminEmailSettingsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getGetAdminConsoleDocumentMockHandler = (
   overrideResponse?:
     | AdminConsoleDocument
@@ -13479,6 +13543,7 @@ export const getAdminMock = () => [
   getAdministrationUserDeleteMockHandler(),
   getListAdminAuthUsersMockHandler(),
   getAdminAuthUsersActionMockHandler(),
+  getGetAdminEmailSettingsMockHandler(),
   getGetAdminConsoleDocumentMockHandler(),
   getGetAdminConsoleItemMockHandler(),
   getListAdministrationRoleHoldersMockHandler(),

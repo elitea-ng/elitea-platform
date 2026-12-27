@@ -76,6 +76,8 @@ export * from "./adminConsoleGrantingRole.zod";
 export * from "./adminConsoleItem.zod";
 export * from "./adminConsoleItemAccess.zod";
 export * from "./adminConsoleRole.zod";
+export * from "./adminEmailRelay.zod";
+export * from "./adminEmailSettings.zod";
 export * from "./adminMessageResponse.zod";
 export * from "./adminRoleRefusal.zod";
 export * from "./adminSecretCreateRequest.zod";

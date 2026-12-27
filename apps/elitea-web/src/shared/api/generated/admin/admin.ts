@@ -63,6 +63,7 @@ import type {
   AdminAuthUsersPage,
   AdminConsoleDocument,
   AdminConsoleItem,
+  AdminEmailSettings,
   AdminRoleRefusal,
   AdministrationAccessTokens,
   AdministrationForbiddenResponse,
@@ -3989,6 +3990,201 @@ export function useAdminAuthUsersAction<
     adminAuthUsersActionRequest,
     options,
   );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getAdminEmailSettingsResponse200 = {
+  data: AdminEmailSettings;
+  status: 200;
+};
+
+export type getAdminEmailSettingsResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getAdminEmailSettingsResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getAdminEmailSettingsResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type getAdminEmailSettingsResponseSuccess =
+  getAdminEmailSettingsResponse200 & {
+    headers: Headers;
+  };
+export type getAdminEmailSettingsResponseError = (
+  | getAdminEmailSettingsResponse401
+  | getAdminEmailSettingsResponse403
+  | getAdminEmailSettingsResponse503
+) & {
+  headers: Headers;
+};
+
+export type getAdminEmailSettingsResponse =
+  getAdminEmailSettingsResponseSuccess | getAdminEmailSettingsResponseError;
+
+export const getGetAdminEmailSettingsUrl = () => {
+  return `/console/email/console`;
+};
+
+/**
+ * The stored layer, the settings the next message will use, which layer decided each, and whether a message can be sent now. Gated on `platform.email.manage` in the administration mode. The login password is never in the answer: `password_set` says only whether one is in force, and `password_source` which layer holds it.
+ * @summary Read the outbound e-mail settings
+ */
+export const getAdminEmailSettings = async (
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getAdminEmailSettingsResponse> => {
+  return eliteaFetch<getAdminEmailSettingsResponse>(
+    getGetAdminEmailSettingsUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetAdminEmailSettingsQueryKey = () => {
+  return [`/console/email/console`] as const;
+};
+
+export const getGetAdminEmailSettingsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAdminEmailSettings>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof getAdminEmailSettings>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof eliteaFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetAdminEmailSettingsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAdminEmailSettings>>
+  > = ({ signal }) => getAdminEmailSettings({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAdminEmailSettings>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetAdminEmailSettingsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAdminEmailSettings>>
+>;
+export type GetAdminEmailSettingsQueryError =
+  N401Response | N403Response | ErrorResponse;
+
+export function useGetAdminEmailSettings<
+  TData = Awaited<ReturnType<typeof getAdminEmailSettings>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAdminEmailSettings>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminEmailSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminEmailSettings>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAdminEmailSettings<
+  TData = Awaited<ReturnType<typeof getAdminEmailSettings>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAdminEmailSettings>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminEmailSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminEmailSettings>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAdminEmailSettings<
+  TData = Awaited<ReturnType<typeof getAdminEmailSettings>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAdminEmailSettings>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Read the outbound e-mail settings
+ */
+
+export function useGetAdminEmailSettings<
+  TData = Awaited<ReturnType<typeof getAdminEmailSettings>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAdminEmailSettings>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetAdminEmailSettingsQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,

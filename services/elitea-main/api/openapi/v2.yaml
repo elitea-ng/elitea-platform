@@ -30029,6 +30029,38 @@ components:
             counts down from `expires_at` against it, not against the
             browser's clock alone.
 
+    AdminEmailRelay:
+      type: object
+      required: [host, port, username, tls, from, reply_to, public_base_url]
+      description: One layer of the outbound e-mail settings. It holds no password.
+      properties:
+        host: { type: string }
+        port: { type: integer }
+        username: { type: string, description: 'The login name of the relay, not its password.' }
+        tls: { type: string }
+        from: { type: string }
+        reply_to: { type: string }
+        public_base_url: { type: string }
+
+    AdminEmailSettings:
+      type: object
+      required: [settings, effective, sources, password_set, password_source, configured]
+      description: >
+        NOTE(W2): internal/api/v2/admin/email.go:128 - the outbound e-mail
+        settings of the console. It never holds the password of the relay.
+      properties:
+        settings: { $ref: '#/components/schemas/AdminEmailRelay' }
+        effective: { $ref: '#/components/schemas/AdminEmailRelay' }
+        sources:
+          type: object
+          description: Which layer decided each field, `database`, `environment` or `unset`.
+          additionalProperties: { type: string }
+        password_set: { type: boolean, description: 'Whether a password is in force. The password itself is never returned.' }
+        password_source: { type: string }
+        configured: { type: boolean, description: 'Whether a message can be submitted now.' }
+        reason: { type: string, description: 'Why not, when it cannot.' }
+        saved: { type: boolean }
+
     AdminConsoleDocument:
       type: object
       required: [areas, actions, roles, elevation, assistant_available]
@@ -36027,6 +36059,31 @@ paths:
   # role and the grant history without the user directory. The names of
   # administrators are shown only here (ADR-0059 decision 6).
   # ==========================================================================
+  /console/email/console:
+    get:
+      operationId: getAdminEmailSettings
+      summary: Read the outbound e-mail settings
+      description: >
+        The stored layer, the settings the next message will use, which layer
+        decided each, and whether a message can be sent now. Gated on
+        `platform.email.manage` in the administration mode. The login password
+        is never in the answer: `password_set` says only whether one is in
+        force, and `password_source` which layer holds it.
+      tags: [admin]
+      responses:
+        '200':
+          description: The e-mail settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminEmailSettings' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '503':
+          description: The settings store is not configured
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /console/capabilities:
     get:
       operationId: getAdminConsoleDocument

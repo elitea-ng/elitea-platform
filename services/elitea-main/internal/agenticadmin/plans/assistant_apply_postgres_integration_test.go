@@ -168,29 +168,18 @@ func TestAPlanOfTheAssistantAsksWhatThePlanOfAClientAsks(t *testing.T) {
 	}
 }
 
-// A plan of the assistant with no target and no level is the one plan that asks
-// no typed name; it still asks its person to apply it in the console, which a
-// client's plan of that shape never does.
-func TestAPlanOfTheAssistantWithNoTargetStillWaitsForItsPerson(t *testing.T) {
+// A plan of the assistant always names its target: the person reads it in the
+// console dialog, which never arms on an empty name.
+func TestAPlanOfTheAssistantNamesItsTarget(t *testing.T) {
 	h := newHarness(t)
-	ctx := context.Background()
 	p, _ := h.assistantPerson(adminaccess.RoleLLMManager)
 	in := h.newPlan(p, stepSpec{label: "a"})
 	in.Target = plans.Target{}
-	made, _, err := h.svc.Create(ctx, in)
-	if err != nil {
+	if _, _, err := h.svc.Create(context.Background(), in); !errors.Is(err, plans.ErrInvalid) {
+		t.Fatalf("a plan with no target was made: %v", err)
+	}
+	in.Target = plans.Target{Name: targetName}
+	if _, _, err := h.svc.Create(context.Background(), in); err != nil {
 		t.Fatal(err)
-	}
-	plan := h.show(p.Person, made.ID)
-	if !plan.ConsoleApply() || plan.Level != plans.LevelNone {
-		t.Fatalf("the plan is %+v", plan)
-	}
-	if _, err := h.apply(p, plan.ID); err == nil || h.effects("a") != 0 {
-		t.Fatalf("the run applied its plan: %v", err)
-	}
-	apply := h.consoleApply(p, plan)
-	apply.TypedName = ""
-	if done, err := h.svc.ApplyInConsole(ctx, apply); err != nil || done.State != plans.StateApplied {
-		t.Fatalf("the person's apply: %v", err)
 	}
 }
