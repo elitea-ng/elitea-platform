@@ -32,6 +32,9 @@ func TestFormRoutesOwnExactChildSurfaceWithoutDuplicates(t *testing.T) {
 		FormReauthenticatePath: {
 			http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodPost,
 		},
+		FormFreshPath: {
+			http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodPost,
+		},
 	}
 	if len(observed) != len(expected) {
 		t.Fatalf("routes = %v, want %v", observed, expected)
@@ -111,6 +114,10 @@ func TestFormRoutesMethodContractsAndUnsupportedMethods(t *testing.T) {
 		{path: FormLogoutPath, allow: "GET, HEAD, OPTIONS", allowed: methodSet(http.MethodGet, http.MethodHead, http.MethodOptions)},
 		{
 			path: FormReauthenticatePath, allow: "GET, HEAD, POST, OPTIONS",
+			allowed: methodSet(http.MethodGet, http.MethodHead, http.MethodPost, http.MethodOptions),
+		},
+		{
+			path: FormFreshPath, allow: "GET, HEAD, POST, OPTIONS",
 			allowed: methodSet(http.MethodGet, http.MethodHead, http.MethodPost, http.MethodOptions),
 		},
 	}

@@ -469,6 +469,8 @@ The routine `main.storage_guid_copies` runs every hour. You can change its inter
 
 If you stop the preparation, set `STORAGE_GUID_COPIES: "remove"`. elitea-main then deletes the copies and their state. When the status shows no stores, set the value to empty. With `off` while copies exist, new objects get no copy, a deleted object is still deleted under both names, and elitea-main logs a warning at start.
 
+After the upgrade to GUIDs is done, the setting does nothing. From 9.0.1, elitea-main ignores `copy` and `remove` on a converted database, logs one warning ("the setting is ignored: remove it") and starts no background copy. Remove the setting from `main.env` after the upgrade. `/elitea-main storage-guid-copies --run` is refused there, and without `--run` it prints the status with `"converted": true`.
+
 A bucket with versioning or object lock keeps its own rules: a deleted copy stays as an old version until the rule of the bucket ends it, as for every other object.
 
 ## The upgrade to GUIDs: budget counters, agent state and ended runs

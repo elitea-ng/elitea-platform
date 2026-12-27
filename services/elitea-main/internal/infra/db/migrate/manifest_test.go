@@ -2061,7 +2061,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	//
 	// 444: shared/0444_approval_ledger_resolved_target.sql, the target a call goes
 	// to, on the ledger row (ADR-0044 amendment 2, issue 4592). No permission.
-	require.EqualValues(t, 444, Head(shared))
+	//
+	// 445: shared/0445_fresh_authentications.sql, the table of the fresh sign-in
+	// primitive: one row per request to sign in again now, completed once and
+	// consumed once, never a browser session (ADR-0064, issue 3835). No permission.
+	require.EqualValues(t, 445, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

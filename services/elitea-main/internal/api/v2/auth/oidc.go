@@ -27,6 +27,7 @@ import (
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/freshauth"
 	identityoidc "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identity/oidc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 	"github.com/jackc/pgx/v5"
@@ -136,6 +137,12 @@ type OIDCHandler struct {
 	// entraUnsettled refuses a provider marked `entra` while governance is
 	// on and its custody could not be built at boot (WithEntraUnsettled).
 	entraUnsettled bool
+
+	// fresh is the fresh sign-in primitive (oidc_fresh.go). Nil: the fresh
+	// route is not available. lookupFresh replaces the account lookup of the
+	// fresh callback; only a test sets it.
+	fresh       *freshauth.Service
+	lookupFresh freshLookup
 }
 
 // NewOIDCHandler builds the handler.
@@ -503,8 +510,8 @@ const oidcPKCECookie = "oidc_pkce"
 // carried a challenge, so the token endpoint will demand the verifier; sending
 // none would fail at the provider with an error about the client rather than
 // about this browser's cookie.
-func (h *OIDCHandler) consumeCodeVerifier(w http.ResponseWriter, r *http.Request) (string, bool) {
-	name := oidcAttemptCookie(oidcPKCECookie, r.URL.Query().Get("state"))
+func (h *OIDCHandler) consumeCodeVerifier(w http.ResponseWriter, r *http.Request, base string) (string, bool) {
+	name := oidcAttemptCookie(base, r.URL.Query().Get("state"))
 	http.SetCookie(w, &http.Cookie{
 		Name:     name,
 		Value:    "",
@@ -582,8 +589,8 @@ const oidcNonceCookie = "oidc_nonce"
 // consumeNonce clears the nonce cookie and reports whether the id_token echoes
 // it. A missing cookie and a mismatch both fail: the token must belong to the
 // login in this browser.
-func (h *OIDCHandler) consumeNonce(w http.ResponseWriter, r *http.Request, tokenNonce string) bool {
-	name := oidcAttemptCookie(oidcNonceCookie, r.URL.Query().Get("state"))
+func (h *OIDCHandler) consumeNonce(w http.ResponseWriter, r *http.Request, base, tokenNonce string) bool {
+	name := oidcAttemptCookie(base, r.URL.Query().Get("state"))
 	http.SetCookie(w, &http.Cookie{
 		Name:     name,
 		Value:    "",
@@ -614,6 +621,13 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	runtime, err := h.runtime(ctx)
 	if err != nil {
 		httperr.Write(w, r, slog.Default(), http.StatusServiceUnavailable, faults.New(faults.AuthSsoUnavailable, err))
+		return
+	}
+
+	// A fresh sign-in (oidc_fresh.go) keeps cookies of its own; the callback
+	// tells it by its state cookie, and no ordinary one is read for it.
+	if freshState, fresh := freshCallbackCookie(r); fresh {
+		h.freshCallback(w, r, runtime, freshState)
 		return
 	}
 
@@ -667,99 +681,15 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	// Exchange authorization code for tokens
-	code := r.URL.Query().Get("code")
-	if code == "" {
-		if r.URL.Query().Get("error") != "" {
-			// The identity provider ended the login without a code: the person
-			// cancelled, or the provider refused them. The state was verified
-			// above, so this callback belongs to a login this browser started.
-			// Send the browser back to the sign-in page with a generic error
-			// and the same return target. The provider's own error text is
-			// not echoed: it is attacker-influenced input.
-			slog.Warn("OIDC: the identity provider returned an error instead of a code",
-				"error", r.URL.Query().Get("error"))
-			_, _ = h.consumeCodeVerifier(w, r)
-			http.Redirect(w, r, SignInErrorURL(targetTo), http.StatusFound)
-			oidcSignInFailed(r, browserapp.SignInProviderRefused)
-			return
-		}
-		http.Error(w, "missing authorization code", http.StatusBadRequest)
-		oidcSignInFailed(r, browserapp.SignInCodeMissing)
-		return
-	}
-
-	codeVerifier, ok := h.consumeCodeVerifier(w, r)
+	verified, ok := h.verifyCallback(w, r, runtime, callbackChecks{
+		pkceCookie:       oidcPKCECookie,
+		nonceCookie:      oidcNonceCookie,
+		providerErrorURL: SignInErrorURL(targetTo),
+	})
 	if !ok {
-		http.Error(w, "missing PKCE verifier cookie", http.StatusBadRequest)
-		oidcSignInFailed(r, browserapp.SignInStateInvalid)
 		return
 	}
-
-	// The token endpoint belongs to the identity provider too: the exchange
-	// goes through the same guarded client as discovery.
-	token, err := runtime.oauth2Cfg.Exchange(oidc.ClientContext(ctx, runtime.client), code, oauth2.VerifierOption(codeVerifier))
-	if err != nil {
-		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError, faults.New(faults.AuthSsoUnavailable, err))
-		if codeRejected(err) {
-			// The provider answered and refused the code (a reused, expired
-			// or foreign code). An unreachable provider is a dependency
-			// fault and gives no signal.
-			oidcSignInFailed(r, browserapp.SignInCodeRejected)
-		}
-		return
-	}
-
-	rawIDToken, ok := token.Extra("id_token").(string)
-	if !ok {
-		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError, faults.New(faults.AuthSsoUnavailable, nil))
-		return
-	}
-
-	idToken, err := runtime.verifier.Verify(ctx, rawIDToken)
-	if err != nil {
-		slog.Error("OIDC: id_token verification failed", "err", err)
-		http.Error(w, "id_token verification failed", http.StatusUnauthorized)
-		oidcSignInFailed(r, browserapp.SignInTokenInvalid)
-		return
-	}
-
-	var claims struct {
-		Sub             string `json:"sub"`
-		Email           string `json:"email"`
-		Name            string `json:"name"`
-		EmailVerified   *bool  `json:"email_verified"`
-		AuthorizedParty string `json:"azp"`
-		// AuthTime is OpenID Connect Core 2 `auth_time`: when the provider
-		// last authenticated the person. Required when the request carried
-		// `max_age`, optional otherwise.
-		AuthTime *float64 `json:"auth_time"`
-	}
-	if err := idToken.Claims(&claims); err != nil {
-		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError, faults.New(faults.AuthSsoUnavailable, err))
-		return
-	}
-
-	// A token with more than one audience must name the party it was issued
-	// for, and that party must be this client. Without the check, a token this
-	// client was never the subject of is accepted. The reviewed protocol
-	// verifier applies the same rule (internal/infra/identity/oidc/protocol.go).
-	if (len(idToken.Audience) > 1 && claims.AuthorizedParty == "") ||
-		(claims.AuthorizedParty != "" && claims.AuthorizedParty != runtime.oauth2Cfg.ClientID) {
-		slog.Error("OIDC: id_token authorized party is not this client", "sub", claims.Sub)
-		http.Error(w, "id_token verification failed", http.StatusUnauthorized)
-		oidcSignInFailed(r, browserapp.SignInTokenInvalid)
-		return
-	}
-
-	// The nonce binds the id_token to the browser that started this login. See
-	// oidcNonceCookie.
-	if !h.consumeNonce(w, r, idToken.Nonce) {
-		slog.Error("OIDC: id_token nonce does not match the login", "sub", claims.Sub)
-		http.Error(w, "id_token verification failed", http.StatusUnauthorized)
-		oidcSignInFailed(r, browserapp.SignInTokenInvalid)
-		return
-	}
+	token, idToken, claims := verified.token, verified.idToken, verified.claims
 
 	// A limited sign-in must prove a recent authentication; every sign-in
 	// records the authentication time the provider stated. Refused BEFORE
@@ -894,6 +824,130 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		"email", claims.Email, "user_id", userID, "provider", runtime.origin)
 	h.markAttemptDone(w, queryState, issuedSessionCookie(w.Header()), time.Now())
 	http.Redirect(w, r, targetTo, http.StatusFound)
+}
+
+// oidcIDClaims are the claims of a verified id_token that the sign-in reads.
+type oidcIDClaims struct {
+	Sub             string `json:"sub"`
+	Email           string `json:"email"`
+	Name            string `json:"name"`
+	EmailVerified   *bool  `json:"email_verified"`
+	AuthorizedParty string `json:"azp"`
+	// AuthTime is OpenID Connect Core 2 `auth_time`: when the provider
+	// last authenticated the person. Required when the request carried
+	// `max_age`, optional otherwise.
+	AuthTime *float64 `json:"auth_time"`
+}
+
+// callbackChecks is what differs between the callback of an ordinary sign-in
+// and the one of a fresh sign-in (oidc_fresh.go): the names of the attempt's
+// cookies, and where the browser goes when the provider ends the sign-in.
+type callbackChecks struct {
+	pkceCookie, nonceCookie string
+	providerErrorURL        string
+}
+
+// verifiedCallback is a provider answer that passed every check of the
+// callback: the code was redeemed with the browser's PKCE verifier, the
+// id_token verified, its audience and authorized party are this client, and
+// its nonce is the one this browser sent.
+type verifiedCallback struct {
+	token   *oauth2.Token
+	idToken *oidc.IDToken
+	claims  oidcIDClaims
+}
+
+// verifyCallback is the one copy of those checks, used by the ordinary
+// callback and by the fresh sign-in. The state cookie has been verified, and
+// the attempt's cookies cleared, by the caller. On failure it has written the
+// answer and returns false.
+func (h *OIDCHandler) verifyCallback(
+	w http.ResponseWriter, r *http.Request, runtime *oidcRuntime, checks callbackChecks,
+) (verifiedCallback, bool) {
+	ctx := r.Context()
+	code := r.URL.Query().Get("code")
+	if code == "" {
+		if r.URL.Query().Get("error") != "" {
+			// The identity provider ended the login without a code: the person
+			// cancelled, or the provider refused them. The state was verified
+			// above, so this callback belongs to a login this browser started.
+			// Send the browser back to the sign-in page with a generic error
+			// and the same return target. The provider's own error text is
+			// not echoed: it is attacker-influenced input.
+			slog.Warn("OIDC: the identity provider returned an error instead of a code",
+				"error", r.URL.Query().Get("error"))
+			_, _ = h.consumeCodeVerifier(w, r, checks.pkceCookie)
+			http.Redirect(w, r, checks.providerErrorURL, http.StatusFound)
+			oidcSignInFailed(r, browserapp.SignInProviderRefused)
+			return verifiedCallback{}, false
+		}
+		http.Error(w, "missing authorization code", http.StatusBadRequest)
+		oidcSignInFailed(r, browserapp.SignInCodeMissing)
+		return verifiedCallback{}, false
+	}
+
+	codeVerifier, ok := h.consumeCodeVerifier(w, r, checks.pkceCookie)
+	if !ok {
+		http.Error(w, "missing PKCE verifier cookie", http.StatusBadRequest)
+		oidcSignInFailed(r, browserapp.SignInStateInvalid)
+		return verifiedCallback{}, false
+	}
+
+	// The token endpoint belongs to the identity provider too: the exchange
+	// goes through the same guarded client as discovery.
+	token, err := runtime.oauth2Cfg.Exchange(oidc.ClientContext(ctx, runtime.client), code, oauth2.VerifierOption(codeVerifier))
+	if err != nil {
+		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError, faults.New(faults.AuthSsoUnavailable, err))
+		if codeRejected(err) {
+			// The provider answered and refused the code (a reused, expired
+			// or foreign code). An unreachable provider is a dependency
+			// fault and gives no signal.
+			oidcSignInFailed(r, browserapp.SignInCodeRejected)
+		}
+		return verifiedCallback{}, false
+	}
+
+	rawIDToken, ok := token.Extra("id_token").(string)
+	if !ok {
+		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError, faults.New(faults.AuthSsoUnavailable, nil))
+		return verifiedCallback{}, false
+	}
+
+	idToken, err := runtime.verifier.Verify(ctx, rawIDToken)
+	if err != nil {
+		slog.Error("OIDC: id_token verification failed", "err", err)
+		http.Error(w, "id_token verification failed", http.StatusUnauthorized)
+		oidcSignInFailed(r, browserapp.SignInTokenInvalid)
+		return verifiedCallback{}, false
+	}
+
+	var claims oidcIDClaims
+	if err := idToken.Claims(&claims); err != nil {
+		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError, faults.New(faults.AuthSsoUnavailable, err))
+		return verifiedCallback{}, false
+	}
+
+	// A token with more than one audience must name the party it was issued
+	// for, and that party must be this client. Without the check, a token this
+	// client was never the subject of is accepted. The reviewed protocol
+	// verifier applies the same rule (internal/infra/identity/oidc/protocol.go).
+	if (len(idToken.Audience) > 1 && claims.AuthorizedParty == "") ||
+		(claims.AuthorizedParty != "" && claims.AuthorizedParty != runtime.oauth2Cfg.ClientID) {
+		slog.Error("OIDC: id_token authorized party is not this client", "sub", claims.Sub)
+		http.Error(w, "id_token verification failed", http.StatusUnauthorized)
+		oidcSignInFailed(r, browserapp.SignInTokenInvalid)
+		return verifiedCallback{}, false
+	}
+
+	// The nonce binds the id_token to the browser that started this login. See
+	// oidcNonceCookie.
+	if !h.consumeNonce(w, r, checks.nonceCookie, idToken.Nonce) {
+		slog.Error("OIDC: id_token nonce does not match the login", "sub", claims.Sub)
+		http.Error(w, "id_token verification failed", http.StatusUnauthorized)
+		oidcSignInFailed(r, browserapp.SignInTokenInvalid)
+		return verifiedCallback{}, false
+	}
+	return verifiedCallback{token: token, idToken: idToken, claims: claims}, true
 }
 
 var errUserSuspended = errors.New("user account is suspended")

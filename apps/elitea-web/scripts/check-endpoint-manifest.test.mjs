@@ -1143,7 +1143,8 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // manifest count follows it.
 // 767 -> 768 (issue 4592, 2026-12-26): getToolkitTargetReport, the report to read before the platform setting
 // toolkit_target_scope is turned on. The admin page calls it through its own hook (issue 4596).
-const GENERATED_OPERATION_COUNT = 768;
+// 768 -> 769 (issue 4113, 2026-12-26): planTeamImportSetup, the read of the team import setup step
+const GENERATED_OPERATION_COUNT = 769;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the

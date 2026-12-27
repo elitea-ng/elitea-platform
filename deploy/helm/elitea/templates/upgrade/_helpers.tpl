@@ -155,6 +155,7 @@ argocd.argoproj.io/hook-delete-policy: {{ .argoPolicy }}
 {{- if and $v.sandboxKubernetes.enabled $v.sandboxKubernetes.supervisor.enabled }}{{- $_ := set $d "elitea-sandbox-supervisor" 1 }}{{- end -}}
 {{- /* The Deployments of the subcharts carry the instance label of the release, and the fence selects on it. Scaling KEDA's operator to zero would stop the pause of the ScaledObjects from working, and the metrics adapters answer the HPAs: they are not part of the platform that the conversion must stop. */ -}}
 {{- $x := list -}}
+{{- range ($v.upgrade.exempt | default list) }}{{- $x = append $x . }}{{- end -}}
 {{- if $v.keda.enabled }}{{- $x = concat $x (list "keda-admission-webhooks" "keda-operator" "keda-operator-metrics-apiserver") }}{{- end -}}
 {{- if $v.prometheusAdapter.enabled }}{{- $x = append $x (ternary .Release.Name (printf "%s-prometheus-adapter" .Release.Name) (contains "prometheus-adapter" .Release.Name)) }}{{- end -}}
 {{- dict "deployments" $d "exempt" $x | toJson -}}

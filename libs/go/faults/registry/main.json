@@ -698,6 +698,14 @@
       "owner": "elitea-main"
     },
     {
+      "code": "auth.fresh_sign_in_unavailable",
+      "sentence": "A fresh sign-in is not available on this deployment.",
+      "action": "Ask an administrator to check that single sign-on or the Form sign-in is set up on this deployment and that the Form sign-in is not refused for administration.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "auth.saml_missing_cookie",
       "sentence": "The assertion request has a missing or invalid login request cookie.",
       "action": "Restart single sign-on from the login page.",

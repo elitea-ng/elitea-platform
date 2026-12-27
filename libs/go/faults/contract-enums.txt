@@ -23,3 +23,7 @@ libs/rust/agent-runtime/src/tool_notice.rs:tool_denied
 # Code-parser facts format, PR 3643: the receiver_type_source of a Python call
 # fact, stored with the fact. Renaming it would orphan stored facts.
 libs/rust/code-parsers/src/python/facts.rs:return_annotation
+# TeamImportSetupPlan.approval.reason of client contract v2 (issue 4113): why the
+# setup step offers no approval. An answer value, not a refusal.
+services/elitea-main/internal/api/v2/eliteacore/team_setup_plan.go:no_right
+services/elitea-main/internal/api/v2/eliteacore/team_setup_plan.go:second_approver_required
