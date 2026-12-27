@@ -22,6 +22,7 @@ export const RELEASES = Object.freeze({
   "8.0.0": { note: "the first release with the chart" },
   "8.1.0": { note: "the last release before the GUID tables" },
   "8.2.0-nightly.20261223.591": { note: "the last build with tenant migration 0266, before the switch" },
+  "9.0.1": { note: "ids are GUIDs already: the upgrade to 10.0.0 has no conversion (scripts/ci/upgrade-from-guid-kind.mjs)" },
 });
 
 /**
@@ -41,6 +42,10 @@ export const CASES = Object.freeze(["upgrade", "failing-check", "killed-job"]);
  * The weekly run and a dispatch add 7.11.0 and the nightly of 8.2 on kind, and
  * the compose leg from 8.0.0.
  */
+export const KIND_SCRIPT = "guid-upgrade-kind.mjs";
+/** The script of the leg that starts from a release that already has GUIDs. */
+export const GUID_KIND_SCRIPT = "upgrade-from-guid-kind.mjs";
+
 export function matrix(event) {
   const full = event === "schedule" || event === "workflow_dispatch";
   const kind = [
@@ -48,6 +53,8 @@ export function matrix(event) {
     { from: "8.1.0", case: "failing-check" },
     { from: "8.1.0", case: "killed-job" },
     { from: "8.0.0", case: "upgrade" },
+    // A job of its own, in parallel with the others: 9.0.1 to this build in one step (epic 4671).
+    { from: "9.0.1", case: "upgrade", script: GUID_KIND_SCRIPT },
   ];
   const compose = [{ from: "8.1.0", case: "upgrade" }];
   if (full) {
@@ -56,7 +63,7 @@ export function matrix(event) {
     compose.push({ from: "8.0.0", case: "upgrade" });
   }
   const name = (platform) => (leg) => ({ ...leg, platform, name: `${platform}: from ${leg.from}, ${leg.case}` });
-  return { kind: kind.map(name("kind")), compose: compose.map(name("compose")) };
+  return { kind: kind.map((leg) => ({ script: KIND_SCRIPT, ...leg })).map(name("kind")), compose: compose.map(name("compose")) };
 }
 
 /** The lines "tag: kind" of deploy/kind/values-kind.yaml: the five images the kind stack builds. */
