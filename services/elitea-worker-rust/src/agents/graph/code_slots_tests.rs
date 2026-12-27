@@ -495,6 +495,7 @@ fn admission(
         node_id: "map_items",
         children: vec![vec![(language, false)]; children],
         concurrency,
+        run_budget: None,
     }
 }
 
@@ -570,6 +571,7 @@ async fn mixed_languages_use_the_smallest_slots_and_a_child_sums_its_code_time()
             vec![(CodeLanguage::Rust, false)],
         ],
         concurrency: 8,
+        run_budget: None,
     };
     let required = Duration::from_secs(60) * 3 + CODE_OBSERVATION_MARGIN;
     assert!(mixed_runtime(now + required).admit_fanout(&request).is_ok());
@@ -583,6 +585,59 @@ async fn mixed_languages_use_the_smallest_slots_and_a_child_sums_its_code_time()
             .admit_fanout(&admission(3, 1, CodeLanguage::JavaScript))
             .is_ok()
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn admit_fanout_accounts_for_active_sibling_code_demand_on_run_budget() {
+    use elitea_agent_runtime::graph::fanout::run_budget::RunFanoutBudget;
+    let budget = Arc::new(RunFanoutBudget::new());
+    let slots = CodeSlots::new(2);
+    let now = tokio::time::Instant::now();
+    // 4 items on 2 slots of 30 s = 2 waves (60 s + margin).
+    let two_waves = Duration::from_secs(60) + CODE_OBSERVATION_MARGIN;
+    let runtime = raw_runtime(now + two_waves, &slots);
+    let make_req = |count: usize| FanoutCodeAdmission {
+        node_id: "map_items",
+        children: vec![vec![(CodeLanguage::Python, false)]; count],
+        concurrency: 2,
+        run_budget: Some(&budget),
+    };
+
+    let outer = runtime
+        .admit_fanout(&make_req(2))
+        .expect("first 2 items fit")
+        .expect("demand guard held");
+    assert_eq!(budget.active_code_fanouts(), 1);
+    assert_eq!(slots.available(), 2, "window tracking holds no CodeSlot");
+
+    // Non-Code fan-out (no Code children) is never blocked or registered.
+    let non_code = FanoutCodeAdmission {
+        node_id: "non_code",
+        children: Vec::new(),
+        concurrency: 2,
+        run_budget: Some(&budget),
+    };
+    assert!(runtime.admit_fanout(&non_code).unwrap().is_none());
+
+    // Sibling with 3 items combines with outer 2 = 5 items -> 3 waves, refused.
+    let refused = runtime
+        .admit_fanout(&make_req(3))
+        .expect_err("combined 5 items miss 2-wave deadline");
+    assert_eq!(
+        refused.required,
+        Duration::from_secs(90) + CODE_OBSERVATION_MARGIN
+    );
+    assert_eq!(refused.remaining, two_waves);
+
+    // Dropping outer guard releases demand so the 3-item sibling now fits.
+    drop(outer);
+    assert_eq!(budget.active_code_fanouts(), 0);
+    let sibling = runtime
+        .admit_fanout(&make_req(3))
+        .expect("3 items fit after outer drops")
+        .expect("guard");
+    drop(sibling);
+    assert_eq!(budget.active_code_fanouts(), 0);
 }
 
 const FANOUT_FAULT_CHILD_ENV: &str = "ELITEA_FANOUT_DEADLINE_FAULT_LINE_CHILD";
@@ -697,6 +752,7 @@ async fn a_router_loop_beyond_the_saved_child_code_time_is_refused_per_attempt()
         node_id: "map_partitions",
         children: vec![vec![(CodeLanguage::Python, false); 2]],
         concurrency: 1,
+        run_budget: None,
     };
     assert!(runtime.admit_fanout(&request).is_ok(), "exactly the window");
     // validate → route_quality → normalize → route_quality → validate → …:

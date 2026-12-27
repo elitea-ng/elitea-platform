@@ -49,6 +49,8 @@ use adk_rust::graph::{
     Channel, Checkpoint, Checkpointer, CompiledGraph, END, GraphError, Node, NodeContext,
     NodeOutput, START, State, StateGraph, StateSchema,
 };
+use elitea_agent_runtime::graph::fanout::decision_hub::DecisionHub;
+use elitea_agent_runtime::graph::fanout::run_budget::{CodeFanoutDemandGuard, RunFanoutBudget};
 use elitea_agent_runtime::graph::fanout::runner::DecisionSource;
 use elitea_agent_runtime::graph::node_settings::{
     EXECUTED_ONCE_KEY, NODE_ERRORS_KEY, bind_digest, settings_digest,
@@ -71,10 +73,23 @@ pub(crate) struct ParallelCompilerBinding {
     deadline: tokio::time::Instant,
     /// One latch per run, fired by the run's durable Stop.
     cancellation: Arc<FanoutCancellation>,
-    /// The claim's fenced decision ledger (none: nothing is ever decided).
-    decisions: Option<Arc<dyn DecisionSource>>,
+    /// Central per-run decision router wrapping the claim's fenced ledger
+    /// (none: nothing is ever decided).
+    decision_hub: Option<Arc<DecisionHub>>,
+    /// Run-wide shared budget across all checkpointer families and runners.
+    run_budget: Arc<RunFanoutBudget>,
+    /// Enclosing fan-out depth (0 at run root).
+    fanout_depth: usize,
+    /// Enclosing application composition depth (0 at run root).
+    composition_depth: usize,
     /// The run's root session (none: a saved Agent member's pause cannot be resumed).
     root_session: Option<Arc<dyn RootSessionSource>>,
+}
+
+fn scope_depth(path: &str) -> usize {
+    path.split('/')
+        .filter(|segment| !segment.is_empty())
+        .count()
 }
 
 impl ParallelCompilerBinding {
@@ -83,11 +98,17 @@ impl ParallelCompilerBinding {
         deadline: tokio::time::Instant,
         decisions: Arc<dyn DecisionSource>,
     ) -> Arc<Self> {
+        let run_budget = authority
+            .run_fanout_budget()
+            .unwrap_or_else(|| Arc::new(RunFanoutBudget::new()));
         Arc::new(Self::bound(
             authority,
             deadline,
             Arc::default(),
-            Some(decisions),
+            Some(Arc::new(DecisionHub::new(decisions))),
+            run_budget,
+            0,
+            0,
         ))
     }
 
@@ -95,14 +116,20 @@ impl ParallelCompilerBinding {
         authority: Arc<dyn ParallelCheckpointAuthority>,
         deadline: tokio::time::Instant,
         cancellation: Arc<FanoutCancellation>,
-        decisions: Option<Arc<dyn DecisionSource>>,
+        decision_hub: Option<Arc<DecisionHub>>,
+        run_budget: Arc<RunFanoutBudget>,
+        fanout_depth: usize,
+        composition_depth: usize,
     ) -> Self {
         Self {
             occurrence: Arc::new(ParallelOccurrenceCheckpointer::new(authority.clone())),
             authority,
             deadline,
             cancellation,
-            decisions,
+            decision_hub,
+            run_budget,
+            fanout_depth,
+            composition_depth,
             root_session: None,
         }
     }
@@ -119,8 +146,9 @@ impl ParallelCompilerBinding {
     }
 
     /// The same run binding over a saved child pipeline's authority (FU-249):
-    /// the child's Parallel shares the run's deadline, Stop, ledger and root
-    /// session, and appends through the child's own checkpoint chain.
+    /// the child's Parallel shares the run's deadline, Stop, central
+    /// `DecisionHub`, `RunFanoutBudget`, depth coordinates, and root session,
+    /// and appends through the child's own checkpoint chain.
     pub(crate) fn rebased(&self, authority: Arc<dyn ParallelCheckpointAuthority>) -> Arc<Self> {
         Arc::new(Self {
             root_session: self.root_session.clone(),
@@ -128,7 +156,10 @@ impl ParallelCompilerBinding {
                 authority,
                 self.deadline,
                 Arc::clone(&self.cancellation),
-                self.decisions.clone(),
+                self.decision_hub.clone(),
+                Arc::clone(&self.run_budget),
+                self.fanout_depth,
+                self.composition_depth,
             )
         })
     }
@@ -148,7 +179,18 @@ impl ParallelCompilerBinding {
         deadline: tokio::time::Instant,
         decisions: Option<Arc<dyn DecisionSource>>,
     ) -> Arc<Self> {
-        Arc::new(Self::bound(authority, deadline, Arc::default(), decisions))
+        let run_budget = authority
+            .run_fanout_budget()
+            .unwrap_or_else(|| Arc::new(RunFanoutBudget::new()));
+        Arc::new(Self::bound(
+            authority,
+            deadline,
+            Arc::default(),
+            decisions.map(|source| Arc::new(DecisionHub::new(source))),
+            run_budget,
+            0,
+            0,
+        ))
     }
 }
 
@@ -361,7 +403,10 @@ impl PipelineDefinition {
                 authority,
                 binding.deadline,
                 Arc::clone(&binding.cancellation),
-                binding.decisions.clone(),
+                binding.decision_hub.clone(),
+                Arc::clone(&binding.run_budget),
+                binding.fanout_depth,
+                scope_depth(&runtimes.application_scope_path),
             )
         });
         let parent: Arc<dyn Checkpointer> = bound.occurrence.clone();
@@ -474,6 +519,13 @@ impl PipelineDefinition {
                 None => branch.node().to_owned(),
             })
             .collect();
+        let fanout_depth = binding.fanout_depth.saturating_add(1);
+        binding
+            .run_budget
+            .check_depth(fanout_depth, binding.composition_depth)
+            .map_err(|_| {
+                PipelineConfigurationError::Invalid("the fan-out exceeds the maximum nesting depth")
+            })?;
         let factory = self.build_fanout_branches(owned, runtimes, binding)?;
         let runtime = Arc::new(AdkParallelBranchRuntime::new(
             binding.authority.clone(),
@@ -481,15 +533,20 @@ impl PipelineDefinition {
             Arc::clone(&binding.occurrence),
         ));
         let mut node = DurableParallelNode::new(definition.clone(), runtime);
-        if let Some(decisions) = &binding.decisions {
-            node = node.with_decisions(Arc::clone(decisions));
+        if let Some(hub) = &binding.decision_hub {
+            node = node.with_decision_hub(Arc::clone(hub));
         }
         builder = builder.node(
-            node.with_deadline(binding.deadline)
-                .with_cancellation(Arc::clone(&binding.cancellation))
-                .with_node_events(runtimes.events.clone())
-                .with_member_names(member_names)
-                .with_output_reducer(self.state_reducers.get(definition.output_key()).copied()),
+            node.with_run_budget(
+                Arc::clone(&binding.run_budget),
+                fanout_depth,
+                binding.composition_depth,
+            )
+            .with_deadline(binding.deadline)
+            .with_cancellation(Arc::clone(&binding.cancellation))
+            .with_node_events(runtimes.events.clone())
+            .with_member_names(member_names)
+            .with_output_reducer(self.state_reducers.get(definition.output_key()).copied()),
         );
         if let Some(target) = definition.transition() {
             builder = builder.edge(definition.id(), if target == "END" { END } else { target });
@@ -545,7 +602,37 @@ impl PipelineDefinition {
             delegated_servers: runtimes.delegated_servers(),
             execution_id: runtimes.execution_id(),
             execution_deadline: Some(fanout_execution_deadline(runtimes, binding)),
+            run_budget: Arc::clone(&binding.run_budget),
         }))
+    }
+
+    fn resolve_map_worker(
+        &self,
+        map: &crate::agents::graph::map_reduce::MapDefinition,
+    ) -> Result<OwnedBranch, PipelineConfigurationError> {
+        match self.nodes.iter().find(|node| node.id() == map.worker) {
+            Some(PipelineNodeDefinition::Application(node)) => Ok(OwnedBranch::Agent(node.clone())),
+            Some(PipelineNodeDefinition::Llm(node)) => Ok(OwnedBranch::Llm(node.clone())),
+            Some(PipelineNodeDefinition::StateModifier(node)) => {
+                Ok(OwnedBranch::StateModifier(node.clone()))
+            }
+            Some(PipelineNodeDefinition::Code(node)) => Ok(OwnedBranch::Code(Box::new(
+                self.code_child(node, Some(map)),
+            ))),
+            Some(PipelineNodeDefinition::Http(node)) => Ok(OwnedBranch::Http(Box::new(
+                self.http_child(node, Some(map)),
+            ))),
+            Some(PipelineNodeDefinition::Db(node)) => {
+                Ok(OwnedBranch::Db(Box::new(self.db_child(node, Some(map)))))
+            }
+            Some(other) => Err(PipelineConfigurationError::FanoutChildUnsupported {
+                node: other.id().to_owned(),
+                refusal: FanoutChildRefusal::Kind,
+            }),
+            None => Err(PipelineConfigurationError::Invalid(
+                "the Map owned worker is missing",
+            )),
+        }
     }
 
     /// T-2A3: a Map runs on the shared fan-out adapter: one child per source
@@ -565,33 +652,7 @@ impl PipelineDefinition {
                 "the Map fan-out authority was not composed",
             ))?;
         let map = definition.runtime();
-        let worker = match self.nodes.iter().find(|node| node.id() == map.worker) {
-            Some(PipelineNodeDefinition::Application(node)) => OwnedBranch::Agent(node.clone()),
-            Some(PipelineNodeDefinition::Llm(node)) => OwnedBranch::Llm(node.clone()),
-            Some(PipelineNodeDefinition::StateModifier(node)) => {
-                OwnedBranch::StateModifier(node.clone())
-            }
-            Some(PipelineNodeDefinition::Code(node)) => {
-                OwnedBranch::Code(Box::new(self.code_child(node, Some(map))))
-            }
-            Some(PipelineNodeDefinition::Http(node)) => {
-                OwnedBranch::Http(Box::new(self.http_child(node, Some(map))))
-            }
-            Some(PipelineNodeDefinition::Db(node)) => {
-                OwnedBranch::Db(Box::new(self.db_child(node, Some(map))))
-            }
-            Some(other) => {
-                return Err(PipelineConfigurationError::FanoutChildUnsupported {
-                    node: other.id().to_owned(),
-                    refusal: FanoutChildRefusal::Kind,
-                });
-            }
-            None => {
-                return Err(PipelineConfigurationError::Invalid(
-                    "the Map owned worker is missing",
-                ));
-            }
-        };
+        let worker = self.resolve_map_worker(map)?;
         // C1: a saved worker pipeline holding Code is refused by the worker's
         // name, as a Parallel branch is.
         reject_nested_parallel(
@@ -624,6 +685,13 @@ impl PipelineDefinition {
         let owned = (0..map.max_items)
             .map(|index| (index.to_string(), worker.clone()))
             .collect();
+        let fanout_depth = binding.fanout_depth.saturating_add(1);
+        binding
+            .run_budget
+            .check_depth(fanout_depth, binding.composition_depth)
+            .map_err(|_| {
+                PipelineConfigurationError::Invalid("the fan-out exceeds the maximum nesting depth")
+            })?;
         let factory = self.build_fanout_branches(owned, runtimes, binding)?;
         let worker_digest = factory
             .owned_definition_digest(&crate::agents::graph::ParallelBranchDefinition::map_item(
@@ -641,16 +709,21 @@ impl PipelineDefinition {
             Arc::clone(&binding.occurrence),
         ));
         let mut node = DurableParallelNode::from_source(FanoutSource::Map(source), runtime);
-        if let Some(decisions) = &binding.decisions {
-            node = node.with_decisions(Arc::clone(decisions));
+        if let Some(hub) = &binding.decision_hub {
+            node = node.with_decision_hub(Arc::clone(hub));
         }
         builder = builder.node(
-            node.with_deadline(binding.deadline)
-                .with_cancellation(Arc::clone(&binding.cancellation))
-                .with_node_events(runtimes.events.clone())
-                .with_member_names(vec![member_name; map.max_items])
-                .with_output_reducer(self.state_reducers.get(&map.destination).copied())
-                .with_worker_kind(worker_kind),
+            node.with_run_budget(
+                Arc::clone(&binding.run_budget),
+                fanout_depth,
+                binding.composition_depth,
+            )
+            .with_deadline(binding.deadline)
+            .with_cancellation(Arc::clone(&binding.cancellation))
+            .with_node_events(runtimes.events.clone())
+            .with_member_names(vec![member_name; map.max_items])
+            .with_output_reducer(self.state_reducers.get(&map.destination).copied())
+            .with_worker_kind(worker_kind),
         );
         if let Some(target) = definition.transition() {
             builder = builder.edge(definition.id(), if target == "END" { END } else { target });
@@ -1281,6 +1354,8 @@ struct CompilerParallelBranches {
     execution_id: Option<Arc<String>>,
     /// 5b-5: monotonic run deadline propagated to child retry/timeout settings.
     execution_deadline: Option<tokio::time::Instant>,
+    /// Shared run-wide budget for sibling/outer active Code fan-out demand.
+    run_budget: Arc<RunFanoutBudget>,
 }
 
 impl CompilerParallelBranches {
@@ -2042,9 +2117,9 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
         branches: &[crate::agents::graph::ParallelBranchDefinition],
         concurrency: u32,
         node_id: &str,
-    ) -> Result<(), GraphError> {
+    ) -> Result<Option<CodeFanoutDemandGuard>, GraphError> {
         let Some(code) = &self.code else {
-            return Ok(());
+            return Ok(None);
         };
         let children = branches
             .iter()
@@ -2059,12 +2134,13 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
             })
             .collect::<Vec<_>>();
         if children.is_empty() {
-            return Ok(());
+            return Ok(None);
         }
         code.admit_fanout(&FanoutCodeAdmission {
             node_id,
             children,
             concurrency,
+            run_budget: Some(&self.run_budget),
         })
         .map_err(|_| crate::agents::graph::parallel::fanout_deadline_refusal())
     }
