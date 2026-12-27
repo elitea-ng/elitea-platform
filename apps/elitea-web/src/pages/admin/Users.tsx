@@ -63,6 +63,7 @@ import { accessTabHref } from './accessTabs';
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
 import { AdminEntitlementsExportButton } from './AdminEntitlementsExportButton';
 import { AdminPager } from './AdminPager';
+import { AdminToolbar } from './AdminToolbar';
 import { AdminUserDevicesDrawer } from './AdminUserDevicesDrawer';
 import { AdminUsersTable, type AdminUserRowActions } from './AdminUsersTable';
 import type { AdminUserRow } from './api/adminUsersApi';
@@ -99,45 +100,18 @@ function UsersPage() {
     [baseRowActions],
   );
 
-  return (
-    <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }}>
-      <Box
-        sx={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '1rem',
-          flexWrap: 'wrap',
-        }}
-      >
-        <Typography variant="headingLarge" component="h1">
-          {t('pages.admin.users.title', 'Users')}
-        </Typography>
-        {/*
-          The search box is the ONLY item allowed to shrink here. Before this,
-          every child was shrinkable, so at a narrow viewport the browser took
-          the width out of the Delete button instead — its label wrapped to two
-          lines inside a control whose height is a fixed 1.75rem (MuiButton.root),
-          and the text spilled out of the pill.
-        */}
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-            flex: '1 1 auto',
-            justifyContent: 'flex-end',
-            minWidth: 0,
-          }}
-        >
-          <Box sx={{ flex: '1 1 12rem', minWidth: '8rem', maxWidth: '20rem' }}>
-            <SimpleSearchBar
-              value={state.search}
-              onChange={state.onSearchChange}
-              placeholder={t('pages.admin.users.search', 'Search by name or email')}
-              data-testid="admin-users-search"
-            />
-          </Box>
+  const toolbar = (
+    <AdminToolbar
+      search={
+        <SimpleSearchBar
+          value={state.search}
+          onChange={state.onSearchChange}
+          placeholder={t('pages.admin.users.search', 'Search by name or email')}
+          data-testid="admin-users-search"
+        />
+      }
+      actions={
+        <>
           {state.onSelectionChange && state.selectedIds.length > 0 ? (
             <Button
               variant="elitea"
@@ -180,8 +154,16 @@ function UsersPage() {
               </IconButton>
             </span>
           </Tooltip>
-        </Box>
-      </Box>
+        </>
+      }
+    />
+  );
+
+  return (
+    <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }}>
+      <Typography variant="headingLarge" component="h1">
+        {t('pages.admin.users.title', 'Users')}
+      </Typography>
 
       <AdminViewOnlyNotice />
 
@@ -205,6 +187,8 @@ function UsersPage() {
           sx={{ textTransform: 'none', minHeight: '2.5rem' }}
         />
       </Tabs>
+
+      {toolbar}
 
       {state.errorMessage ? (
         <Alert severity="error" onClose={state.onDismissError}>

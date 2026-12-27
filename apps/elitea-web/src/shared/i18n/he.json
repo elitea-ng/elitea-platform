@@ -11468,5 +11468,21 @@
   "pages.admin.platformModels.tableLabel": "מודלים של הפלטפורמה",
   "pages.admin.securityResponses.column.actions": "פעולות",
   "pages.admin.securityRoutes.column.actions": "פעולות",
-  "shared.ui.gridTable.action.remove": "הסרה"
+  "shared.ui.gridTable.action.remove": "הסרה",
+  "pages.admin.connectorRequests.state.approved": "אושרה",
+  "pages.admin.connectorRequests.state.draft": "טיוטה",
+  "pages.admin.connectorRequests.state.rejected": "נדחתה",
+  "pages.admin.connectorRequests.state.submitted": "ממתינה להחלטה",
+  "pages.admin.connectorRequests.state.withdrawn": "נמשכה על ידי המבקש",
+  "pages.admin.toolkitTypes.category.analytics": "ניתוח נתונים",
+  "pages.admin.toolkitTypes.category.cloud": "ענן",
+  "pages.admin.toolkitTypes.category.code_repositories": "מאגרי קוד",
+  "pages.admin.toolkitTypes.category.communication": "תקשורת",
+  "pages.admin.toolkitTypes.category.data": "נתונים",
+  "pages.admin.toolkitTypes.category.development": "פיתוח",
+  "pages.admin.toolkitTypes.category.documentation": "תיעוד",
+  "pages.admin.toolkitTypes.category.other": "אחר",
+  "pages.admin.toolkitTypes.category.productivity": "פרודוקטיביות",
+  "pages.admin.toolkitTypes.category.project_management": "ניהול פרויקטים",
+  "pages.admin.toolkitTypes.category.testing": "בדיקות"
 }

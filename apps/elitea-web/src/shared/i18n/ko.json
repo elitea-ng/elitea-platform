@@ -11468,5 +11468,21 @@
   "pages.admin.platformModels.tableLabel": "플랫폼 모델",
   "pages.admin.securityResponses.column.actions": "작업",
   "pages.admin.securityRoutes.column.actions": "작업",
-  "shared.ui.gridTable.action.remove": "제거"
+  "shared.ui.gridTable.action.remove": "제거",
+  "pages.admin.connectorRequests.state.approved": "승인됨",
+  "pages.admin.connectorRequests.state.draft": "초안",
+  "pages.admin.connectorRequests.state.rejected": "거부됨",
+  "pages.admin.connectorRequests.state.submitted": "결정 대기 중",
+  "pages.admin.connectorRequests.state.withdrawn": "요청자가 철회함",
+  "pages.admin.toolkitTypes.category.analytics": "분석",
+  "pages.admin.toolkitTypes.category.cloud": "클라우드",
+  "pages.admin.toolkitTypes.category.code_repositories": "코드 저장소",
+  "pages.admin.toolkitTypes.category.communication": "커뮤니케이션",
+  "pages.admin.toolkitTypes.category.data": "데이터",
+  "pages.admin.toolkitTypes.category.development": "개발",
+  "pages.admin.toolkitTypes.category.documentation": "문서",
+  "pages.admin.toolkitTypes.category.other": "기타",
+  "pages.admin.toolkitTypes.category.productivity": "생산성",
+  "pages.admin.toolkitTypes.category.project_management": "프로젝트 관리",
+  "pages.admin.toolkitTypes.category.testing": "테스트"
 }

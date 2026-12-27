@@ -14,6 +14,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { DataTable, type DataTableProps } from '@/shared/ui/grid-table';
 
 import { AdminPager, type AdminPagerProps } from './AdminPager';
+import { AdminToolbar } from './AdminToolbar';
 
 /** What sits above the table: search and filters at the start, the main action at the end. */
 export interface AdminTableBar {
@@ -29,17 +30,9 @@ export interface AdminTableProps<Row> extends DataTableProps<Row> {
 }
 
 export function AdminTable<Row>({ bar, pager, ...table }: AdminTableProps<Row>): ReactNode {
-  const hasBar =
-    bar !== undefined && (bar.search !== undefined || bar.filters !== undefined || bar.action !== undefined);
   return (
     <Box sx={frameSx}>
-      {hasBar ? (
-        <Box sx={barSx}>
-          {bar.search}
-          {bar.filters}
-          {bar.action === undefined ? null : <Box sx={{ marginInlineStart: 'auto' }}>{bar.action}</Box>}
-        </Box>
-      ) : null}
+      {bar === undefined ? null : <AdminToolbar search={bar.search} filters={bar.filters} actions={bar.action} />}
       <DataTable {...table} />
       {pager === undefined || table.error !== undefined ? null : <AdminPager {...pager} />}
     </Box>
@@ -54,5 +47,3 @@ const frameSx: SxProps<Theme> = {
   minHeight: 0,
   minWidth: 0,
 };
-
-const barSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 };

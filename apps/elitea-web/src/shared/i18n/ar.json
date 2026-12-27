@@ -11468,5 +11468,21 @@
   "pages.admin.platformModels.tableLabel": "نماذج المنصة",
   "pages.admin.securityResponses.column.actions": "الإجراءات",
   "pages.admin.securityRoutes.column.actions": "الإجراءات",
-  "shared.ui.gridTable.action.remove": "إزالة"
+  "shared.ui.gridTable.action.remove": "إزالة",
+  "pages.admin.connectorRequests.state.approved": "تمت الموافقة",
+  "pages.admin.connectorRequests.state.draft": "مسودة",
+  "pages.admin.connectorRequests.state.rejected": "مرفوض",
+  "pages.admin.connectorRequests.state.submitted": "بانتظار القرار",
+  "pages.admin.connectorRequests.state.withdrawn": "سحبه مقدّم الطلب",
+  "pages.admin.toolkitTypes.category.analytics": "التحليلات",
+  "pages.admin.toolkitTypes.category.cloud": "السحابة",
+  "pages.admin.toolkitTypes.category.code_repositories": "مستودعات الأكواد",
+  "pages.admin.toolkitTypes.category.communication": "التواصل",
+  "pages.admin.toolkitTypes.category.data": "البيانات",
+  "pages.admin.toolkitTypes.category.development": "التطوير",
+  "pages.admin.toolkitTypes.category.documentation": "التوثيق",
+  "pages.admin.toolkitTypes.category.other": "أخرى",
+  "pages.admin.toolkitTypes.category.productivity": "الإنتاجية",
+  "pages.admin.toolkitTypes.category.project_management": "إدارة المشاريع",
+  "pages.admin.toolkitTypes.category.testing": "الاختبار"
 }

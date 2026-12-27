@@ -12,6 +12,7 @@ import { t } from '@/shared/i18n';
 import { RowActions, type GridTableColumn } from '@/shared/ui/grid-table';
 import { ShortIds } from '@/shared/ui/IdText';
 import { StatusChip } from '@/shared/ui/status-chip';
+import { connectorStateLabel } from './connectorRequestLabels';
 
 function requester(row: ConnectorRequest): string {
   const who = row.requester_name ?? row.requester_email ?? `#${row.requested_by ?? row.created_by ?? ''}`;
@@ -100,7 +101,7 @@ export function requestColumns(
       width: 'minmax(8rem, 1fr)',
       render: (row) => (
         <div>
-          {row.state}
+          {connectorStateLabel(row.state)}
           {row.decision_reason !== '' && (
             <Typography variant="bodySmall" component="div" sx={{ color: 'role.textMuted', ...wrapSx }}>
               {row.decision_reason}

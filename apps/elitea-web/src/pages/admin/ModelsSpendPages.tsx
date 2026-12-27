@@ -27,6 +27,7 @@ import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { AdminWritableSection } from './AdminWritable';
+import { useItemTabs } from './AdminItemTabs';
 import { ADMIN_ITEM } from './adminItemIds';
 import { LlmProxyAlertsPanel } from './LlmProxyAlertsPanel';
 import { LlmProxyLogsPanel } from './LlmProxyLogsPanel';
@@ -46,11 +47,13 @@ interface ModelsSpendPageProps {
 }
 
 function ModelsSpendPage({ testId, title, itemId, children }: ModelsSpendPageProps): ReactNode {
+  const itemTabs = useItemTabs();
   return (
     <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }} data-testid={testId}>
       <Typography variant="headingLarge" component="h1">
         {title}
       </Typography>
+      {itemTabs}
       {itemId === undefined ? children : <AdminWritableSection itemId={itemId}>{children}</AdminWritableSection>}
     </DrawerPage>
   );

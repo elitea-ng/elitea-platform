@@ -11468,5 +11468,21 @@
   "pages.admin.platformModels.tableLabel": "پلیٹ فارم ماڈلز",
   "pages.admin.securityResponses.column.actions": "کارروائیاں",
   "pages.admin.securityRoutes.column.actions": "کارروائیاں",
-  "shared.ui.gridTable.action.remove": "ہٹائیں"
+  "shared.ui.gridTable.action.remove": "ہٹائیں",
+  "pages.admin.connectorRequests.state.approved": "منظور شدہ",
+  "pages.admin.connectorRequests.state.draft": "مسودہ",
+  "pages.admin.connectorRequests.state.rejected": "مسترد",
+  "pages.admin.connectorRequests.state.submitted": "فیصلے کا منتظر",
+  "pages.admin.connectorRequests.state.withdrawn": "درخواست گزار نے واپس لے لیا",
+  "pages.admin.toolkitTypes.category.analytics": "تجزیات",
+  "pages.admin.toolkitTypes.category.cloud": "کلاؤڈ",
+  "pages.admin.toolkitTypes.category.code_repositories": "کوڈ ریپوزٹریز",
+  "pages.admin.toolkitTypes.category.communication": "مواصلات",
+  "pages.admin.toolkitTypes.category.data": "ڈیٹا",
+  "pages.admin.toolkitTypes.category.development": "ترقی",
+  "pages.admin.toolkitTypes.category.documentation": "دستاویزات",
+  "pages.admin.toolkitTypes.category.other": "دیگر",
+  "pages.admin.toolkitTypes.category.productivity": "پیداواریت",
+  "pages.admin.toolkitTypes.category.project_management": "پراجیکٹ مینجمنٹ",
+  "pages.admin.toolkitTypes.category.testing": "ٹیسٹنگ"
 }

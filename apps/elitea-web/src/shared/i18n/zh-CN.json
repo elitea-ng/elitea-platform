@@ -11468,5 +11468,21 @@
   "pages.admin.platformModels.tableLabel": "平台模型",
   "pages.admin.securityResponses.column.actions": "操作",
   "pages.admin.securityRoutes.column.actions": "操作",
-  "shared.ui.gridTable.action.remove": "移除"
+  "shared.ui.gridTable.action.remove": "移除",
+  "pages.admin.connectorRequests.state.approved": "已批准",
+  "pages.admin.connectorRequests.state.draft": "草稿",
+  "pages.admin.connectorRequests.state.rejected": "已拒绝",
+  "pages.admin.connectorRequests.state.submitted": "等待决定",
+  "pages.admin.connectorRequests.state.withdrawn": "已被申请人撤回",
+  "pages.admin.toolkitTypes.category.analytics": "分析",
+  "pages.admin.toolkitTypes.category.cloud": "云",
+  "pages.admin.toolkitTypes.category.code_repositories": "代码仓库",
+  "pages.admin.toolkitTypes.category.communication": "沟通",
+  "pages.admin.toolkitTypes.category.data": "数据",
+  "pages.admin.toolkitTypes.category.development": "开发",
+  "pages.admin.toolkitTypes.category.documentation": "文档",
+  "pages.admin.toolkitTypes.category.other": "其他",
+  "pages.admin.toolkitTypes.category.productivity": "效率",
+  "pages.admin.toolkitTypes.category.project_management": "项目管理",
+  "pages.admin.toolkitTypes.category.testing": "测试"
 }

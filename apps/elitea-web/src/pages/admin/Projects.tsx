@@ -87,6 +87,7 @@ import { AdminProjectCreateDialog } from './AdminProjectCreateDialog';
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
 import { AdminProjectDeleteFacts, projectDeleteCopy } from './AdminProjectDeleteFacts';
 import { AdminPager } from './AdminPager';
+import { AdminToolbar } from './AdminToolbar';
 import { AdminProjectsTable } from './AdminProjectsTable';
 import { ProjectActivityDrawer } from './ProjectActivityDrawer';
 import { ProjectMemberDialog } from './ProjectMemberDialog';
@@ -116,46 +117,18 @@ function ProjectsPage() {
   const deleteLabel = t('pages.admin.projects.action.delete', 'Delete projects');
   const exportLabel = t('pages.admin.projects.action.export', 'Export to CSV');
 
-  return (
-    <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }}>
-      <Box
-        sx={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '1rem',
-          flexWrap: 'wrap',
-        }}
-      >
-        <Typography variant="headingLarge" component="h1">
-          {t('pages.admin.projects.title', 'Projects')}
-        </Typography>
-        {/*
-          The search box is the ONLY item allowed to shrink here. With every
-          child shrinkable, a narrow viewport takes the width out of the
-          buttons instead — their labels wrap to two lines inside a control
-          whose height is a fixed 1.75rem (MuiButton.root), and the text spills
-          out of the pill. The Users page shipped exactly that.
-        */}
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-            flex: '1 1 auto',
-            justifyContent: 'flex-end',
-            minWidth: 0,
-          }}
-        >
-          <Box sx={{ flex: '1 1 12rem', minWidth: '8rem', maxWidth: '20rem' }}>
-            <SimpleSearchBar
-              value={state.search}
-              onChange={state.onSearchChange}
-              placeholder={t('pages.admin.projects.search', 'Search by name, ID or owner')}
-              data-testid="admin-projects-search"
-            />
-          </Box>
-
+  const toolbar = (
+    <AdminToolbar
+      search={
+        <SimpleSearchBar
+          value={state.search}
+          onChange={state.onSearchChange}
+          placeholder={t('pages.admin.projects.search', 'Search by name, ID or owner')}
+          data-testid="admin-projects-search"
+        />
+      }
+      actions={
+        <>
           {/*
             Create and delete. Disabled, not hidden, at the `read` level of
             the projects item (R3.4b, issue 2613): the operator sees what a
@@ -219,8 +192,16 @@ function ProjectsPage() {
               </IconButton>
             </span>
           </Tooltip>
-        </Box>
-      </Box>
+        </>
+      }
+    />
+  );
+
+  return (
+    <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }}>
+      <Typography variant="headingLarge" component="h1">
+        {t('pages.admin.projects.title', 'Projects')}
+      </Typography>
 
       <AdminViewOnlyNotice />
 
@@ -234,6 +215,8 @@ function ProjectsPage() {
           sx={{ textTransform: 'none', minHeight: '2.5rem' }}
         />
       </Tabs>
+
+      {toolbar}
 
       {state.errorMessage ? (
         <Alert severity="error" onClose={state.onDismissError}>

@@ -44,6 +44,8 @@ import { AdminBudgetDialog } from './AdminBudgetDialog';
 import { AdminBudgetMembersDrawer } from './AdminBudgetMembersDrawer';
 import { AdminBudgetsTable } from './AdminBudgetsTable';
 import { AdminPager } from './AdminPager';
+import { useItemTabs } from './AdminItemTabs';
+import { AdminToolbar } from './AdminToolbar';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { BudgetEnforcementWarning } from './BudgetEnforcementWarning';
 import { ADMIN_BUDGETS_PAGE_SIZE, BUDGETS_ITEM_ID, useAdminBudgetsPage } from './useAdminBudgetsPage';
@@ -69,35 +71,22 @@ export function AdminBudgets() {
 
 function BudgetsPage() {
   const state = useAdminBudgetsPage();
+  const itemTabs = useItemTabs();
   const activeTab = Math.max(0, TAB_FILTERS.indexOf(state.projectType));
 
   return (
     <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }}>
-      <Box
-        sx={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '1rem',
-          flexWrap: 'wrap',
-        }}
-      >
-        <Typography variant="headingLarge" component="h1">
-          {t('pages.admin.budgets.title', 'Budgets')}
-        </Typography>
-        <SimpleSearchBar
-          value={state.search}
-          onChange={state.onSearchChange}
-          placeholder={t('pages.admin.budgets.search', 'Search by project, id or owner')}
-          data-testid="admin-budgets-search"
-        />
-      </Box>
+      <Typography variant="headingLarge" component="h1">
+        {t('pages.admin.budgets.title', 'Budgets')}
+      </Typography>
 
       <Typography variant="bodySmall" color="text.secondary">
         {t('pages.admin.budgets.subtitle', 'A limit takes effect on the next LLM call, not at the next period.')}
       </Typography>
 
       <AdminViewOnlyNotice />
+
+      {itemTabs}
 
       <Tabs
         value={activeTab}
@@ -116,6 +105,17 @@ function BudgetsPage() {
           sx={{ textTransform: 'none', minHeight: '2.5rem' }}
         />
       </Tabs>
+
+      <AdminToolbar
+        search={
+          <SimpleSearchBar
+            value={state.search}
+            onChange={state.onSearchChange}
+            placeholder={t('pages.admin.budgets.search', 'Search by project, id or owner')}
+            data-testid="admin-budgets-search"
+          />
+        }
+      />
 
       <BudgetEnforcementWarning hasBudgets={state.anyBudgetAuthored} />
 

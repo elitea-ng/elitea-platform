@@ -11468,5 +11468,21 @@
   "pages.admin.platformModels.tableLabel": "Modèles de la plateforme",
   "pages.admin.securityResponses.column.actions": "Actions",
   "pages.admin.securityRoutes.column.actions": "Actions",
-  "shared.ui.gridTable.action.remove": "Retirer"
+  "shared.ui.gridTable.action.remove": "Retirer",
+  "pages.admin.connectorRequests.state.approved": "Approuvée",
+  "pages.admin.connectorRequests.state.draft": "Brouillon",
+  "pages.admin.connectorRequests.state.rejected": "Refusée",
+  "pages.admin.connectorRequests.state.submitted": "En attente de décision",
+  "pages.admin.connectorRequests.state.withdrawn": "Retirée par le demandeur",
+  "pages.admin.toolkitTypes.category.analytics": "Analytique",
+  "pages.admin.toolkitTypes.category.cloud": "Cloud",
+  "pages.admin.toolkitTypes.category.code_repositories": "Dépôts de code",
+  "pages.admin.toolkitTypes.category.communication": "Communication",
+  "pages.admin.toolkitTypes.category.data": "Données",
+  "pages.admin.toolkitTypes.category.development": "Développement",
+  "pages.admin.toolkitTypes.category.documentation": "Documentation",
+  "pages.admin.toolkitTypes.category.other": "Autre",
+  "pages.admin.toolkitTypes.category.productivity": "Productivité",
+  "pages.admin.toolkitTypes.category.project_management": "Gestion de projet",
+  "pages.admin.toolkitTypes.category.testing": "Tests"
 }

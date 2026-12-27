@@ -29,6 +29,7 @@ import { t } from '@/shared/i18n';
 import { DataTable, RowActions, useTableSort, type GridTableColumn, type RowAction } from '@/shared/ui/grid-table';
 import { StatusChip, type StatusTone } from '@/shared/ui/status-chip';
 
+import { toolkitCategoryLabel } from './toolkitCategoryLabel';
 import { ADMIN_ACTION } from './adminItemIds';
 import { useAdminActionControl } from './adminWriteAccess';
 import type { AdminToolkitType } from './api/adminToolkitTypesApi';
@@ -132,6 +133,7 @@ export const AdminToolkitTypesTable = memo(function AdminToolkitTypesTable({
         label: t('pages.admin.toolkitTypes.column.category', 'Category'),
         width: 'minmax(7rem, 0.9fr)',
         sortable: true,
+        render: (row) => toolkitCategoryLabel(row.category),
         hideBelow: 900,
       },
       {

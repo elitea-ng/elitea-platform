@@ -285,4 +285,27 @@ describe('cell text', () => {
     );
     expect(screen.getByRole('button', { name: 'Deactivate: Search' })).toHaveTextContent('Deactivate');
   });
+
+  it('aligns a column as one: the header and the text of its cells end at the same side', () => {
+    renderWithTheme(table());
+    const header = screen.getByRole('columnheader', { name: 'Count' });
+    const cell = within(screen.getAllByRole('row')[1] as HTMLElement).getAllByRole('cell')[1] as HTMLElement;
+    expect(getComputedStyle(header).justifyContent).toBe('flex-end');
+    expect(getComputedStyle(cell).justifyContent).toBe('flex-end');
+    expect(getComputedStyle(within(cell).getByText('1,200')).textAlign).toBe('right');
+  });
+
+  it('starts the text of a header where the text of its cells starts', () => {
+    renderWithTheme(table());
+    const header = screen.getByRole('columnheader', { name: 'Name' });
+    const cell = within(screen.getAllByRole('row')[1] as HTMLElement).getAllByRole('cell')[0] as HTMLElement;
+    expect(getComputedStyle(header).paddingLeft).toBe(getComputedStyle(cell).paddingLeft);
+  });
+
+  it('lets a header take a second line instead of cutting it', () => {
+    renderWithTheme(table());
+    const label = within(screen.getByRole('columnheader', { name: 'Name' })).getByText('Name');
+    expect(getComputedStyle(label).textOverflow).not.toBe('ellipsis');
+    expect(getComputedStyle(label).whiteSpace).not.toBe('nowrap');
+  });
 });

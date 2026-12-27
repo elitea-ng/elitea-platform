@@ -65,6 +65,70 @@ export interface DataTableProps<Row> {
   readonly getRowTestId?: ((row: Row) => string) | undefined;
 }
 
+function FetchingBar({ active, testId }: { readonly active: boolean; readonly testId: string | undefined }): ReactNode {
+  if (!active) return null;
+  return (
+    <LinearProgress aria-hidden data-testid={testId === undefined ? undefined : `${testId}-fetching`} sx={fetchingSx} />
+  );
+}
+
+function LoadFailure({
+  error,
+  testId,
+}: {
+  readonly error: NonNullable<DataTableProps<unknown>['error']>;
+  readonly testId: string | undefined;
+}): ReactNode {
+  return (
+    <Box role="alert" data-testid={testId === undefined ? undefined : `${testId}-error`} sx={errorSx}>
+      <Typography variant="bodyMedium">{error.message}</Typography>
+      <Button size="small" onClick={error.onRetry}>
+        {t('shared.ui.gridTable.retry', 'Try again')}
+      </Button>
+    </Box>
+  );
+}
+
+function rowDataOf<Row>(
+  getRowData: DataTableProps<Row>['getRowData'],
+  isRowMuted: DataTableProps<Row>['isRowMuted'],
+): (row: Row) => Readonly<Record<`data-${string}`, string | undefined>> {
+  return (row) => ({
+    ...getRowData?.(row),
+    ...(isRowMuted?.(row) === true ? { 'data-muted': 'true' } : {}),
+  });
+}
+
+function useRowSelection<Row>(
+  rows: readonly Row[],
+  getRowKey: (row: Row) => string,
+  selection: DataTableProps<Row>['selection'],
+) {
+  const selected = useMemo(() => new Set(selection?.selectedKeys ?? []), [selection?.selectedKeys]);
+  const selectable = useMemo(
+    () => (selection === undefined ? [] : rows.filter((row) => selection.isSelectable?.(row) ?? true).map(getRowKey)),
+    [rows, selection, getRowKey],
+  );
+  const chosen = selectable.filter((key) => selected.has(key)).length;
+  const toggleAll = useCallback(() => {
+    if (selection === undefined) return;
+    const all = selectable.length > 0 && chosen === selectable.length;
+    const page = new Set(selectable);
+    selection.onChange(
+      all
+        ? selection.selectedKeys.filter((key) => !page.has(key))
+        : [...new Set([...selection.selectedKeys, ...selectable])],
+    );
+  }, [selection, selectable, chosen]);
+  const toggleRow = (key: string): void => {
+    if (selection === undefined) return;
+    selection.onChange(
+      selected.has(key) ? selection.selectedKeys.filter((other) => other !== key) : [...selection.selectedKeys, key],
+    );
+  };
+  return { selected, selectable, chosen, toggleAll, toggleRow };
+}
+
 /**
  * The table of the console (ADR-0062 decision 4) as one component: `GridTable`
  * with its header, rows and checkboxes, the narrow-window rule (columns hide by
@@ -97,49 +161,14 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
     containerWidth: width,
     showCheckbox: selection !== undefined,
   });
-  const selected = useMemo(() => new Set(selection?.selectedKeys ?? []), [selection?.selectedKeys]);
-  const selectable = useMemo(
-    () => (selection === undefined ? [] : rows.filter((row) => selection.isSelectable?.(row) ?? true).map(getRowKey)),
-    [rows, selection, getRowKey],
-  );
-  const chosen = selectable.filter((key) => selected.has(key)).length;
-  const toggleAll = useCallback(() => {
-    if (selection === undefined) return;
-    const all = selectable.length > 0 && chosen === selectable.length;
-    const page = new Set(selectable);
-    selection.onChange(
-      all
-        ? selection.selectedKeys.filter((key) => !page.has(key))
-        : [...new Set([...selection.selectedKeys, ...selectable])],
-    );
-  }, [selection, selectable, chosen]);
-  const toggleRow = (key: string): void => {
-    if (selection === undefined) return;
-    selection.onChange(
-      selected.has(key) ? selection.selectedKeys.filter((other) => other !== key) : [...selection.selectedKeys, key],
-    );
-  };
-  const rowData = (row: Row): Readonly<Record<`data-${string}`, string | undefined>> => ({
-    ...getRowData?.(row),
-    ...(isRowMuted?.(row) === true ? { 'data-muted': 'true' } : {}),
-  });
+  const { selected, selectable, chosen, toggleAll, toggleRow } = useRowSelection(rows, getRowKey, selection);
+  const rowData = rowDataOf(getRowData, isRowMuted);
 
   return (
     <Box ref={ref} aria-busy={isLoading || isFetching} sx={frameSx}>
-      {isFetching && error === undefined && !isLoading ? (
-        <LinearProgress
-          aria-hidden
-          data-testid={testId === undefined ? undefined : `${testId}-fetching`}
-          sx={fetchingSx}
-        />
-      ) : null}
+      <FetchingBar active={isFetching && error === undefined && !isLoading} testId={testId} />
       {error !== undefined ? (
-        <Box role="alert" data-testid={testId === undefined ? undefined : `${testId}-error`} sx={errorSx}>
-          <Typography variant="bodyMedium">{error.message}</Typography>
-          <Button size="small" onClick={error.onRetry}>
-            {t('shared.ui.gridTable.retry', 'Try again')}
-          </Button>
-        </Box>
+        <LoadFailure error={error} testId={testId} />
       ) : (
         <GridTable
           isLoading={isLoading}

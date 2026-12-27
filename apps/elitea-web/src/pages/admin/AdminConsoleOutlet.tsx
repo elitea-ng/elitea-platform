@@ -22,14 +22,14 @@
  * (`available: false`), the page renders and the server answers for itself:
  * a failed read is never an answer about access.
  */
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 
 import { Navigate, Outlet, useRouterState } from '@tanstack/react-router';
 
 import Box from '@mui/material/Box';
 
 import { AdminItemAccessDenied } from './AdminItemAccessDenied';
-import { AdminItemTabs, itemTabStripFor } from './AdminItemTabs';
+import { AdminItemTabs, ItemTabsSlotContext, itemTabStripFor } from './AdminItemTabs';
 import {
   adminConsoleNavItems,
   consoleRouteOpen,
@@ -43,9 +43,7 @@ import { gatewayAnchorRoute } from './configurationAnchors';
 import { visibleWorkViews } from './adminWorkViews';
 
 const AdminHome = lazy(() => import('./Home').then((module) => ({ default: module.AdminHome })));
-const AdminConsoleNoAccess = lazy(() =>
-  import('./Home').then((module) => ({ default: module.AdminConsoleNoAccess })),
-);
+const AdminConsoleNoAccess = lazy(() => import('./Home').then((module) => ({ default: module.AdminConsoleNoAccess })));
 
 export interface AdminConsoleOutletProps {
   readonly itemLevel: ConsoleItemLevel;
@@ -62,14 +60,22 @@ function RoutedPage({
   readonly itemLevel: ConsoleItemLevel;
 }): ReactNode {
   const strip = itemTabStripFor(leaf);
+  const [claimed, setClaimed] = useState(false);
   if (strip === undefined || leaf === undefined) return <Outlet />;
+  const slot = {
+    claimed,
+    setClaimed,
+    strip: <AdminItemTabs strip={strip} current={leaf} itemLevel={itemLevel} inset={false} />,
+  };
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <AdminItemTabs strip={strip} current={leaf} itemLevel={itemLevel} />
-      <Box sx={{ flex: 1, minHeight: 0 }}>
-        <Outlet />
+    <ItemTabsSlotContext value={slot}>
+      <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+        {claimed ? null : <AdminItemTabs strip={strip} current={leaf} itemLevel={itemLevel} />}
+        <Box sx={{ flex: 1, minHeight: 0 }}>
+          <Outlet />
+        </Box>
       </Box>
-    </Box>
+    </ItemTabsSlotContext>
   );
 }
 
@@ -110,5 +116,10 @@ export function AdminConsoleOutlet({ itemLevel, areas }: AdminConsoleOutletProps
   if (entry === undefined || consoleRouteOpen(entry, route.leaf, itemLevel) !== false) {
     return <RoutedPage leaf={route.leaf} itemLevel={itemLevel} />;
   }
-  return <AdminItemAccessDenied itemId={route.leaf === undefined ? entry.id : (entry.tabItems?.[route.leaf] ?? entry.id)} label={entry.label} />;
+  return (
+    <AdminItemAccessDenied
+      itemId={route.leaf === undefined ? entry.id : (entry.tabItems?.[route.leaf] ?? entry.id)}
+      label={entry.label}
+    />
+  );
 }

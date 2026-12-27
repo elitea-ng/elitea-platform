@@ -12,6 +12,12 @@ import { TABLE_HEADER_HEIGHT, TABLE_RULE_WIDTH } from './tableStyle';
 import { BaseCheckbox } from '../BaseCheckbox';
 import type { GridTableColumn, GridTableSelectAll, GridTableSort, SortDirection } from './model';
 
+// Set through spreads: the explicit table roles are deliberate, because `display: grid` on
+// these elements drops their native roles in some browsers.
+const ROWGROUP_ROLE = { role: 'rowgroup' } as const;
+const ROW_ROLE = { role: 'row' } as const;
+const COLUMNHEADER_ROLE = { role: 'columnheader' } as const;
+
 export interface GridTableHeaderProps<Row> {
   readonly columns: readonly GridTableColumn<Row>[];
   /** The grid template the rows use too (`useResponsiveColumns`). */
@@ -49,10 +55,10 @@ export function GridTableHeader<Row>({
   testIdPrefix,
 }: GridTableHeaderProps<Row>): ReactNode {
   return (
-    <Box component="thead" role="rowgroup">
-      <Box component="tr" role="row" sx={headerSx(gridTemplateColumns)}>
+    <Box component="thead" {...ROWGROUP_ROLE}>
+      <Box component="tr" {...ROW_ROLE} sx={headerSx(gridTemplateColumns)}>
         {selectAll !== undefined && (
-          <Box component="th" role="columnheader" scope="col" sx={checkboxCellSx}>
+          <Box component="th" {...COLUMNHEADER_ROLE} scope="col" sx={checkboxCellSx}>
             <BaseCheckbox
               size="small"
               checked={selectAll.checked}
@@ -76,7 +82,7 @@ export function GridTableHeader<Row>({
             <Box
               key={column.field}
               component="th"
-              role="columnheader"
+              {...COLUMNHEADER_ROLE}
               scope="col"
               aria-sort={ariaSort}
               data-testid={testIdPrefix === undefined ? undefined : `${testIdPrefix}-column-header-${column.field}`}
@@ -131,7 +137,7 @@ function headerSx(gridTemplateColumns: string): SxProps<Theme> {
     gridTemplateColumns,
     alignItems: 'stretch',
     width: '100%',
-    height: TABLE_HEADER_HEIGHT,
+    minHeight: TABLE_HEADER_HEIGHT,
     backgroundColor: theme.vars.palette.role.hover,
     border: `${TABLE_RULE_WIDTH} solid ${theme.vars.palette.role.border}`,
     borderRadius: theme.vars.shape.radiusMd,
@@ -153,7 +159,8 @@ function headerCellSx(alignEnd: boolean, divided: boolean): SxProps<Theme> {
     alignItems: 'center',
     justifyContent: alignEnd ? 'flex-end' : 'flex-start',
     paddingY: 0.5,
-    paddingX: 1.5,
+    // The same start as the cell text under it (a cell is padded 2).
+    paddingX: 2,
     minWidth: 0,
     overflow: 'hidden',
     ...(divided && {
@@ -191,8 +198,7 @@ function labelSx(active: boolean): SxProps<Theme> {
     color: active ? theme.vars.palette.role.text : theme.vars.palette.role.textMuted,
     transition: 'color 0.2s ease',
     'th:hover &': { color: theme.vars.palette.role.text },
-    whiteSpace: 'nowrap',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
+    // A header is never cut: a long label takes a second line.
+    overflowWrap: 'anywhere',
   });
 }

@@ -11468,5 +11468,21 @@
   "pages.admin.platformModels.tableLabel": "Модели платформы",
   "pages.admin.securityResponses.column.actions": "Действия",
   "pages.admin.securityRoutes.column.actions": "Действия",
-  "shared.ui.gridTable.action.remove": "Убрать"
+  "shared.ui.gridTable.action.remove": "Убрать",
+  "pages.admin.connectorRequests.state.approved": "Одобрена",
+  "pages.admin.connectorRequests.state.draft": "Черновик",
+  "pages.admin.connectorRequests.state.rejected": "Отклонена",
+  "pages.admin.connectorRequests.state.submitted": "Ожидает решения",
+  "pages.admin.connectorRequests.state.withdrawn": "Отозвана автором",
+  "pages.admin.toolkitTypes.category.analytics": "Аналитика",
+  "pages.admin.toolkitTypes.category.cloud": "Облако",
+  "pages.admin.toolkitTypes.category.code_repositories": "Репозитории кода",
+  "pages.admin.toolkitTypes.category.communication": "Коммуникация",
+  "pages.admin.toolkitTypes.category.data": "Данные",
+  "pages.admin.toolkitTypes.category.development": "Разработка",
+  "pages.admin.toolkitTypes.category.documentation": "Документация",
+  "pages.admin.toolkitTypes.category.other": "Другое",
+  "pages.admin.toolkitTypes.category.productivity": "Продуктивность",
+  "pages.admin.toolkitTypes.category.project_management": "Управление проектами",
+  "pages.admin.toolkitTypes.category.testing": "Тестирование"
 }

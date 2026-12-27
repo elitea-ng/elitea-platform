@@ -49,7 +49,6 @@
  */
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import LinearProgress from '@mui/material/LinearProgress';
 import MenuItem from '@mui/material/MenuItem';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
@@ -61,6 +60,7 @@ import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { AdminPager } from './AdminPager';
+import { AdminToolbar } from './AdminToolbar';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ITEM } from './adminItemIds';
 import { AppRequestsTable } from './AppRequestsTable';
@@ -110,51 +110,9 @@ function AppRequestsPage() {
 
   return (
     <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }}>
-      <Box
-        sx={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '1rem',
-          flexWrap: 'wrap',
-        }}
-      >
-        <Typography variant="headingLarge" component="h1">
-          {t('pages.admin.nav.accessRequests', 'App and project requests')}
-        </Typography>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-          {/*
-            Server-side, via the `issue_type` param the queue endpoint has
-            always accepted (`requests.go`'s `queueFilters`) — no client sent
-            it before this control. Options come from a bounded, unfiltered
-            sample (`useAdminAppRequestsPage`'s header explains why), not from
-            a fixed enum: the queue is issue-type-agnostic by design, so there
-            is no closed set of labels to hardcode.
-          */}
-          <TextField
-            select
-            size="small"
-            label={t('pages.admin.appRequests.filter.issueType', 'Issue Type')}
-            value={state.issueTypeFilter}
-            onChange={(event) => state.onIssueTypeFilterChange(event.target.value)}
-            sx={{ minWidth: '11rem' }}
-            data-testid="admin-app-requests-issue-type-filter"
-          >
-            <MenuItem value="">{t('pages.admin.appRequests.filter.allIssueTypes', 'All')}</MenuItem>
-            {state.issueTypeOptions.map((issueType) => (
-              <MenuItem key={issueType} value={issueType}>
-                {issueType}
-              </MenuItem>
-            ))}
-          </TextField>
-          <SimpleSearchBar
-            value={state.search}
-            onChange={state.onSearchChange}
-            placeholder={t('pages.admin.appRequests.search', 'Search by requesting user')}
-            data-testid="admin-app-requests-search"
-          />
-        </Box>
-      </Box>
+      <Typography variant="headingLarge" component="h1">
+        {t('pages.admin.nav.accessRequests', 'App and project requests')}
+      </Typography>
 
       <Typography variant="bodySmall" color="text.secondary">
         {t(
@@ -179,7 +137,44 @@ function AppRequestsPage() {
         ))}
       </Tabs>
 
-      {state.isFetching ? <LinearProgress /> : null}
+      <AdminToolbar
+        search={
+          <SimpleSearchBar
+            value={state.search}
+            onChange={state.onSearchChange}
+            placeholder={t('pages.admin.appRequests.search', 'Search by requesting user')}
+            data-testid="admin-app-requests-search"
+          />
+        }
+        filters={
+          <>
+            {/*
+            Server-side, via the `issue_type` param the queue endpoint has
+            always accepted (`requests.go`'s `queueFilters`) — no client sent
+            it before this control. Options come from a bounded, unfiltered
+            sample (`useAdminAppRequestsPage`'s header explains why), not from
+            a fixed enum: the queue is issue-type-agnostic by design, so there
+            is no closed set of labels to hardcode.
+          */}
+            <TextField
+              select
+              size="small"
+              label={t('pages.admin.appRequests.filter.issueType', 'Issue Type')}
+              value={state.issueTypeFilter}
+              onChange={(event) => state.onIssueTypeFilterChange(event.target.value)}
+              sx={{ minWidth: '11rem' }}
+              data-testid="admin-app-requests-issue-type-filter"
+            >
+              <MenuItem value="">{t('pages.admin.appRequests.filter.allIssueTypes', 'All')}</MenuItem>
+              {state.issueTypeOptions.map((issueType) => (
+                <MenuItem key={issueType} value={issueType}>
+                  {issueType}
+                </MenuItem>
+              ))}
+            </TextField>
+          </>
+        }
+      />
 
       {state.errorMessage !== '' ? (
         <Alert severity="error" onClose={state.onDismissError} data-testid="admin-app-requests-error">

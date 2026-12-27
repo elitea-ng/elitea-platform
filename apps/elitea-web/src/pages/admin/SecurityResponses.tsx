@@ -109,6 +109,7 @@ function columns(end: Omit<EndProps, 'response'>): GridTableColumn<SecuritySigna
       field: 'limit',
       label: t('pages.admin.securityResponses.column.limit', 'Limit'),
       width: '7rem',
+      align: 'right',
       hideBelow: 900,
       render: (r) =>
         r.requests_per_min === null

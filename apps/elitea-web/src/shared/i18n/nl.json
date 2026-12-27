@@ -11468,5 +11468,21 @@
   "pages.admin.platformModels.tableLabel": "Platformmodellen",
   "pages.admin.securityResponses.column.actions": "Acties",
   "pages.admin.securityRoutes.column.actions": "Acties",
-  "shared.ui.gridTable.action.remove": "Weghalen"
+  "shared.ui.gridTable.action.remove": "Weghalen",
+  "pages.admin.connectorRequests.state.approved": "Goedgekeurd",
+  "pages.admin.connectorRequests.state.draft": "Concept",
+  "pages.admin.connectorRequests.state.rejected": "Afgewezen",
+  "pages.admin.connectorRequests.state.submitted": "Wacht op beslissing",
+  "pages.admin.connectorRequests.state.withdrawn": "Ingetrokken door de aanvrager",
+  "pages.admin.toolkitTypes.category.analytics": "Analyse",
+  "pages.admin.toolkitTypes.category.cloud": "Cloud",
+  "pages.admin.toolkitTypes.category.code_repositories": "Coderepositories",
+  "pages.admin.toolkitTypes.category.communication": "Communicatie",
+  "pages.admin.toolkitTypes.category.data": "Gegevens",
+  "pages.admin.toolkitTypes.category.development": "Ontwikkeling",
+  "pages.admin.toolkitTypes.category.documentation": "Documentatie",
+  "pages.admin.toolkitTypes.category.other": "Overig",
+  "pages.admin.toolkitTypes.category.productivity": "Productiviteit",
+  "pages.admin.toolkitTypes.category.project_management": "Projectbeheer",
+  "pages.admin.toolkitTypes.category.testing": "Testen"
 }

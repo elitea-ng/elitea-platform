@@ -9,6 +9,11 @@ import { BaseCheckbox } from '../BaseCheckbox';
 import { TypographyWithConditionalTooltip } from '../TypographyWithConditionalTooltip';
 import type { GridTableColumn, GridTableRowSelect } from './model';
 
+// Set through spreads: the explicit table roles are deliberate, because `display: grid` on
+// these elements drops their native roles in some browsers.
+const ROW_ROLE = { role: 'row' } as const;
+const CELL_ROLE = { role: 'cell' } as const;
+
 export interface GridTableRowProps<Row> {
   readonly row: Row;
   readonly columns: readonly GridTableColumn<Row>[];
@@ -67,7 +72,7 @@ export function GridTableRow<Row>({
   return (
     <Box
       component="tr"
-      role="row"
+      {...ROW_ROLE}
       data-testid={dataTestId}
       data-row-key={rowKey}
       {...dataAttributes}
@@ -81,7 +86,7 @@ export function GridTableRow<Row>({
       {select !== undefined && (
         <Box
           component="td"
-          role="cell"
+          {...CELL_ROLE}
           sx={checkboxCellSx}
           onClick={(event) => {
             event.stopPropagation();
@@ -100,7 +105,7 @@ export function GridTableRow<Row>({
         <Box
           key={column.field}
           component="td"
-          role="cell"
+          {...CELL_ROLE}
           data-testid={cellTestIdPrefix === undefined ? undefined : `${cellTestIdPrefix}-column-value-${column.field}`}
           sx={cellSx(column.align === 'right')}
         >
@@ -167,13 +172,19 @@ function openOnKey(event: KeyboardEvent<HTMLElement>, onClick: () => void): void
 }
 
 function CellContent<Row>({ column, row }: { readonly column: GridTableColumn<Row>; readonly row: Row }): ReactNode {
+  const alignEnd = column.align === 'right';
   const value =
     column.render === undefined ? fieldValue((row as Record<string, unknown>)[column.field]) : column.render(row);
   // An empty value shows "-" whether it came from the row or from `render`.
   const content = isEmptyValue(value) ? '-' : value;
   if (typeof content !== 'string') return content;
   return (
-    <TypographyWithConditionalTooltip title={content} placement="top" variant="bodyMedium" sx={cellTextSx}>
+    <TypographyWithConditionalTooltip
+      title={content}
+      placement="top"
+      variant="bodyMedium"
+      sx={alignEnd ? cellTextEndSx : cellTextSx}
+    >
       {content}
     </TypographyWithConditionalTooltip>
   );
@@ -231,7 +242,19 @@ function cellSx(alignEnd: boolean): SxProps<Theme> {
   });
 }
 
-const cellTextSx: SxProps<Theme> = { flex: 1, minWidth: 0 };
+// A cell's text takes two lines before it is cut: a name is not cut while there is room.
+const clampSx = {
+  display: '-webkit-box',
+  WebkitBoxOrient: 'vertical',
+  WebkitLineClamp: 2,
+  whiteSpace: 'normal',
+  overflowWrap: 'anywhere',
+} as const;
+
+const cellTextSx: SxProps<Theme> = { flex: 1, minWidth: 0, ...clampSx };
+
+// Alignment belongs to the column: the text of a right-aligned column ends where its header ends.
+const cellTextEndSx: SxProps<Theme> = { flex: 1, minWidth: 0, textAlign: 'right', ...clampSx };
 
 const stackSx: SxProps<Theme> = {
   display: 'flex',

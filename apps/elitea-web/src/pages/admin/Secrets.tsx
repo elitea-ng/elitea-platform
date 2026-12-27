@@ -57,6 +57,7 @@ import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { AdminSecretDialog } from './AdminSecretDialog';
 import { AdminSecretsTable } from './AdminSecretsTable';
+import { AdminToolbar } from './AdminToolbar';
 import { ADMIN_ITEM } from './adminItemIds';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { useAdminSecretsPage, type AdminSecretsPageState } from './useAdminSecretsPage';
@@ -119,40 +120,9 @@ function SecretsPage() {
 
   return (
     <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }}>
-      <Box
-        sx={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '1rem',
-          flexWrap: 'wrap',
-        }}
-      >
-        <Typography variant="headingLarge" component="h1">
-          {t('pages.admin.nav.platformSecrets', 'Platform secrets')}
-        </Typography>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <SimpleSearchBar
-            value={state.search}
-            onChange={state.onSearchChange}
-            placeholder={t('pages.admin.secrets.search', 'Search by name')}
-            data-testid="admin-secrets-search"
-          />
-          {state.onCreate ? (
-            <Button
-              variant="elitea"
-              color="primary"
-              size="small"
-              startIcon={<AddIcon />}
-              disabled={state.createDisabled}
-              onClick={state.onCreate}
-              sx={headerActionSx}
-            >
-              {t('pages.admin.secrets.action.create', 'Create secret')}
-            </Button>
-          ) : null}
-        </Box>
-      </Box>
+      <Typography variant="headingLarge" component="h1">
+        {t('pages.admin.nav.platformSecrets', 'Platform secrets')}
+      </Typography>
 
       <Typography variant="bodySmall" color="text.secondary">
         {t(
@@ -173,6 +143,34 @@ function SecretsPage() {
           sx={{ textTransform: 'none', minHeight: '2.5rem' }}
         />
       </Tabs>
+
+      <AdminToolbar
+        search={
+          <SimpleSearchBar
+            value={state.search}
+            onChange={state.onSearchChange}
+            placeholder={t('pages.admin.secrets.search', 'Search by name')}
+            data-testid="admin-secrets-search"
+          />
+        }
+        actions={
+          <>
+            {state.onCreate ? (
+              <Button
+                variant="elitea"
+                color="primary"
+                size="small"
+                startIcon={<AddIcon />}
+                disabled={state.createDisabled}
+                onClick={state.onCreate}
+                sx={headerActionSx}
+              >
+                {t('pages.admin.secrets.action.create', 'Create secret')}
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
       {state.activeTab === 1 ? (
         <Alert severity="info" data-testid="admin-secrets-internal-notice">

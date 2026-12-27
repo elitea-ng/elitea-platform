@@ -11468,5 +11468,21 @@
   "pages.admin.platformModels.tableLabel": "Моделі платформи",
   "pages.admin.securityResponses.column.actions": "Дії",
   "pages.admin.securityRoutes.column.actions": "Дії",
-  "shared.ui.gridTable.action.remove": "Прибрати"
+  "shared.ui.gridTable.action.remove": "Прибрати",
+  "pages.admin.connectorRequests.state.approved": "Схвалено",
+  "pages.admin.connectorRequests.state.draft": "Чернетка",
+  "pages.admin.connectorRequests.state.rejected": "Відхилено",
+  "pages.admin.connectorRequests.state.submitted": "Очікує рішення",
+  "pages.admin.connectorRequests.state.withdrawn": "Відкликано автором",
+  "pages.admin.toolkitTypes.category.analytics": "Аналітика",
+  "pages.admin.toolkitTypes.category.cloud": "Хмара",
+  "pages.admin.toolkitTypes.category.code_repositories": "Репозиторії коду",
+  "pages.admin.toolkitTypes.category.communication": "Комунікація",
+  "pages.admin.toolkitTypes.category.data": "Дані",
+  "pages.admin.toolkitTypes.category.development": "Розробка",
+  "pages.admin.toolkitTypes.category.documentation": "Документація",
+  "pages.admin.toolkitTypes.category.other": "Інше",
+  "pages.admin.toolkitTypes.category.productivity": "Продуктивність",
+  "pages.admin.toolkitTypes.category.project_management": "Управління проєктами",
+  "pages.admin.toolkitTypes.category.testing": "Тестування"
 }

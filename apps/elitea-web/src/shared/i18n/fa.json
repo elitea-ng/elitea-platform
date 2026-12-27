@@ -11468,5 +11468,21 @@
   "pages.admin.platformModels.tableLabel": "مدل‌های پلتفرم",
   "pages.admin.securityResponses.column.actions": "اقدام‌ها",
   "pages.admin.securityRoutes.column.actions": "اقدام‌ها",
-  "shared.ui.gridTable.action.remove": "برداشتن"
+  "shared.ui.gridTable.action.remove": "برداشتن",
+  "pages.admin.connectorRequests.state.approved": "تأیید شد",
+  "pages.admin.connectorRequests.state.draft": "پیش‌نویس",
+  "pages.admin.connectorRequests.state.rejected": "رد شد",
+  "pages.admin.connectorRequests.state.submitted": "در انتظار تصمیم",
+  "pages.admin.connectorRequests.state.withdrawn": "توسط درخواست‌کننده پس گرفته شد",
+  "pages.admin.toolkitTypes.category.analytics": "تحلیل",
+  "pages.admin.toolkitTypes.category.cloud": "ابر",
+  "pages.admin.toolkitTypes.category.code_repositories": "مخازن کد",
+  "pages.admin.toolkitTypes.category.communication": "ارتباطات",
+  "pages.admin.toolkitTypes.category.data": "داده",
+  "pages.admin.toolkitTypes.category.development": "توسعه",
+  "pages.admin.toolkitTypes.category.documentation": "مستندات",
+  "pages.admin.toolkitTypes.category.other": "سایر",
+  "pages.admin.toolkitTypes.category.productivity": "بهره‌وری",
+  "pages.admin.toolkitTypes.category.project_management": "مدیریت پروژه",
+  "pages.admin.toolkitTypes.category.testing": "آزمون"
 }

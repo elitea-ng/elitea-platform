@@ -159,6 +159,7 @@ const DENY_COLUMNS: readonly GridTableColumn<WouldDenyRow>[] = [
     field: 'count',
     label: t('pages.admin.credentialGovernance.wouldDeny.count', 'Times'),
     width: '6rem',
+    align: 'right',
     render: (row) => String(row.occurrences),
   },
 ];

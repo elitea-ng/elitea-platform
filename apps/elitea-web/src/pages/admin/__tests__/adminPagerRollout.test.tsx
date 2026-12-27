@@ -308,7 +308,7 @@ describe('a filter goes back to the first page', () => {
   it('Connector requests', async () => {
     await openSecondPage('Connector requests');
     await userEvent.click(screen.getByRole('combobox', { name: 'State' }));
-    await userEvent.click(await screen.findByRole('option', { name: 'approved' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Approved' }));
     await waitFor(() => expect(lastRequest('state')).toBe('approved'));
     expect(lastRequest('offset')).toBe('0');
   }, T);

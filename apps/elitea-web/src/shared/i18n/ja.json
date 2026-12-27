@@ -11468,5 +11468,21 @@
   "pages.admin.platformModels.tableLabel": "プラットフォームのモデル",
   "pages.admin.securityResponses.column.actions": "操作",
   "pages.admin.securityRoutes.column.actions": "操作",
-  "shared.ui.gridTable.action.remove": "外す"
+  "shared.ui.gridTable.action.remove": "外す",
+  "pages.admin.connectorRequests.state.approved": "承認済み",
+  "pages.admin.connectorRequests.state.draft": "下書き",
+  "pages.admin.connectorRequests.state.rejected": "却下",
+  "pages.admin.connectorRequests.state.submitted": "決定待ち",
+  "pages.admin.connectorRequests.state.withdrawn": "申請者が取り下げ",
+  "pages.admin.toolkitTypes.category.analytics": "分析",
+  "pages.admin.toolkitTypes.category.cloud": "クラウド",
+  "pages.admin.toolkitTypes.category.code_repositories": "コードリポジトリ",
+  "pages.admin.toolkitTypes.category.communication": "コミュニケーション",
+  "pages.admin.toolkitTypes.category.data": "データ",
+  "pages.admin.toolkitTypes.category.development": "開発",
+  "pages.admin.toolkitTypes.category.documentation": "ドキュメント",
+  "pages.admin.toolkitTypes.category.other": "その他",
+  "pages.admin.toolkitTypes.category.productivity": "生産性",
+  "pages.admin.toolkitTypes.category.project_management": "プロジェクト管理",
+  "pages.admin.toolkitTypes.category.testing": "テスト"
 }

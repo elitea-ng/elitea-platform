@@ -35,6 +35,7 @@ import { AdminTable } from './AdminTable';
 import { requestColumns } from './ConnectorRequestsColumns';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ITEM } from './adminItemIds';
+import { connectorStateLabel } from './connectorRequestLabels';
 import { useAdminWritable, useAdminWriteControl } from './adminWriteAccess';
 import {
   describeDecisionError,
@@ -54,7 +55,7 @@ const FILTER_VALUES = { state: STATES } as const;
 const DEFAULT_PAGE_SIZE = 50;
 
 function stateLabel(state: ConnectorRequestState | ''): string {
-  return state === '' ? t('pages.admin.connectorRequests.state.all', 'All') : state;
+  return state === '' ? t('pages.admin.connectorRequests.state.all', 'All') : connectorStateLabel(state);
 }
 
 interface Pending {
