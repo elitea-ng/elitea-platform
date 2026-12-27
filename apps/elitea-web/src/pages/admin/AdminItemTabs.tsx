@@ -180,6 +180,11 @@ export function useItemTabs(): ReactNode {
   return slot?.claimed === true ? slot.strip : null;
 }
 
+/** The strip where it stands in a page: place it under the title and description. */
+export function ItemTabsHere(): ReactNode {
+  return useItemTabs();
+}
+
 export interface AdminItemTabsProps {
   readonly strip: ItemTabStrip;
   /** The matched leaf route: the selected tab. */
