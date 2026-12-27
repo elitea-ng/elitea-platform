@@ -197,10 +197,6 @@ func (h *Handler) Availability(ctx context.Context, principal auth.User, signInR
 	if !state.Enabled || !state.AssistantEnabled || state.ForcedOff {
 		return refusal("switched_off", http.StatusForbidden, faults.AdminAssistantSwitchedOff)
 	}
-	if h.cfg.Start == nil || h.cfg.Chat == nil {
-		// Agent execution is not wired on this deployment: no turn could start.
-		return refusal("", http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
-	}
 	if signInRecent != nil && !signInRecent() {
 		out := refusal("sign_in_not_recent", 0, "")
 		out.NotRecent = true
@@ -220,6 +216,12 @@ func (h *Handler) Availability(ctx context.Context, principal auth.User, signInR
 		return refusal("no_standing_set", http.StatusForbidden, faults.AdminPermissionNotHeld)
 	case err != nil:
 		slog.ErrorContext(ctx, "console assistant: the standing set of the person could not be read", "error", err)
+		return refusal("", http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
+	}
+	// After the switches, the sign-in and the standing set, so a person who may
+	// not use the assistant is told that first.
+	if h.cfg.Start == nil || h.cfg.Chat == nil {
+		// Agent execution is not wired on this deployment: no turn could start.
 		return refusal("", http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
 	}
 	project, ready, err := assistantproject.ID(ctx, h.cfg.Pool)
