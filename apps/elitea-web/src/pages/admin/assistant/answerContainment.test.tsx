@@ -157,6 +157,25 @@ describe('a link is a link only to a page of the console', () => {
     const container = draw('[https://docs.example/guide](/console/users)');
     expect(container.querySelector('a')?.textContent).toBe('/console/users');
   });
+
+  it.each(['x.ai', 'login.example', 'a.b', 'bank.co.uk', 'Open x.ai now', 'example.zip/path', 'mail.me:443'])(
+    'shows the path when the text of a console link has the shape word.word: %s',
+    (label) => {
+      const container = draw(`[${label}](/console/users)`);
+      expect(container.querySelector('a')?.textContent).toBe('/console/users');
+    },
+  );
+
+  it.each(['Users', 'Open the users page', 'Version 1.2', 'Done.'])('keeps a plain label of a console link: %s', (label) => {
+    const container = draw(`[${label}](/console/users)`);
+    expect(container.querySelector('a')?.textContent).toBe(label);
+  });
+
+  it('keeps a file name as plain text of the answer', () => {
+    const container = draw('Edit values.yaml and docker-compose.yml.');
+    expect(container.textContent).toContain('values.yaml');
+    expect(container.querySelector('a')).toBeNull();
+  });
 });
 
 describe('what is drawn', () => {

@@ -58,9 +58,12 @@ export function useAssistantPanel(navigator: PanelNavigator = browserNavigator):
   const [sendRefusal, setSendRefusal] = useState<AssistantRefusal | null>(null);
   const [personalData, setPersonalData] = useState<'shown' | 'hidden' | null>(null);
   const [turn, setTurn] = useState<TurnState>(EMPTY_TURN);
-  const [eventsUrl, setEventsUrl] = useState<string | null>(null);
+  // The stream of the turn that counts: its address and its number. Cleared before each question.
+  const [stream, setStream] = useState<{ readonly url: string; readonly seq: number } | null>(null);
   const panelId = useRef<string | null>(null);
   const counter = useRef(0);
+  // The turn that counts. A result of an older one (a late answer, a replay of a finished stream) changes nothing.
+  const turnSeq = useRef(0);
   // The opening in flight that counts: an answer to an older one (a remount, "Open again") closes its panel at once.
   const attempt = useRef(0);
   const timer = useRef<number | undefined>(undefined);
@@ -71,7 +74,7 @@ export function useAssistantPanel(navigator: PanelNavigator = browserNavigator):
     setRefusal(null);
     const mine = (attempt.current += 1);
     openPanel().then(
-      (panel) => {
+      ({ panel, serverNow }) => {
         if (mine !== attempt.current) {
           void closePanel(panel.panel_id);
           return;
@@ -79,7 +82,8 @@ export function useAssistantPanel(navigator: PanelNavigator = browserNavigator):
         panelId.current = panel.panel_id;
         setPersonalData(panel.personal_data);
         setPhase('open');
-        const left = Date.parse(panel.expires_at) - Date.now();
+        // The server's own remaining time: `expires_at` against the server's date of this answer, so a wrong clock of this browser does not end the panel early.
+        const left = Date.parse(panel.expires_at) - (serverNow ?? Date.now());
         if (Number.isFinite(left)) {
           window.clearTimeout(timer.current);
           timer.current = window.setTimeout(
@@ -127,11 +131,18 @@ export function useAssistantPanel(navigator: PanelNavigator = browserNavigator):
     (question: string) => {
       const id = panelId.current;
       if (id === null || question.trim() === '') return;
+      const seq = (turnSeq.current += 1);
+      const current = () => seq === turnSeq.current && panelId.current === id;
+      // The stream of the last turn is let go before the question is sent: it is finished, and its replay is not this turn's answer.
+      setStream(null);
       setSendRefusal(null);
       setTurn((state) => turnStarted(state, question, nextId()));
       startTurn(id, question).then(
-        (started) => setEventsUrl(started.events_url),
+        (started) => {
+          if (current()) setStream({ url: started.events_url, seq });
+        },
         (error: unknown) => {
+          if (!current()) return;
           const refused = assistantRefusal(error);
           setSendRefusal(refused);
           setTurn((state) => turnFailed(state, nextId()));
@@ -144,16 +155,22 @@ export function useAssistantPanel(navigator: PanelNavigator = browserNavigator):
 
   const reopen = useCallback(() => {
     panelId.current = null;
+    turnSeq.current += 1;
     setTurn(EMPTY_TURN);
-    setEventsUrl(null);
+    setStream(null);
     setSendRefusal(null);
     open();
   }, [open]);
 
-  useExecutionEventStream(turn.running ? eventsUrl : null, {
-    onNodeEvent: (frame) => setTurn((state) => turnFrame(state, frame, nextId())),
-    onFailed: () => setTurn((state) => turnFailed(state, nextId())),
-    onError: () => setTurn((state) => turnFailed(state, nextId())),
+  const streamSeq = stream?.seq;
+  const ifCurrent = (change: (state: TurnState) => TurnState) => {
+    if (streamSeq === turnSeq.current) setTurn(change);
+  };
+  // A stream the server closes without an end frame ends in an error event: the turn is then failed, and "ask again" is offered.
+  useExecutionEventStream(turn.running && stream !== null ? stream.url : null, {
+    onNodeEvent: (frame) => ifCurrent((state) => turnFrame(state, frame, nextId())),
+    onFailed: () => ifCurrent((state) => turnFailed(state, nextId())),
+    onError: () => ifCurrent((state) => turnFailed(state, nextId())),
   });
 
   return { phase, refusal, personalData, turn, sendRefusal, send, reopen };

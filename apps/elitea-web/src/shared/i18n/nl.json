@@ -11511,7 +11511,7 @@
   "pages.admin.assistant.opening": "De console-assistent wordt geopend...",
   "pages.admin.assistant.personalHidden": "Hij ziet geen persoonsgegevens.",
   "pages.admin.assistant.personalShown": "Hij kan persoonsgegevens zoals namen en e-mailadressen lezen.",
-  "pages.admin.assistant.plan.expires": "Open tot {{time}}. Er verandert niets zolang je het niet toepast op de eigen pagina.",
+  "pages.admin.assistant.plan.expires": "Open tot uiterlijk {{time}}. Er verandert niets zolang je het niet toepast op de eigen pagina.",
   "pages.admin.assistant.plan.review": "Plan bekijken",
   "pages.admin.assistant.plan.steps": "Stappen van het plan",
   "pages.admin.assistant.refusal.elevationActive": "De console-assistent is niet beschikbaar zolang een verhoging loopt.",
@@ -11524,5 +11524,6 @@
   "pages.admin.assistant.reopen": "Opnieuw openen",
   "pages.admin.assistant.send": "Verzenden",
   "pages.admin.assistant.title": "Console-assistent",
-  "pages.admin.assistant.working": "De console-assistent is aan het werk..."
+  "pages.admin.assistant.working": "De console-assistent is aan het werk...",
+  "pages.admin.assistant.refusal.turnPending": "De console-assistent is je laatste vraag nog aan het starten. Wacht even en vraag het opnieuw."
 }

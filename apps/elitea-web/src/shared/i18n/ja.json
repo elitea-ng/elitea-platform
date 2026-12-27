@@ -11511,7 +11511,7 @@
   "pages.admin.assistant.opening": "コンソールアシスタントを開いています...",
   "pages.admin.assistant.personalHidden": "個人データは見えません。",
   "pages.admin.assistant.personalShown": "名前やメールアドレスなどの個人データを読み取る場合があります。",
-  "pages.admin.assistant.plan.expires": "{{time}} まで開いています。そのページで適用するまで何も変わりません。",
+  "pages.admin.assistant.plan.expires": "遅くとも {{time}} まで開いています。そのページで適用するまで何も変わりません。",
   "pages.admin.assistant.plan.review": "プランを確認",
   "pages.admin.assistant.plan.steps": "プランの手順",
   "pages.admin.assistant.refusal.elevationActive": "昇格の実行中は、コンソールアシスタントを利用できません。",
@@ -11524,5 +11524,6 @@
   "pages.admin.assistant.reopen": "もう一度開く",
   "pages.admin.assistant.send": "送信",
   "pages.admin.assistant.title": "コンソールアシスタント",
-  "pages.admin.assistant.working": "コンソールアシスタントが作業中です..."
+  "pages.admin.assistant.working": "コンソールアシスタントが作業中です...",
+  "pages.admin.assistant.refusal.turnPending": "コンソールアシスタントはまだ直前の質問を開始しています。少し待ってから、もう一度質問してください。"
 }

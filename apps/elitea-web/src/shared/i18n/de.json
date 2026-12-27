@@ -11511,7 +11511,7 @@
   "pages.admin.assistant.opening": "Konsolen-Assistent wird geöffnet...",
   "pages.admin.assistant.personalHidden": "Er sieht keine personenbezogenen Daten.",
   "pages.admin.assistant.personalShown": "Er darf personenbezogene Daten wie Namen und E-Mail-Adressen lesen.",
-  "pages.admin.assistant.plan.expires": "Offen bis {{time}}. Es ändert sich nichts, bis Sie den Plan auf seiner Seite anwenden.",
+  "pages.admin.assistant.plan.expires": "Offen bis spätestens {{time}}. Es ändert sich nichts, bis Sie den Plan auf seiner Seite anwenden.",
   "pages.admin.assistant.plan.review": "Plan prüfen",
   "pages.admin.assistant.plan.steps": "Schritte des Plans",
   "pages.admin.assistant.refusal.elevationActive": "Der Konsolen-Assistent ist nicht verfügbar, solange eine Rechteerhöhung läuft.",
@@ -11524,5 +11524,6 @@
   "pages.admin.assistant.reopen": "Erneut öffnen",
   "pages.admin.assistant.send": "Senden",
   "pages.admin.assistant.title": "Konsolen-Assistent",
-  "pages.admin.assistant.working": "Der Konsolen-Assistent arbeitet..."
+  "pages.admin.assistant.working": "Der Konsolen-Assistent arbeitet...",
+  "pages.admin.assistant.refusal.turnPending": "Der Konsolen-Assistent startet noch Ihre letzte Frage. Warten Sie einen Moment und fragen Sie erneut."
 }

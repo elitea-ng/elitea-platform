@@ -28,6 +28,8 @@ export function refusalSentence(refusal: AssistantRefusal): string {
       );
     case 'panel_closed':
       return t('pages.admin.assistant.refusal.panelClosed', 'This panel is closed. Open it again to go on.');
+    case 'turn_pending':
+      return t('pages.admin.assistant.refusal.turnPending', 'The console assistant is still starting your last question. Wait a moment and ask again.');
     case 'not_allowed':
       return t('pages.admin.assistant.refusal.notAllowed', 'Your account may not use the console assistant.');
     case 'sign_in':

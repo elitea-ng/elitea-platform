@@ -11511,7 +11511,7 @@
   "pages.admin.assistant.opening": "Opening the console assistant...",
   "pages.admin.assistant.personalHidden": "It does not see personal data.",
   "pages.admin.assistant.personalShown": "It may read personal data such as names and e-mail addresses.",
-  "pages.admin.assistant.plan.expires": "Open until {{time}}. Nothing changes until you apply it on its page.",
+  "pages.admin.assistant.plan.expires": "Open until {{time}} at the latest. Nothing changes until you apply it on its page.",
   "pages.admin.assistant.plan.review": "Review plan",
   "pages.admin.assistant.plan.steps": "Steps of the plan",
   "pages.admin.assistant.refusal.elevationActive": "The console assistant is not available while an elevation is running.",
@@ -11524,5 +11524,6 @@
   "pages.admin.assistant.reopen": "Open again",
   "pages.admin.assistant.send": "Send",
   "pages.admin.assistant.title": "Console assistant",
-  "pages.admin.assistant.working": "The console assistant is working..."
+  "pages.admin.assistant.working": "The console assistant is working...",
+  "pages.admin.assistant.refusal.turnPending": "The console assistant is still starting your last question. Wait a moment and ask again."
 }

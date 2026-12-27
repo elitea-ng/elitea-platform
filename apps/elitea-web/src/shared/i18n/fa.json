@@ -11511,7 +11511,7 @@
   "pages.admin.assistant.opening": "در حال باز کردن دستیار کنسول...",
   "pages.admin.assistant.personalHidden": "داده‌های شخصی را نمی‌بیند.",
   "pages.admin.assistant.personalShown": "ممکن است داده‌های شخصی مانند نام‌ها و نشانی‌های ایمیل را بخواند.",
-  "pages.admin.assistant.plan.expires": "باز تا {{time}}. تا وقتی آن را در صفحه‌اش اجرا نکنید چیزی تغییر نمی‌کند.",
+  "pages.admin.assistant.plan.expires": "حداکثر تا {{time}} باز است. تا وقتی آن را در صفحه‌اش اجرا نکنید چیزی تغییر نمی‌کند.",
   "pages.admin.assistant.plan.review": "بررسی طرح",
   "pages.admin.assistant.plan.steps": "مراحل طرح",
   "pages.admin.assistant.refusal.elevationActive": "تا زمانی که ارتقای دسترسی در جریان است، دستیار کنسول در دسترس نیست.",
@@ -11524,5 +11524,6 @@
   "pages.admin.assistant.reopen": "باز کردن دوباره",
   "pages.admin.assistant.send": "ارسال",
   "pages.admin.assistant.title": "دستیار کنسول",
-  "pages.admin.assistant.working": "دستیار کنسول در حال کار است..."
+  "pages.admin.assistant.working": "دستیار کنسول در حال کار است...",
+  "pages.admin.assistant.refusal.turnPending": "دستیار کنسول هنوز در حال شروع آخرین پرسش شماست. کمی صبر کنید و دوباره بپرسید."
 }

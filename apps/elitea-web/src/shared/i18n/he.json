@@ -11511,7 +11511,7 @@
   "pages.admin.assistant.opening": "פותח את עוזר הקונסולה...",
   "pages.admin.assistant.personalHidden": "הוא אינו רואה נתונים אישיים.",
   "pages.admin.assistant.personalShown": "הוא עשוי לקרוא נתונים אישיים כמו שמות וכתובות דוא״ל.",
-  "pages.admin.assistant.plan.expires": "פתוחה עד {{time}}. שום דבר לא משתנה עד שתחיל אותה בדף שלה.",
+  "pages.admin.assistant.plan.expires": "פתוחה עד {{time}} לכל המאוחר. שום דבר לא משתנה עד שתחיל אותה בדף שלה.",
   "pages.admin.assistant.plan.review": "בדיקת התוכנית",
   "pages.admin.assistant.plan.steps": "שלבי התוכנית",
   "pages.admin.assistant.refusal.elevationActive": "עוזר הקונסולה אינו זמין בזמן שהעלאת הרשאות פעילה.",
@@ -11524,5 +11524,6 @@
   "pages.admin.assistant.reopen": "פתיחה מחדש",
   "pages.admin.assistant.send": "שליחה",
   "pages.admin.assistant.title": "עוזר הקונסולה",
-  "pages.admin.assistant.working": "עוזר הקונסולה עובד..."
+  "pages.admin.assistant.working": "עוזר הקונסולה עובד...",
+  "pages.admin.assistant.refusal.turnPending": "עוזר הקונסולה עדיין מתחיל את השאלה האחרונה שלך. המתן רגע ושאל שוב."
 }

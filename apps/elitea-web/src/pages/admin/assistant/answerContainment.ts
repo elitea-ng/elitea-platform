@@ -62,8 +62,16 @@ export function consoleLinkOf(raw: string, known: KnownRoutes): string | null {
   return address;
 }
 
-/** Text that reads as an address of its own: a scheme, `//`, `www.` or a host name. */
-const LOOKS_LIKE_ADDRESS = /:\/\/|^\/\/|www\.|\b[a-z0-9-]+\.(?:com|net|org|io|app|dev|xyz|ru|cn)\b/i;
+/**
+ * Text that reads as an address of its own: a scheme, `//`, `www.`, or any word
+ * that has the shape `word.word` (letters after its last dot, no space), at any
+ * ending. A link label that does is replaced by the real path.
+ */
+const ADDRESS_WORD = /^\S*[A-Za-z0-9]\.[A-Za-z][A-Za-z0-9-]*[/:?#]?\S*$/;
+
+function looksLikeAddress(label: string): boolean {
+  return /:\/\/|^\/\/|www\./i.test(label) || label.split(/\s+/).some((word) => ADDRESS_WORD.test(word));
+}
 
 const IMAGE_TAGS = new Set(['img', 'svg', 'picture', 'image', 'video', 'canvas', 'source']);
 const EMBEDDED_TAGS = new Set([
@@ -110,7 +118,7 @@ function linkOrText(label: string, address: string | undefined, known: KnownRout
   if (to === null) return { kind: 'text', text: unescape(label) };
   // A label that looks like another address would say one place and go to another: the path is the label then.
   const shown = unescape(label);
-  return { kind: 'link', label: LOOKS_LIKE_ADDRESS.test(shown) ? to : shown, to };
+  return { kind: 'link', label: looksLikeAddress(shown) ? to : shown, to };
 }
 
 interface Found {

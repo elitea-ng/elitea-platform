@@ -11511,7 +11511,7 @@
   "pages.admin.assistant.opening": "正在打开控制台助手...",
   "pages.admin.assistant.personalHidden": "它看不到个人数据。",
   "pages.admin.assistant.personalShown": "它可能读取个人数据，例如姓名和电子邮件地址。",
-  "pages.admin.assistant.plan.expires": "开放至 {{time}}。在你于其页面上应用之前，不会有任何更改。",
+  "pages.admin.assistant.plan.expires": "最迟开放至 {{time}}。在你于其页面上应用之前，不会有任何更改。",
   "pages.admin.assistant.plan.review": "查看计划",
   "pages.admin.assistant.plan.steps": "计划的步骤",
   "pages.admin.assistant.refusal.elevationActive": "提权进行期间，控制台助手不可用。",
@@ -11524,5 +11524,6 @@
   "pages.admin.assistant.reopen": "重新打开",
   "pages.admin.assistant.send": "发送",
   "pages.admin.assistant.title": "控制台助手",
-  "pages.admin.assistant.working": "控制台助手正在处理..."
+  "pages.admin.assistant.working": "控制台助手正在处理...",
+  "pages.admin.assistant.refusal.turnPending": "控制台助手仍在启动你的上一个问题。请稍等片刻后再问一次。"
 }

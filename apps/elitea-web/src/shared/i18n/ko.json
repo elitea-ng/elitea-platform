@@ -11511,7 +11511,7 @@
   "pages.admin.assistant.opening": "콘솔 어시스턴트를 여는 중...",
   "pages.admin.assistant.personalHidden": "개인 데이터를 볼 수 없습니다.",
   "pages.admin.assistant.personalShown": "이름과 이메일 주소 같은 개인 데이터를 읽을 수 있습니다.",
-  "pages.admin.assistant.plan.expires": "{{time}}까지 열려 있습니다. 해당 페이지에서 적용하기 전에는 아무것도 바뀌지 않습니다.",
+  "pages.admin.assistant.plan.expires": "늦어도 {{time}}까지 열려 있습니다. 해당 페이지에서 적용하기 전에는 아무것도 바뀌지 않습니다.",
   "pages.admin.assistant.plan.review": "계획 검토",
   "pages.admin.assistant.plan.steps": "계획의 단계",
   "pages.admin.assistant.refusal.elevationActive": "권한 상승이 진행 중일 때는 콘솔 어시스턴트를 사용할 수 없습니다.",
@@ -11524,5 +11524,6 @@
   "pages.admin.assistant.reopen": "다시 열기",
   "pages.admin.assistant.send": "보내기",
   "pages.admin.assistant.title": "콘솔 어시스턴트",
-  "pages.admin.assistant.working": "콘솔 어시스턴트가 작업 중입니다..."
+  "pages.admin.assistant.working": "콘솔 어시스턴트가 작업 중입니다...",
+  "pages.admin.assistant.refusal.turnPending": "콘솔 어시스턴트가 아직 직전 질문을 시작하는 중입니다. 잠시 기다린 후 다시 질문하세요."
 }

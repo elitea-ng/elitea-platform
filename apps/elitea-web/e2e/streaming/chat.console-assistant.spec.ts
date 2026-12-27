@@ -97,6 +97,8 @@ test('console assistant: it reads, plans, cannot apply, and the person applies t
     await expect(log).toContainText(SENTINEL);
     await expect(log).not.toContainText('refused the call');
 
+    // The questions below go to the same panel after a finished turn: each answer must be its own, never a replay of the one before.
+
     /* ── 2. it plans ───────────────────────────────────────────────── */
     const limit = 5000 + Math.floor(Math.random() * 4000);
     const before = await budgetRow(page);

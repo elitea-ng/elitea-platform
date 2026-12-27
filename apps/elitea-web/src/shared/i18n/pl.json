@@ -11511,7 +11511,7 @@
   "pages.admin.assistant.opening": "Otwieranie asystenta konsoli...",
   "pages.admin.assistant.personalHidden": "Nie widzi danych osobowych.",
   "pages.admin.assistant.personalShown": "Może czytać dane osobowe, takie jak imiona i nazwiska oraz adresy e-mail.",
-  "pages.admin.assistant.plan.expires": "Otwarty do {{time}}. Nic się nie zmieni, dopóki nie zastosujesz go na jego stronie.",
+  "pages.admin.assistant.plan.expires": "Otwarty najpóźniej do {{time}}. Nic się nie zmieni, dopóki nie zastosujesz go na jego stronie.",
   "pages.admin.assistant.plan.review": "Sprawdź plan",
   "pages.admin.assistant.plan.steps": "Kroki planu",
   "pages.admin.assistant.refusal.elevationActive": "Asystent konsoli jest niedostępny, gdy trwa podniesienie uprawnień.",
@@ -11524,5 +11524,6 @@
   "pages.admin.assistant.reopen": "Otwórz ponownie",
   "pages.admin.assistant.send": "Wyślij",
   "pages.admin.assistant.title": "Asystent konsoli",
-  "pages.admin.assistant.working": "Asystent konsoli pracuje..."
+  "pages.admin.assistant.working": "Asystent konsoli pracuje...",
+  "pages.admin.assistant.refusal.turnPending": "Asystent konsoli wciąż uruchamia Twoje ostatnie pytanie. Poczekaj chwilę i zapytaj ponownie."
 }

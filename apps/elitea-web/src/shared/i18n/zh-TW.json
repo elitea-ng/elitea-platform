@@ -11511,7 +11511,7 @@
   "pages.admin.assistant.opening": "正在開啟主控台助手...",
   "pages.admin.assistant.personalHidden": "它看不到個人資料。",
   "pages.admin.assistant.personalShown": "它可能讀取個人資料，例如姓名和電子郵件地址。",
-  "pages.admin.assistant.plan.expires": "開放至 {{time}}。在你於其頁面上套用之前，不會有任何變更。",
+  "pages.admin.assistant.plan.expires": "最遲開放至 {{time}}。在你於其頁面上套用之前，不會有任何變更。",
   "pages.admin.assistant.plan.review": "檢視計劃",
   "pages.admin.assistant.plan.steps": "計劃的步驟",
   "pages.admin.assistant.refusal.elevationActive": "提權進行期間，主控台助手無法使用。",
@@ -11524,5 +11524,6 @@
   "pages.admin.assistant.reopen": "重新開啟",
   "pages.admin.assistant.send": "傳送",
   "pages.admin.assistant.title": "主控台助手",
-  "pages.admin.assistant.working": "主控台助手正在處理..."
+  "pages.admin.assistant.working": "主控台助手正在處理...",
+  "pages.admin.assistant.refusal.turnPending": "主控台助手仍在啟動你的上一個問題。請稍候片刻後再問一次。"
 }

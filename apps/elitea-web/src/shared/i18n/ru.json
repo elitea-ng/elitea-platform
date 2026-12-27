@@ -11511,7 +11511,7 @@
   "pages.admin.assistant.opening": "Открывается ассистент консоли...",
   "pages.admin.assistant.personalHidden": "Он не видит персональные данные.",
   "pages.admin.assistant.personalShown": "Он может читать персональные данные, например имена и адреса электронной почты.",
-  "pages.admin.assistant.plan.expires": "Открыт до {{time}}. Ничего не изменится, пока вы не примените его на его странице.",
+  "pages.admin.assistant.plan.expires": "Открыт не позднее {{time}}. Ничего не изменится, пока вы не примените его на его странице.",
   "pages.admin.assistant.plan.review": "Проверить план",
   "pages.admin.assistant.plan.steps": "Шаги плана",
   "pages.admin.assistant.refusal.elevationActive": "Ассистент консоли недоступен, пока действует повышение прав.",
@@ -11524,5 +11524,6 @@
   "pages.admin.assistant.reopen": "Открыть снова",
   "pages.admin.assistant.send": "Отправить",
   "pages.admin.assistant.title": "Ассистент консоли",
-  "pages.admin.assistant.working": "Ассистент консоли работает..."
+  "pages.admin.assistant.working": "Ассистент консоли работает...",
+  "pages.admin.assistant.refusal.turnPending": "Ассистент консоли ещё запускает ваш последний вопрос. Подождите немного и задайте вопрос снова."
 }

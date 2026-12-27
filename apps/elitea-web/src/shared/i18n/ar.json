@@ -11511,7 +11511,7 @@
   "pages.admin.assistant.opening": "جارٍ فتح مساعد وحدة التحكم...",
   "pages.admin.assistant.personalHidden": "لا يرى البيانات الشخصية.",
   "pages.admin.assistant.personalShown": "قد يقرأ بيانات شخصية مثل الأسماء وعناوين البريد الإلكتروني.",
-  "pages.admin.assistant.plan.expires": "مفتوحة حتى {{time}}. لا يتغيّر شيء حتى تطبّقها في صفحتها.",
+  "pages.admin.assistant.plan.expires": "مفتوحة حتى {{time}} على أبعد تقدير. لا يتغيّر شيء حتى تطبّقها في صفحتها.",
   "pages.admin.assistant.plan.review": "مراجعة الخطة",
   "pages.admin.assistant.plan.steps": "خطوات الخطة",
   "pages.admin.assistant.refusal.elevationActive": "مساعد وحدة التحكم غير متاح أثناء تشغيل رفع للصلاحيات.",
@@ -11524,5 +11524,6 @@
   "pages.admin.assistant.reopen": "فتح مرة أخرى",
   "pages.admin.assistant.send": "إرسال",
   "pages.admin.assistant.title": "مساعد وحدة التحكم",
-  "pages.admin.assistant.working": "مساعد وحدة التحكم يعمل..."
+  "pages.admin.assistant.working": "مساعد وحدة التحكم يعمل...",
+  "pages.admin.assistant.refusal.turnPending": "مساعد وحدة التحكم ما زال يبدأ سؤالك الأخير. انتظر لحظة ثم اسأل مرة أخرى."
 }

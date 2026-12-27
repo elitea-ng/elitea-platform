@@ -276,6 +276,98 @@ describe('a turn', () => {
     expect(screen.queryByTestId('assistant-working')).toBeNull();
   });
 
+  it('says a turn failed when the server ends its stream without an end frame, and asks again', async () => {
+    serve();
+    const user = userEvent.setup();
+    mount();
+    await ask(user, 'List the users');
+    frame({ type: 'agent_llm_chunk', content: 'Working' });
+    act(() => {
+      sources.drop();
+    });
+    expect(await screen.findByText(/could not finish this answer/)).toBeInTheDocument();
+    expect(screen.queryByTestId('assistant-working')).toBeNull();
+    expect(sources.getOpen()).toHaveLength(0);
+    await user.type(screen.getByTestId('assistant-input'), 'again');
+    expect(screen.getByTestId('assistant-send')).toBeEnabled();
+  });
+
+  it('says one turn at a time when the server has not started the last turn yet', async () => {
+    serve();
+    server.use(http.post('*/console/assistant/panels/:id/turns', () => HttpResponse.json({ error: 'still starting' }, { status: 409 })));
+    const user = userEvent.setup();
+    mount();
+    await user.type(await screen.findByTestId('assistant-input'), 'hello');
+    await user.click(screen.getByTestId('assistant-send'));
+    expect(await screen.findByTestId('assistant-refusal')).toHaveTextContent('still starting your last question');
+    expect(screen.queryByTestId('assistant-ended')).toBeNull();
+  });
+
+  it('does not take the replay of the first turn for the answer of the second', async () => {
+    serve();
+    let release: () => void = () => undefined;
+    let calls = 0;
+    server.use(
+      http.post('*/console/assistant/panels/:id/turns', async () => {
+        calls += 1;
+        if (calls === 2) await new Promise<void>((resolve) => { release = resolve; });
+        return HttpResponse.json({ ...getStartConsoleAssistantTurnResponseMock(), events_url: calls === 1 ? EVENTS_URL : `${EVENTS_URL}2` }, { status: 202 });
+      }),
+    );
+    const user = userEvent.setup();
+    mount();
+    await ask(user, 'first');
+    frame({ type: 'agent_response', content: 'Answer one.' });
+    await waitFor(() => expect(sources.getOpen()).toHaveLength(0));
+    await user.type(screen.getByTestId('assistant-input'), 'second');
+    await user.click(screen.getByTestId('assistant-send'));
+    // While the second question is still being sent, no stream is open: the first stream is finished.
+    await waitFor(() => expect(calls).toBe(2));
+    expect(sources.getOpen()).toHaveLength(0);
+    release();
+    await waitFor(() => expect(sources.getOpen()).toHaveLength(1));
+    expect(sources.getOpen()[0]?.url).toBe(`${EVENTS_URL}2`);
+    frame({ type: 'agent_response', content: 'Answer two.' });
+    expect(await screen.findByText('Answer two.')).toBeInTheDocument();
+  });
+
+  it('drops the start of a question of a panel that was reopened meanwhile', async () => {
+    serve({}, 'hidden', 700);
+    const releases: Array<() => void> = [];
+    server.use(
+      http.post('*/console/assistant/panels/:id/turns', async () => {
+        const call = releases.length;
+        await new Promise<void>((resolve) => { releases.push(resolve); });
+        return HttpResponse.json({ ...getStartConsoleAssistantTurnResponseMock(), events_url: call === 0 ? EVENTS_URL : `${EVENTS_URL}2` }, { status: 202 });
+      }),
+    );
+    const user = userEvent.setup();
+    mount();
+    await user.type(await screen.findByTestId('assistant-input'), 'hello');
+    await user.click(screen.getByTestId('assistant-send'));
+    // The panel ends while the question is still on its way, and is opened again.
+    await user.click(await screen.findByTestId('assistant-reopen', undefined, { timeout: 3000 }));
+    serve();
+    server.use(
+      http.post('*/console/assistant/panels/:id/turns', async () => {
+        await new Promise<void>((resolve) => { releases.push(resolve); });
+        return HttpResponse.json({ ...getStartConsoleAssistantTurnResponseMock(), events_url: `${EVENTS_URL}2` }, { status: 202 });
+      }),
+    );
+    await user.type(await screen.findByTestId('assistant-input'), 'new');
+    await user.click(screen.getByTestId('assistant-send'));
+    await waitFor(() => expect(releases).toHaveLength(2));
+    // The old question gets its answer now: it is not the turn of this panel.
+    releases[0]?.();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(sources.getOpen()).toHaveLength(0);
+    releases[1]?.();
+    await waitFor(() => expect(sources.getOpen()).toHaveLength(1));
+    expect(sources.getOpen()[0]?.url).toBe(`${EVENTS_URL}2`);
+  });
+
   it('says the panel is closed when the server refuses the turn for it', async () => {
     serve();
     server.use(http.post('*/console/assistant/panels/:id/turns', () => HttpResponse.json({ error: 'closed', code: 'admin_assistant.panel_closed' }, { status: 409 })));
@@ -288,6 +380,25 @@ describe('a turn', () => {
 });
 
 describe('the fifteen minutes', () => {
+  it('counts the fifteen minutes from the server clock, not from the clock of the browser', async () => {
+    const serverNow = Date.now() - 2 * 3_600_000;
+    server.use(
+      http.post('*/console/assistant/panels', () =>
+        HttpResponse.json(
+          { ...getOpenConsoleAssistantPanelResponseMock(), panel_id: PANEL_ID, expires_at: new Date(serverNow + 900_000).toISOString(), personal_data: 'hidden' },
+          { status: 201, headers: { Date: new Date(serverNow).toUTCString() } },
+        ),
+      ),
+      http.delete('*/console/assistant/panels/:id', () => new HttpResponse(null, { status: 204 })),
+    );
+    mount();
+    expect(await screen.findByTestId('assistant-input')).toBeInTheDocument();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(screen.queryByTestId('assistant-ended')).toBeNull();
+  });
+
   it('says the panel ended and opens again on request', async () => {
     serve({}, 'hidden', 60);
     const user = userEvent.setup();

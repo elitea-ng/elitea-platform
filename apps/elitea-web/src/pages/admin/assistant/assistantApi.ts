@@ -23,6 +23,7 @@ export type AssistantRefusal =
         | 'switched_off'
         | 'not_ready'
         | 'panel_closed'
+        | 'turn_pending'
         | 'not_allowed'
         | 'unknown';
     };
@@ -46,6 +47,8 @@ export function assistantRefusal(error: unknown): AssistantRefusal {
     const code = typeof body === 'object' && body !== null ? (body as { code?: unknown }).code : undefined;
     if (typeof code === 'string' && CODES[code] !== undefined) return { kind: CODES[code] };
     if (error.failure.status === 503) return { kind: 'not_ready' };
+    // The last turn has no run yet: one turn at a time.
+    if (error.failure.status === 409) return { kind: 'turn_pending' };
   }
   return { kind: 'unknown' };
 }
@@ -55,8 +58,11 @@ function bodyOf<T extends { readonly status: number; readonly data: unknown }>(r
   return response.data;
 }
 
-export async function openPanel(): Promise<ConsoleAssistantPanel> {
-  return bodyOf(await openConsoleAssistantPanel(), 201) as ConsoleAssistantPanel;
+/** The opened panel, and the server's own time of the answer (its date header) when it sent one. */
+export async function openPanel(): Promise<{ readonly panel: ConsoleAssistantPanel; readonly serverNow: number | null }> {
+  const response = await openConsoleAssistantPanel();
+  const date = Date.parse(response.headers.get('date') ?? '');
+  return { panel: bodyOf(response, 201) as ConsoleAssistantPanel, serverNow: Number.isFinite(date) ? date : null };
 }
 
 export async function startTurn(panelId: string, message: string): Promise<ConsoleAssistantTurn> {

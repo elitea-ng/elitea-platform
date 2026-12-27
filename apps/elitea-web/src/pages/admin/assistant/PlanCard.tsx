@@ -55,7 +55,7 @@ export function PlanCard({ plan, onReview }: PlanCardProps): ReactNode {
         <Typography variant="bodySmall" color="role.text" component="p" data-testid="assistant-plan-expires">
           {t(
             'pages.admin.assistant.plan.expires',
-            'Open until {{time}}. Nothing changes until you apply it on its page.',
+            'Open until {{time}} at the latest. Nothing changes until you apply it on its page.',
             {
               time: formatTimestamp(plan.expiresAt),
             },

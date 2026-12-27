@@ -11511,7 +11511,7 @@
   "pages.admin.assistant.opening": "Abriendo el asistente de la consola...",
   "pages.admin.assistant.personalHidden": "No ve datos personales.",
   "pages.admin.assistant.personalShown": "Puede leer datos personales, como nombres y direcciones de correo electrónico.",
-  "pages.admin.assistant.plan.expires": "Abierto hasta {{time}}. No cambia nada hasta que lo aplique en su página.",
+  "pages.admin.assistant.plan.expires": "Abierto como máximo hasta {{time}}. No cambia nada hasta que lo aplique en su página.",
   "pages.admin.assistant.plan.review": "Revisar el plan",
   "pages.admin.assistant.plan.steps": "Pasos del plan",
   "pages.admin.assistant.refusal.elevationActive": "El asistente de la consola no está disponible mientras hay una elevación en curso.",
@@ -11524,5 +11524,6 @@
   "pages.admin.assistant.reopen": "Abrir de nuevo",
   "pages.admin.assistant.send": "Enviar",
   "pages.admin.assistant.title": "Asistente de la consola",
-  "pages.admin.assistant.working": "El asistente de la consola está trabajando..."
+  "pages.admin.assistant.working": "El asistente de la consola está trabajando...",
+  "pages.admin.assistant.refusal.turnPending": "El asistente de la consola aún está iniciando su última pregunta. Espere un momento y pregunte de nuevo."
 }
