@@ -649,13 +649,13 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"web_search": {
-		title:       "Web search",
-		description: "Which web search providers agents may use, and how pages are fetched. A provider also needs a key, set on the Search and web providers tab of Providers and models.",
+		title:       "Search and fetch limits",
+		description: "How many results a search returns, and which pages an agent may download directly. The providers, their keys and the default provider are in the table above.",
 		fields: map[string]formFieldText{
 			"enabled_providers":       {title: "Enabled providers", description: "Providers agents may call. None is enabled by default.", group: "Providers"},
 			"default_search_provider": {title: "Default provider", description: "Used when neither the call nor the toolkit names one.", group: "Providers"},
-			"max_results_cap":         {title: "Search results", description: "The most results one web search returns.", group: "Providers"},
-			"host_max_results_cap":    {title: "Host results", description: "The most hosts one host search returns.", group: "Providers"},
+			"max_results_cap":         {title: "Search results", description: "The most results one web search returns.", group: "Results"},
+			"host_max_results_cap":    {title: "Host results", description: "The most hosts one host search returns.", group: "Results"},
 			"direct_fetch_enabled":    {title: "Allow direct fetch", description: "Whether a page may be downloaded directly, through the platform's egress guard, not through a provider.", group: "Direct fetch"},
 			"fetch_allow_domains":     {title: "Allowed domains", description: "When set, the only hosts a direct fetch may reach, such as docs.rs or *.github.com.", group: "Direct fetch"},
 			"fetch_deny_domains":      {title: "Denied domains", description: "Hosts a direct fetch may never reach.", group: "Direct fetch"},

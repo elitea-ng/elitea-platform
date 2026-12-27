@@ -52,6 +52,7 @@ import {
   type LlmUsageSection,
   type LlmUsageTotals,
 } from './api/adminLlmUsageApi';
+import { AdminToolbar } from './AdminToolbar';
 import type { UsageWindow } from './api/usageWindow';
 
 /** One headline figure. */
@@ -179,12 +180,16 @@ export function LlmProxyUsagePanel(): ReactNode {
         )}
       </Typography>
 
-      <UsageWindowSelect
-        usageWindow={usageWindow}
-        onChange={(next) => {
-          setUsageWindow(next);
-          setOffsets(FIRST_PAGES);
-        }}
+      <AdminToolbar
+        filters={
+          <UsageWindowSelect
+            usageWindow={usageWindow}
+            onChange={(next) => {
+              setUsageWindow(next);
+              setOffsets(FIRST_PAGES);
+            }}
+          />
+        }
       />
 
       {/* The transport failure and the server's own refusal are separate

@@ -3,7 +3,8 @@
  * section is its subject shows no second title; a page with several names each.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
@@ -50,5 +51,47 @@ describe('the settings of a page', () => {
 
     expect(await screen.findByRole('heading', { name: 'Session policy' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Entitlement export' })).toBeInTheDocument();
+  });
+});
+
+describe('the web search form next to the providers table', () => {
+  const WEB_SEARCH = {
+    id: 'web_search',
+    title: 'Search and fetch limits',
+    level: 'write',
+    fields: [
+      { key: 'enabled_providers', type: 'array', title: 'Enabled providers' },
+      { key: 'default_search_provider', type: 'string', title: 'Default provider' },
+      { key: 'max_results_cap', type: 'integer', title: 'Search results', minimum: 1, maximum: 50 },
+    ],
+  };
+
+  it('leaves out the two fields the table owns, and a save never sends them', async () => {
+    const puts: unknown[] = [];
+    serve(WEB_SEARCH);
+    server.use(
+      http.get('*/admin/plugin_config_values/administration/web_search', () =>
+        HttpResponse.json({
+          values: { enabled_providers: ['brave'], default_search_provider: 'brave', max_results_cap: 5 },
+        }),
+      ),
+      http.put('*/admin/plugin_config_values/administration/web_search', async ({ request }) => {
+        puts.push(await request.json());
+        return HttpResponse.json({ values: {} });
+      }),
+    );
+    const user = userEvent.setup();
+    renderAdminRoute(<ConfigSectionsOnPage home="providers-web" />);
+
+    const results = await screen.findByRole('spinbutton', { name: 'Search results' });
+    expect(screen.queryByText('Enabled providers')).toBeNull();
+    expect(screen.queryByText('Default provider')).toBeNull();
+    await waitFor(() => expect(results).toBeEnabled());
+    await user.clear(results);
+    await user.type(results, '8');
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]).toMatchObject({ values: { max_results_cap: 8 } });
+    expect(JSON.stringify(puts[0])).not.toMatch(/enabled_providers|default_search_provider/u);
   });
 });

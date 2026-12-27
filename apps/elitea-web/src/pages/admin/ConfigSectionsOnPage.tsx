@@ -14,7 +14,7 @@ import { t } from '@/shared/i18n';
 
 import { useAdminDeepLink } from './adminDeepLink';
 import { configFailureReason, useAdminConfigSections } from './api/adminConfigurationApi';
-import { sectionsAt, type SectionHome } from './configurationPlacement';
+import { formOfSection, sectionsAt, type SectionHome } from './configurationPlacement';
 import { ConfigSectionEditor } from './ConfigSectionEditor';
 
 export function ConfigSectionsOnPage({ home }: { readonly home: SectionHome }): ReactNode {
@@ -44,7 +44,7 @@ export function ConfigSectionsOnPage({ home }: { readonly home: SectionHome }): 
         </Typography>
       ) : null}
       {sections.map((section) => (
-        <ConfigSectionEditor key={section.id} section={section} showTitle={sections.length > 1} />
+        <ConfigSectionEditor key={section.id} section={formOfSection(section)} showTitle={sections.length > 1} />
       ))}
     </Box>
   );
