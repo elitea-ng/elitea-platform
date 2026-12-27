@@ -23,16 +23,21 @@ type Reply struct {
 	Header http.Header
 	Result map[string]any
 	Error  *RPCError
-	Raw    []byte
+	// Code is the `error.code` of an answer in the API's own refusal shape.
+	Code string
+	Raw  []byte
 }
 
-// Fault is the registered code a refusal carries in its error data.
+// Fault is the registered code a refusal carries: in the data of a JSON-RPC
+// error, or in the `error` object of the API's own refusal (a 401 or 403 that
+// the transport answers before the message is read).
 func (r *Reply) Fault() string {
-	if r.Error == nil {
-		return ""
+	if r.Error != nil {
+		if code, _ := r.Error.Data["code"].(string); code != "" {
+			return code
+		}
 	}
-	code, _ := r.Error.Data["code"].(string)
-	return code
+	return r.Code
 }
 
 const (
@@ -108,13 +113,26 @@ func (s *Session) post(ctx context.Context, access, method string, params map[st
 		return reply, nil
 	}
 	var answer struct {
-		Result map[string]any `json:"result"`
-		Error  *RPCError      `json:"error"`
+		Result map[string]any  `json:"result"`
+		Error  json.RawMessage `json:"error"`
 	}
 	if err := json.Unmarshal(response.Body, &answer); err != nil {
-		return reply, fmt.Errorf("%s answered %d with a body that is not JSON-RPC", method, response.Status)
+		return reply, fmt.Errorf("%s answered %d with a body that is not JSON", method, response.Status)
 	}
-	reply.Result, reply.Error = answer.Result, answer.Error
+	reply.Result = answer.Result
+	// The error member is a JSON-RPC error object, or, for a refusal of the
+	// API before the message was read, an object whose code is a string.
+	var rpc RPCError
+	if json.Unmarshal(answer.Error, &rpc) == nil && rpc.Code != 0 {
+		reply.Error = &rpc
+	} else {
+		var refusal struct {
+			Code string `json:"code"`
+		}
+		if json.Unmarshal(answer.Error, &refusal) == nil {
+			reply.Code = refusal.Code
+		}
+	}
 	return reply, nil
 }
 

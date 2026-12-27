@@ -23,6 +23,7 @@ const (
 // fake is an endpoint that follows the contract the client holds it to. A test
 // breaks one rule by setting a field.
 type fake struct {
+	refuse      bool
 	leak        bool
 	server      *httptest.Server
 	badIssuer   bool
@@ -87,6 +88,13 @@ func newFake(t *testing.T) *fake {
 				w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+origin+`/.well-known/oauth-protected-resource/mcp/admin"`)
 			}
 			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if f.refuse {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"error":{"code":"admin_mcp.session_ended","message":"The session has ended."}}`))
 			return
 		}
 		var message map[string]any
@@ -270,5 +278,18 @@ func TestAnAnswerThatShowsATokenFails(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), accessToken) {
 		t.Fatal("the failure prints the token")
+	}
+}
+
+func TestARefusalOfTheAPIIsAReplyWithItsCode(t *testing.T) {
+	f := newFake(t)
+	_, session := signedIn(t, f, mcpclient.Version20260728)
+	f.refuse = true
+	reply, err := session.Post(ctx(t), "tools/list", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reply.Status != http.StatusUnauthorized || reply.Fault() != "admin_mcp.session_ended" {
+		t.Fatalf("reply %d %q", reply.Status, reply.Fault())
 	}
 }

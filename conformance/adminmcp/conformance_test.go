@@ -29,6 +29,11 @@ type readCase struct {
 	tool string
 	args map[string]any
 	view string
+	// permission is what the view's own route asks of the person (the
+	// `permission` of the view in internal/agenticadmin/reads). The list is
+	// cut by scope only, so a role can be offered a tool whose view it may not
+	// read: the call then must be refused, and by that code.
+	permission string
 }
 
 // readCases holds one read for every tool that reads an area. A tool in the
@@ -38,10 +43,10 @@ type readCase struct {
 var readCases = []readCase{
 	{tool: "whoami"},
 	{tool: "capabilities"},
-	{tool: "read_users", args: map[string]any{"view": "accounts", "limit": 5}, view: "accounts"},
-	{tool: "read_access", args: map[string]any{"view": "role_definitions"}, view: "role_definitions"},
-	{tool: "read_budgets", args: map[string]any{"view": "project_budgets", "limit": 5}, view: "project_budgets"},
-	{tool: "read_security", args: map[string]any{"view": "audit_event_types"}, view: "audit_event_types"},
+	{tool: "read_users", args: map[string]any{"view": "accounts", "limit": 5}, view: "accounts", permission: "admin.auth.users"},
+	{tool: "read_access", args: map[string]any{"view": "role_definitions"}, view: "role_definitions", permission: "access.roles.view"},
+	{tool: "read_budgets", args: map[string]any{"view": "project_budgets", "limit": 5}, view: "project_budgets", permission: "models.admin.project_budgets.view"},
+	{tool: "read_security", args: map[string]any{"view": "audit_event_types"}, view: "audit_event_types", permission: "models.admin.audit_trail.view"},
 }
 
 // skippedTools are the tools of a list that no read of this suite calls, and
@@ -211,6 +216,11 @@ type journey struct {
 	userID  string
 	name    string
 	called  []string
+	// held is the person's administration set, from whoami.
+	held []string
+	// refusedReads are the reads the role may not make: refused, and audited
+	// as calls (counted in the Audit Trail), not matched by tool.
+	refusedReads []string
 }
 
 func (j *journey) sessionName() string {
@@ -372,13 +382,17 @@ func (j *journey) firstCall(ctx context.Context, t *testing.T) int64 {
 	if !slices.Equal(scopes, j.want.GrantedScopes) {
 		t.Fatalf("whoami names scopes %v, the person granted %v", scopes, j.want.GrantedScopes)
 	}
+	j.held = stringList(result.Structured["administration_set"])
+	if len(j.held) == 0 {
+		t.Fatalf("whoami names no administration set for %s", j.who.Role)
+	}
 	roles := stringList(result.Structured["roles"])
 	if !slices.Contains(roles, j.who.Role) {
 		t.Fatalf("whoami names roles %v, want %s among them", roles, j.who.Role)
 	}
 	// What the Audit Trail holds now is the baseline: the rows of the calls
 	// that follow are counted from it.
-	j.called = nil
+	j.called, j.refusedReads = nil, nil
 	var total int64
 	if err := waitFor(ctx, "the first call's row in the Audit Trail", 30*time.Second, func() error {
 		page := j.suite.auditor.agentRows(ctx, t, j.userID)
@@ -416,8 +430,21 @@ func (j *journey) callRead(ctx context.Context, t *testing.T, tool string) *mcpc
 	if err != nil {
 		t.Fatalf("%s: %v", c.tool, err)
 	}
+	if c.permission != "" && !slices.Contains(j.held, c.permission) {
+		// The role is offered the tool by its scope but does not hold what the
+		// view's route asks: the call is refused, with that code and no data.
+		if !result.IsError || result.Structured["code"] != "admin.permission_not_held" {
+			t.Fatalf("%s: the role %s holds no %s, so the call must be refused admin.permission_not_held; got isError %v, code %v",
+				c.tool, j.who.Role, c.permission, result.IsError, result.Structured["code"])
+		}
+		if _, has := result.Structured["data"]; has {
+			t.Fatalf("%s: a refused read answered data", c.tool)
+		}
+		j.refusedReads = append(j.refusedReads, tool)
+		return result
+	}
 	if result.IsError {
-		t.Fatalf("%s is a refusal or a failure: code %v", c.tool, result.Structured["code"])
+		t.Fatalf("%s is a refusal or a failure: code %v, and the role holds %s", c.tool, result.Structured["code"], c.permission)
 	}
 	if c.view != "" {
 		if result.Structured["view"] != c.view {
@@ -512,7 +539,7 @@ func (j *journey) checkDevice(ctx context.Context, t *testing.T, includeRevoked 
 func (j *journey) checkAudit(ctx context.Context, t *testing.T, baseline int64) {
 	t.Helper()
 	// The calls after the baseline, and the refused one (it has its own row).
-	expected := int64(len(j.called))
+	expected := int64(len(j.called) + len(j.refusedReads))
 	err := waitFor(ctx, "the rows of the session's calls in the Audit Trail", 30*time.Second, func() error {
 		page := j.suite.auditor.agentRows(ctx, t, j.userID)
 		if page.Total < baseline+expected {
