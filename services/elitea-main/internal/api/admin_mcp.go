@@ -138,7 +138,8 @@ func mountAdminMCP(
 		ssoDeps := adminmcp.SSODeps{Runner: runner, Facts: facts, Routes: caller, Writes: writes}
 		configDeps := adminmcp.ConfigDeps{Runner: runner, Facts: newConfigFacts(cfg.Pool), Routes: caller, Writes: writes}
 		brandingDeps := adminmcp.BrandingEmailDeps{Runner: runner, Config: newConfigFacts(cfg.Pool), Email: newEmailFacts(cfg.EmailSettings), Routes: caller, Writes: writes}
-		userDeps := adminmcp.UserDeps{Runner: runner, Facts: newUserFacts(cfg.Pool), Routes: caller, Writes: writes}
+		userDeps := adminmcp.UserDeps{Runner: runner, Facts: newUserFacts(cfg.Pool), Routes: caller, Writes: writes,
+			PersonalDataExternal: func(ctx context.Context) bool { return agenticadmin.Settings(ctx).PersonalDataExternal }}
 		allKinds := append(adminmcp.BudgetKinds(budgetDeps), adminmcp.OnboardKinds(onboardDeps)...)
 		allKinds = append(append(allKinds, adminmcp.AccessKinds(accessDeps)...), adminmcp.ProviderKinds(providerDeps)...)
 		allKinds = append(allKinds, adminmcp.SSOKinds(ssoDeps)...)

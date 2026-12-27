@@ -109,13 +109,28 @@ func newJourney(t *testing.T, extra ...func(*RouterConfig)) *journey {
 	})
 	f.enableWrites()
 	f.grant(f.person, "journey-manager", permissionsOfDecls()...)
+	f.allowPersonalDataForExternalClients(true)
+	token, _ := f.session(adminMCPSession{resource: adminMCPResource, person: f.person, scopes: append(journeyScopes(), adminaccess.AgentScopePersonalData)})
+	return &journey{adminMCPFixture: f, token: token, defaults: defaults}
+}
+
+// journeyScopes are the read and write scopes of every area a plan tool reaches,
+// without the personal data scope.
+func journeyScopes() []string {
 	var scopes []string
 	for _, permission := range permissionsOfDecls() {
 		row, _ := adminaccess.Lookup(permission)
 		scopes = append(scopes, adminaccess.AgentScopeName(row.Area, adminaccess.ScopeRead), adminaccess.AgentScopeName(row.Area, adminaccess.ScopeWrite))
 	}
-	token, _ := f.session(adminMCPSession{resource: adminMCPResource, person: f.person, scopes: scopes})
-	return &journey{adminMCPFixture: f, token: token, defaults: defaults}
+	return scopes
+}
+
+// tokenWithoutPersonalData is a second client of the person that holds every
+// scope of the journey but the personal data scope.
+func (j *journey) tokenWithoutPersonalData() string {
+	j.t.Helper()
+	token, _ := j.session(adminMCPSession{resource: adminMCPResource, person: j.person, scopes: journeyScopes()})
+	return token
 }
 
 // plan calls a plan tool as the client and answers the plan id.

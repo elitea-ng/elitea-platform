@@ -133,6 +133,10 @@ type UserDeps struct {
 	Facts  UserFacts
 	Routes RouteCaller
 	Writes func(ctx context.Context) bool
+	// PersonalDataExternal answers the personal_data_external setting now: the
+	// tool looks people up by address and by id, which the read tools of people
+	// do only for a client that may be shown personal data.
+	PersonalDataExternal func(ctx context.Context) bool
 }
 
 func (d UserDeps) writes(ctx context.Context) bool { return d.Writes != nil && d.Writes(ctx) }
@@ -258,6 +262,14 @@ func (d UserDeps) plan(ctx context.Context, user auth.User, arguments json.RawMe
 	}, func(ctx context.Context, facts steprunner.Facts) (steprunner.Outcome, error) {
 		if !d.writes(ctx) {
 			return steprunner.Outcome{}, writesOff()
+		}
+		// Finding a person by an address or an id tells whether the account exists,
+		// and the answers name people: the decision is the one of the read tools, and
+		// a client that may not be shown personal data is refused before any lookup,
+		// with the same refusal, so it learns no more than a read would tell it.
+		external := d.PersonalDataExternal != nil && d.PersonalDataExternal(ctx)
+		if refusal := PersonalDataRefusal(adminaccess.DecidePersonalData(facts.User.CredentialScopes, external)); refusal != nil {
+			return steprunner.Outcome{}, refusal
 		}
 		plan, err := d.makePlan(ctx, person, facts, in, refs, arguments)
 		if err != nil {

@@ -271,6 +271,8 @@ A client without the scope does not see a tool whose views all return personal d
 
 These views return the person's id and display name. They return no e-mail address and no IP address, unless the call asks: send `include` with `email`, `ip` or both. Main removes any other e-mail address or IP address from the whole answer, including free text such as a description or a name. A call that sends `include` to a view that is not a personal data view is refused with `admin_mcp.arguments_invalid`. An error answer holds a registered code and its sentence, never the text of the route.
 
+The same two rules cover the plan tools. The answer to the creation of a plan shows names and addresses in its diff only to a client that holds the scope and, for an external client, when the setting is on. Without them the diff says that the field changes and names no value. The plan page of the person still shows the values, and a later read of the plan by the client shows the recorded form. The tool that suspends, reactivates or removes people finds them by address or id, so a client without the scope or the setting is refused with the same code a read gives, before any lookup, and learns nothing about whether an account exists.
+
 Data that an external client reads goes to that client and to the model it uses, outside the deployment. To switch it off, leave *Personal data for external clients* off, or do not grant the personal data scope.
 
 ### What a read leaves in the audit trail
