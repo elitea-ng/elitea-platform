@@ -125,3 +125,22 @@ func ConsoleActionsHeld(held Set) []string {
 	}
 	return ids
 }
+
+// elevationRouteActions are the console actions whose controls call the
+// elevation routes (request, approve, review, the reverts list): routes a
+// sealed session cannot use, except the end of its own elevation.
+var elevationRouteActions = []string{
+	"break_glass_approve", "break_glass_manage", "break_glass_request", "break_glass_review",
+}
+
+// ConsoleActionsHeldBy is ConsoleActionsHeld for a caller whose credential is
+// known: a sealed session is not told it holds an action that only calls an
+// elevation route, so the console does not call a route that would refuse it.
+// It adds nothing for any caller and removes only those four ids.
+func ConsoleActionsHeldBy(held Set, sealed bool) []string {
+	ids := ConsoleActionsHeld(held)
+	if sealed {
+		ids = slices.DeleteFunc(ids, func(id string) bool { return slices.Contains(elevationRouteActions, id) })
+	}
+	return ids
+}

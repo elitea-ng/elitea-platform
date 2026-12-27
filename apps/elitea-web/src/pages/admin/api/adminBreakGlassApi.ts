@@ -120,14 +120,34 @@ export function useStartElevation() {
   });
 }
 
+const SEALED_ENDED_KEY = ['admin', 'break-glass', 'sealed-session-ended'] as const;
+
 export function useEndElevation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: string): Promise<Elevation> => bodyOf(await endElevation(id), 200),
+    // The end of a break-glass session signs it out with the elevation (the
+    // answer clears its cookie): the console closes, and no document is read
+    // again, since every read would be refused now.
+    onSuccess: (ended) => {
+      if (ended.path === 'sealed') queryClient.setQueryData(SEALED_ENDED_KEY, true);
+    },
     // A refusal (`elevation_not_active`) means it ended already: the document
     // says so either way.
-    onSettled: () => Promise.all([refreshLedger(queryClient), refreshConsoleDocument(queryClient)]),
+    onSettled: (ended) =>
+      ended?.path === 'sealed'
+        ? Promise.resolve()
+        : Promise.all([refreshLedger(queryClient), refreshConsoleDocument(queryClient)]),
   });
+}
+
+/**
+ * Whether this console ended its break-glass (sealed) session with End now.
+ * The flag lives in the query cache, so it is gone with the page and never
+ * outlives the console that set it.
+ */
+export function useSealedSessionEnded(): boolean {
+  return useQuery({ queryKey: SEALED_ENDED_KEY, queryFn: () => false, enabled: false, initialData: false }).data;
 }
 
 /* ── refusals ──────────────────────────────────────────────────────────── */
@@ -215,6 +235,14 @@ export function elevationFailureReason(error: unknown): string {
     const body = error.failure.body;
     const message = typeof body === 'object' && body !== null ? (body as { error?: unknown }).error : undefined;
     if (typeof message === 'string' && message !== '') return message;
+  }
+  if (error instanceof EliteaApiError && error.failure.kind === 'auth') {
+    // 401: the session is gone or idle. The admin console has no sign-in
+    // popup, so the sentence is the person's only sign of it.
+    return t(
+      'pages.admin.breakGlass.refusal.signedOut',
+      'Your sign-in has ended, so this was not done. Sign in again to continue.',
+    );
   }
   return t('pages.admin.breakGlass.refusal.generic', 'The request failed. Try again.');
 }

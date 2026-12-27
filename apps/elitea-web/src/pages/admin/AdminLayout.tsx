@@ -23,6 +23,9 @@
  * read fails, its error with a retry, never an empty navigation. The page
  * itself renders meanwhile: the server answers for its routes either way.
  *
+ * A break-glass (sealed) session that its person ended with End now is
+ * signed out: the layout then shows `SealedSessionEnded` and nothing else.
+ *
  * Above the page, the break-glass banner (R3.10b, issue 2617) shows on every
  * page of an elevated session, from the same document.
  *
@@ -42,7 +45,9 @@ import { AdminConsoleStatus } from './AdminConsoleStatus';
 import { AdminNav } from './AdminNav';
 import { AdminPalette } from './AdminPalette';
 import { visibleConsoleNavAreas } from './adminConsoleAreas';
+import { useSealedSessionEnded } from './api/adminBreakGlassApi';
 import { useAdminConsole, useAdminConsoleRefresh } from './api/adminConsoleApi';
+import { SealedSessionEnded } from './SealedSessionEnded';
 import { useAdminPaletteShortcuts } from './useAdminPaletteShortcuts';
 import { useCriticalActionSignIn } from './useCriticalActionSignIn';
 
@@ -57,6 +62,9 @@ export function AdminLayout(): ReactNode {
   const closePalette = useCallback(() => setPaletteOpen(false), []);
   const hasPalette = areas !== undefined && areas.length > 0;
   useAdminPaletteShortcuts(openPalette, hasPalette);
+  // "End now" in a break-glass session signed it out: no page is drawn.
+  const signedOut = useSealedSessionEnded();
+  if (signedOut) return <SealedSessionEnded />;
   let navigation: ReactNode;
   if (status !== 'success') navigation = <AdminConsoleStatus status={status} onRetry={retry} />;
   // A document that opens no area: the no-access page, with nothing to navigate to (issue 2533).

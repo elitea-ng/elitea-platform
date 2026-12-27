@@ -11,7 +11,11 @@ package middleware
 //     (adminaccess.OnAdministrationSurface), found with chi's Find on the root
 //     router before the route runs. Off the surface the cookie is ignored, as
 //     if it were absent: the request is decided by the other credentials it
-//     carries, and a request with none is unauthenticated;
+//     carries, and a request with none is unauthenticated. The one exception
+//     is the end of an elevation (POST .../access/elevations/{id}/end, which
+//     is not on the surface): there the cookie is read so that "End now" of
+//     the break-glass banner works, and the handler lets the session end the
+//     elevation bound to its own session reference and no other;
 //   - on the surface a LIVE sealed session wins over the Form and
 //     `elitea_session` cookies of the same browser, so an administration
 //     request is never decided by a session the person did not choose for
@@ -53,16 +57,31 @@ const reasonSealedSessionUnsupported = "sealed_session_unsupported"
 // request before any middleware runs); a request outside a chi router is
 // off the surface.
 func OnAdministrationSurface(r *http.Request) bool {
+	pattern, found := findRoute(r)
+	return found != nil && adminaccess.OnAdministrationSurface(r.Method, pattern, found.URLParam)
+}
+
+// OnSealedSessionEndRoute reports whether r is routed to the one route off
+// the surface that reads the sealed cookie, the end of an elevation
+// (adminaccess.SealedSessionEndRoute).
+func OnSealedSessionEndRoute(r *http.Request) bool {
+	pattern, found := findRoute(r)
+	return found != nil && adminaccess.SealedSessionEndRoute(r.Method, pattern)
+}
+
+// findRoute finds the route of r on the root router of the request; nil when
+// the request is outside a chi router.
+func findRoute(r *http.Request) (string, *chi.Context) {
 	rctx := chi.RouteContext(r.Context())
 	if rctx == nil || rctx.Routes == nil {
-		return false
+		return "", nil
 	}
 	path := r.URL.RawPath
 	if path == "" {
 		path = r.URL.Path
 	}
 	found := chi.NewRouteContext()
-	return adminaccess.OnAdministrationSurface(r.Method, rctx.Routes.Find(found, r.Method, path), found.URLParam)
+	return rctx.Routes.Find(found, r.Method, path), found
 }
 
 // serveSealedSession serves r with the sealed session its cookie names and
@@ -75,7 +94,7 @@ func serveSealedSession(next http.Handler, w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		return false
 	}
-	if !OnAdministrationSurface(r) {
+	if !OnAdministrationSurface(r) && !OnSealedSessionEndRoute(r) {
 		return false
 	}
 	sealed, ok := cfg.SessionStore.(SealedSessionValidator)

@@ -692,12 +692,19 @@ func awaitingReviewOf(w http.ResponseWriter, r *http.Request) (bool, bool) {
 
 // caller answers the principal and its account, or writes the refusal.
 func (h *ElevationsHandler) caller(w http.ResponseWriter, r *http.Request) (auth.User, objectids.UserID, bool) {
+	return h.callerAdmitting(w, r, ElevationCredentialAdmitted)
+}
+
+// callerAdmitting is caller with the credentials admit lets through.
+func (h *ElevationsHandler) callerAdmitting(w http.ResponseWriter, r *http.Request,
+	admit func(auth.Credential) bool,
+) (auth.User, objectids.UserID, bool) {
 	principal, ok := auth.UserFromContext(r.Context())
 	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "authentication required")
 		return auth.User{}, objectids.UserID{}, false
 	}
-	if !ElevationCredentialAdmitted(principal.Credential()) {
+	if !admit(principal.Credential()) {
 		// The route's middleware refuses first; this is the closed failure
 		// of a mount without it.
 		writeElevationRefusal(w, http.StatusForbidden, CodeElevationCredentialRefused,
