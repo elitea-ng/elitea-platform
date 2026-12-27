@@ -33,6 +33,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/webhook"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/cleanupjournal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
@@ -208,6 +209,11 @@ type Handler struct {
 	// transaction that attaches or detaches it (ADR-0044 amendment 1). Nil
 	// leaves attachments as they were.
 	delegation DelegationGrantHook
+	// The setup step of a team import (team_setup.go). Each is optional.
+	importDelegations       ImportDelegations
+	importTierSetter        ImportTierSetter
+	importToolkitDefs       toolkits.ToolkitSettingsDefinitionSource
+	importSettingsValidator toolkits.ToolkitSettingsValidator
 	// runCaps refuses an imported agent's meta.run_caps above the platform's
 	// cap for a new agent's tier (import_validation.go, ADR-0041 decision 3).
 	// Nil checks the caps' shape only.
@@ -4289,7 +4295,8 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 		resultAgents: resultAgents, errorAgents: errorAgents,
 		resultToolkits: resultToolkits, errorToolkits: errorToolkits,
 		resultSkills: resultSkills, errorSkills: errorSkills,
-		agents: importedByUUID,
+		agents:   importedByUUID,
+		toolkits: newToolkitIDs(importUUIDToToolID, reusedToolIDs),
 	}
 }
 

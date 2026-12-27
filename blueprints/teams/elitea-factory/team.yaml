@@ -12,6 +12,28 @@ members:
   - ../../agents/factory-reviewer.agent.md
   - ../../agents/factory-docs-writer.agent.md
 lead: members/factory-lead.agent.md
+setup:
+  # Suggestions for the setup step of the import. The person confirms each one; the file approves nothing.
+  agents:
+    - agent: members/factory-lead.agent.md
+      risk_tier: high
+      model_capability: reasoning
+    - agent: ../../agents/factory-triage.agent.md
+      risk_tier: high
+    - agent: ../../agents/factory-reviewer.agent.md
+      risk_tier: high
+    - agent: ../../agents/factory-docs-writer.agent.md
+      risk_tier: high
+  toolkits:
+    - toolkit: factory-lead-github
+      credential_type: github
+      always_draft: true
+    - toolkit: factory-triage-github
+      credential_type: github
+    - toolkit: factory-reviewer-github
+      credential_type: github
+    - toolkit: factory-docs-github
+      credential_type: github
 blueprint:
   brief: >-
     A four-agent software team for the elitea-platform GitHub repository that runs in a web
