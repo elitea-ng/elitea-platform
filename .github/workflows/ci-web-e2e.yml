@@ -1519,7 +1519,10 @@ jobs:
     # Docker and the host crate builds against WebKitGTK, whose headers are
     # installed below. The embedded web bundle is a stub: no test renders it.
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # 90 and not 60: a Dependabot pull request or a fork gets no built images, and
+    # the cold build alone took 46 minutes (run 52004166150), before the journey
+    # compiles the desktop host.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
