@@ -291,6 +291,10 @@ SELECT trace.id, trace.message_group_id, trace.kind, trace.tool_name,
                WHEN 'launch_capability' THEN COALESCE(
                    NULLIF(trace.tool_inputs->>'name', ''),
                    CASE WHEN NULLIF(BTRIM(trace.tool_inputs->>'kind'), '') IS NOT NULL
+                         AND COALESCE(BTRIM(trace.tool_inputs->>'id'), '') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                         AND COALESCE(BTRIM(trace.tool_inputs->>'id'), '') <> '00000000-0000-0000-0000-000000000000'
+                        THEN LOWER(BTRIM(trace.tool_inputs->>'kind')) || ' ' || BTRIM(trace.tool_inputs->>'id')
+                        WHEN NULLIF(BTRIM(trace.tool_inputs->>'kind'), '') IS NOT NULL
                          AND COALESCE(BTRIM(trace.tool_inputs->>'id'), '') ~ '^0*[1-9][0-9]*$'
                         THEN LOWER(BTRIM(trace.tool_inputs->>'kind')) || ' #' || LTRIM(BTRIM(trace.tool_inputs->>'id'), '0')
                    END

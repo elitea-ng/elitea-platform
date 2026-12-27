@@ -12,7 +12,7 @@ import {
 } from '../../lib/executionTreeGrouping';
 import type { ExecutionRunNode } from '../../lib/transcriptRuns';
 import { useTranscriptViewer } from '../../model/transcriptViewerContext';
-import { ExecutionTreeMapGroup, statusDotColor } from './ExecutionTreeMapGroup';
+import { ExecutionTreeMapGroup, MAX_VISUAL_INDENT_DEPTH, statusDotColor } from './ExecutionTreeMapGroup';
 
 function tierTag(run: ExecutionRunNode): string {
   return run.tier === 0 ? t('features.chatMessages.tierRoot', 'Root') : `T${run.tier}`;
@@ -31,10 +31,13 @@ interface TreeContextData {
 function TreeRunNode({
   run,
   ctx,
+  indentDepth,
 }: {
   readonly run: ExecutionRunNode;
   readonly ctx: TreeContextData;
+  readonly indentDepth: number;
 }): ReactNode {
+  const capIndent = indentDepth >= MAX_VISUAL_INDENT_DEPTH;
   const selected = run.id === ctx.activeRunId;
   const isLive = run.status === 'running' || run.status === 'stopping' || run.status === 'needs_you';
   const showDuration = Boolean(run.duration && run.duration !== '—');
@@ -168,16 +171,19 @@ function TreeRunNode({
       </Box>
       {hasChildren && (
         <Box
+          data-testid="chat-execution-tree-children"
+          data-indent-capped={capIndent ? 'true' : undefined}
           sx={(theme: Theme) => ({
-            ml: 1.5,
-            pl: 1,
+            ml: capIndent ? 0 : 1.5,
+            pl: capIndent ? 0.5 : 1,
             borderLeft: `1px solid ${theme.vars.palette.role.border}`,
             display: 'flex',
             flexDirection: 'column',
             gap: 0.5,
+            minWidth: 0,
           })}
         >
-          <TreeBranch parentId={run.id} ctx={ctx} />
+          <TreeBranch parentId={run.id} ctx={ctx} indentDepth={indentDepth + 1} />
         </Box>
       )}
     </Box>
@@ -187,9 +193,11 @@ function TreeRunNode({
 function TreeBranch({
   parentId,
   ctx,
+  indentDepth,
 }: {
   readonly parentId: string | null;
   readonly ctx: TreeContextData;
+  readonly indentDepth: number;
 }): ReactNode {
   const plan = buildBranchPlan(parentId, ctx.childrenByParent, ctx.byId, ctx.activeRunId, ctx.focusMemo);
   if (plan.visibleEntries.length === 0 && plan.hiddenCompletedRuns.length === 0) return null;
@@ -203,15 +211,17 @@ function TreeBranch({
             key={entry.id}
             item={entry}
             activeRunId={ctx.activeRunId}
-            renderWorker={(worker) => <TreeRunNode key={worker.id} run={worker} ctx={ctx} />}
+            indentDepth={indentDepth}
+            renderWorker={(worker) => <TreeRunNode key={worker.id} run={worker} ctx={ctx} indentDepth={indentDepth + 1} />}
           />
         ) : (
-          <TreeRunNode key={entry.run.id} run={entry.run} ctx={ctx} />
+          <TreeRunNode key={entry.run.id} run={entry.run} ctx={ctx} indentDepth={indentDepth} />
         ),
       )}
       {parentId !== null && plan.hiddenCompletedRuns.length > 0 && (
         <>
-          {showCompleted && plan.hiddenCompletedRuns.map((run) => <TreeRunNode key={run.id} run={run} ctx={ctx} />)}
+          {showCompleted &&
+            plan.hiddenCompletedRuns.map((run) => <TreeRunNode key={run.id} run={run} ctx={ctx} indentDepth={indentDepth} />)}
           <Box
             component="button"
             type="button"
@@ -348,8 +358,8 @@ export function ExecutionTreeRail(): ReactNode {
           ▸
         </Box>
       </Box>
-      <Box sx={{ flex: 1, overflowY: 'auto', p: 1, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-        <TreeBranch parentId={null} ctx={treeCtx} />
+      <Box sx={{ flex: 1, overflowY: 'auto', overflowX: 'auto', p: 1, display: 'flex', flexDirection: 'column', gap: 0.5, minWidth: 0 }}>
+        <TreeBranch parentId={null} ctx={treeCtx} indentDepth={0} />
       </Box>
     </Box>
   );

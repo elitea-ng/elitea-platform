@@ -108,7 +108,7 @@ func TestASavedDefaultSectionIsSent(t *testing.T) {
 	if err != nil || policy == nil {
 		t.Fatalf("policy = %v, err = %v; want the saved policy", policy, err)
 	}
-	if policy.GetMaxDepth() != 4 || policy.GetMode() != runtimev1.WorkerDelegationModeV1_WORKER_DELEGATION_MODE_V1_ENFORCE ||
+	if policy.GetMaxDepth() != 6 || policy.GetMode() != runtimev1.WorkerDelegationModeV1_WORKER_DELEGATION_MODE_V1_ENFORCE ||
 		len(policy.GetRootDataClasses()) != 0 {
 		t.Fatalf("policy = %v", policy)
 	}
@@ -151,7 +151,7 @@ func TestRootDataClassesTravelWithSavedDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if policy.GetMaxDepth() != 4 ||
+	if policy.GetMaxDepth() != 6 ||
 		policy.GetMode() != runtimev1.WorkerDelegationModeV1_WORKER_DELEGATION_MODE_V1_ENFORCE ||
 		len(policy.GetRootDataClasses()) != 1 {
 		t.Fatalf("policy = %v", policy)
@@ -210,7 +210,7 @@ func TestAMalformedRegistryRowIsNeverNoClass(t *testing.T) {
 func TestPolicyClampsTheDepth(t *testing.T) {
 	t.Parallel()
 	policy := Policy(platformconfig.DelegationSettings{MaxDepth: 99, Mode: platformconfig.DelegationEnforce, Stored: true}, nil)
-	if policy.GetMaxDepth() != 4 {
+	if policy.GetMaxDepth() != 6 {
 		t.Fatalf("policy = %v", policy)
 	}
 }

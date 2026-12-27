@@ -1815,7 +1815,7 @@ export const getListConversationMessagesResponseMock = (
             }),
             ordinal: faker.number.int({ min: 1 }),
             depth: faker.helpers.arrayElement([
-              faker.helpers.arrayElement([1, 2] as const),
+              faker.helpers.arrayElement([1, 2, 3, 4, 5, 6] as const),
               undefined,
             ]),
             parent_agent_id: faker.helpers.arrayElement([
@@ -1833,7 +1833,7 @@ export const getListConversationMessagesResponseMock = (
                 }),
                 ordinal: faker.number.int({ min: 1 }),
                 depth: faker.helpers.arrayElement([
-                  faker.helpers.arrayElement([1, 2] as const),
+                  faker.helpers.arrayElement([1, 2, 3, 4, 5, 6] as const),
                   undefined,
                 ]),
                 parent_agent_id: faker.helpers.arrayElement([
