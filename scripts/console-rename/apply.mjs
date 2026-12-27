@@ -44,7 +44,8 @@ const NEVER = [
   /^frontends\//,
   /^elitea-sdk\//,
   /(^|\/)migrations\//,
-  /client-contract\/v1\.lock\.json$/,
+  /client-contract\/v[12]\.lock\.json$/, // a lock is made by its own update, never by a rewrite
+  /scripts\/guid-switch\/contract-2[^/]*\.rules\.json$/, // pointers of the id conversion: changed by hand with it
   /^docs\/console-rename/, // the inventory and the table name the old paths on purpose
   /^scripts\/console-rename\//,
   /^scripts\/ci\/console-rename/,
