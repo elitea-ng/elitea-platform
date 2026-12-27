@@ -28,6 +28,12 @@ Until the app moved into this repository (2026-10) it pinned a verbatim copy of 
 an overlay for operations the pin lacked; the history below records which client contract version
 brought each operation the app uses.
 
+## Client contract 2.2
+
+| Area | What |
+|---|---|
+| The console's own signal read leaves the client subset (epic 4671) | `getSecuritySignal` is no longer tagged `client`: the app reads `GET /security_signals/{signal_id}`, and the retirement of the console's address is recorded in the lock (`retired_operations`). A server of 2.1 or later has the neutral address. |
+
 ## Client contract 2.1
 
 | Area | What |
