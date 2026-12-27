@@ -200,7 +200,7 @@ interface AdminVisualRoute {
   readonly landmark: (page: Page) => Locator;
   /** The landmark must be in the first screen: the address scrolls to it, and the picture shows it. */
   readonly inView?: boolean;
-  /** Also capture a light-scheme variant. */
+  /** Also capture a light-scheme variant. Only for a page whose parts no other light picture shows: the byte budget is shared. */
   readonly light?: boolean;
   /** Regions of this page only that move between two runs of the same code. */
   readonly mask?: (page: Page) => Locator[];
@@ -429,7 +429,6 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // loading state cannot render it. NOT a group heading or a Save button:
     // both render as soon as the section list resolves.
     landmark: (page) => page.getByRole('spinbutton', { name: 'Longest run' }),
-    light: true,
   },
   {
     // @covers /admin/app/agent-policies
@@ -445,7 +444,6 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // The circuit breaker is one table of rules by risk tier, under Limits (#4788).
     landmark: (page) => page.getByRole('table', { name: 'Limits by risk tier' }),
     inView: true,
-    light: true,
   },
   {
     // @covers /admin/app/access
@@ -454,7 +452,6 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // The Settings tab of Access (#4788): the session policy form, which renders once the
     // section's values loaded.
     landmark: (page) => page.getByTestId('admin-section-session_policy').getByRole('spinbutton', { name: 'Idle limit' }),
-    light: true,
   },
   {
     // @covers /admin/app/toolkits/settings
@@ -463,14 +460,12 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // The MCP switch of the Settings tab of Toolkits: it renders once the
     // section's values have loaded.
     landmark: (page) => page.getByRole('switch', { name: 'Enable MCP' }),
-    light: true,
   },
   {
     // @covers /admin/app/security/signals/settings
     name: 'admin-security-signal-settings',
     path: '/admin/app/security/signals/settings',
     landmark: (page) => page.getByRole('checkbox', { name: 'Platform' }),
-    light: true,
   },
   {
     // @covers /admin/app/governance
@@ -542,7 +537,6 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     name: 'admin-llm-providers',
     path: '/admin/app/models/providers',
     landmark: (page) => page.getByTestId('llm-providers-table').or(page.getByTestId('llm-providers-empty')),
-    light: true,
   },
   {
     // @covers /admin/app/models/pricing
@@ -556,7 +550,6 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     name: 'admin-llm-tool-prices',
     path: '/admin/app/models/tool-prices',
     landmark: (page) => page.getByTestId('metered-prices').or(page.getByTestId('metered-prices-empty')),
-    light: true,
   },
   {
     // @covers /admin/app/models/web-providers
@@ -565,7 +558,6 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // The rows of the table and, below it, the form of the search and fetch limits (#4788).
     landmark: (page) =>
       page.getByTestId('admin-web-providers-page').filter({ has: page.getByTestId('web-provider-row-tavily') }).getByRole('switch', { name: 'Allow direct fetch' }),
-    light: true,
   },
   {
     // @covers /admin/app/models/usage
@@ -658,7 +650,6 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // Measured: loaded YES, stalled no.
     landmark: (page) =>
       page.getByRole('table', { name: 'Toolkit types this platform can serve' }),
-    light: true,
   },
   {
     // @covers /admin/app/connector-requests
@@ -1127,7 +1118,7 @@ for (const scheme of ['dark', 'light'] as const) {
 
 /*
  * The signal drawer's run evidence and triage (ADR-0058 E5.4b, issue 2669;
- * E5.5b, issue 2670), in both schemes: a signal whose locator names a step
+ * E5.5b, issue 2670): a signal whose locator names a step
  * and whose detail carries an evidence reference (minted for a caller who
  * reads evidence), opened by the administrator, who is no member of its
  * project, so the link asks for a reason first; and the triage form and the
@@ -1147,42 +1138,38 @@ const EVIDENCE_SIGNAL = {
   },
 };
 
-for (const scheme of ['dark', 'light'] as const) {
-  const suffix = scheme === 'light' ? '-light' : '';
-  test(`@visual admin-security-signal-triage${suffix}`, async ({ page }) => {
-    // @covers /admin/app/security/signals/$signalId
-    await page.route(
-      (url) => url.pathname.endsWith('/api/v2/admin/security_signals'),
-      (route) => route.fulfill({ json: SECURITY_SIGNAL_LIST_EXAMPLE }),
-    );
-    await page.route(
-      (url) => /\/api\/v2\/admin\/security_signals\/[0-9a-f-]{36}$/.test(url.pathname),
-      (route) => route.fulfill({ json: EVIDENCE_SIGNAL }),
-    );
-    // Not a member of the signal's project: the central read, behind a reason.
-    await page.route(
-      (url) => url.pathname.includes('/api/v2/auth/permissions/prompt_lib/'),
-      (route) => route.fulfill({ json: [] }),
-    );
-    await page.goto(BASE_URL + '/admin/app/security/signals/list', { waitUntil: 'domcontentloaded' });
-    await adminShellSettled(page);
-    if (scheme === 'light') await useLightScheme(page);
-    await page.getByTestId(`security-signal-row-${SECURITY_SIGNAL_LIST_EXAMPLE.signals[0]!.signal_id}`).click({ timeout: 20_000 });
-    await expect(page.getByTestId('security-signal-evidence-open')).toBeVisible({ timeout: 20_000 });
-    await page.getByTestId('security-signal-triage-panel').scrollIntoViewIfNeeded();
-    await noProgressBar(page);
-    await settle(page);
-    await expect(page).toHaveScreenshot(`admin-security-signal-triage${suffix}.png`, {
-      fullPage: false,
-      mask: adminVolatileRegions(page),
-      stylePath: ADMIN_SCREENSHOT_STYLE,
-      ...SNAPSHOT_TOLERANCE,
-    });
+test('@visual admin-security-signal-triage', async ({ page }) => {
+  // @covers /admin/app/security/signals/$signalId
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/security_signals'),
+    (route) => route.fulfill({ json: SECURITY_SIGNAL_LIST_EXAMPLE }),
+  );
+  await page.route(
+    (url) => /\/api\/v2\/admin\/security_signals\/[0-9a-f-]{36}$/.test(url.pathname),
+    (route) => route.fulfill({ json: EVIDENCE_SIGNAL }),
+  );
+  // Not a member of the signal's project: the central read, behind a reason.
+  await page.route(
+    (url) => url.pathname.includes('/api/v2/auth/permissions/prompt_lib/'),
+    (route) => route.fulfill({ json: [] }),
+  );
+  await page.goto(BASE_URL + '/admin/app/security/signals/list', { waitUntil: 'domcontentloaded' });
+  await adminShellSettled(page);
+  await page.getByTestId(`security-signal-row-${SECURITY_SIGNAL_LIST_EXAMPLE.signals[0]!.signal_id}`).click({ timeout: 20_000 });
+  await expect(page.getByTestId('security-signal-evidence-open')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('security-signal-triage-panel').scrollIntoViewIfNeeded();
+  await noProgressBar(page);
+  await settle(page);
+  await expect(page).toHaveScreenshot('admin-security-signal-triage.png', {
+    fullPage: false,
+    mask: adminVolatileRegions(page),
+    stylePath: ADMIN_SCREENSHOT_STYLE,
+    ...SNAPSHOT_TOLERANCE,
   });
-}
+});
 
 /*
- * Security signals › Rules (ADR-0058 E5.13c, issue 2675), in both schemes:
+ * Security signals › Rules (ADR-0058 E5.13c, issue 2675):
  * the membership spread rule on its defaults and a tuned prompt-attack rule
  * with its last fire, served from the `v2.yaml` rule examples
  * (`../fixtures/securityRulesExample`), and under them the notification
@@ -1190,36 +1177,33 @@ for (const scheme of ['dark', 'light'] as const) {
  * (`../fixtures/securityRoutesExample`). The global administrator's document
  * holds `security_signals_manage`, so the tab is the writer's view.
  */
-for (const scheme of ['dark', 'light'] as const) {
-  test(`@visual admin-security-rules${scheme === 'light' ? '-light' : ''}`, async ({ page }) => {
-    // @covers /admin/app/security/signals/rules
-    await serveSecuritySignalExamples(page);
-    await page.route(
-      (url) => url.pathname.endsWith('/api/v2/admin/security_signal_rules'),
-      (route) => route.fulfill({ json: SECURITY_RULES_EXAMPLE }),
-    );
-    await page.route(
-      (url) => url.pathname.endsWith('/api/v2/admin/security_signal_routes'),
-      (route) => route.fulfill({ json: SECURITY_ROUTES_EXAMPLE }),
-    );
-    await page.goto(BASE_URL + '/admin/app/security/signals/rules', { waitUntil: 'domcontentloaded' });
-    await adminShellSettled(page);
-    if (scheme === 'light') await useLightScheme(page);
-    await expect(page.getByTestId('security-rule-row-derived.repeated_prompt_attack')).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByTestId('security-rule-row-derived.admin_membership_spread')).toBeVisible();
-    await expect(page.getByTestId(`security-route-row-${SECURITY_ROUTES_EXAMPLE.routes[0]!.id}`)).toBeVisible({ timeout: 20_000 });
-    await noProgressBar(page);
-    await settle(page);
-    const name = `admin-security-rules${scheme === 'light' ? '-light' : ''}`;
-    await expect(page).toHaveScreenshot(`${name}.png`, {
-      fullPage: false,
-      // The last-fire time is in the viewer's locale and time zone.
-      mask: [...adminVolatileRegions(page), page.getByTestId('security-rule-fired')],
-      stylePath: ADMIN_SCREENSHOT_STYLE,
-      ...SNAPSHOT_TOLERANCE,
-    });
+test('@visual admin-security-rules', async ({ page }) => {
+  // @covers /admin/app/security/signals/rules
+  await serveSecuritySignalExamples(page);
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/security_signal_rules'),
+    (route) => route.fulfill({ json: SECURITY_RULES_EXAMPLE }),
+  );
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/security_signal_routes'),
+    (route) => route.fulfill({ json: SECURITY_ROUTES_EXAMPLE }),
+  );
+  await page.goto(BASE_URL + '/admin/app/security/signals/rules', { waitUntil: 'domcontentloaded' });
+  await adminShellSettled(page);
+  await expect(page.getByTestId('security-rule-row-derived.repeated_prompt_attack')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('security-rule-row-derived.admin_membership_spread')).toBeVisible();
+  await expect(page.getByTestId(`security-route-row-${SECURITY_ROUTES_EXAMPLE.routes[0]!.id}`)).toBeVisible({ timeout: 20_000 });
+  await noProgressBar(page);
+  await settle(page);
+  const name = 'admin-security-rules';
+  await expect(page).toHaveScreenshot(`${name}.png`, {
+    fullPage: false,
+    // The last-fire time is in the viewer's locale and time zone.
+    mask: [...adminVolatileRegions(page), page.getByTestId('security-rule-fired')],
+    stylePath: ADMIN_SCREENSHOT_STYLE,
+    ...SNAPSHOT_TOLERANCE,
   });
-}
+});
 
 /*
  * Security signals › Responses (ADR-0058 E5.14c, issue 2677), in both
@@ -1252,69 +1236,65 @@ for (const scheme of ['dark', 'light'] as const) {
 }
 
 /*
- * Resolve in the signal drawer (ADR-0058 E7.3, issue 2431), in both schemes:
+ * Resolve in the signal drawer (ADR-0058 E7.3, issue 2431):
  * the console document is served with the re-identification action added
  * (no built-in role holds it), the actor is resolved with a reason, and the
  * answer is shown under Actor. The route answers the resolved example, so
  * the person is the same on every run.
  */
-for (const scheme of ['dark', 'light'] as const) {
-  const suffix = scheme === 'light' ? '-light' : '';
-  test(`@visual admin-security-signal-reidentify${suffix}`, async ({ page }) => {
-    // @covers /admin/app/security/signals/$signalId
-    await serveSecuritySignalList(page);
-    await page.route(
-      (url) => url.pathname.endsWith('/api/v2/admin/console'),
-      async (route) => {
-        const response = await route.fetch();
-        const document = (await response.json()) as { actions?: string[] };
-        await route.fulfill({ response, json: { ...document, actions: [...(document.actions ?? []), 'security_signals_reidentify'] } });
-      },
-    );
-    await page.route(
-      (url) => url.pathname.endsWith('/api/v2/admin/security_signals/administration/reidentify'),
-      (route) =>
-        route.fulfill({
-          headers: { 'Cache-Control': 'no-store' },
-          json: {
-            signal_id: SECURITY_SIGNAL_DETAIL_EXAMPLE.signal_id,
-            role: 'actor',
-            outcome: 'resolved',
-            person: { user_id: testGuid(42), display_name: 'Ada Lovelace', email: 'ada@example.com' },
-          },
-        }),
-    );
-    await page.goto(BASE_URL + '/admin/app/security/signals/list', { waitUntil: 'domcontentloaded' });
-    await adminShellSettled(page);
-    if (scheme === 'light') await useLightScheme(page);
-    await page.getByTestId(`security-signal-row-${SECURITY_SIGNAL_LIST_EXAMPLE.signals[0]!.signal_id}`).click({ timeout: 20_000 });
-    await page.getByTestId('security-signal-reidentify-actor').click({ timeout: 20_000 });
-    const dialog = page.getByTestId('security-signal-reidentify-dialog');
-    await openMuiSelect(dialog.getByRole('combobox'));
-    await page.getByRole('option', { name: 'Incident investigation' }).click();
-    await dialog.getByRole('button', { name: 'Resolve' }).click();
-    await expect(dialog).toBeHidden({ timeout: 20_000 });
-    await expect(page.getByTestId('security-signal-reidentify-answer')).toBeVisible({ timeout: 20_000 });
-    // Closing the dialog returns focus to "Resolve the actor", and how far the
-    // drawer scrolls for it depends on timing: the drawer body (the scroll
-    // container) goes back to the top, and one frame passes, before the shot.
-    await page.getByTestId('security-signal-drawer-body').evaluate((body) => {
-      body.scrollTop = 0;
-    });
-    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
-    await expect
-      .poll(() => page.getByTestId('security-signal-drawer-body').evaluate((body) => body.scrollTop))
-      .toBe(0);
-    await noProgressBar(page);
-    await settle(page);
-    await expect(page).toHaveScreenshot(`admin-security-signal-reidentify${suffix}.png`, {
-      fullPage: false,
-      mask: adminVolatileRegions(page),
-      stylePath: ADMIN_SCREENSHOT_STYLE,
-      ...SNAPSHOT_TOLERANCE,
-    });
+test('@visual admin-security-signal-reidentify', async ({ page }) => {
+  // @covers /admin/app/security/signals/$signalId
+  await serveSecuritySignalList(page);
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/console'),
+    async (route) => {
+      const response = await route.fetch();
+      const document = (await response.json()) as { actions?: string[] };
+      await route.fulfill({ response, json: { ...document, actions: [...(document.actions ?? []), 'security_signals_reidentify'] } });
+    },
+  );
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/security_signals/administration/reidentify'),
+    (route) =>
+      route.fulfill({
+        headers: { 'Cache-Control': 'no-store' },
+        json: {
+          signal_id: SECURITY_SIGNAL_DETAIL_EXAMPLE.signal_id,
+          role: 'actor',
+          outcome: 'resolved',
+          person: { user_id: testGuid(42), display_name: 'Ada Lovelace', email: 'ada@example.com' },
+        },
+      }),
+  );
+  await page.goto(BASE_URL + '/admin/app/security/signals/list', { waitUntil: 'domcontentloaded' });
+  await adminShellSettled(page);
+  await page.getByTestId(`security-signal-row-${SECURITY_SIGNAL_LIST_EXAMPLE.signals[0]!.signal_id}`).click({ timeout: 20_000 });
+  await page.getByTestId('security-signal-reidentify-actor').click({ timeout: 20_000 });
+  const dialog = page.getByTestId('security-signal-reidentify-dialog');
+  await openMuiSelect(dialog.getByRole('combobox'));
+  await page.getByRole('option', { name: 'Incident investigation' }).click();
+  await dialog.getByRole('button', { name: 'Resolve' }).click();
+  await expect(dialog).toBeHidden({ timeout: 20_000 });
+  await expect(page.getByTestId('security-signal-reidentify-answer')).toBeVisible({ timeout: 20_000 });
+  // Closing the dialog returns focus to "Resolve the actor", and how far the
+  // drawer scrolls for it depends on timing: the drawer body (the scroll
+  // container) goes back to the top, and one frame passes, before the shot.
+  await page.getByTestId('security-signal-drawer-body').evaluate((body) => {
+    body.scrollTop = 0;
   });
-}
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+  await expect
+    .poll(() => page.getByTestId('security-signal-drawer-body').evaluate((body) => body.scrollTop))
+    .toBe(0);
+  await noProgressBar(page);
+  await settle(page);
+  await expect(page).toHaveScreenshot('admin-security-signal-reidentify.png', {
+    fullPage: false,
+    mask: adminVolatileRegions(page),
+    stylePath: ADMIN_SCREENSHOT_STYLE,
+    ...SNAPSHOT_TOLERANCE,
+  });
+});
 
 /*
  * Security signals › Export (ADR-0058 E5.10, issue 2412), in both schemes:
