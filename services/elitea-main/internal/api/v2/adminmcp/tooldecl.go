@@ -139,7 +139,7 @@ func (d WriteDecl) Spec(kind string, entry EntryDecl, params json.RawMessage, su
 // catalogue that makes plans is listed here (NewTools refuses one that is not),
 // and tests 2, 3 and 6 run over this list.
 func WriteDecls() []WriteDecl {
-	return []WriteDecl{SetBudgetDecl, OnboardTeamDecl, ToolkitAccessDecl, AddLLMProviderDecl, SSOSetupDecl, ConfigSectionDecl, BrandingEmailDecl}
+	return []WriteDecl{SetBudgetDecl, OnboardTeamDecl, ToolkitAccessDecl, AddLLMProviderDecl, SSOSetupDecl, ConfigSectionDecl, BrandingEmailDecl, UserLifecycleDecl}
 }
 
 // CheckDeclarations is test 2, "confirmation coverage". It answers the problems

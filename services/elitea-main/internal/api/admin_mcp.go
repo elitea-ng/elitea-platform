@@ -138,11 +138,13 @@ func mountAdminMCP(
 		ssoDeps := adminmcp.SSODeps{Runner: runner, Facts: facts, Routes: caller, Writes: writes}
 		configDeps := adminmcp.ConfigDeps{Runner: runner, Facts: newConfigFacts(cfg.Pool), Routes: caller, Writes: writes}
 		brandingDeps := adminmcp.BrandingEmailDeps{Runner: runner, Config: newConfigFacts(cfg.Pool), Email: newEmailFacts(cfg.EmailSettings), Routes: caller, Writes: writes}
+		userDeps := adminmcp.UserDeps{Runner: runner, Facts: newUserFacts(cfg.Pool), Routes: caller, Writes: writes}
 		allKinds := append(adminmcp.BudgetKinds(budgetDeps), adminmcp.OnboardKinds(onboardDeps)...)
 		allKinds = append(append(allKinds, adminmcp.AccessKinds(accessDeps)...), adminmcp.ProviderKinds(providerDeps)...)
 		allKinds = append(allKinds, adminmcp.SSOKinds(ssoDeps)...)
 		allKinds = append(allKinds, adminmcp.ConfigKinds(configDeps)...)
 		allKinds = append(allKinds, adminmcp.BrandingEmailKinds(brandingDeps)...)
+		allKinds = append(allKinds, adminmcp.UserKinds(userDeps)...)
 		kinds, err := plans.NewKinds(allKinds...)
 		if err != nil {
 			panic(err) // the kinds are constants of this binary
@@ -158,7 +160,7 @@ func mountAdminMCP(
 		}
 		budgetDeps.Plans = planStore
 		onboardDeps.Plans, accessDeps.Plans, providerDeps.Plans, ssoDeps.Plans, configDeps.Plans = planStore, planStore, planStore, planStore, planStore
-		brandingDeps.Plans = planStore
+		brandingDeps.Plans, userDeps.Plans = planStore, planStore
 		verbTools = append(adminmcp.PlanVerbTools(adminmcp.PlanDeps{
 			Runner: runner, Plans: planStore, Writes: writes, Elicitations: elicitation.Store{Pool: cfg.Pool},
 		}),
@@ -169,6 +171,7 @@ func mountAdminMCP(
 		verbTools = append(verbTools, adminmcp.SSOTools(ssoDeps)...)
 		verbTools = append(verbTools, adminmcp.ConfigTools(configDeps)...)
 		verbTools = append(verbTools, adminmcp.BrandingEmailTools(brandingDeps)...)
+		verbTools = append(verbTools, adminmcp.UserTools(userDeps)...)
 	}
 	tools, err := adminmcp.NewTools(append(append(adminmcp.HandTools(adminmcp.HandDeps{
 		Runner: runner,

@@ -180,7 +180,6 @@ POST /api/v2/admin/audit_export/sinks | export_destinations | Creates an export 
 POST /api/v2/admin/audit_export/sinks/{sink_id}/backfill | export_destinations | Re-sends the history of an export sink from a start date, which pushes stored audit rows to the destination again
 POST /api/v2/admin/audit_export/sinks/{sink_id}/dead_letters/redrive | export_destinations | Sends the undelivered events of an export sink again; it moves audit rows to an outside destination
 POST /api/v2/admin/audit_export/sinks/{sink_id}/test | export_destinations | Sends a test event to an export sink, a call to an outside system that planning never makes
-POST /api/v2/admin/auth_users/{mode} | console_only | One route for two actions: deleting users (dangerous, planned later by plan_user_lifecycle) and set_admin_role, which assigns administrator roles and is console_only, so the route is only ever reached through a step that refuses the second
 POST /api/v2/admin/background_jobs/administration/pat_expiry_notices:run | write_console | Runs the personal access token expiry notice job now, which e-mails token owners; no tool starts jobs
 POST /api/v2/admin/background_jobs/administration/security_signal_notifications:run | write_console | Runs the security signal notification job now, which sends alerts to the configured routes; no tool starts jobs
 POST /api/v2/admin/background_jobs/administration/{kind}/{jobID}:cancel | write_console | Stops one running background job; a platform operation with no plan tool
@@ -274,7 +273,6 @@ PUT /api/v2/admin/security_signal_routes/{route_id} | write_console | Replaces o
 PUT /api/v2/admin/security_signal_rules/{rule_id} | write_console | Tunes one security signal rule, which can weaken detection; refused under elevation
 PUT /api/v2/admin/security_signals/{signal_id}/review | write_console | Sets the triage state of one security signal; the review decision stays with a person and is flagged for the elevation review
 PUT /api/v2/admin/user_project_permissions/administration | role_matrix | Applies a permission matrix across every personal or team project: critical, console_only and refused under elevation
-PUT /api/v2/admin/user_suspend/{mode}/{userID} | plan_pending | Suspends (dangerous) or reactivates a person; the lifecycle step of plan_user_lifecycle, not built yet
 PUT /api/v2/admin/users/administration/{projectID} | write_console | Changes a project member's role in administration mode; the onboarding plan only adds members, so a person does it in the console
 PUT /api/v2/admin/users/{mode}/{projectID} | write_console | Changes a project member's role through the mode route; the onboarding plan only adds members, so a person does it in the console
 PUT /api/v2/admin/web-providers/{provider} | write_console | Sets a web search provider and its key; critical with token: never in the action table, so a client cannot apply it

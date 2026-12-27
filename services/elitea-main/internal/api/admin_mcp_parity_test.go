@@ -274,6 +274,10 @@ func parityRequest(entry adminaccess.Action) (string, string) {
 		body = `{"display_name":"Parity group","mode":"administration","role_name":"security_auditor"}`
 		path = strings.ReplaceAll(path, "{id}", "00000000-0000-0000-0000-0000000000a1")
 	}
+	if entry.Classifier == adminaccess.ClassifyUserSuspend {
+		// The suspension route is told apart by the `suspended` field of its body.
+		body = `{"suspended":` + map[bool]string{true: "true", false: "false"}[entry.Name == adminaccess.OutcomeSuspend] + `}`
+	}
 	return path, body
 }
 

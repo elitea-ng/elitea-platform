@@ -40,6 +40,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/planexpiry"
 )
 
 // State is where a plan is in its life.
@@ -114,6 +115,9 @@ const (
 	CodeStaleGrant        = "grant_changed"
 	CodeStaleState        = "state_changed"
 	CodeWritesSwitchedOff = "writes_switched_off"
+	// CodePersonSuspended closes the open plans of a person whose account was
+	// suspended or removed.
+	CodePersonSuspended = planexpiry.PersonSuspended
 )
 
 // EntryRef names one action-table entry: "METHOD pattern [name]".
