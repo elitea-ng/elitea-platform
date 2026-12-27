@@ -72,9 +72,9 @@ package projectprovisioning
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/assistantproject"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -84,6 +84,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/assistantproject"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // Step names, as they appear in a Result's status records.
@@ -297,7 +299,39 @@ func removeProjectModel(ctx context.Context, p *Provisioner, state *provisionSta
 	if err := deleteProjectRows(ctx, transaction, state.projectID); err != nil {
 		return err
 	}
+	// The row goes first and the schema after it (see compensate), so a process
+	// that ends between the two, or a drop that fails, would leave a schema that
+	// no row and no journal names. The journal row is written in the SAME
+	// transaction as the row delete: the schema is then always owed to the
+	// cleanup journal, which the deletion reconciler and the next start finish.
+	if err := journalTenantSchema(ctx, transaction, p, state.projectID); err != nil {
+		return err
+	}
 	return transaction.Commit(ctx)
+}
+
+// journalTenantSchema writes the cleanup journal row of a project whose rows are
+// being deleted while its tenant schema exists, inside the caller's transaction.
+// A project that made no schema (the failure came earlier) needs none.
+func journalTenantSchema(ctx context.Context, transaction pgx.Tx, p *Provisioner, projectID objectids.ProjectID) error {
+	schemaName, err := tenantschema.Name(projectID.String())
+	if err != nil {
+		return fmt.Errorf("name the tenant schema: %w", err)
+	}
+	encoded, err := json.Marshal(&deletionCleanup{Done: map[string]bool{}, Apps: p.ApplicationsWired()})
+	if err != nil {
+		return fmt.Errorf("encode cleanup: %w", err)
+	}
+	if _, err := transaction.Exec(ctx, `
+INSERT INTO centry.project_deletions (project_id, cleanup, created_at, next_attempt_at, claimed_until)
+SELECT $1::uuid, $2::jsonb, clock_timestamp(), clock_timestamp(),
+       clock_timestamp() + make_interval(secs => $3::float8)
+WHERE EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $4)
+ON CONFLICT (project_id) DO NOTHING`,
+		projectID, string(encoded), cleanupLease(cleanupTimeout).Seconds(), schemaName); err != nil {
+		return fmt.Errorf("journal the tenant schema: %w", err)
+	}
+	return nil
 }
 
 // deleteProjectRows deletes the project row, its two companion rows and every
