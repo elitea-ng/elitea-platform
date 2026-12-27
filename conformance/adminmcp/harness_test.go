@@ -216,6 +216,8 @@ type auditRow struct {
 	Via        *string `json:"via"`
 	MCPClient  *string `json:"mcp_client"`
 	Tool       *string `json:"tool"`
+	TraceID    *string `json:"trace_id"`
+	PlanID     *string `json:"plan_id"`
 	StatusCode *int    `json:"status_code"`
 	Route      *string `json:"http_route"`
 }

@@ -538,22 +538,37 @@ jobs:
           E2E_PORT: "8080"
         run: |
           bash "${GITHUB_WORKSPACE}/scripts/ci/pull-third-party-images.sh" --image golang:1.27-trixie
-          docker run --rm --network host \
-            -v "${GITHUB_WORKSPACE}":/repo -w /repo/conformance/adminmcp \
-            -e GOWORK=off \
-            -e ELITEA_ADMINMCP_ORIGIN=http://localhost:8080 \
-            -e ELITEA_ADMINMCP_EVIDENCE=/repo/apps/elitea-web/.playwright-state/admin-mcp-evidence.json \
-            golang:1.27-trixie \
-            go test -tags conformance -count=1 -v -timeout 20m ./...
-          docker run --rm --network host \
-            -v "$PWD":/work -w /work \
-            -e CI=true \
-            -e E2E_REUSE_STACK=1 \
-            -e E2E_PORT=8080 \
-            -e PLAYWRIGHT_BASE_URL=http://localhost:8080 \
-            -e E2E_TZ="${E2E_TZ:-UTC}" \
-            mcr.microsoft.com/playwright:v1.62.1-noble \
-            npx playwright test --project=admin-mcp-reads --reporter=list --output=playwright-results/admin-mcp-reads
+          # The client runs twice, and the browser twice, in this order: the
+          # reads of every role and the page that shows them, then the write
+          # journeys (issue 3828) and the page half of those. The write journeys
+          # make many rows, so they run after the page that looks for the first
+          # reads in the Audit Trail.
+          go_client() {
+            docker run --rm --network host \
+              -v "${GITHUB_WORKSPACE}":/repo -w /repo/conformance/adminmcp \
+              -e GOWORK=off \
+              -e ELITEA_ADMINMCP_ORIGIN=http://localhost:8080 \
+              -e ELITEA_ADMINMCP_EVIDENCE=/repo/apps/elitea-web/.playwright-state/admin-mcp-evidence.json \
+              golang:1.27-trixie \
+              go test -tags conformance -count=1 -v -timeout 20m "$@"
+          }
+          journey() {
+            docker run --rm --network host \
+              -v "$PWD":/work -w /work \
+              -e CI=true \
+              -e E2E_REUSE_STACK=1 \
+              -e E2E_PORT=8080 \
+              -e PLAYWRIGHT_BASE_URL=http://localhost:8080 \
+              -e E2E_TZ="${E2E_TZ:-UTC}" \
+              mcr.microsoft.com/playwright:v1.62.1-noble \
+              npx playwright test --project=admin-mcp-reads --reporter=list --output="playwright-results/admin-mcp-$1" "admin.agent-mcp-$1"
+          }
+          go_client -skip '^TestAdminMCPWrites$' ./...
+          journey reads
+          echo "the reads of the administration MCP client took ${SECONDS}s"
+          go_client -run '^TestAdminMCPWrites$' .
+          journey writes
+          echo "the administration MCP step took ${SECONDS}s"
       - name: Give the report back to the runner user
         # The container runs as root, so playwright-results/ and
         # playwright-report/ come back root-owned. upload-artifact can still READ

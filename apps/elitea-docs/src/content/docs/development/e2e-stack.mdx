@@ -116,6 +116,21 @@ ELITEA_ADMINMCP_ORIGIN=http://localhost:8082 go test -tags conformance -count=1 
 
 With `ELITEA_ADMINMCP_EVIDENCE=<file>` the client also keeps one session per person and writes who and which (no credential) to that file. The Playwright project `admin-mcp-reads` (`e2e/journeys/admin/admin.agent-mcp-reads.spec.ts`) reads it from `.playwright-state/admin-mcp-evidence.json`, shows the sessions in the administrator's drawer and the agent rows in the Audit Trail, and ends the sessions. `ci-web-e2e.yml` runs the client in the pinned Go image and then the project, in one step of the compose smoke leg.
 
+### The write journeys
+
+`TestAdminMCPWrites` (`conformance/adminmcp/writes_test.go`) is the same client with the write scopes ticked. For each built-in role it reads from `whoami` what the person holds, and then does what the role may do, on both protocol versions, or gets the refusal that its permissions predict:
+
+- `plan_set_budget` on the shared project that the first onboarding made. The long sequence runs on one version: a plan that went stale after another change is refused, a second apply of a used plan answers what it did and changes nothing, a discarded plan cannot be applied, and a plan of one person cannot be applied by another. The stored limit is read back after each step.
+- `plan_onboard_team`. A plan that adds people is confirmed on its page, whatever the client shows: on `2026-07-28`, with a client that shows forms and opens pages, the question names the page, and an answer to it, even a form with the right name, confirms nothing. The client's apply then creates the project, and the project and its members are read back.
+- `plan_add_llm_provider`. The key is entered on the slot page, the plan is applied on its page in the console (a critical plan is never applied by a call of the client), and the provider with its sealed key, its model and the model's prices are read back. The provider points at an address nothing serves, because the stack has no model server and no step of the plan calls it.
+- A role that may not use a tool is refused with `admin.permission_not_held` (or `403 insufficient_scope` when its scopes do not list the tool), and `explain_refusal` is called with the request id of that refusal.
+- The audit rows of each plan carry the way in (`mcp`), the client and the plan id, and each step that ran has the row its receipt names.
+- The key of the provider is a credential of the run: no page, answer, plan or audit row the suite reads may show it. A token never appears either.
+
+The journeys use names of their own (`e2e-conf-...`) and touch no project, provider, default model or setting that another journey reads. The e2e seed raises the plan and apply limits of agent administration to their ceilings, because the journeys plan and apply in minutes what the default limits allow in an hour. The `admin-mcp-reads` project also runs `admin.agent-mcp-writes.spec.ts`: the same plans in a browser, with the confirmation, the key and the apply done on the pages of the console.
+
+No tool of this release plans a dangerous change, so the form that confirms a dangerous plan on `2026-07-28` is held by the Go tests of the endpoint and not by this suite.
+
 ## Running Playwright
 
 ```bash
