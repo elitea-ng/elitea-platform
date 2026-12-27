@@ -101,7 +101,7 @@ const footerSx: SxProps<Theme> = (theme) => ({
 });
 
 /* `GridTablePagination.jsx`'s `paddingContent`: `1.625rem` between the three
- * groups, `1rem` in from the left edge. */
+ * groups, two spacing steps in from the left edge. */
 const footerInnerSx: SxProps<Theme> = {
   display: 'flex',
   alignItems: 'center',
