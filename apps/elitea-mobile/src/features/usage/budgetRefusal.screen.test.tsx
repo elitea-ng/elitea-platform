@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 
-import { discoveryDocument11, discoveryDocument13 } from '@/api/__fixtures__/nativeClient';
+import { discoveryDocument13 } from '@/api/__fixtures__/nativeClient';
 import { DiscoveryDocumentSchema } from '@/api/discovery';
 import ThreadScreen from '@/app/(app)/c/[id]';
 import { loadFixtureText } from '@/features/chat/__fixtures__/loadFixture';
@@ -116,11 +116,4 @@ it('a budget refusal on a 1.3 server links to the usage card', async () => {
   // Settings is a tab beneath the thread: the link goes back down to it, never pushes a second tab bar.
   await fireEvent.press(screen.getByRole('button', { name: 'View usage' }));
   expect(mockDismissTo).toHaveBeenCalledWith('/settings');
-});
-
-it('a budget refusal on a pre-1.3 server keeps the message but offers no usage link (Settings has no usage card there)', async () => {
-  setWorkspaceInfo({ origin: FAKE_ORIGIN, discovery: DiscoveryDocumentSchema.parse(discoveryDocument11()) });
-  await refusedTurn();
-  expect(screen.queryByRole('button', { name: 'View usage' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Dismiss' })).toBeTruthy();
 });

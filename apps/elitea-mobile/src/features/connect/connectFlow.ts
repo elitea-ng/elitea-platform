@@ -1,6 +1,7 @@
 import {
   assessDiscovery,
   fetchDiscovery,
+  type ContractSide,
   type DiscoveryAssessment,
   type DiscoveryDocument,
   type DiscoveryFailure,
@@ -100,4 +101,11 @@ export async function confirmConnection(check: ConnectCheck): Promise<boolean> {
 /** `ai.example.com` (with a port when there is one) for the prominent host line. */
 export function displayHost(origin: string): string {
   return origin.replace(/^https?:\/\//i, '');
+}
+
+/** Which side has to move, in words without contract numbers. */
+export function contractUnsupportedText(side: ContractSide, app: string): string {
+  return side === 'server_older'
+    ? `This workspace runs an older version than this version of ${app} works with. Ask your administrator to upgrade it.`
+    : `This workspace is newer than this version of ${app}. Update the app to connect.`;
 }
