@@ -20,26 +20,15 @@ import { useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
 import LinearProgress from '@mui/material/LinearProgress';
-import Paper from '@mui/material/Paper';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableContainer from '@mui/material/TableContainer';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { DataTable, RowActions, type GridTableColumn } from '@/shared/ui/grid-table';
+import { StatusChip } from '@/shared/ui/status-chip';
 
 import { PlatformModelDialog } from './PlatformModelDialog';
-import {
-  shareScopeChipColour,
-  shareScopeChipLabel,
-  shareScopeOf,
-  sharedWithOf,
-} from './platformModelGrant';
+import { shareScopeChipColour, shareScopeChipLabel, shareScopeOf, sharedWithOf } from './platformModelGrant';
 import { PlatformDefaultModelCard, PlatformModelDeleteImpact } from './PlatformDefaultModelCard';
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
 import type { AdminReason } from './adminDangerousAction';
@@ -58,18 +47,107 @@ import {
 
 const EMPTY_MODELS: readonly PlatformModel[] = [];
 
+const SCOPE_TONE = { warning: 'warning', info: 'info', default: 'neutral' } as const;
+
 /** One row's "Available to" chip. */
 function GrantChip({ row }: { readonly row: PlatformModel }): ReactNode {
   const scope = shareScopeOf(row);
   return (
-    <Chip
-      size="small"
-      variant="outlined"
-      color={shareScopeChipColour(scope)}
-      data-testid="platform-model-scope"
-      label={shareScopeChipLabel(scope, sharedWithOf(row).length)}
-    />
+    <span data-testid="platform-model-scope">
+      <StatusChip
+        variant="chip"
+        tone={SCOPE_TONE[shareScopeChipColour(scope)]}
+        label={shareScopeChipLabel(scope, sharedWithOf(row).length)}
+      />
+    </span>
   );
+}
+
+function modelColumns(
+  viewOnly: boolean,
+  onEdit: (row: PlatformModel) => void,
+  onDelete: (row: PlatformModel) => void,
+): GridTableColumn<PlatformModel>[] {
+  return [
+    {
+      field: 'status',
+      label: t('pages.admin.platformModels.column.status', 'Status'),
+      width: '9rem',
+      render: (row) => (
+        <StatusChip
+          variant="chip"
+          tone={row.status_ok ? 'success' : 'warning'}
+          label={
+            row.status_ok
+              ? t('pages.admin.platformModels.status.live', 'In use')
+              : t('pages.admin.platformModels.status.unresolved', 'Not resolving')
+          }
+        />
+      ),
+    },
+    {
+      field: 'id',
+      label: t('pages.admin.platformModels.column.id', 'Model ID'),
+      width: 'minmax(10rem, 1.4fr)',
+      render: (row) => row.elitea_title,
+    },
+    {
+      field: 'kind',
+      label: t('pages.admin.platformModels.column.kind', 'Kind'),
+      width: '8rem',
+      hideBelow: 900,
+      render: (row) => platformModelTypeLabel(row.type),
+    },
+    {
+      field: 'wireName',
+      label: t('pages.admin.platformModels.column.wireName', 'Provider model'),
+      width: 'minmax(9rem, 1fr)',
+      hideBelow: 1000,
+      render: (row) => (row.model_name === '' ? '—' : row.model_name),
+    },
+    {
+      field: 'provider',
+      label: t('pages.admin.platformModels.column.provider', 'Provider'),
+      width: 'minmax(8rem, 1fr)',
+      hideBelow: 760,
+      // A row with no link at all is a leftover, and it needs the words that
+      // say so: admission refuses an unlinked model and every reader selects
+      // on `status_ok`.
+      render: (row) =>
+        row.credential_name === '' ? (
+          <Typography variant="bodySmall" color="error">
+            {t('pages.admin.platformModels.noProvider', 'no provider linked')}
+          </Typography>
+        ) : (
+          <Typography variant="bodySmall" color={row.credential_resolves ? 'inherit' : 'error'}>
+            {row.credential_name}
+          </Typography>
+        ),
+    },
+    {
+      field: 'availableTo',
+      label: t('pages.admin.platformModels.column.availableTo', 'Available to'),
+      width: 'minmax(9rem, 1fr)',
+      // The grant, on the row rather than only in the dialog: the question this
+      // table is read to answer is which model a project is missing.
+      render: (row) => <GrantChip row={row} />,
+    },
+    {
+      field: 'actions',
+      label: t('pages.admin.platformModels.column.actions', 'Actions'),
+      width: '6rem',
+      align: 'right',
+      render: (row) => (
+        <RowActions
+          rowName={row.elitea_title}
+          actions={[
+            { kind: 'edit', disabled: viewOnly, onClick: () => onEdit(row) },
+            { kind: 'delete', disabled: viewOnly, onClick: () => onDelete(row) },
+          ]}
+        />
+      ),
+    },
+  ];
 }
 
 function ModelRows({
@@ -83,86 +161,13 @@ function ModelRows({
 }): ReactNode {
   const viewOnly = useAdminWriteControl().disabled;
   return (
-    <TableContainer component={Paper} variant="outlined">
-      <Table size="small" data-testid="platform-models-table">
-        <TableHead>
-          <TableRow>
-            <TableCell>{t('pages.admin.platformModels.column.status', 'Status')}</TableCell>
-            <TableCell>{t('pages.admin.platformModels.column.id', 'Model ID')}</TableCell>
-            <TableCell>{t('pages.admin.platformModels.column.kind', 'Kind')}</TableCell>
-            <TableCell>{t('pages.admin.platformModels.column.wireName', 'Provider model')}</TableCell>
-            <TableCell>{t('pages.admin.platformModels.column.provider', 'Provider')}</TableCell>
-            <TableCell>
-              {t('pages.admin.platformModels.column.availableTo', 'Available to')}
-            </TableCell>
-            <TableCell align="right">
-              {t('pages.admin.platformModels.column.actions', 'Actions')}
-            </TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {items.map((row) => (
-            <TableRow key={row.id}>
-              <TableCell>
-                <Chip
-                  size="small"
-                  color={row.status_ok ? 'success' : 'warning'}
-                  variant="outlined"
-                  label={
-                    row.status_ok
-                      ? t('pages.admin.platformModels.status.live', 'In use')
-                      : t('pages.admin.platformModels.status.unresolved', 'Not resolving')
-                  }
-                />
-              </TableCell>
-              <TableCell>{row.elitea_title}</TableCell>
-              <TableCell>{platformModelTypeLabel(row.type)}</TableCell>
-              <TableCell>
-                <Typography variant="bodySmall" color="text.secondary">
-                  {row.model_name === '' ? '—' : row.model_name}
-                </Typography>
-              </TableCell>
-              <TableCell>
-                {row.credential_name === '' ? (
-                  // A row with no link at all. It used to read "inferred from
-                  // the name", which described the gateway's prefix fallback —
-                  // a fallback no row reaches, because admission refuses an
-                  // unlinked model and every reader selects on `status_ok`.
-                  // Such a row is a leftover, and it needs the words that say so.
-                  <Typography variant="bodySmall" color="error">
-                    {t('pages.admin.platformModels.noProvider', 'no provider linked')}
-                  </Typography>
-                ) : (
-                  <Typography
-                    variant="bodySmall"
-                    color={row.credential_resolves ? 'text.secondary' : 'error'}
-                  >
-                    {row.credential_name}
-                  </Typography>
-                )}
-              </TableCell>
-              <TableCell>
-                {/* The grant, on the row rather than only in the dialog: the
-                    question this table is read to answer is which model a
-                    project is missing, and a scope only the edit form showed
-                    would need one click per model to answer it. */}
-                <GrantChip row={row} />
-              </TableCell>
-              <TableCell align="right">
-                <Button
-            variant="elitea" color="tertiary" size="small" disabled={viewOnly} onClick={() => onEdit(row)}>
-                  {t('pages.admin.platformModels.edit', 'Edit')}
-                </Button>
-                <Button
-            variant="elitea" color="alarm" size="small" disabled={viewOnly} onClick={() => onDelete(row)}>
-                  {t('pages.admin.platformModels.delete', 'Delete')}
-                </Button>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
+    <DataTable
+      label={t('pages.admin.platformModels.tableLabel', 'Platform models')}
+      columns={modelColumns(viewOnly, onEdit, onDelete)}
+      rows={items}
+      getRowKey={(row) => String(row.id)}
+      data-testid="platform-models-table"
+    />
   );
 }
 
@@ -181,9 +186,7 @@ function ModelResults({
   readonly onDelete: (row: PlatformModel) => void;
 }): ReactNode {
   if (isPending) {
-    return (
-      <LinearProgress aria-label={t('pages.admin.platformModels.loading', 'Loading models')} />
-    );
+    return <LinearProgress aria-label={t('pages.admin.platformModels.loading', 'Loading models')} />;
   }
   if (items.length > 0) return <ModelRows items={items} onEdit={onEdit} onDelete={onDelete} />;
   if (failed) return null;
@@ -291,9 +294,10 @@ function ConfirmModelDelete({
 }
 
 export function PlatformModelsPanel(): ReactNode {
-  const [editor, setEditor] = useState<{ readonly open: boolean; readonly row: PlatformModel | undefined }>(
-    { open: false, row: undefined },
-  );
+  const [editor, setEditor] = useState<{ readonly open: boolean; readonly row: PlatformModel | undefined }>({
+    open: false,
+    row: undefined,
+  });
   const [pendingDelete, setPendingDelete] = useState<PlatformModel | undefined>(undefined);
   const { data, isPending, error } = useAdminPlatformModels();
   const access = useAdminWritable(ADMIN_ITEM.providersModels);
@@ -307,8 +311,7 @@ export function PlatformModelsPanel(): ReactNode {
   const saveFailure = createModel.error ?? updateModel.error;
   const saveError =
     saveFailure != null
-      ? (configFailureReason(saveFailure) ??
-        t('pages.admin.platformModels.saveError', 'Failed to save the model.'))
+      ? (configFailureReason(saveFailure) ?? t('pages.admin.platformModels.saveError', 'Failed to save the model.'))
       : undefined;
 
   const onSubmit = (draft: PlatformModelDraft) => {
@@ -326,9 +329,7 @@ export function PlatformModelsPanel(): ReactNode {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       <PlatformDefaultModelCard />
-      <Typography variant="headingSmall">
-        {t('pages.admin.platformModels.title', 'Platform models')}
-      </Typography>
+      <Typography variant="headingSmall">{t('pages.admin.platformModels.title', 'Platform models')}</Typography>
       <Typography variant="bodySmall" color="text.secondary">
         {t(
           'pages.admin.platformModels.intro',
@@ -346,7 +347,8 @@ export function PlatformModelsPanel(): ReactNode {
 
       <Box>
         <Button
-          variant="elitea" color="primary"
+          variant="elitea"
+          color="primary"
           size="small"
           data-testid="platform-models-add"
           disabled={!access.writable}

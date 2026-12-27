@@ -26,24 +26,18 @@
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
 import MenuItem from '@mui/material/MenuItem';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableContainer from '@mui/material/TableContainer';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 
+import SyncOutlinedIcon from '@mui/icons-material/SyncOutlined';
+
 import { t } from '@/shared/i18n';
+import { DataTable, RowActions, type GridTableColumn } from '@/shared/ui/grid-table';
+import { StatusChip } from '@/shared/ui/status-chip';
 
 import { useAdminWriteControl } from './adminWriteAccess';
-import {
-  type LlmModelRow,
-  type UnpricedLlmModel,
-} from './api/adminLlmProxyApi';
+import { type LlmModelRow, type UnpricedLlmModel } from './api/adminLlmProxyApi';
 import { USAGE_WINDOWS, type UsageWindow } from './api/usageWindow';
 import { monoFontFamily } from '@/shared/brand/typeScale';
 
@@ -124,8 +118,7 @@ export function UnpricedModelsAlert({
                 requests: model.requests,
               })}
             </Typography>
-            <Button
-            variant="elitea" color="tertiary" size="small" disabled={viewOnly} onClick={() => onPrice(model)}>
+            <Button variant="elitea" color="tertiary" size="small" disabled={viewOnly} onClick={() => onPrice(model)}>
               {t('pages.admin.llmProxy.models.setPrice', 'Set a price')}
             </Button>
           </Box>
@@ -133,6 +126,111 @@ export function UnpricedModelsAlert({
       </Box>
     </Alert>
   );
+}
+
+function modelColumns(
+  viewOnly: boolean,
+  onEdit: (row: LlmModelRow) => void,
+  onClearOverride: (row: LlmModelRow) => void,
+): GridTableColumn<LlmModelRow>[] {
+  return [
+    {
+      field: 'provider',
+      label: t('pages.admin.llmProxy.models.column.provider', 'Provider'),
+      width: 'minmax(7rem, 0.8fr)',
+      render: (row) => row.provider,
+    },
+    {
+      field: 'model',
+      label: t('pages.admin.llmProxy.models.column.model', 'Model'),
+      width: 'minmax(10rem, 1.6fr)',
+      render: (row) => (
+        <Typography component="span" variant="bodyMedium" sx={{ fontFamily: monoFontFamily }}>
+          {row.model_name}
+        </Typography>
+      ),
+    },
+    {
+      field: 'input',
+      label: t('pages.admin.llmProxy.models.column.input', 'Input / 1M'),
+      width: '8rem',
+      align: 'right',
+      hideBelow: 760,
+      render: (row) => priceLabel(row.input_cost_per_1m_tokens),
+    },
+    {
+      field: 'output',
+      label: t('pages.admin.llmProxy.models.column.output', 'Output / 1M'),
+      width: '8rem',
+      align: 'right',
+      hideBelow: 760,
+      render: (row) => priceLabel(row.output_cost_per_1m_tokens),
+    },
+    {
+      field: 'requests',
+      label: t('pages.admin.llmProxy.models.column.requests', 'Requests'),
+      width: '7rem',
+      align: 'right',
+      hideBelow: 900,
+      render: (row) => String(row.requests),
+    },
+    {
+      field: 'cost',
+      label: t('pages.admin.llmProxy.models.column.cost', 'Cost'),
+      width: '7rem',
+      align: 'right',
+      render: (row) => costLabel(row.cost_usd),
+    },
+    {
+      field: 'source',
+      label: t('pages.admin.llmProxy.models.column.source', 'Price source'),
+      width: 'minmax(7rem, 1fr)',
+      hideBelow: 1000,
+      // An overridden row is labelled as such, because the label is the only
+      // thing on screen that says the automatic sync has stopped updating it.
+      render: (row) =>
+        row.price_overridden ? (
+          <span
+            title={
+              row.price_overridden_by !== undefined && row.price_overridden_by !== ''
+                ? t('pages.admin.llmProxy.models.overriddenBy', 'Set by {{who}}', { who: row.price_overridden_by })
+                : undefined
+            }
+          >
+            <StatusChip variant="chip" tone="warning" label={t('pages.admin.llmProxy.models.overridden', 'Override')} />
+          </span>
+        ) : row.source !== undefined && row.source !== '' ? (
+          row.source
+        ) : (
+          '—'
+        ),
+    },
+    {
+      field: 'actions',
+      label: t('pages.admin.llmProxy.models.column.actions', 'Actions'),
+      width: '6rem',
+      align: 'right',
+      render: (row) => (
+        <RowActions
+          rowName={`${row.provider} ${row.model_name}`}
+          actions={[
+            { kind: 'edit', disabled: viewOnly, onClick: () => onEdit(row) },
+            ...(row.price_overridden
+              ? [
+                  {
+                    kind: 'custom' as const,
+                    label: t('pages.admin.llmProxy.models.clear', 'Resume sync'),
+                    icon: <SyncOutlinedIcon fontSize="small" />,
+                    disabled: viewOnly,
+                    onClick: () => onClearOverride(row),
+                  },
+                ]
+              : []),
+          ]}
+        />
+      ),
+    },
+  ];
 }
 
 /** The catalogue table. */
@@ -147,83 +245,13 @@ export function ModelCatalogueTable({
 }) {
   const viewOnly = useAdminWriteControl().disabled;
   return (
-    <TableContainer>
-      <Table
-        size="small"
-        aria-label={t('pages.admin.llmProxy.models.tableLabel', 'Model catalogue')}
-        data-testid="llm-proxy-models-table"
-      >
-        <TableHead>
-          <TableRow>
-            <TableCell>{t('pages.admin.llmProxy.models.column.provider', 'Provider')}</TableCell>
-            <TableCell>{t('pages.admin.llmProxy.models.column.model', 'Model')}</TableCell>
-            <TableCell align="right">
-              {t('pages.admin.llmProxy.models.column.input', 'Input / 1M')}
-            </TableCell>
-            <TableCell align="right">
-              {t('pages.admin.llmProxy.models.column.output', 'Output / 1M')}
-            </TableCell>
-            <TableCell align="right">
-              {t('pages.admin.llmProxy.models.column.requests', 'Requests')}
-            </TableCell>
-            <TableCell align="right">
-              {t('pages.admin.llmProxy.models.column.cost', 'Cost')}
-            </TableCell>
-            <TableCell>{t('pages.admin.llmProxy.models.column.source', 'Price source')}</TableCell>
-            <TableCell align="right">
-              {t('pages.admin.llmProxy.models.column.actions', 'Actions')}
-            </TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {items.map((row) => (
-            <TableRow key={row.id} hover>
-              <TableCell>{row.provider}</TableCell>
-              <TableCell sx={{ fontFamily: monoFontFamily }}>{row.model_name}</TableCell>
-              <TableCell align="right">{priceLabel(row.input_cost_per_1m_tokens)}</TableCell>
-              <TableCell align="right">{priceLabel(row.output_cost_per_1m_tokens)}</TableCell>
-              <TableCell align="right">{row.requests}</TableCell>
-              <TableCell align="right">{costLabel(row.cost_usd)}</TableCell>
-              <TableCell>
-                {/* An overridden row is labelled as such, because the label is
-                    the only thing on screen that says the automatic sync has
-                    stopped updating it. */}
-                {row.price_overridden ? (
-                  <Chip
-                    size="small"
-                    color="warning"
-                    label={t('pages.admin.llmProxy.models.overridden', 'Override')}
-                    title={
-                      row.price_overridden_by !== undefined && row.price_overridden_by !== ''
-                        ? t('pages.admin.llmProxy.models.overriddenBy', 'Set by {{who}}', {
-                            who: row.price_overridden_by,
-                          })
-                        : undefined
-                    }
-                  />
-                ) : (
-                  <Typography variant="bodySmall" color="text.secondary">
-                    {row.source !== undefined && row.source !== '' ? row.source : '—'}
-                  </Typography>
-                )}
-              </TableCell>
-              <TableCell align="right">
-                <Button
-            variant="elitea" color="tertiary" size="small" disabled={viewOnly} onClick={() => onEdit(row)}>
-                  {t('pages.admin.llmProxy.models.edit', 'Edit price')}
-                </Button>
-                {row.price_overridden ? (
-                  <Button
-            variant="elitea" color="tertiary" size="small" disabled={viewOnly} onClick={() => onClearOverride(row)}>
-                    {t('pages.admin.llmProxy.models.clear', 'Resume sync')}
-                  </Button>
-                ) : null}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
+    <DataTable
+      label={t('pages.admin.llmProxy.models.tableLabel', 'Model catalogue')}
+      columns={modelColumns(viewOnly, onEdit, onClearOverride)}
+      rows={items}
+      getRowKey={(row) => String(row.id)}
+      data-testid="llm-proxy-models-table"
+    />
   );
 }
 

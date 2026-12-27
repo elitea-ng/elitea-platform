@@ -227,7 +227,7 @@ describe('Admin › LLM Proxy › Models', () => {
     const user = userEvent.setup();
     renderAdminRoute(<ModelsPricing />);
 
-    await user.click(await screen.findByRole('button', { name: 'Edit price' }));
+    await user.click(await screen.findByRole('button', { name: /^Edit:/ }));
     const input = await screen.findByTestId('llm-proxy-price-input_cost_per_1m_tokens');
     await user.clear(input);
     await user.type(input, '2.5');
@@ -294,7 +294,7 @@ describe('Admin › LLM Proxy › Models', () => {
     // The fixture row tracks upstream, so there is no override to clear. A
     // "Resume sync" button here would report success for a click that changed
     // nothing, which is how an operator concludes a synced row is pinned.
-    expect(screen.queryByRole('button', { name: 'Resume sync' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Resume sync:/ })).not.toBeInTheDocument();
   });
 });
 

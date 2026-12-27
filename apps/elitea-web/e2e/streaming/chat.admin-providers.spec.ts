@@ -385,7 +385,7 @@ test('a platform provider is published, breaks, and is repaired by Re-validate',
 
     /* ── 6. Withdraw it through the panel ─────────────────────────────────── */
     await providerRowLocator(page, PROVIDER_NAME)
-      .getByRole('button', { name: 'Delete' })
+      .getByRole('button', { name: /^Delete:/ })
       .click();
     const deleted = page.waitForResponse(
       (response) =>

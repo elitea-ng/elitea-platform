@@ -178,7 +178,7 @@ describe('LlmProxyProvidersPanel', () => {
     );
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
 
     // The stored key is not on screen, because the server never sent it.
     const apiKey = await screen.findByTestId('llm-provider-api_key');
@@ -212,7 +212,7 @@ describe('LlmProxyProvidersPanel', () => {
     );
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
     await userEvent.type(await screen.findByTestId('llm-provider-api_key'), 'sk-rotated');
     await userEvent.click(screen.getByTestId('llm-provider-save'));
     await confirmDangerousAction(userEvent.setup(), 'platform-openai');
@@ -285,7 +285,7 @@ describe('LlmProxyProvidersPanel', () => {
     );
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
     await userEvent.click(await screen.findByTestId('llm-provider-save'));
     await confirmDangerousAction(userEvent.setup(), 'platform-openai');
 
@@ -312,7 +312,7 @@ describe('LlmProxyProvidersPanel', () => {
       }),
     );
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Delete:/ }));
     expect(await screen.findByTestId('admin-dangerous-dialog')).toHaveTextContent(
       'every project at once',
     );
@@ -647,7 +647,7 @@ describe('LlmProxyProvidersPanel — keyless authentication and the vLLM switch'
     );
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
 
     expect(await screen.findByRole('radio', { name: 'Workload identity' })).toBeChecked();
     expect(screen.queryByTestId('llm-provider-api_key')).toBeNull();
@@ -674,7 +674,7 @@ describe('LlmProxyProvidersPanel — keyless authentication and the vLLM switch'
     useWorkloadIdentity(undefined);
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
     await screen.findByRole('radio', { name: 'Key' });
     expect(screen.queryByTestId('llm-provider-workload-identity-off')).toBeNull();
   });
@@ -684,7 +684,7 @@ describe('LlmProxyProvidersPanel — keyless authentication and the vLLM switch'
     useWorkloadIdentity(true);
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
     await userEvent.click(await screen.findByRole('radio', { name: 'Key' }));
     expect(await screen.findByTestId('llm-provider-api_key')).toBeVisible();
     expect(screen.queryByTestId('llm-provider-token_audience')).toBeNull();
@@ -712,7 +712,7 @@ describe('LlmProxyProvidersPanel — keyless authentication and the vLLM switch'
     );
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
     const toggle = await screen.findByRole('checkbox', { name: 'Use Anthropic-compatible endpoints' });
     expect(toggle).toBeChecked();
     await userEvent.click(toggle);
@@ -752,7 +752,7 @@ describe('LlmProxyProvidersPanel — keyless authentication and the vLLM switch'
     );
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
     expect(await screen.findByRole('radio', { name: 'Workload identity' })).toBeChecked();
     expect(screen.getByTestId('llm-provider-aws_role_arn')).toHaveValue('arn:aws:iam::123456789012:role/elitea');
     expect(screen.getByTestId('llm-provider-aws_region_name')).toHaveValue('eu-west-1');
@@ -788,7 +788,7 @@ describe('LlmProxyProvidersPanel — keyless authentication and the vLLM switch'
     useWorkloadIdentity(true);
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
     expect(await screen.findByText(/Enter a role ARN like/)).toBeVisible();
     expect(screen.getByTestId('llm-provider-save')).toBeDisabled();
   });

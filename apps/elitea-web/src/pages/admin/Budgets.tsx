@@ -46,11 +46,7 @@ import { AdminBudgetsTable } from './AdminBudgetsTable';
 import { AdminPager } from './AdminPager';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { BudgetEnforcementWarning } from './BudgetEnforcementWarning';
-import {
-  ADMIN_BUDGETS_PAGE_SIZE,
-  BUDGETS_ITEM_ID,
-  useAdminBudgetsPage,
-} from './useAdminBudgetsPage';
+import { ADMIN_BUDGETS_PAGE_SIZE, BUDGETS_ITEM_ID, useAdminBudgetsPage } from './useAdminBudgetsPage';
 import type { ProjectTypeFilter } from './api/adminBudgetsApi';
 
 /** Tab index ↔ the server's `project_type` filter. `all` sends no filter. */
@@ -98,10 +94,7 @@ function BudgetsPage() {
       </Box>
 
       <Typography variant="bodySmall" color="text.secondary">
-        {t(
-          'pages.admin.budgets.subtitle',
-          'A limit takes effect on the next LLM call, not at the next period.',
-        )}
+        {t('pages.admin.budgets.subtitle', 'A limit takes effect on the next LLM call, not at the next period.')}
       </Typography>
 
       <AdminViewOnlyNotice />
@@ -113,10 +106,7 @@ function BudgetsPage() {
         }}
         sx={{ minHeight: '2.5rem' }}
       >
-        <Tab
-          label={t('pages.admin.budgets.tab.all', 'All')}
-          sx={{ textTransform: 'none', minHeight: '2.5rem' }}
-        />
+        <Tab label={t('pages.admin.budgets.tab.all', 'All')} sx={{ textTransform: 'none', minHeight: '2.5rem' }} />
         <Tab
           label={`${t('pages.admin.budgets.tab.team', 'Team')} (${state.counts['team'] ?? 0})`}
           sx={{ textTransform: 'none', minHeight: '2.5rem' }}
@@ -142,19 +132,23 @@ function BudgetsPage() {
 
       {/* A failed read is reported rather than rendered as an empty table: the
           two look identical and mean opposite things (#130). */}
-      {state.loadFailed ? (
-        <Alert severity="warning" data-testid="admin-budgets-unavailable">
-          {t('pages.admin.budgets.error.load', 'Failed to load project budgets.')}
-        </Alert>
-      ) : (
-        <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, gap: 1 }}>
-          <AdminBudgetsTable
-            rows={state.rows}
-            isLoading={state.isLoading}
-            onEdit={state.onEditProject}
-            onClear={state.onClearProject}
-            onOpenMembers={state.onOpenMembers}
-          />
+      <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, gap: 1 }}>
+        <AdminBudgetsTable
+          rows={state.rows}
+          isLoading={state.isLoading}
+          onEdit={state.onEditProject}
+          onClear={state.onClearProject}
+          onOpenMembers={state.onOpenMembers}
+          error={
+            state.loadFailed
+              ? {
+                  message: t('pages.admin.budgets.error.load', 'Failed to load project budgets.'),
+                  onRetry: state.onRetry,
+                }
+              : undefined
+          }
+        />
+        {state.loadFailed ? null : (
           <AdminPager
             offset={state.offset}
             pageSize={ADMIN_BUDGETS_PAGE_SIZE}
@@ -163,8 +157,8 @@ function BudgetsPage() {
             onOffset={state.onOffset}
             testId="admin-budgets-pager"
           />
-        </Box>
-      )}
+        )}
+      </Box>
 
       <AdminBudgetDialog
         open={state.dialogOpen}

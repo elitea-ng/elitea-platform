@@ -10,21 +10,17 @@
  */
 import { memo, useMemo } from 'react';
 
-import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
-import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
-import Box from '@mui/material/Box';
-import Chip from '@mui/material/Chip';
-import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
-import type { GridColDef, GridRenderCellParams } from '@mui/x-data-grid';
-import { DataGrid } from '@mui/x-data-grid';
 
 import { shortenIds } from '@/shared/ui/IdText';
 import { SimpleSearchBar } from '@/shared/ui/SimpleSearchBar';
+import { RowActions, type GridTableColumn } from '@/shared/ui/grid-table';
+import { StatusChip } from '@/shared/ui/status-chip';
 import { t } from '@/shared/i18n';
 
+import { AdminTable } from './AdminTable';
 import { useAdminWriteControl } from './adminWriteAccess';
 import { isEditableGovernanceRow, type GovernanceRow } from './api/adminGovernanceApi';
 
@@ -101,9 +97,7 @@ export function describeScope(row: GovernanceRow): string {
 
   if (row.type === 'model_config') {
     const permitted = [
-      providers.length > 0
-        ? providers.join(', ')
-        : t('pages.admin.governance.scope.allProviders', 'every provider'),
+      providers.length > 0 ? providers.join(', ') : t('pages.admin.governance.scope.allProviders', 'every provider'),
       models.length > 0 ? models.join(', ') : t('pages.admin.governance.scope.allModels', 'every model'),
     ].join(' · ');
     return `${projectPart} → ${permitted}`;
@@ -118,6 +112,8 @@ export function describeScope(row: GovernanceRow): string {
   if (users.length > 0) parts.push(`${t('pages.admin.governance.scope.users', 'users')} ${users.join(', ')}`);
   return parts.join(' · ');
 }
+
+const governanceKey = (row: GovernanceGridRow): string => row.id;
 
 export const GovernanceTable = memo(function GovernanceTable({
   rows,
@@ -142,70 +138,59 @@ export const GovernanceTable = memo(function GovernanceTable({
     [rows],
   );
 
-  const columns: GridColDef<GovernanceGridRow>[] = useMemo(
+  const columns: GridTableColumn<GovernanceGridRow>[] = useMemo(
     () => [
-      {
-        field: 'name',
-        headerName: t('pages.admin.governance.column.name', 'Name'),
-        flex: 1,
-        minWidth: 140,
-      },
+      { field: 'name', label: t('pages.admin.governance.column.name', 'Name'), width: 'minmax(9rem, 1fr)' },
       {
         field: 'type',
-        headerName: t('pages.admin.governance.column.type', 'Type'),
-        flex: 1,
-        minWidth: 140,
-        renderCell: (params: GridRenderCellParams<GovernanceGridRow>) => (
-          <Chip label={params.row.type} size="small" variant="outlined" />
-        ),
+        label: t('pages.admin.governance.column.type', 'Type'),
+        width: 'minmax(9rem, 1fr)',
+        hideBelow: 700,
+        render: (row) => <StatusChip variant="chip" tone="neutral" label={row.type} />,
       },
       {
         field: 'scope',
-        headerName: t('pages.admin.governance.column.scope', 'Applies to'),
-        flex: 2,
-        minWidth: 220,
-        renderCell: (params: GridRenderCellParams<GovernanceGridRow>) => (
-          <Typography variant="bodySmall" color="text.secondary" noWrap title={params.row.scope}>
-            {shortenIds(params.row.scope)}
+        label: t('pages.admin.governance.column.scope', 'Applies to'),
+        width: 'minmax(12rem, 2fr)',
+        hideBelow: 600,
+        render: (row) => (
+          <Typography variant="bodySmall" noWrap title={row.scope}>
+            {shortenIds(row.scope)}
           </Typography>
         ),
       },
       {
         field: 'enabled',
-        headerName: t('pages.admin.governance.column.enabled', 'Enabled'),
-        width: 110,
-        renderCell: (params: GridRenderCellParams<GovernanceGridRow>) =>
-          params.row.enabled ? (
-            <Chip label={t('common.yes', 'Yes')} size="small" color="success" variant="outlined" />
-          ) : (
-            <Chip label={t('common.no', 'No')} size="small" variant="outlined" />
-          ),
+        label: t('pages.admin.governance.column.enabled', 'Enabled'),
+        width: '7rem',
+        render: (row) => (
+          <StatusChip
+            variant="chip"
+            tone={row.enabled ? 'success' : 'neutral'}
+            label={row.enabled ? t('common.yes', 'Yes') : t('common.no', 'No')}
+          />
+        ),
       },
       {
         field: 'actions',
         // Named, not blank. An empty column header is an axe `empty-table-header`
-        // violation (caught by checkA11y in journey J37b), and the sibling admin
-        // tables label theirs the same way. `common.actions` already exists.
-        headerName: t('common.actions', 'Actions'),
-        // Two 1.75rem buttons, a gap and the cell's padding, with room to spare.
-        width: 104,
-        sortable: false,
-        filterable: false,
-        renderCell: (params: GridRenderCellParams<GovernanceGridRow>) => {
+        // violation (caught by checkA11y in journey J37b).
+        label: t('common.actions', 'Actions'),
+        width: '6.5rem',
+        align: 'right',
+        render: (row) => {
           // A row another surface owns is shown and NOT offered an editor. The
           // reason is on the row rather than in a runbook: this page's editor
           // has no field for that row's keys, so saving it here would drop
           // them. Hiding the row instead would leave an operator hunting for a
           // definition that does exist.
-          if (!params.row.editable) {
+          if (!row.editable) {
             const reason = t(
               'pages.admin.governance.readOnlyRow',
               'This entry is authored on the budget-alerts surface. Editing it here would discard its settings.',
             );
             // `titleAccess` renders an SVG <title>, so the reason has an
-            // accessible name of its own. A Tooltip alone is hover-only: a
-            // keyboard or screen-reader user would meet an unexplained icon
-            // where the other rows offer two buttons.
+            // accessible name of its own. A Tooltip alone is hover-only.
             return (
               <Tooltip title={reason}>
                 <LockOutlinedIcon
@@ -218,31 +203,14 @@ export const GovernanceTable = memo(function GovernanceTable({
             );
           }
           return (
-            // The theme's IconButton is `display: flex`, a block-level box, so in a plain wrapper the two buttons stack:
-            // 2 x 1.75rem does not fit a compact row and the second one overlapped the next row (issue 3309). A flex row
-            // that does not wrap keeps them side by side inside the column's width.
-            <Box sx={{ display: 'flex', flexWrap: 'nowrap', alignItems: 'center', gap: 0.5 }} data-testid="governance-row-actions">
-              <Tooltip title={t('common.edit', 'Edit')}>
-                <IconButton
-                  size="small"
-                  disabled={viewOnly}
-                  onClick={() => onEdit(params.row.source)}
-                  aria-label={t('pages.admin.governance.action.edit', 'Edit entry')}
-                >
-                  <EditOutlinedIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
-              <Tooltip title={t('common.delete', 'Delete')}>
-                <IconButton
-                  size="small"
-                  disabled={viewOnly}
-                  onClick={() => onDelete(params.row.source)}
-                  aria-label={t('pages.admin.governance.action.delete', 'Delete entry')}
-                >
-                  <DeleteOutlinedIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
-            </Box>
+            <RowActions
+              data-testid="governance-row-actions"
+              rowName={row.name}
+              actions={[
+                { kind: 'edit', disabled: viewOnly, onClick: () => onEdit(row.source) },
+                { kind: 'delete', disabled: viewOnly, onClick: () => onDelete(row.source) },
+              ]}
+            />
           );
         },
       },
@@ -251,28 +219,26 @@ export const GovernanceTable = memo(function GovernanceTable({
   );
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-      <SimpleSearchBar
-        value={search}
-        onChange={onSearchChange}
-        placeholder={t('pages.admin.governance.search', 'Search by name or type')}
-        data-testid="governance-search"
-      />
-      <DataGrid
-        rows={gridRows}
-        columns={columns}
-        density="compact"
-        disableRowSelectionOnClick
-        autoHeight
-        hideFooterSelectedRowCount
-        localeText={{
-          noRowsLabel: t(
-            'pages.admin.governance.empty',
-            'No governance definitions. Every project uses its own budget, every model is permitted, and no rate limit applies.',
-          ),
-        }}
-        data-testid="governance-table"
-      />
-    </Box>
+    <AdminTable
+      bar={{
+        search: (
+          <SimpleSearchBar
+            value={search}
+            onChange={onSearchChange}
+            placeholder={t('pages.admin.governance.search', 'Search by name or type')}
+            data-testid="governance-search"
+          />
+        ),
+      }}
+      label={t('pages.admin.governance.tableLabel', 'Model limits and rules')}
+      columns={columns}
+      rows={gridRows}
+      getRowKey={governanceKey}
+      emptyMessage={t(
+        'pages.admin.governance.empty',
+        'No governance definitions. Every project uses its own budget, every model is permitted, and no rate limit applies.',
+      )}
+      data-testid="governance-table"
+    />
   );
 });
