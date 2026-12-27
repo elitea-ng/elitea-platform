@@ -231,7 +231,7 @@ type auditPage struct {
 func (c *console) agentRows(ctx context.Context, t *testing.T, userID string) auditPage {
 	t.Helper()
 	query := url.Values{"via": {"mcp"}, "user_id": {userID}, "limit": {"200"}, "sort_by": {"timestamp"}, "sort_order": {"desc"}}
-	response := c.do(ctx, t, http.MethodGet, "/api/v2/elitea_core/audit/administration?"+query.Encode())
+	response := c.do(ctx, t, http.MethodGet, "/api/v2/elitea_core/audit/console?"+query.Encode())
 	if response.Status != http.StatusOK {
 		t.Fatalf("the Audit Trail answered %s", response)
 	}

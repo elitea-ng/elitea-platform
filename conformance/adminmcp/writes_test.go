@@ -368,7 +368,7 @@ func (j *wjourney) plan(ctx context.Context, t *testing.T, tool string, args map
 	if !planIDShape.MatchString(view.PlanID) || view.Tool != tool {
 		t.Fatalf("%s answered plan %q of tool %q", tool, view.PlanID, view.Tool)
 	}
-	if want := j.w.cfg.Origin + "/admin/app/plans/" + view.PlanID; view.ConsoleURL != want {
+	if want := j.w.cfg.Origin + "/console/plans/" + view.PlanID; view.ConsoleURL != want {
 		t.Fatalf("the plan names the page %q, want %q", view.ConsoleURL, want)
 	}
 	j.plans = append(j.plans, madePlan{ID: view.PlanID, Tool: tool, View: view})
@@ -481,7 +481,7 @@ type planPage struct {
 
 func (c *console) planPage(ctx context.Context, t *testing.T, id string) planPage {
 	t.Helper()
-	status, body := c.send(ctx, t, http.MethodGet, "/api/v2/admin/plans/"+id, nil, nil)
+	status, body := c.send(ctx, t, http.MethodGet, "/api/v2/console/plans/"+id, nil, nil)
 	if status != http.StatusOK {
 		t.Fatalf("the page of plan %s answered %d: %s", id, status, body)
 	}
@@ -495,7 +495,7 @@ func (c *console) planPage(ctx context.Context, t *testing.T, id string) planPag
 // decide is a POST of the plan page: confirm or apply.
 func (c *console) decide(ctx context.Context, t *testing.T, id, verb string, page planPage) planPage {
 	t.Helper()
-	status, body := c.send(ctx, t, http.MethodPost, "/api/v2/admin/plans/"+id+"/"+verb,
+	status, body := c.send(ctx, t, http.MethodPost, "/api/v2/console/plans/"+id+"/"+verb,
 		map[string]string{"digest": page.Digest, "typed_name": page.Target}, reasonHeaders)
 	if status != http.StatusOK {
 		t.Fatalf("%s of plan %s answered %d: %s", verb, id, status, body)
@@ -521,7 +521,7 @@ type budgetListed struct {
 func (w *writes) projectNamed(ctx context.Context, t *testing.T, name string) string {
 	t.Helper()
 	status, body := w.auditor.send(ctx, t, http.MethodGet,
-		"/api/v2/elitea_core/project_budgets/administration?limit=50&search="+url.QueryEscape(name), nil, nil)
+		"/api/v2/elitea_core/project_budgets/console?limit=50&search="+url.QueryEscape(name), nil, nil)
 	if status != http.StatusOK {
 		t.Fatalf("the budget list answered %d: %s", status, body)
 	}
@@ -541,7 +541,7 @@ func (w *writes) projectNamed(ctx context.Context, t *testing.T, name string) st
 func (w *writes) budgetOf(ctx context.Context, t *testing.T, projectID string) float64 {
 	t.Helper()
 	status, body := w.auditor.send(ctx, t, http.MethodGet,
-		"/api/v2/elitea_core/project_budget/administration/"+projectID+"/budget", nil, nil)
+		"/api/v2/elitea_core/project_budget/console/"+projectID+"/budget", nil, nil)
 	if status != http.StatusOK {
 		t.Fatalf("the budget of project %s answered %d: %s", projectID, status, body)
 	}
@@ -694,7 +694,7 @@ func (j *wjourney) askedAbout(t *testing.T, result *mcpclient.ToolResult, view p
 // membersOf reads the members of a project as the console lists them.
 func (j *wjourney) membersOf(ctx context.Context, t *testing.T, projectID string) map[string][]string {
 	t.Helper()
-	status, body := j.w.auditor.send(ctx, t, http.MethodGet, "/api/v2/admin/users/administration/"+projectID+"?limit=100", nil, nil)
+	status, body := j.w.auditor.send(ctx, t, http.MethodGet, "/api/v2/console/users/console/"+projectID+"?limit=100", nil, nil)
 	if status != http.StatusOK {
 		t.Fatalf("the members of project %s answered %d: %s", projectID, status, body)
 	}
@@ -843,7 +843,7 @@ func (j *wjourney) provider(ctx context.Context, t *testing.T) {
 		t.Fatalf("the provider plan is level %q, state %q with slots %+v, want critical, pending_slots, one empty slot", view.Level, view.State, view.Slots)
 	}
 	slot := view.Slots[0]
-	if want := w.cfg.Origin + "/admin/app/plans/" + view.PlanID + "/slots/" + strconv.Itoa(slot.Step); slot.URL != want {
+	if want := w.cfg.Origin + "/console/plans/" + view.PlanID + "/slots/" + strconv.Itoa(slot.Step); slot.URL != want {
 		t.Fatalf("the slot is at %q, want %q", slot.URL, want)
 	}
 	if got := w.providerNamed(ctx, t, label); got != nil {
@@ -866,7 +866,7 @@ func (j *wjourney) provider(ctx context.Context, t *testing.T) {
 	}
 
 	// The person enters the key on the slot page. Nothing the page answers holds it.
-	slotPath := fmt.Sprintf("/api/v2/admin/plans/%s/slots/%d", view.PlanID, slot.Step)
+	slotPath := fmt.Sprintf("/api/v2/console/plans/%s/slots/%d", view.PlanID, slot.Step)
 	if status, body := j.person.send(ctx, t, http.MethodGet, slotPath, nil, nil); status != http.StatusOK {
 		t.Fatalf("the slot page answered %d: %s", status, body)
 	}
@@ -948,7 +948,7 @@ type providerFact struct {
 
 func (w *writes) providerNamed(ctx context.Context, t *testing.T, name string) *providerFact {
 	t.Helper()
-	status, body := w.auditor.send(ctx, t, http.MethodGet, "/api/v2/admin/gateway/providers", nil, nil)
+	status, body := w.auditor.send(ctx, t, http.MethodGet, "/api/v2/console/gateway/providers", nil, nil)
 	if status != http.StatusOK {
 		t.Fatalf("the provider list answered %d: %s", status, body)
 	}
@@ -975,7 +975,7 @@ type modelFact struct {
 
 func (w *writes) modelNamed(ctx context.Context, t *testing.T, title string) *modelFact {
 	t.Helper()
-	status, body := w.auditor.send(ctx, t, http.MethodGet, "/api/v2/admin/gateway/platform_models", nil, nil)
+	status, body := w.auditor.send(ctx, t, http.MethodGet, "/api/v2/console/gateway/platform_models", nil, nil)
 	if status != http.StatusOK {
 		t.Fatalf("the platform model list answered %d: %s", status, body)
 	}
@@ -996,7 +996,7 @@ func (w *writes) modelNamed(ctx context.Context, t *testing.T, title string) *mo
 // pricesOf is the stored input and output price per million tokens of a model.
 func (w *writes) pricesOf(ctx context.Context, t *testing.T, model string) (input, output *float64) {
 	t.Helper()
-	status, body := w.auditor.send(ctx, t, http.MethodGet, "/api/v2/admin/gateway/models?limit=50&q="+url.QueryEscape(model), nil, nil)
+	status, body := w.auditor.send(ctx, t, http.MethodGet, "/api/v2/console/gateway/models?limit=50&q="+url.QueryEscape(model), nil, nil)
 	if status != http.StatusOK {
 		t.Fatalf("the model catalogue answered %d: %s", status, body)
 	}

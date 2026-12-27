@@ -36,8 +36,8 @@ var scenarios = []string{
 	"device_revocation",
 }
 
-const adminClientsPath = "/api/v2/admin/native_clients/administration"
-const policyPath = "/api/v2/admin/plugin_config_values/administration/native_client_policy"
+const adminClientsPath = "/api/v2/console/native_clients/console"
+const policyPath = "/api/v2/console/plugin_config_values/console/native_client_policy"
 
 func TestNativeClientConformance(t *testing.T) {
 	cfg := loadConfig(t)

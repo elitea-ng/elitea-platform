@@ -973,12 +973,10 @@ export const shots: readonly Shot[] = [
     id: "admin-configuration-banner",
     route: "/console/configuration",
     viewport: DEFAULT_VIEWPORT,
-    actions: [{ type: "click", selector: 'text="Banner"' }],
+    actions: [{ type: "click", selector: "[data-testid='admin-configuration-section-dedicated_banner']" }],
     persona: "admin",
     notes:
-      "Banner section (reached by clicking its sidebar entry — exact text, so " +
-      "no field label can match first). Choosing a section scrolls the page to the " +
-      "start of its form, so the form is in view at the default viewport. The banner " +
+      "Banner section, opened from the list of sections of Configuration. The banner " +
       "is enabled with a message set. Do not " +
       "enable maintenance while shooting other admin pages.",
   },

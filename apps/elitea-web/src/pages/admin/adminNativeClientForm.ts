@@ -164,7 +164,7 @@ export function isEditableNativeClient(client: NativeClient): boolean {
 /**
  * The two refusals the dialog makes BEFORE any request, both in Register mode.
  *
- *  - A blank id would PUT `/administration/`, which no route matches: the
+ *  - A blank id would PUT `/console/`, which no route matches: the
  *    server could only answer a bare 404, never "this field".
  *  - The PUT is an UPSERT. Registering an id a DATABASE row already holds
  *    would silently replace that client's name and redirect URIs, and every

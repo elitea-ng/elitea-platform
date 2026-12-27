@@ -487,7 +487,7 @@ func TestGovernedWebhooks(t *testing.T) {
 	guardrails := func(t *testing.T, values map[string]any) {
 		t.Helper()
 		put := func(values map[string]any) {
-			w.admin.do(ctx, t, http.MethodPut, "/api/v2/admin/plugin_config_values/administration/guardrails",
+			w.admin.do(ctx, t, http.MethodPut, "/api/v2/console/plugin_config_values/console/guardrails",
 				map[string]any{"values": values}, http.StatusOK)
 		}
 		put(values)

@@ -28,6 +28,6 @@ In a route that takes the mode as a path value (`{mode}` or `{scope}`), the admi
 2. Tell administrators to open the console at `/console` and to replace bookmarks.
 3. Add the MCP server again in each agent client with the address `https://<your deployment>/mcp/console`, and sign in again.
 4. Rules of an audit receiver that match `/api/v2/admin` have to match `/api/v2/console` as well, for as long as rows of both ages are kept.
-5. Ask people to update the desktop and the mobile app.
+5. Upgrade the server first, then ask people to update the desktop and the mobile app. A new mobile app shows the details of a security signal only on a server of this release.
 
 The role suggestion of the console reads the audit of the last 90 days. It reads a row written before this release as the route it became, so the suggestion stays complete.

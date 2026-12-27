@@ -16,8 +16,8 @@
  * |---|---|---|
  * | list | `[{name, secret_name, is_default}]` | `[{name, secret: "******"}]` |
  * | read one | `{name, secret_name, value, is_hidden}` | `{secret: "<value>"｜null}` |
- * | create | `POST …/secrets/default/{id}` `{name, value}` | `POST …/secret/administration/{name}` `{secret}` |
- * | update | `PUT …/secret/default/{id}/{name}` `{name, value}` | `PUT …/secret/administration/{name}` `{secret:{old_name, value}}` |
+ * | create | `POST …/secrets/default/{id}` `{name, value}` | `POST …/secret/console/{name}` `{secret}` |
+ * | update | `PUT …/secret/default/{id}/{name}` `{name, value}` | `PUT …/secret/console/{name}` `{secret:{old_name, value}}` |
  *
  * The global vault belongs to no project, so its paths name none.
  *

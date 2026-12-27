@@ -48,9 +48,9 @@ func newFake(t *testing.T) *fake {
 	f.server = httptest.NewServer(mux)
 	t.Cleanup(f.server.Close)
 	origin := f.server.URL
-	mux.HandleFunc("/.well-known/oauth-protected-resource/mcp/admin", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/.well-known/oauth-protected-resource/mcp/console", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"resource": origin + "/mcp/admin", "authorization_servers": []string{origin},
+			"resource": origin + "/mcp/console", "authorization_servers": []string{origin},
 			"scopes_supported": []string{"admin:platform:read"}, "bearer_methods_supported": []string{"header"},
 		})
 	})
@@ -68,7 +68,7 @@ func newFake(t *testing.T) *fake {
 	})
 	mux.HandleFunc("/authorize", func(w http.ResponseWriter, r *http.Request) {
 		query := r.URL.Query()
-		if query.Get("resource") != origin+"/mcp/admin" || query.Get("code_challenge_method") != "S256" || query.Get("code_challenge") == "" {
+		if query.Get("resource") != origin+"/mcp/console" || query.Get("code_challenge_method") != "S256" || query.Get("code_challenge") == "" {
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
@@ -83,10 +83,10 @@ func newFake(t *testing.T) *fake {
 			"scope": "admin:platform:read admin:personal_data", "device_id": "dev-1", "expires_in": 3600,
 		})
 	})
-	mux.HandleFunc("/mcp/admin", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/mcp/console", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") == "" {
 			if !f.noChallenge {
-				w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+origin+`/.well-known/oauth-protected-resource/mcp/admin"`)
+				w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+origin+`/.well-known/oauth-protected-resource/mcp/console"`)
 			}
 			w.WriteHeader(http.StatusUnauthorized)
 			return
@@ -190,7 +190,7 @@ func TestSignInSendsPKCEResourceAndTheVerifier(t *testing.T) {
 	_, session := signedIn(t, f, mcpclient.Version20260728)
 	form := f.seen[0].form
 	for name, want := range map[string]string{
-		"grant_type": "authorization_code", "client_id": "e2e.admin.agent", "resource": f.server.URL + "/mcp/admin",
+		"grant_type": "authorization_code", "client_id": "e2e.admin.agent", "resource": f.server.URL + "/mcp/console",
 	} {
 		if form.Get(name) != want {
 			t.Errorf("token request %s = %q, want %q", name, form.Get(name), want)
