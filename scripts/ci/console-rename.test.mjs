@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
 import { OVERRIDES, classify, plan, rename, shape, specPaths, surfaceRoutes } from "../console-rename/api-paths.mjs";
-import { USAGE, applyText, buildRules, parseOptions, releasedNotes, rewriteDocLinks, run } from "../console-rename/apply.mjs";
+import { USAGE, applyGoMounts, applyText, buildRules, parseOptions, releasedNotes, rewriteDocLinks, run } from "../console-rename/apply.mjs";
 
 const SPEC = `openapi: 3.0.3
 paths:
@@ -203,7 +203,7 @@ test("run refuses a table that fails", (t) => {
 });
 
 test("the options are read, and one that is not listed is an error", () => {
-  assert.deepEqual(parseOptions(["--dry-run", "--root", "/x", "--routes", "r.txt", "--released-ref", "v9.0.1"]).options, { root: "/x", dryRun: true, routes: "r.txt", releasedRef: "v9.0.1" });
+  assert.deepEqual(parseOptions(["--dry-run", "--root", "/x", "--routes", "r.txt", "--released-ref", "v9.0.1", "--table-ref", "abc"]).options, { root: "/x", dryRun: true, routes: "r.txt", releasedRef: "v9.0.1", tableRef: "abc" });
   assert.match(parseOptions(["--dryrun"]).error, /unknown option --dryrun/);
   assert.match(parseOptions(["--dry-run", "--released"]).error, /unknown option --released/);
   assert.match(parseOptions(["--root"]).error, /needs a value/);
@@ -240,4 +240,15 @@ test("a route with parameters is renamed in its filled-in forms too, and the mod
     "`administration` is a value after a {mode}, and stays a name after an {id}",
   );
   assert.equal(applyText(out, rules), out, "a second run changes nothing");
+});
+
+test("a handler mounted under the group by its first segment follows, and a path that merely starts with it does not", () => {
+  const text = 'r.Get("/admin"+AdminPath, h)\nrouter.Route("/api/v2", func(r chi.Router) { r.Mount("/admin", admin) })\nr.Route("/admin", func(r chi.Router) {\nx := "/administrator"\ny := "/admin"\n';
+  assert.equal(applyGoMounts(text), 'r.Get("/console"+AdminPath, h)\nrouter.Route("/api/v2", func(r chi.Router) { r.Mount("/console", admin) })\nr.Route("/console", func(r chi.Router) {\nx := "/administrator"\ny := "/admin"\n');
+});
+
+test("a text that names a host and the old address is rewritten, and a table read from a commit makes the difference of a rewritten tree", () => {
+  const rules = buildRules([]);
+  assert.equal(applyText('"https://ai.acme.example/admin/app/security/signals" and https://x.test:8443/mcp/admin', rules), '"https://ai.acme.example/console/security/signals" and https://x.test:8443/mcp/console');
+  assert.equal(applyText("/foo/admin/app", rules), "/foo/admin/app", "a path of another tree is not the console");
 });

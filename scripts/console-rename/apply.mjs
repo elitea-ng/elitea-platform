@@ -25,11 +25,12 @@
 // migrations, legacy/, frontends/, elitea-sdk/, node_modules, binary files.
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { plan } from './api-paths.mjs';
+import { SPEC, SURFACE, plan } from './api-paths.mjs';
 
 export const DOCS_FROM = 'apps/elitea-docs/src/content/docs/admin';
 export const DOCS_TO = 'apps/elitea-docs/src/content/docs/console';
@@ -54,7 +55,7 @@ const NEVER = [
 
 // What starts a path in text. `/api/v2` counts as a start, so `/api/v2/admin/x`
 // matches the old path `/admin/x`.
-const START = '(?<=[\'"`(\\s:=,\\[}]|^|/api/v2)';
+const START = '(?<=[\'"`(\\s:=,\\[}]|^|/api/v2|https?://[^\\s\'"`/]+)';
 const END = '(?![A-Za-z0-9_-])';
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -107,6 +108,19 @@ export function buildRules(rows) {
   return rules;
 }
 
+// A test mounts a handler under the console group by its first segment: `"/admin" + Path`, `r.Route("/admin"`.
+// The group is not a whole path, so the table does not name it.
+const GO_MOUNTS = [
+  [/(["`])\/admin\1(?=\s*\+)/g, '$1/console$1'],
+  [/\b(Route|Mount)\(\s*"\/admin"/g, '$1("/console"'],
+];
+
+export function applyGoMounts(text) {
+  let out = text;
+  for (const [re, to] of GO_MOUNTS) out = out.replace(re, to);
+  return out;
+}
+
 export function applyText(text, rules) {
   let out = text;
   for (const [re, to] of rules) out = out.replace(re, to);
@@ -153,9 +167,26 @@ export function releasedWhatsNew(root, files, ref) {
   return new Set(listed);
 }
 
-export function run({ root, dryRun = false, routes = '', releasedRef = '', files = null, log = console.log }) {
+// The table is made from the spec and the surface file of a tree that still has the old names. On a tree that
+// was rewritten already, `tableRef` names the commit to read them from, so that a new rule can be applied to
+// the difference without rewriting history: only text that still holds an old name changes.
+export function planFromRef(root, routes, tableRef) {
+  if (!tableRef) return plan({ root, routes });
+  const dir = mkdtempSync(join(tmpdir(), 'console-table-'));
+  try {
+    for (const file of [SPEC, SURFACE, routes].filter(Boolean)) {
+      mkdirSync(dirname(join(dir, file)), { recursive: true });
+      writeFileSync(join(dir, file), execFileSync('git', ['show', `${tableRef}:${file}`], { cwd: root, maxBuffer: 1 << 28 }));
+    }
+    return plan({ root: dir, routes });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+export function run({ root, dryRun = false, routes = '', releasedRef = '', tableRef = '', files = null, log = console.log }) {
   root = resolve(root);
-  const { rows, failures } = plan({ root, routes });
+  const { rows, failures } = planFromRef(root, routes, tableRef);
   if (failures.length) throw new Error('the table fails:\n' + failures.join('\n'));
   const rules = buildRules(rows);
   const all = files ?? trackedFiles(root);
@@ -168,6 +199,7 @@ export function run({ root, dryRun = false, routes = '', releasedRef = '', files
     if (!existsSync(path) || !statSync(path).isFile()) continue;
     const before = readFileSync(path, 'utf8');
     let after = linksOnly.has(file) ? before : applyText(before, rules);
+    if (file.endsWith('.go') && !linksOnly.has(file)) after = applyGoMounts(after);
     if (file.startsWith('apps/elitea-docs/') || file.startsWith('docs/') || file.endsWith('.mdx')) after = rewriteDocLinks(after);
     if (after !== before) {
       changed.push(file);
@@ -197,21 +229,22 @@ export const REGENERATE = [
   '(cd apps/elitea-web && node scripts/check-generated-client.mjs --write && node scripts/build-route-wiring-map.mjs && node scripts/check-spec-examples.mjs)',
 ];
 
-export const USAGE = `usage: node scripts/console-rename/apply.mjs [--root <dir>] [--dry-run] [--routes <walk file>] [--released-ref <git tag>] [--help]
+export const USAGE = `usage: node scripts/console-rename/apply.mjs [--root <dir>] [--dry-run] [--routes <walk file>] [--released-ref <git tag>] [--table-ref <git ref>] [--help]
 
   --root <dir>           the tree to rewrite (default: the current directory)
   --dry-run              list what would change; change nothing
   --routes <file>        the router walk file (CONSOLE_ROUTES_OUT of TestWriteConsoleRoutesForTheRenameTable)
   --released-ref <tag>   the release whose upgrade notes are history and stay untouched (for example v9.0.1)
+  --table-ref <ref>      read the spec and the surface file from this commit (for a tree that was rewritten already)
   --help                 print this text and stop`;
 
-const VALUE_OPTIONS = ['--root', '--routes', '--released-ref'];
+const VALUE_OPTIONS = ['--root', '--routes', '--released-ref', '--table-ref'];
 const FLAG_OPTIONS = ['--dry-run', '--help'];
 
 // Reads the command line. An option that is not listed is an error: this script rewrites files, so a
 // misspelt --dry-run must never turn into a real run. Returns {help, error, options}.
 export function parseOptions(argv) {
-  const options = { root: process.cwd(), dryRun: false, routes: '', releasedRef: '' };
+  const options = { root: process.cwd(), dryRun: false, routes: '', releasedRef: '', tableRef: '' };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--help' || arg === '-h') return { help: true, options };
@@ -220,7 +253,7 @@ export function parseOptions(argv) {
     } else if (VALUE_OPTIONS.includes(arg)) {
       const value = argv[i + 1];
       if (value === undefined || value.startsWith('--')) return { error: `${arg} needs a value`, options };
-      options[arg === '--root' ? 'root' : arg === '--routes' ? 'routes' : 'releasedRef'] = value;
+      options[{ '--root': 'root', '--routes': 'routes', '--released-ref': 'releasedRef', '--table-ref': 'tableRef' }[arg]] = value;
       i += 1;
     } else {
       return { error: `unknown option ${arg} (known: ${[...VALUE_OPTIONS, ...FLAG_OPTIONS].join(', ')})`, options };
@@ -240,7 +273,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exit(2);
   }
   try {
-    run({ root: options.root, dryRun: options.dryRun, routes: options.routes, releasedRef: options.releasedRef });
+    run({ root: options.root, dryRun: options.dryRun, routes: options.routes, releasedRef: options.releasedRef, tableRef: options.tableRef });
   } catch (e) {
     console.error(e.message);
     process.exit(1);
