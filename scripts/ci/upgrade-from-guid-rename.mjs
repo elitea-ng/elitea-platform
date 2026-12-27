@@ -43,7 +43,7 @@ export async function renameAddressChecks({ base, report, token }) {
   report.check("T1: the old API address is not found", oldApi.status === 404, `${oldApi.status}`);
   const newApi = await get("/api/v2/console/access/tokens");
   report.check("T1: the new API address is there", newApi.status !== 404, `${newApi.status}`);
-  const discovery = await fetch(`${base}/api/v2/discovery`);
+  const discovery = await fetch(`${base}/.well-known/elitea-client`);
   const body = discovery.status === 200 ? await discovery.json().catch(() => ({})) : {};
   report.check("T7: discovery names contract 2.x, which the 9.0.1 app speaks", /^2\.\d+$/.test(body.client_contract ?? ""), `${discovery.status} ${body.client_contract ?? ""}`);
 }

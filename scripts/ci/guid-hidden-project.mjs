@@ -17,10 +17,14 @@ const GUID = "[0-9a-f]{32}";
 /** assistantproject.SystemUserEmail: the account of the platform, which owns the hidden project. */
 const PLATFORM_ACCOUNT = "system@centry.user";
 
-/** What the database holds now: projects|schemas named by a GUID|schemas named by a number. */
+/**
+ * What the database holds now: projects|schemas named by a GUID|schemas named by a number.
+ * An old number has at most 19 digits. The seeded project's GUID holds digits only
+ * (00000000-0000-4000-8000-000000000099), so its 32 digits must not count as a number.
+ */
 export const COUNTS_SQL = `SELECT (SELECT count(*) FROM centry.project)
   || '|' || (SELECT count(*) FROM pg_namespace WHERE nspname ~ '^p_${GUID}$')
-  || '|' || (SELECT count(*) FROM pg_namespace WHERE nspname ~ '^p_[0-9]+$')`;
+  || '|' || (SELECT count(*) FROM pg_namespace WHERE nspname ~ '^p_[0-9]{1,19}$')`;
 
 /** One line per marker: guid|ready|the project row exists|its schema exists. */
 export const MARKERS_SQL = `SELECT m.project_guid::text || '|' || (m.ready_at IS NOT NULL)

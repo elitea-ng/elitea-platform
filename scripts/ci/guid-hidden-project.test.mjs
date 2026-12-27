@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { accountProblems, checkHiddenProject, hiddenProjectPending, hiddenProjectProblems, newAccountsSql, parseCounts, parseMarkers } from "./guid-hidden-project.mjs";
+import { COUNTS_SQL, accountProblems, checkHiddenProject, hiddenProjectPending, hiddenProjectProblems, newAccountsSql, parseCounts, parseMarkers } from "./guid-hidden-project.mjs";
 
 const ready = [{ guid: "a", ready: true, row: true, schema: true }];
 const before = { projects: 13, schemas: 13 };
@@ -94,4 +94,10 @@ test("the query of new accounts names only ids that were not there before", () =
   const text = newAccountsSql(new Set([a]), new Set([a, b]));
   assert.ok(text.includes(b));
   assert.ok(!text.includes(a));
+});
+
+test("a GUID that holds digits only is not an old number", () => {
+  const numbered = new RegExp(/'(\^p_\[0-9\]\{[^']+)'/.exec(COUNTS_SQL)[1]);
+  assert.ok(numbered.test("p_1") && numbered.test("p_9223372036854775807"));
+  assert.ok(!numbered.test("p_00000000000040008000000000000099"));
 });
