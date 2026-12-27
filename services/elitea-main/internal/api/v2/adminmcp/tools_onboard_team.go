@@ -602,7 +602,7 @@ func (d OnboardDeps) runProject(ctx context.Context, facts steprunner.Facts, raw
 		return plans.StepResult{}, err
 	}
 	reply, err := callRoute(ctx, d.Routes, RouteCall{
-		User: facts.User, Method: http.MethodPost, Route: createProjectRoute, Path: map[string]string{"mode": consolemode.URLAdministration},
+		User: facts.User, Method: http.MethodPost, Route: createProjectRoute, Path: map[string]string{"mode": consolemode.URLModeAdministration},
 		Body: jsonOf(map[string]string{"name": params.ProjectName}), Reason: facts.Reason, SignedInRecently: facts.SignedInRecently,
 	})
 	if err != nil {

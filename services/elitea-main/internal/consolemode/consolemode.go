@@ -1,8 +1,8 @@
 // Package consolemode translates the administration mode between a URL and
 // storage. It is apart from package consoleaddr, which mails and notices use
-// too: the internal gRPC listeners never decide by the administration mode, and
-// TestInternalHandlersNeverResolveTheAdministrationMode refuses its name in
-// every package they import. Only handlers of HTTP routes import this one.
+// too: what reads this package decides about a {mode} route of the public HTTP
+// API, and the reviewed list of the internal listeners names it for that reason
+// (internal/transport/internal_listener_allowlist.txt).
 package consolemode
 
 // The administration mode in a URL and in storage. Today they are spelled the
@@ -11,13 +11,13 @@ package consolemode
 // request bodies) never changes: see the epic 4671 and
 // docs/console-rename-inventory.md, finding 2 and decision D1.
 const (
-	// URLAdministration is how a URL names the administration mode.
-	URLAdministration = "administration"
+	// URLModeAdministration is how a URL names the administration mode.
+	URLModeAdministration = "administration"
 
-	// StoredAdministration is the mode that roles, grants and rows
+	// StoredModeAdministration is the mode that roles, grants and rows
 	// carry. adminaccess.ModeAdministration must equal it
 	// (TestStoredModeIsThePermissionMode in internal/adminaccess).
-	StoredAdministration = "administration"
+	StoredModeAdministration = "administration"
 )
 
 // OfURL answers the stored mode that the value of a `{mode}` or `{scope}`
@@ -28,10 +28,10 @@ const (
 // spelling is no longer a URL value and is answered as "", a mode nothing
 // holds; it is never carried to the stored mode.
 func OfURL(value string) string {
-	if value == URLAdministration {
-		return StoredAdministration
+	if value == URLModeAdministration {
+		return StoredModeAdministration
 	}
-	if value == StoredAdministration {
+	if value == StoredModeAdministration {
 		return ""
 	}
 	return value
@@ -40,5 +40,5 @@ func OfURL(value string) string {
 // IsAdministrationURL reports whether a path parameter value names the
 // administration mode.
 func IsAdministrationURL(value string) bool {
-	return OfURL(value) == StoredAdministration
+	return OfURL(value) == StoredModeAdministration
 }

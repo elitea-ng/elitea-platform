@@ -548,7 +548,7 @@ func (s Section) Variant() Variant {
 // schema route lists, read with every registered name granted.
 func (c Composed) ConfigurationSections() ([]Section, error) {
 	rec := &recorder{grant: func(int) []string { return adminaccess.Names() }}
-	path := strings.ReplaceAll(ConfigurationSchemas, "{mode}", consolemode.URLAdministration)
+	path := strings.ReplaceAll(ConfigurationSchemas, "{mode}", consolemode.URLModeAdministration)
 	req := httptest.NewRequestWithContext(
 		context.WithValue(context.Background(), recorderKey{}, rec), http.MethodGet, path, nil)
 	authenticate(req)

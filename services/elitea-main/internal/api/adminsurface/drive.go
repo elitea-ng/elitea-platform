@@ -589,7 +589,7 @@ func (d driver) path(pattern string, params map[string]string) string {
 			return v
 		}
 		if name == "mode" {
-			return consolemode.URLAdministration
+			return consolemode.URLModeAdministration
 		}
 		if isGUIDPlaceholder(name) {
 			return placeholderGUID

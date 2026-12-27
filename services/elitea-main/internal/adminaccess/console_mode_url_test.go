@@ -10,8 +10,8 @@ import (
 // The stored administration mode and its spelling in consoleaddr are one
 // value; only the URL spelling is allowed to differ.
 func TestStoredModeIsThePermissionMode(t *testing.T) {
-	if ModeAdministration != consolemode.StoredAdministration {
-		t.Fatalf("ModeAdministration = %q, consolemode says %q", ModeAdministration, consolemode.StoredAdministration)
+	if ModeAdministration != consolemode.StoredModeAdministration {
+		t.Fatalf("ModeAdministration = %q, consolemode says %q", ModeAdministration, consolemode.StoredModeAdministration)
 	}
 }
 
