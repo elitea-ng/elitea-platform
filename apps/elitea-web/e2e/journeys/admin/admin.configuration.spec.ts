@@ -54,10 +54,10 @@ async function openConfiguration(page: Page): Promise<void> {
     waitUntil: 'domcontentloaded',
   });
   expect(response?.status(), 'the admin SPA must serve the configuration route, not 404').toBeLessThan(400);
-  // The sidebar rendering at all proves the SCHEMA read was authorised; an
+  // The list rendering at all proves the SCHEMA read was authorised; an
   // empty one would mean the read is unwired, which reads identically to a
   // deployment with no sections.
-  await expect(page.getByRole('button', { name: /Guardrails/ })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: /Maintenance/ })).toBeVisible({ timeout: 20_000 });
 }
 
 /**
@@ -70,135 +70,68 @@ async function openGatewayPage(page: Page, path: string): Promise<void> {
   await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 20_000 });
 }
 
-adminTest('J34: a section low in the list opens with the start of its form in view (#4652)', async ({ page }) => {
+adminTest('J34: Configuration is one plain list and one form, with the Save in view (#4788)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await openConfiguration(page);
 
-  const banner = page.getByTestId('admin-configuration-nav-pane').getByRole('button', { name: /^Banner/ });
-  await banner.click();
+  const sections = page.getByRole('navigation', { name: 'Configuration sections' });
+  // No row of the list leaves the page, and no area has a heading of its own.
+  await expect(sections.getByRole('link')).toHaveCount(0);
+  await sections.getByRole('button', { name: /^Banner/ }).click();
 
-  const form = page.getByTestId('admin-configuration-form-pane');
-  await expect(form).toBeFocused();
-  await expect(form.getByText('Banner').first()).toBeInViewport({ ratio: 1 });
-  // The list keeps its place: the row that was chosen is still on screen.
-  await expect(banner).toBeInViewport({ ratio: 1 });
+  const form = page.getByTestId('admin-section-dedicated_banner');
+  await expect(form.getByRole('heading', { name: /Banner/ })).toBeVisible();
+  // Save and Discard stay in view however long the form is.
+  await expect(page.getByTestId('admin-configuration-actions')).toBeInViewport({ ratio: 1 });
+  // The row that was chosen is still on screen.
+  await expect(sections.getByRole('button', { name: /^Banner/ })).toBeInViewport({ ratio: 1 });
+  await checkA11y(page);
 });
 
-adminTest('J34: the sidebar marks what this deployment cannot configure', async ({ page }) => {
+adminTest('J34: the list marks what this deployment cannot configure', async ({ page }) => {
   await openConfiguration(page);
 
   await expect(page.getByText('Failed to load the configuration sections.')).toHaveCount(0);
 
-  // Marked in the SIDEBAR, so the shape of what this deployment offers is
-  // legible before the operator clicks anything.
-  //
-  // ENUMERATED, not counted. This was `count() > 5`, and a count cannot tell
-  // "a section became available with a consumer behind it" from "a section lost
-  // its mark by accident" — both move the number the same way. It is the same
-  // correction config_values_postgres_integration_test.go states for the live
-  // set on the server side, and the same reason: a section changing status has
-  // to be written down next to what justifies it.
-  //
-  // Model limits and rules and Service Descriptors are authored on pages of their own
-  // (/admin/app/governance, /admin/app/service-descriptors). Their rows declare a
-  // `managed_surface`, so each is a link to that page and is NOT marked: a row
-  // that read "Not available here" while its page worked sent operators away
-  // from the only place that edits it. SCOPED to the section list, because the
-  // admin NAV RAIL carries the same two names.
+  // The list keeps only the settings that have no other subject. Every other
+  // setting is on the page of its subject (#4788): the sections that LEFT it
+  // must not be rows of it, and the ones that stay must not be marked when
+  // they have a consumer behind them (a section changing status has to be
+  // written down next to what justifies it).
   const sections = page.getByRole('navigation', { name: 'Configuration sections' });
-  for (const [section, path] of [
-    ['Model limits and rules', '/admin/app/governance'],
-    ['Service Descriptors', '/admin/app/service-descriptors'],
-  ] as const) {
-    const row = sections.getByRole('link', { name: new RegExp(section) });
-    await expect(row, `${section} links to its page`).toHaveAttribute('href', path);
-    await expect(row.getByText('Not available here')).toHaveCount(0);
-  }
-
-  // And the sections that LEFT that group are not marked. Asserting only the
-  // two above would pass on a build where Banner and Maintenance had silently
-  // reverted to refusing, since the count would still be right if something
-  // else had also changed.
-  // `Native client policy` (ADR-0025 WP4) is live from the start: discovery,
-  // the native token response and the 426 gate all read it.
-  const live = [
-    'Banner',
-    'Maintenance',
-    'Guardrails',
-    'Native client policy',
-  ];
-  for (const section of live) {
+  for (const section of ['Banner', 'Maintenance', 'Analytics']) {
     await expect(
       sections.getByRole('button', { name: new RegExp(section) }).getByText('Not available here'),
       `${section} is available and must not be marked`,
     ).toHaveCount(0);
   }
-  // LLM Proxy's row is a link to the Models and spend pages its tabs became
-  // (ADR-0059 R3.5a), and it is not marked either. Located first, so a row
-  // that is gone fails here instead of passing the mark check vacuously.
-  const llmProxy = sections.getByRole('link', { name: /LLM Proxy/ });
-  await expect(llmProxy).toBeVisible();
-  await expect(llmProxy.getByText('Not available here')).toHaveCount(0);
-
-  // Advanced is not marked either — it is GONE. Its subject is legacy-runtime
-  // plugin loading, which the target architecture drops on purpose, so a
-  // permanent "not available here" row would be a promise that can never be
-  // kept.
-  await expect(sections.getByRole('button', { name: /Advanced/ })).toHaveCount(0);
-
-  // Guardrails is NOT among them, and is the section the page lands on. The
-  // count above cannot show that on its own: it would still pass if every
-  // section were unavailable, which is what it asserted before guardrails had
-  // consumers.
-  const guardrails = page.getByRole('button', { name: /Guardrails/ });
-  await expect(guardrails).toBeVisible();
-  await expect(guardrails.getByText('Not available here')).toHaveCount(0);
-
-  // MCP Servers is the OTHER exception, for a different reason, and the
-  // difference is worth keeping visible: Guardrails dropped its
-  // `unavailable_reason` outright, while MCP Servers still declares one — true
-  // of the plugin-config value endpoints, which cannot serve a catalogue that
-  // carries a client secret — and is editable anyway because it also declares
-  // a `managed_surface`. Marking it would send an operator away from the only
-  // page that can edit it.
-  const mcpServers = page.getByRole('button', { name: /MCP Servers/ });
-  await expect(mcpServers).toBeVisible();
-  await expect(mcpServers.getByText('Not available here')).toHaveCount(0);
-
-  // Authentication, Native clients and Microsoft apps keep their
-  // `unavailable_reason` and their `managed_surface`, but their editors have
-  // pages of their own since ADR-0059 R3.6 (issue 2537): each row is a link to
-  // that page, and none is marked.
-  for (const [section, path] of [
-    ['Authentication', '/admin/app/identity-providers'],
-    ['Native clients', '/admin/app/client-applications'],
-  ] as const) {
-    const row = sections.getByRole('link', { name: new RegExp(section) });
-    await expect(row, `${section} links to its page`).toHaveAttribute('href', path);
-    await expect(row.getByText('Not available here')).toHaveCount(0);
+  for (const gone of [
+    'Guardrails', 'Agent Publishing', 'Skill Publishing', 'MCP Configuration', 'MCP Servers', 'Web Search',
+    'Circuit Breaker', 'Session Policy', 'Entitlement Export', 'Security Signals', 'Authentication',
+    'Native clients', 'Microsoft apps', 'LLM Proxy', 'Model limits and rules', 'Service Descriptors',
+    'E-mail', 'Branding', 'Break-glass', 'Advanced',
+  ]) {
+    await expect(sections.getByText(new RegExp(`^${gone}`)), `${gone} is not a row of Configuration`).toHaveCount(0);
   }
+  await expect(sections.getByRole('link')).toHaveCount(0);
 
   await checkA11y(page);
 });
 
-adminTest('J34a: Guardrails offers a real form, including its two tool maps', async ({ page }) => {
-  await openConfiguration(page);
-  await page.getByRole('button', { name: /Guardrails/ }).click();
+adminTest('J34a: Guardrails offers a real form on Agent rules, including its two tool maps', async ({ page }) => {
+  await page.goto(BASE_URL + '/admin/app/agent-policies', { waitUntil: 'domcontentloaded' });
+  const form = page.getByTestId('admin-section-guardrails');
+  await expect(form).toBeVisible({ timeout: 20_000 });
 
-  // A save control exists here and nowhere else on this page — the difference
-  // between a section with a backend and a section without one.
-  await expect(page.getByRole('button', { name: 'Save' })).toBeVisible();
-  await expect(page.getByTestId('admin-configuration-unavailable')).toHaveCount(0);
+  // A save control exists in the section's form — the difference between a
+  // section with a backend and a section without one.
+  await expect(form.getByRole('button', { name: 'Save' })).toBeVisible();
+  await expect(form.getByTestId('admin-configuration-unavailable')).toHaveCount(0);
 
   // The two map fields render as EDITORS, not as the "no editor for this field
-  // yet" row. Guardrails is order 1, so this is the first screen of the page,
-  // and `blocked_tools`/`sensitive_tools` are the substance of the feature —
-  // shipping them inert would have made the landing screen a form whose two
-  // most important controls do nothing.
-  // Named per field: two identically-labelled buttons on one screen would be
-  // ambiguous to a screen reader and to this assertion alike.
-  await expect(page.getByRole('button', { name: 'Add toolkit — Blocked Tools' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Add toolkit — Sensitive Action Tools' })).toBeVisible();
+  // yet" row. The button reads "Add"; its accessible name still names the list.
+  await expect(form.getByRole('button', { name: 'Add toolkit — Blocked Tools' })).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Add toolkit — Sensitive Action Tools' })).toBeVisible();
   await expect(
     page.getByText('This platform has no editor for this field yet', { exact: false }),
   ).toHaveCount(0);
@@ -223,14 +156,9 @@ adminTest('J34c: an unavailable section refuses its write rather than discarding
   expect(status, 'an unavailable section must refuse its write, not accept and discard it').toBe(501);
 });
 
-adminTest('J34f: the Authentication row opens the Identity providers page, and SCIM has its own', async ({ page }) => {
-  await openConfiguration(page);
-
-  await page
-    .getByRole('navigation', { name: 'Configuration sections' })
-    .getByRole('link', { name: /Authentication/ })
-    .click();
-  await expect(page).toHaveURL(/\/admin\/app\/identity-providers$/);
+adminTest('J34f: the old Authentication anchor opens the Identity providers page, and SCIM has its own', async ({ page }) => {
+  await page.goto(BASE_URL + '/admin/app/configuration?section=auth', { waitUntil: 'domcontentloaded' });
+  await page.waitForURL((url) => url.pathname === '/admin/app/identity-providers', { timeout: 20_000 });
 
   // The editor's own control, so this proves the page MOUNTED. The provider
   // read is authorised and answered: this stack federates its logins through
@@ -252,34 +180,28 @@ adminTest('J34f: the Authentication row opens the Identity providers page, and S
   await checkA11y(page);
 });
 
-adminTest('J34d: Features is merged into Configuration; the agent policies and the editors with pages are not offered here', async ({ page }) => {
+adminTest('J34d: each setting of the former Features page is on the page of its subject (#4788)', async ({ page }) => {
   await openConfiguration(page);
   const sections = page.getByRole('navigation', { name: 'Configuration sections' });
 
-  // The sections of the retired Features page are ordinary rows here (#4201).
-  for (const feature of ['MCP Configuration', 'Agent Publishing', 'Voice Features']) {
+  // Support Assistant and Voice Features have no other subject: rows here.
+  for (const feature of ['Support Assistant', 'Voice Features']) {
     await expect(sections.getByRole('button', { name: new RegExp(`^${feature}`) })).toHaveCount(1);
+  }
+  // MCP Configuration is on Toolkits, the publishing rules on Agent rules.
+  for (const moved of ['MCP Configuration', 'Agent Publishing', 'Skill Publishing']) {
+    await expect(sections.getByRole('button', { name: new RegExp(`^${moved}`) })).toHaveCount(0);
   }
 
   // One section editable from two pages would be two drafts of one row. The
-  // placement is server-declared (`page: "agent_policies"`); this asserts the
-  // client honours it. The titles are anchored: "Approvals" must not match
-  // "Approval Policy".
+  // placement of the agent policies is server-declared (`page: "agent_policies"`).
+  // The titles are anchored: "Approvals" must not match "Approval Policy".
   for (const policy of [
     'Run Caps', 'Delegation', 'Agent tools', 'Proactive agents', 'Approvals', 'Approval Policy',
     'Notifications', 'AI Disclosure', 'Platform Preamble', 'Agent Lifecycle', 'Credential Review',
     'Code Packages', 'Cloud Browser', 'Remote Agents', 'Connector Catalogue', 'Worker Egress',
   ]) {
     await expect(sections.getByRole('button', { name: new RegExp(`^${policy}`) })).toHaveCount(0);
-  }
-
-  // E-mail and Branding keep a row, and the row is a link to the page that
-  // edits them, not a second editor.
-  for (const [section, path] of [
-    ['E-mail', '/admin/app/email'],
-    ['Branding', '/admin/app/branding'],
-  ] as const) {
-    await expect(sections.getByRole('link', { name: new RegExp(section) })).toHaveAttribute('href', path);
   }
 });
 
@@ -293,18 +215,20 @@ adminTest('J34d2: /features redirects to Configuration, and Agent rules has its 
   await expect(page).toHaveURL(/\/admin\/app\/agent-policies$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Agent rules' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('admin-agent-policies-group-limits')).toBeVisible();
+  // The three that came from Configuration (#4788).
+  for (const id of ['guardrails', 'agent_publishing', 'skill_publishing']) {
+    await expect(page.getByTestId(`admin-section-${id}`)).toBeVisible();
+  }
   await checkA11y(page);
 });
 
-adminTest('J34e: the MCP Servers section renders its editor, not a refusal', async ({ page }) => {
-  await openConfiguration(page);
-
-  await page.getByRole('button', { name: /MCP Servers/ }).click();
+adminTest('J34e: the MCP Servers section renders its editor on the Toolkits Settings tab, not a refusal', async ({ page }) => {
+  await page.goto(BASE_URL + '/admin/app/toolkits/settings', { waitUntil: 'domcontentloaded' });
 
   // The editor's own control, so this proves the dedicated surface MOUNTED —
   // not merely that the refusal notice is absent, which a blank pane would also
   // satisfy.
-  await expect(page.getByTestId('admin-mcp-servers-add')).toBeVisible();
+  await expect(page.getByTestId('admin-mcp-servers-add')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('admin-configuration-unavailable')).toHaveCount(0);
 
   // The catalogue read is authorised and answered. A fresh deployment catalogues
@@ -316,24 +240,16 @@ adminTest('J34e: the MCP Servers section renders its editor, not a refusal', asy
   await checkA11y(page);
 });
 
-adminTest('J34g: the LLM Proxy section leads to the Models and spend pages, and its old anchor redirects', async ({ page }) => {
-  await openConfiguration(page);
-  const sections = page.getByRole('navigation', { name: 'Configuration sections' });
-
+adminTest('J34g: the old LLM Proxy anchor opens the Models and spend pages', async ({ page }) => {
   // The section that replaced LiteLLM. LiteLLM is gone — ADR-0015 replaced it
   // with the Bifrost-based elitea-llm-gateway — so the old name must not be on
-  // this page at all: an operator who finds it would look for controls over a
-  // subsystem that no longer exists.
+  // the page at all.
+  await openConfiguration(page);
   await expect(page.getByRole('button', { name: /LiteLLM/ })).toHaveCount(0);
 
   // Under the six areas (ADR-0059 R3.5a, issue 2535) the editor's tabs are
-  // pages of Models and spend, and the section's row is a link to the first.
-  // It is not marked: marking it would send an operator away from the pages
-  // that edit it.
-  const llmProxy = sections.getByRole('link', { name: /LLM Proxy/ });
-  await expect(llmProxy).toBeVisible();
-  await expect(llmProxy.getByText('Not available here')).toHaveCount(0);
-  await llmProxy.click();
+  // pages of Models and spend, and the old address opens the first.
+  await page.goto(BASE_URL + '/admin/app/configuration?section=llm_proxy', { waitUntil: 'domcontentloaded' });
   await page.waitForURL((url) => url.pathname === '/admin/app/models/providers', { timeout: 20_000 });
   await expect(page.getByRole('heading', { level: 1, name: 'Providers and models' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('admin-nav-item-providers-models')).toHaveAttribute('aria-current', 'page');
@@ -357,6 +273,22 @@ adminTest('J34g: the LLM Proxy section leads to the Models and spend pages, and 
   await expect(page.getByTestId('llm-proxy-status-error')).toHaveCount(0);
 
   await checkA11y(page);
+});
+
+adminTest('J34p: the settings moved by #4788 open on their new page from the old address', async ({ page }) => {
+  const MOVED: [string, string][] = [
+    ['guardrails', '/admin/app/agent-policies'],
+    ['web_search', '/admin/app/models/web-providers'],
+    ['circuit_breaker', '/admin/app/models/circuit-breaker'],
+    ['session_policy', '/admin/app/access'],
+    ['security_signals', '/admin/app/security/signals/settings'],
+    ['mcp_servers', '/admin/app/toolkits/settings'],
+  ];
+  for (const [id, path] of MOVED) {
+    await page.goto(BASE_URL + `/admin/app/configuration?section=${id}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForURL((url) => url.pathname === path, { timeout: 20_000 });
+    await expect(page.getByTestId('admin-nav')).toBeVisible();
+  }
 });
 
 adminTest('J34h: the LLM Proxy model catalogue is authorised and answers', async ({ page }) => {

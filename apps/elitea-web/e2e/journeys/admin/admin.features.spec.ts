@@ -163,23 +163,48 @@ const FEATURE_SECTION_IDS = [
   'voice_features',
 ];
 
+/**
+ * Where each setting of the former Features page is shown (#4788): the MCP settings are a tab of
+ * Toolkits, the publishing rules sit on Agent rules, and the others stay in the Configuration list.
+ */
+const SETTING_PAGES: Record<string, { path: string; id: string }> = {
+  'MCP Configuration': { path: '/admin/app/toolkits/settings', id: 'mcp_configuration' },
+  'Agent Publishing': { path: '/admin/app/agent-policies', id: 'agent_publishing' },
+  'Skill Publishing': { path: '/admin/app/agent-policies', id: 'skill_publishing' },
+  'Support Assistant': { path: '/admin/app/configuration', id: 'support_assistant' },
+  'Voice Features': { path: '/admin/app/configuration', id: 'voice_features' },
+  'Help Center': { path: '/admin/app/configuration', id: 'resources' },
+};
+
 async function openFeatures(page: Page): Promise<void> {
-  const response = await page.goto(BASE_URL + '/admin/app/configuration', {
+  const response = await page.goto(BASE_URL + '/admin/app/toolkits/settings', {
     waitUntil: 'domcontentloaded',
   });
-  expect(response?.status(), 'the admin SPA must serve the configuration route, not 404').toBeLessThan(
+  expect(response?.status(), 'the admin SPA must serve the toolkit settings route, not 404').toBeLessThan(
     400,
   );
-  // Configuration opens on its first available section, not MCP: open it. The
-  // switch's presence proves the SCHEMA read was authorised.
-  await page.getByRole('button', { name: /MCP Configuration/ }).click();
+  // The switch's presence proves the SCHEMA read was authorised.
   await expect(page.getByRole('switch', { name: 'Enable MCP' })).toBeVisible({
     timeout: 20_000,
   });
 }
 
+/** Opens the page that shows a setting, and for the Configuration list the row of it. */
 async function openSection(page: Page, name: string): Promise<void> {
-  await page.getByRole('button', { name: new RegExp(name) }).click();
+  const place = SETTING_PAGES[name];
+  if (place === undefined) throw new Error(`no page is known for the setting ${name}`);
+  if (new URL(page.url()).pathname !== place.path) {
+    await page.goto(BASE_URL + place.path, { waitUntil: 'domcontentloaded' });
+  }
+  if (place.path === '/admin/app/configuration') {
+    await page.getByRole('button', { name: new RegExp(name) }).click();
+  }
+  await expect(page.getByTestId(`admin-section-${place.id}`)).toBeVisible({ timeout: 20_000 });
+}
+
+/** The Save of one section: the Agent rules page holds one form for each. */
+function saveOf(page: Page, id: string) {
+  return page.getByTestId(`admin-section-${id}`).getByRole('button', { name: 'Save' });
 }
 
 /*
@@ -388,23 +413,11 @@ adminTest(
     await openFeatures(page);
 
     await expect(page.getByText('Failed to load the configuration sections.')).toHaveCount(0);
-    // All five of the reference's Features sections are rows of Configuration,
-    // live or not (#4201 merged the Features page into it; Help Center is a row
-    // of the same list since A2/ELITEA-0032, asserted in
-    // `admin.resources-help-center.spec.ts`). Omitting the unavailable ones
-    // would read as a page that lost features rather than a platform that
-    // does not have them. `openFeatures` has opened MCP Configuration, so its
-    // switch rendering proves the section was served, not refused.
-    for (const section of [
-      'MCP Configuration',
-      'Agent Publishing',
-      'Skill Publishing',
-      'Support Assistant',
-      'Voice Features',
-    ]) {
-      await expect(page.getByRole('button', { name: new RegExp(section) })).toBeVisible();
-    }
-    await expect(page.getByRole('button', { name: /Help Center/ }), 'Help Center is a row of the same list').toHaveCount(1);
+    // The five settings of the retired Features page each show on the page of their subject (#4788):
+    // the MCP settings on Toolkits, the publishing rules on Agent rules, and two in the Configuration
+    // list, where Help Center is a row of the same list (`admin.resources-help-center.spec.ts`).
+    // Withheld ones stay listed, with the server's reason, and are not left out.
+    await expect(page.getByRole('button', { name: /Help Center/ }), 'Help Center is a row of the list').toHaveCount(0);
     await expect(page.getByTestId('admin-configuration-unavailable')).toHaveCount(0);
     /*
      * THE MARKER IS ASSERTED AGAINST THE SERVER'S OWN ANSWER, not against a
@@ -434,8 +447,7 @@ adminTest(
         .filter((section) => Boolean(section.unavailable_reason))
         .map((section) => section.id);
     });
-    // Per row, not a page-wide count: Configuration carries other withheld
-    // sections of its own.
+    // Per setting, on its own page: the marker is the server's reason beside the form.
     const rows: [string, string][] = [
       ['MCP Configuration', 'mcp_configuration'],
       ['Agent Publishing', 'agent_publishing'],
@@ -444,11 +456,12 @@ adminTest(
       ['Voice Features', 'voice_features'],
     ];
     for (const [title, id] of rows) {
-      const row = page.getByRole('button', { name: new RegExp(title) });
+      await openSection(page, title);
+      const form = page.getByTestId(`admin-section-${id}`);
       if (withheldIds.includes(id)) {
-        await expect(row).toContainText('Not available here');
+        await expect(form.getByTestId('admin-configuration-unavailable')).toBeVisible();
       } else {
-        await expect(row).not.toContainText('Not available here');
+        await expect(form.getByTestId('admin-configuration-unavailable')).toHaveCount(0);
       }
     }
 
@@ -495,7 +508,7 @@ adminTest(
               r.url().includes('/admin/plugin_config_values/administration/mcp_configuration') &&
               r.request().method() === 'PUT',
           ),
-          page.getByRole('button', { name: 'Save' }).click(),
+          saveOf(page, 'mcp_configuration').click(),
         ]);
         expect(saved.status(), 'the write must be authorised server-side').toBe(200);
 
@@ -840,7 +853,7 @@ adminTest(
 async function openConfigurationForResources(page: Page): Promise<void> {
   const response = await page.goto(BASE_URL + '/admin/app/configuration', { waitUntil: 'domcontentloaded' });
   expect(response?.status(), 'the admin SPA must serve the configuration route, not 404').toBeLessThan(400);
-  await expect(page.getByRole('button', { name: /Guardrails/ })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: /Help Center/ })).toBeVisible({ timeout: 20_000 });
 }
 
 /* ── the Help Center round trip, moved here with its section (now Configuration) ───────────── */
@@ -1048,12 +1061,12 @@ adminTest(
 
     for (const section of withheld) {
       await openSection(page, section.title);
-      const notice = page.getByTestId('admin-configuration-unavailable');
+      const notice = page.getByTestId(`admin-section-${section.id}`).getByTestId('admin-configuration-unavailable');
       await expect(notice).toBeVisible();
       // The reason must name the actual obstacle, so an operator can tell
       // "this platform cannot do that" from "that is switched off".
       await expect(notice).not.toHaveText('');
-      await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0);
+      await expect(saveOf(page, section.id)).toHaveCount(0);
     }
 
     for (const section of withheld.map((entry) => entry.id)) {
@@ -1069,8 +1082,8 @@ adminTest(
     // that matters is the opposite one: the section renders a form, and its
     // write is accepted rather than refused.
     await openSection(page, 'Skill Publishing');
-    await expect(page.getByTestId('admin-configuration-unavailable')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Save' })).toBeVisible();
+    await expect(page.getByTestId('admin-section-skill_publishing').getByTestId('admin-configuration-unavailable')).toHaveCount(0);
+    await expect(saveOf(page, 'skill_publishing')).toBeVisible();
     const accepted = await putValues(page, 'skill_publishing', {
       is_skill_publish_blocked: false,
     });

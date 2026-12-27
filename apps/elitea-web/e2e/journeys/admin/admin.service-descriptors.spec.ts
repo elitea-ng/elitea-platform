@@ -372,12 +372,10 @@ adminTest('J35e: the Configuration section points at the page, not at a refusal'
   // answers, so a section still carrying the refusal would tell an operator this
   // deployment has no descriptor store while the page it points at lists one.
   await page.goto(BASE_URL + '/admin/app/configuration', { waitUntil: 'domcontentloaded' });
-  // The row is a link to the page (the section declares a `managed_surface`),
-  // so the pointer is followable from the list itself.
-  const row = page
-    .getByRole('navigation', { name: 'Configuration sections' })
-    .getByRole('link', { name: /Service Descriptors/ });
-  await expect(row).toBeVisible({ timeout: 20_000 });
-  await expect(row).toHaveAttribute('href', '/admin/app/service-descriptors');
-  await expect(row.getByText('Not available here')).toHaveCount(0);
+  // The list has no row for it any more (#4788): the old anchor opens the page.
+  const list = page.getByRole('navigation', { name: 'Configuration sections' });
+  await expect(list).toBeVisible({ timeout: 20_000 });
+  await expect(list.getByText(/Service Descriptors/)).toHaveCount(0);
+  await page.goto(BASE_URL + '/admin/app/configuration?section=service_descriptors', { waitUntil: 'domcontentloaded' });
+  await page.waitForURL((url) => url.pathname === '/admin/app/service-descriptors', { timeout: 20_000 });
 });

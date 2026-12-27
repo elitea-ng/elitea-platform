@@ -383,7 +383,7 @@ What people see:
 
 - **One notification per calling agent.** The agent's business and technical owners and the authors of its recent versions get one notification, `delegation_legacy_pending`, that lists the agents it calls and need approval. It is not repeated.
 - **A banner on the calling agent.** The Tools panel of the calling agent (web and desktop) and the delegations screen of the agent (mobile) count the delegations from before this release that await review. Each row shows **Delegation not approved** with **Review delegation**, where an editor approves what the attached agent will be able to use.
-- **The page Delegations awaiting review.** In the admin console (permission `agents.governance.manage`), the page lists every project that has delegations to review: how many await a first approval, how many of them the migration wrote, how many need re-approval because the attached agent changed, and the calling agents to open. The **Delegation** section of **Configuration** shows the same count. **Scan compositions again** repeats the migration for every project and writes a pending grant for any edge that holds more than its caller and has none (an edge written by a path the migration did not see, or a project restored from a backup). It approves nothing, writes nothing for an edge that already has a grant, and does not propose again a migrated grant that an owner rejected.
+- **The page Delegations awaiting review.** In the admin console (permission `agents.governance.manage`), the page lists every project that has delegations to review: how many await a first approval, how many of them the migration wrote, how many need re-approval because the attached agent changed, and the calling agents to open. The **Delegation** section of **Agent rules** shows the same count. **Scan compositions again** repeats the migration for every project and writes a pending grant for any edge that holds more than its caller and has none (an edge written by a path the migration did not see, or a project restored from a backup). It approves nothing, writes nothing for an edge that already has a grant, and does not propose again a migrated grant that an owner rejected.
 
 What the mode does while owners review:
 
@@ -554,7 +554,7 @@ The SCIM tree uses the same SCIM client credential as provisioning (see [Authent
     Create a SCIM client for the governance tool on **People and access › SCIM**, or choose an existing one. Note its id.
   </Step>
   <Step title="Allow the client">
-    Open **Configuration › Entitlement Export** (permission `entitlements.export` to read it, `entitlements.export.manage` to save it; both administrator roles hold both) and add the client id to **SCIM Clients Allowed** (`scim_client_ids`). The list is empty by default, and every client that is not on it gets `403` with a SCIM error on every path of the tree. Provisioning is not affected.
+    Open **Access › Settings › Entitlement Export** (permission `entitlements.export` to read it, `entitlements.export.manage` to save it; both administrator roles hold both) and add the client id to **SCIM Clients Allowed** (`scim_client_ids`). The list is empty by default, and every client that is not on it gets `403` with a SCIM error on every path of the tree. Provisioning is not affected.
   </Step>
   <Step title="Point the governance tool at the tree">
     Configure the tool with the base URL `https://<host>/api/v2/scim/v2/entitlements` and the client's credential.

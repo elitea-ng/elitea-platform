@@ -130,10 +130,9 @@ async function attemptPublish(
 }
 
 async function openFeatures(page: Page): Promise<void> {
-  // Features is merged into Configuration (#4201): the section is a row there.
-  const response = await page.goto(BASE_URL + '/admin/app/configuration', { waitUntil: 'domcontentloaded' });
-  expect(response?.status(), 'the admin SPA must serve the configuration route, not 404').toBeLessThan(400);
-  await page.getByRole('button', { name: /Agent Publishing/ }).click();
+  // Agent Publishing is a setting of the Agent rules page (#4788).
+  const response = await page.goto(BASE_URL + '/admin/app/agent-policies', { waitUntil: 'domcontentloaded' });
+  expect(response?.status(), 'the admin SPA must serve the Agent rules route, not 404').toBeLessThan(400);
   await expect(page.getByRole('switch', { name: 'Block Agent Publishing' })).toBeVisible({ timeout: 15_000 });
 }
 
@@ -216,7 +215,7 @@ adminTest(
         await page.keyboard.press('Escape');
         await expect(page.getByRole('listbox')).toHaveCount(0);
 
-        await page.getByRole('button', { name: 'Save' }).click();
+        await page.getByTestId('admin-section-agent_publishing').getByRole('button', { name: 'Save' }).click();
         await expect(page.getByTestId('admin-configuration-saved')).toBeVisible({ timeout: 10_000 });
 
         // The NAME was picked; the wire still carries the plain project id —

@@ -496,15 +496,15 @@ adminTest(
   },
 );
 
-adminTest('J38c: the Configuration page points at the Branding page instead of a plain form', async ({ page }) => {
+adminTest('J38c: the Configuration page has no row for Branding, and the old address opens the page', async ({ page }) => {
   const response = await page.goto(BASE_URL + '/admin/app/configuration', { waitUntil: 'domcontentloaded' });
   expect(response?.status()).toBeLessThan(400);
   const sections = page.getByRole('navigation', { name: 'Configuration sections' });
-  // The row is a link to the page for a caller whose roles open it (#4201): one
-  // editor, in one place, and no second form over the same rows.
-  const row = sections.getByRole('link', { name: /Branding/ });
-  await expect(row).toHaveAttribute('href', '/admin/app/branding', { timeout: 20_000 });
-  await row.click();
+  await expect(sections).toBeVisible({ timeout: 20_000 });
+  // One editor, in one place: Configuration lists no row that leaves it (#4788).
+  await expect(sections.getByRole('link')).toHaveCount(0);
+  await expect(sections.getByRole('button', { name: /Branding/ })).toHaveCount(0);
+  await page.goto(BASE_URL + '/admin/app/configuration?section=branding', { waitUntil: 'domcontentloaded' });
   await page.waitForURL((url) => url.pathname === '/admin/app/branding', { timeout: 20_000 });
   await expect(page.getByRole('heading', { level: 1, name: 'Branding' })).toBeVisible({ timeout: 20_000 });
   await checkA11y(page);
