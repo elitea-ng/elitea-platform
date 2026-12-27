@@ -264,7 +264,7 @@ func (w *world) joinAProject(person objectids.UserID) {
 	w.t.Helper()
 	project := w.newProject()
 	dbtest.On(w.pool).CreateProject(w.t, project, "ordinary "+project.String())
-	w.member(project, person, true)
+	require.NoError(w.t, w.member(project, person, true))
 }
 
 // The hidden project has no member by any path, is opened by nobody (the

@@ -162,7 +162,11 @@ func readList(t *testing.T, path string) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer file.Close()
+	defer func() {
+		if err := file.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 	var out []string
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {

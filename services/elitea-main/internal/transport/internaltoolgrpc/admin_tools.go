@@ -13,6 +13,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/assistantgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/assistantguard"
@@ -112,6 +113,9 @@ func (s *Server) adminTurn(ctx context.Context, tool string) (string, objectids.
 		return "", objectids.UserID{}, err
 	}
 	if bearer == "" {
+		accesssignal.Emit(ctx, accesssignal.Refusal{
+			Kind: accesssignal.KindAuthnFailed, Reason: "authorization_header_malformed", Plane: "bearer_token",
+		})
 		return "", objectids.UserID{}, status.Error(codes.Unauthenticated, "the run's internal token is required")
 	}
 	person, err := s.runActors.ValidateRunActorGRPC(ctx, bearer)
@@ -129,15 +133,26 @@ func (s *Server) adminTurn(ctx context.Context, tool string) (string, objectids.
 	return credential, person, nil
 }
 
+// emitGrantRefusal raises the authentication signal of a call whose grant
+// credential is absent, repeated or not shaped like a grant: the malformed
+// credential the edge's own malformed authorization raises. It names no value.
+func emitGrantRefusal(ctx context.Context) {
+	accesssignal.Emit(ctx, accesssignal.Refusal{
+		Kind: accesssignal.KindAuthnFailed, Reason: "authorization_header_malformed", Plane: "bearer_token",
+	})
+}
+
 // grantFromMetadata reads the one grant credential of the call.
 func grantFromMetadata(ctx context.Context) (string, error) {
 	md, _ := metadata.FromIncomingContext(ctx)
 	values := md.Get(AdminGrantMetadataKey)
 	if len(values) != 1 {
+		emitGrantRefusal(ctx)
 		return "", status.Error(codes.Unauthenticated, "exactly one admin assistant grant is required")
 	}
 	credential := strings.TrimSpace(values[0])
 	if !assistantgrant.HasPrefix(credential) {
+		emitGrantRefusal(ctx)
 		return "", status.Error(codes.Unauthenticated, "the admin assistant grant is not a grant credential")
 	}
 	return credential, nil
