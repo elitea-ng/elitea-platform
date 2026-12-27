@@ -2996,6 +2996,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if err != nil {
 			return fmt.Errorf("compose production runtime HTTP routes: %w", err)
 		}
+		productionRuntime.WithConsoleAssistantEvents(publicRoutes.ConsoleAssistantEvents)
 		// Every route below takes apiGroupAuth — the runtime routes the WEB APP
 		// calls directly (#93 Surface A: the index list, an index run and its
 		// cancel, and the chat stop button), and the index-schedule writes.

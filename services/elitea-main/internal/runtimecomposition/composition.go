@@ -3099,6 +3099,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		int(dependencies.ReplayPool.Config().MaxConns),
 		config.SSEStreamLimits,
 		delegationReviewerFor(dependencies),
+		consoleAssistantEvents(dependencies),
 	)
 	if err != nil {
 		return nil, err

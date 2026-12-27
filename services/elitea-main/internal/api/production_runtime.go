@@ -17,6 +17,27 @@ var ErrInvalidProductionRuntimeRoutes = errors.New("invalid production runtime r
 type ProductionRuntimeRoutes struct {
 	validation      http.Handler
 	executionEvents http.Handler
+	// authenticate is the group's authentication, kept so a route added after
+	// the build (the console assistant's events) is bound to the same one.
+	authenticate func(http.Handler) http.Handler
+	// assistantEvents is the event stream of a turn of the console assistant;
+	// nil mounts none.
+	assistantEvents http.Handler
+}
+
+// ConsoleAssistantEventsPath is where the events of a turn of the console
+// assistant are read. It sits below the console, and the generic execution
+// events route refuses the hidden project it runs in.
+const ConsoleAssistantEventsPath = "/api/v2/console/assistant/turns/{projectID}/{executionID}/events"
+
+// WithConsoleAssistantEvents adds the event stream of the console assistant's
+// turns, behind the group's authentication and the runtime principal check. A
+// nil handler adds nothing.
+func (routes *ProductionRuntimeRoutes) WithConsoleAssistantEvents(events http.Handler) *ProductionRuntimeRoutes {
+	if routes != nil && events != nil {
+		routes.assistantEvents = routes.authenticate(requireRuntimePrincipal(events))
+	}
+	return routes
 }
 
 // group is the /api/v2 group's own apimw.AuthConfig. These two routes read
@@ -97,6 +118,7 @@ func NewProductionRuntimeRoutes(
 	return &ProductionRuntimeRoutes{
 		validation:      authenticate(requireRuntimePrincipal(validation)),
 		executionEvents: authenticate(requireRuntimePrincipal(executionEvents)),
+		authenticate:    authenticate,
 	}, nil
 }
 

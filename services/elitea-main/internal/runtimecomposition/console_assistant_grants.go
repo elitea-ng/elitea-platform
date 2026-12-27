@@ -5,7 +5,10 @@ import (
 	"errors"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/assistantgrant"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminassistant"
+	executionapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/executions"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
@@ -24,4 +27,14 @@ func (g consoleAssistantGrants) IssueConsoleAssistantGrant(
 		return "", hidden, storage.ErrConsoleAssistantNotIssued
 	}
 	return credential, hidden, err
+}
+
+// consoleAssistantEvents is the authorizer of the event stream of a turn of the
+// console assistant, or nil when the deployment has no pool to read the turns
+// from.
+func consoleAssistantEvents(dependencies Dependencies) executionapi.EventAuthorizer {
+	if dependencies.AdmissionPool == nil {
+		return nil
+	}
+	return adminassistant.TurnEvents{Pool: dependencies.AdmissionPool, Settings: agenticadmin.Settings}
 }
