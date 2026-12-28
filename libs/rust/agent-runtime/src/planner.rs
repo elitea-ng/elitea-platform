@@ -754,24 +754,83 @@ impl Tool for PlanTool {
     }
 }
 
+/// The keys in which a model writes the text of a step, in the order of the
+/// tool's own definition (`step`) and then the ones other tools use.
+const STEP_TEXT_KEYS: [&str; 5] = ["step", "description", "title", "text", "content"];
+
+/// An example of a step that is accepted, in every refusal of a step.
+const STEP_EXAMPLE: &str = r#"{"step": "Write the report", "status": "pending"}"#;
+
 /// One `steps` item: the SDK's string (a pending step) or Codex's
-/// `{step, status}`.
-fn step_argument(value: &Value) -> Option<Step> {
+/// `{step, status}`. An object whose text stands in exactly one of
+/// `STEP_TEXT_KEYS` is read too; other keys are ignored, a missing status is
+/// pending (as for a string), and a status that is present must be valid.
+fn step_argument(value: &Value) -> Result<Step, String> {
     match value {
-        Value::String(text) => Some(Step {
+        Value::String(text) => Ok(Step {
             description: text.clone(),
             status: PENDING.to_owned(),
         }),
         Value::Object(fields) => {
-            let description = fields.get("step")?.as_str()?.to_owned();
-            let status = fields.get("status")?.as_str()?;
-            valid_status(status).then(|| Step {
-                description,
+            let present: Vec<&str> = STEP_TEXT_KEYS
+                .iter()
+                .copied()
+                .filter(|key| fields.contains_key(*key))
+                .collect();
+            let [key] = present.as_slice() else {
+                return Err(if present.is_empty() {
+                    "has no text: write it in \"step\"".to_owned()
+                } else {
+                    format!(
+                        "has its text in more than one key ({}): use only \"step\"",
+                        present.join(", ")
+                    )
+                });
+            };
+            let Some(description) = fields.get(*key).and_then(Value::as_str) else {
+                return Err(format!("has \"{key}\" that is not a string"));
+            };
+            let status = match fields.get("status") {
+                None => PENDING,
+                Some(Value::String(status)) if valid_status(status) => status.as_str(),
+                Some(other) => {
+                    return Err(format!(
+                        "has status {other}: use pending, in_progress, completed or cancelled"
+                    ));
+                }
+            };
+            Ok(Step {
+                description: description.to_owned(),
                 status: status.to_owned(),
             })
         }
-        _ => None,
+        other => Err(format!(
+            "is {}, not a string or an object",
+            match other {
+                Value::Null => "null",
+                Value::Bool(_) => "a boolean",
+                Value::Number(_) => "a number",
+                _ => "an array",
+            }
+        )),
     }
+}
+
+/// Every step of `steps`, or the sentence naming the first bad one.
+fn read_steps(steps: &[Value]) -> Result<Vec<Step>, String> {
+    steps
+        .iter()
+        .enumerate()
+        .map(|(index, value)| {
+            step_argument(value).map_err(|reason| {
+                format!(
+                    "Error updating plan: step {} of {} {reason}. A step is a string, or an object like {STEP_EXAMPLE}.",
+                    index + 1,
+                    steps.len()
+                )
+            })
+        })
+        .collect()
 }
 
 /// The sentence refusing an over-long plan, if it is one.
@@ -831,11 +890,9 @@ impl PlanTool {
         let Some(steps) = args.get("steps").and_then(Value::as_array) else {
             return Ok("Error updating plan: steps is required".to_owned());
         };
-        let Some(steps) = steps.iter().map(step_argument).collect::<Option<Vec<_>>>() else {
-            return Ok(
-                "Error updating plan: every step must be a string or {step, status} with status pending, in_progress, completed or cancelled"
-                    .to_owned(),
-            );
+        let steps = match read_steps(steps) {
+            Ok(steps) => steps,
+            Err(refusal) => return Ok(refusal),
         };
         if let Some(refusal) = refuse_bounds(title.as_deref(), explanation.as_deref(), &steps) {
             return Ok(refusal);
