@@ -64,7 +64,7 @@ export default memo(function ProjectAIConfiguration({ userApiUrl, projectId }: P
       </Box>
       <Box sx={styles.fieldsGrid}>
         <FieldWithCopy label={`${t('ai-configuration.projectConfig.serverUrl', 'Server URL:')} `} value={serverUrl} />
-        <FieldWithCopy label={`${t('ai-configuration.projectConfig.projectId', 'Project ID:')} `} value={projectId || notConfigured} />
+        <FieldWithCopy label={`${t('ai-configuration.projectConfig.projectId', 'Project ID:')} `} value={projectId || notConfigured} valueTestId="connection-project-id" />
       </Box>
     </Box>
   );

@@ -33,11 +33,12 @@ test('AIP1: search narrows the list, says when nothing matches, and clears', asy
 test('AIP2: Add asks what to add and goes to the create page for the choice', async ({ page }) => {
   // The dialog offers a model only where a provider exists to hold it, and the stack seeds a model without one:
   // this journey makes its own provider, through the same API the create page writes to, and removes it again.
-  // The project the page shows is the selected one (the stack's Default Project), not the caller's personal one.
-  const listing = await page.request.get(`${BASE_URL}/api/v2/console/projects/console?search=Default Project&limit=20&offset=0`);
-  expect(listing.status(), await listing.text()).toBe(200);
-  const projectId = ((await listing.json()) as { rows: { id: string; name: string }[] }).rows.find((row) => row.name === 'Default Project')?.id ?? '';
-  expect(projectId, 'the stack seeds a Default Project').not.toBe('');
+  // The project the page shows is the selected one (the stack's Default Project), not the caller's personal one:
+  // its id is the one in the page's own read of the configurations.
+  const listed = page.waitForRequest((request) => /\/api\/v2\/configurations\/configurations\/[^/?]+/.test(request.url()), { timeout: 30_000 });
+  await page.goto(BASE_URL + '/app/settings/model-configuration');
+  const projectId = /\/configurations\/configurations\/([^/?]+)/.exec((await listed).url())?.[1] ?? '';
+  expect(projectId, 'the page must read the configurations of a project').not.toBe('');
   const title = `autotest-aip2-${Date.now()}`;
   const created = await page.request.post(`${BASE_URL}/api/v2/configurations/configurations/${projectId}`, {
     data: {

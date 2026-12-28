@@ -55,6 +55,11 @@ export function volatileRegions(page: Page): Locator[] {
     // created at seed time. Only the id text is masked, not its row. `settle`
     // gives the text a fixed width, because the width of a GUID differs too.
     page.locator('[data-testid="project-general-project-id"]'),
+    // The Connection block of General names the project's id and the address of this stack, in a row and in the
+    // code sample; the profile names the person's id. All of them are new on every fresh stack.
+    page.locator('[data-testid="connection-project-id"]'),
+    page.locator('[data-testid="connection-code"]'),
+    page.locator('[data-testid="profile-user-id"]'),
     // The Inventory graph canvas (issue 3972): a force layout places the
     // nodes differently on every run. Its status line carries the walk's time
     // in milliseconds. The Nodes list beside it is the canvas's text and is
@@ -240,7 +245,9 @@ export async function settle(page: Page): Promise<void> {
       transition-delay: 0s !important;
       caret-color: transparent !important;
     }
-    [data-testid="project-general-project-id"] {
+    [data-testid="project-general-project-id"],
+    [data-testid="connection-project-id"],
+    [data-testid="profile-user-id"] {
       flex: none !important;
       width: 282px !important;
       box-sizing: border-box !important;

@@ -72,7 +72,7 @@ function getInitials(name: string): string {
  * (`text.secondary`). The row is a label/value pair; drawing both halves
  * identically removed the only signal that says which is which.
  */
-function IdentityRow({ label, value }: { label: string; value: string }) {
+function IdentityRow({ label, value, testId }: { label: string; value: string; testId?: string }) {
   const handleCopy = useCallback(() => {
     void navigator.clipboard?.writeText(value);
   }, [value]);
@@ -83,7 +83,7 @@ function IdentityRow({ label, value }: { label: string; value: string }) {
         {label}
       </Typography>
       <Tooltip title={t('settings.profile.clickToCopy', 'Click to copy')} placement="top">
-        <Typography variant="bodyMedium" onClick={handleCopy} sx={rowValueSx}>
+        <Typography variant="bodyMedium" onClick={handleCopy} sx={rowValueSx} {...(testId === undefined ? {} : { 'data-testid': testId })}>
           {value}
         </Typography>
       </Tooltip>
@@ -123,7 +123,7 @@ export const ProfileIdentity = memo(function ProfileIdentity({
         <Box sx={fieldsSectionSx}>
           <IdentityRow label={t('settings.profile.fullName', 'Full name:')} value={name} />
           <IdentityRow label={t('settings.profile.email', 'Email:')} value={email} />
-          <IdentityRow label={t('settings.profile.userId', 'User ID:')} value={userId} />
+          <IdentityRow label={t('settings.profile.userId', 'User ID:')} value={userId} testId="profile-user-id" />
           <IdentityRow label={t('settings.profile.lastLogin', 'Last login:')} value={lastLogin} />
           {providerRefs.map((ref) => (
             <IdentityRow

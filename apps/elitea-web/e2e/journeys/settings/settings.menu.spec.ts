@@ -63,15 +63,18 @@ for (const [old, path, tab] of [
   });
 }
 
-test('old addresses of Profile, Personalization and Usage land on their new page', async ({ page }) => {
-  await page.goto(`${SETTINGS}/profile`, { waitUntil: 'commit' });
-  await expect(page).toHaveURL(/\/app\/settings\/preferences#account/, { timeout: 30_000 });
-  await page.goto(`${SETTINGS}/personalization`, { waitUntil: 'commit' });
-  await expect(page).toHaveURL(/\/app\/settings\/preferences/, { timeout: 30_000 });
-  await page.goto(`${SETTINGS}/usage?scope=user`, { waitUntil: 'commit' });
-  await expect(page).toHaveURL(/\/app\/settings\/analytics\?.*tab=spend/, { timeout: 30_000 });
-  await expect(page).toHaveURL(/scope=user/);
-});
+for (const [old, target, scope] of [
+  ['profile', /\/app\/settings\/preferences#account/, undefined],
+  ['personalization', /\/app\/settings\/preferences/, undefined],
+  ['usage?scope=user', /\/app\/settings\/analytics\?.*tab=spend/, /scope=user/],
+] as const) {
+  // One page each: WebKit stops a second redirecting navigation that follows the first in the same page.
+  test(`the old address /settings/${old} lands on its new page`, async ({ page }) => {
+    await page.goto(`${SETTINGS}/${old}`, { waitUntil: 'commit' });
+    await expect(page).toHaveURL(target, { timeout: 30_000 });
+    if (scope !== undefined) await expect(page).toHaveURL(scope);
+  });
+}
 
 test('General holds the connection block, and #connection scrolls to it', async ({ page }) => {
   await page.goto(`${SETTINGS}/project-general#connection`);
