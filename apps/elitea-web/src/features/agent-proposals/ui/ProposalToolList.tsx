@@ -39,7 +39,7 @@ export function ProposalToolList({ tools }: ProposalToolListProps): ReactNode {
     <Box sx={listSx} data-testid="agent-proposal-tools">
       <Typography variant="labelMedium">{t('features.agentProposals.review.tools', 'Proposed tools')}</Typography>
       {tools.length === 0 ? (
-        <Typography variant="bodySmall" color="text.secondary">
+        <Typography variant="bodySmall">
           {t('features.agentProposals.review.noTools', 'No tools were proposed.')}
         </Typography>
       ) : (
@@ -52,7 +52,7 @@ export function ProposalToolList({ tools }: ProposalToolListProps): ReactNode {
               <Chip size="small" label={categoryLabel(tool.category)} data-category={tool.category} />
             </Box>
           ))}
-          <Typography variant="bodySmall" color="text.secondary">
+          <Typography variant="bodySmall">
             {t('features.agentProposals.review.toolsNote', 'Tools are not added by Create. Add them in the agent editor, where their gates apply.')}
           </Typography>
         </>
@@ -61,5 +61,5 @@ export function ProposalToolList({ tools }: ProposalToolListProps): ReactNode {
   );
 }
 
-const listSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.25rem' };
-const rowSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.5rem' };
+const listSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 0.5 };
+const rowSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1 };

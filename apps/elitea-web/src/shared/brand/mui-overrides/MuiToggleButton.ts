@@ -1,3 +1,4 @@
+import { sizeRem } from '../sizes';
 import type { EliteaComponents } from '../theme-types';
 import { typeScale } from '../typeScale';
 
@@ -52,8 +53,8 @@ export const MuiToggleButton: EliteaComponents['MuiToggleButton'] = {
         backgroundColor: theme.vars.palette.background.tabButton.disabled,
       },
       '& svg': {
-        width: '1rem',
-        height: '1rem',
+        width: sizeRem(16),
+        height: sizeRem(16),
       },
     }),
   },

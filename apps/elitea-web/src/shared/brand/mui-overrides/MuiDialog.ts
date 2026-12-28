@@ -1,3 +1,4 @@
+import { BORDER_WIDTH } from '../sizes';
 import type { EliteaComponents } from '../theme-types';
 
 /**
@@ -11,7 +12,7 @@ export const MuiDialog: EliteaComponents['MuiDialog'] = {
     paper: ({ theme }) => ({
       background: theme.vars.palette.background.secondary,
       borderRadius: theme.vars.shape.radiusLg,
-      border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+      border: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.border.lines}`,
       boxShadow: theme.vars.palette.boxShadow.default,
       minWidth: 400,
     }),

@@ -1,3 +1,4 @@
+import { BORDER_WIDTH } from '../sizes';
 import type { EliteaComponents } from '../theme-types';
 import { typeScale } from '../typeScale';
 
@@ -19,16 +20,16 @@ export const MuiSelect: EliteaComponents['MuiSelect'] = {
       props: { variant: 'standard' },
       style: ({ theme }) => ({
         '&.MuiInput-underline:before': {
-          borderBottom: `0.0625rem solid ${theme.vars.palette.border.hover}`,
+          borderBottom: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.border.hover}`,
         },
         '&:not(.Mui-error).MuiInput-underline.Mui-focused:after': {
-          borderBottom: `0.0625rem solid ${theme.vars.palette.focus.ring}`,
+          borderBottom: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.focus.ring}`,
         },
         '&:not(.Mui-error).MuiInput-underline.Mui-disabled:before': {
-          borderBottom: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+          borderBottom: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.border.lines}`,
         },
         '&.Mui-error.MuiInput-underline:before, &.Mui-error.MuiInput-underline:after': {
-          borderBottom: `0.0625rem solid ${theme.vars.palette.icon.fill.error}`,
+          borderBottom: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.icon.fill.error}`,
         },
         '& .MuiSelect-select': {
           color: theme.vars.palette.text.select.selected.primary,

@@ -74,8 +74,8 @@ function RenameField({ conversation, indent, onDone }: { readonly conversation: 
           flex: 1,
           paddingX: 0.5,
           borderRadius: theme.vars.shape.radiusSm,
-          border: `1px solid ${theme.vars.palette.primary.main}`,
-          background: theme.vars.palette.background.default,
+          border: `1px solid ${theme.vars.palette.role.primary}`,
+          background: theme.vars.palette.role.bg,
           typography: 'labelSmall',
         })}
       />

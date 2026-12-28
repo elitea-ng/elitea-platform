@@ -5,6 +5,7 @@
 // imports it).
 import type {} from '@mui/x-data-grid/themeAugmentation';
 
+import { BORDER_WIDTH, sizeRem } from '../sizes';
 import type { EliteaComponents } from '../theme-types';
 import { typeScale } from '../typeScale';
 
@@ -63,7 +64,7 @@ export const MuiDataGrid: EliteaComponents['MuiDataGrid'] = {
         // port rather than decoration.
         '& .MuiDataGrid-columnHeaders': {
           backgroundColor: theme.vars.palette.background.userInputBackground,
-          border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+          border: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.border.lines}`,
           borderRadius: theme.vars.shape.radiusMd,
           overflow: 'hidden',
         },
@@ -88,8 +89,8 @@ export const MuiDataGrid: EliteaComponents['MuiDataGrid'] = {
           right: 0,
           top: '50%',
           transform: 'translateY(-50%)',
-          width: '0.0625rem',
-          height: '1.25rem',
+          width: BORDER_WIDTH.thin,
+          height: sizeRem(20),
           backgroundColor: theme.vars.palette.divider,
         },
         '& .MuiDataGrid-columnHeader--sortable': {
@@ -103,7 +104,7 @@ export const MuiDataGrid: EliteaComponents['MuiDataGrid'] = {
           display: 'flex',
           alignItems: 'center',
           borderTop: '0',
-          borderBottom: `0.0625rem solid ${theme.vars.palette.background.dataGrid.main}`,
+          borderBottom: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.background.dataGrid.main}`,
         },
         '& .MuiDataGrid-row': {
           // The grid's own cell border reads this custom property

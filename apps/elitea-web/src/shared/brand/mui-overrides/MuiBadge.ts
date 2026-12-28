@@ -1,3 +1,4 @@
+import { sizeRem } from '../sizes';
 import type { EliteaComponents } from '../theme-types';
 import { typeScale } from '../typeScale';
 
@@ -8,8 +9,8 @@ export const MuiBadge: EliteaComponents['MuiBadge'] = {
     badge: ({ theme }) => ({
       ...typeScale(theme.typography.labelSmall),
       color: theme.vars.palette.text.secondary,
-      height: '1rem',
-      minWidth: '1rem',
+      height: sizeRem(16),
+      minWidth: sizeRem(16),
       borderRadius: theme.vars.shape.radiusMd,
       padding: `0 ${theme.spacing(0.5625)}`,
       background: theme.vars.palette.background.tabButton.active,

@@ -1,3 +1,4 @@
+import { BORDER_WIDTH } from '../sizes';
 import type { EliteaComponents } from '../theme-types';
 import { typeScale } from '../typeScale';
 
@@ -7,7 +8,7 @@ export const MuiAutocomplete: EliteaComponents['MuiAutocomplete'] = {
   styleOverrides: {
     paper: ({ theme }) => ({
       backgroundColor: theme.vars.palette.background.secondary,
-      border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+      border: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.border.lines}`,
       borderRadius: theme.vars.shape.radiusMd,
       boxShadow: theme.vars.palette.boxShadow.tagEditorPaper,
     }),

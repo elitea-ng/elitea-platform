@@ -159,7 +159,7 @@ function CopyToProjectDialog({
       actions={{ confirmText: t('features.agentProposals.copy.confirm', 'Copy'), confirming: copy.isPending || target === '' }}
       content={
         <Box sx={formSx}>
-          <Typography variant="bodySmall" color="text.secondary">
+          <Typography variant="bodySmall">
             {t('features.agentProposals.copy.independent', 'The copy is an agent of its own. Changing one never changes the other.')}
           </Typography>
           <TextField
@@ -177,7 +177,7 @@ function CopyToProjectDialog({
           </TextField>
           <Typography variant="labelMedium">{t('features.agentProposals.copy.memory', 'Memory to copy')}</Typography>
           {entries.length === 0 ? (
-            <Typography variant="bodySmall" color="text.secondary" data-testid="agent-copy-no-memory">
+            <Typography variant="bodySmall" data-testid="agent-copy-no-memory">
               {t('features.agentProposals.copy.noMemory', 'Nothing in this agent’s memory can be copied.')}
             </Typography>
           ) : (
@@ -191,7 +191,7 @@ function CopyToProjectDialog({
               />
             ))
           )}
-          <Typography variant="bodySmall" color="text.secondary">
+          <Typography variant="bodySmall">
             {t('features.agentProposals.copy.private', 'Memory about a person stays in your personal project.')}
           </Typography>
           {error !== undefined && (
@@ -205,4 +205,4 @@ function CopyToProjectDialog({
   );
 }
 
-const formSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.75rem', minWidth: '28rem' };
+const formSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: '28rem' };
