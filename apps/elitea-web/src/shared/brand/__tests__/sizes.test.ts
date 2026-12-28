@@ -29,7 +29,7 @@ describe('the set of sizes (R-T19)', () => {
     expect(Object.fromEntries(SIZE_STEPS.map((step) => [step, sizeRem(step)]))).toEqual(REM);
   });
 
-  it('takes a step only', () => {
+  it('takes only a step by its type', () => {
     // @ts-expect-error 56 is not a step: a size outside the set is a type error.
     expect(sizeRem(56)).toBe('3.5rem');
   });
