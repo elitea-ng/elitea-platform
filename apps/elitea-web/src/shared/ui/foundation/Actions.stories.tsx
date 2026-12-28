@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react';
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, waitFor } from 'storybook/test';
+import { expect, waitFor, within } from 'storybook/test';
 
 import AddIcon from '@mui/icons-material/Add';
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
@@ -18,7 +18,7 @@ import {
   StateGrid,
   type StateGridRow,
 } from '@/test/foundation/Page';
-import { expectDrawn, lookOf } from '@/test/foundation/look';
+import { cellOf, expectDrawn, lookOf } from '@/test/foundation/look';
 
 /** The controls that start an action, in each variant and state of the theme. */
 const meta = {
@@ -118,8 +118,13 @@ export const ButtonPage: Story = {
     </ElementPage>
   ),
   // Hover, keyboard focus, press and disabled of the primary button are drawn: each has a look of its own.
+  // The theme gives keyboard focus the fill of hover, not only the shadow that MUI adds.
   play: async ({ canvasElement }) => {
     await expectDrawn(canvasElement, 'contained', ['hover', 'keyboard focus', 'pressed', 'disabled']);
+    const fillOf = (state: string) =>
+      getComputedStyle(within(cellOf(canvasElement, 'contained', state)).getByRole('button')).backgroundColor;
+    await expect(fillOf('keyboard focus')).toBe(fillOf('hover'));
+    await expect(fillOf('keyboard focus')).not.toBe(fillOf('default'));
   },
 };
 

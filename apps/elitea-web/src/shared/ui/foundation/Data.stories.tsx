@@ -1,10 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ReactElement, type ReactNode } from 'react';
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { marked, type MarkedToken } from 'marked';
 import { expect, waitFor, within } from 'storybook/test';
 
-import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
 import NotificationsOutlinedIcon from '@mui/icons-material/NotificationsOutlined';
 import SmartToyOutlinedIcon from '@mui/icons-material/SmartToyOutlined';
 import Badge, { badgeClasses } from '@mui/material/Badge';
@@ -27,8 +26,11 @@ import {
   type GridTableSort,
 } from '@/shared/ui/grid-table';
 import { HeadingChip } from '@/shared/ui/HeadingChip';
+import { AttentionIcon } from '@/shared/ui/icons/attention-icon';
+import { RemoveIcon } from '@/shared/ui/icons/remove-icon';
+import { SuccessIcon } from '@/shared/ui/icons/success-icon';
 import { ListRow, ListRows } from '@/shared/ui/list-row';
-import { StatusChip, StatusDot } from '@/shared/ui/status-chip';
+import { StatusChip, StatusDot, type StatusTone } from '@/shared/ui/status-chip';
 import { Token } from '@/shared/ui/Token';
 import { cellOf, expectDrawn, lookOf } from '@/test/foundation/look';
 import {
@@ -338,13 +340,19 @@ export const CardPage: Story = {
   },
 };
 
-const TONES = [
-  { tone: 'success', label: 'Published' },
-  { tone: 'warning', label: 'Needs review' },
-  { tone: 'danger', label: 'Error' },
+interface ToneSample {
+  readonly tone: StatusTone;
+  readonly label: string;
+  /** The icon that `StatusChip.stories.tsx` gives the tone; info has none there. */
+  readonly icon?: ReactElement;
+}
+const TONES: readonly ToneSample[] = [
+  { tone: 'success', label: 'Published', icon: <SuccessIcon /> },
+  { tone: 'warning', label: 'Needs review', icon: <AttentionIcon /> },
+  { tone: 'danger', label: 'Error', icon: <RemoveIcon /> },
   { tone: 'info', label: 'Queued' },
-  { tone: 'neutral', label: 'Stopped' },
-] as const;
+  { tone: 'neutral', label: 'Stopped', icon: <RemoveIcon /> },
+];
 const STATUS_FORMS = {
   label: { variant: 'label' },
   'label · muted': { variant: 'label', muted: true },
@@ -352,20 +360,23 @@ const STATUS_FORMS = {
   text: { variant: 'text' },
   icon: { variant: 'icon' },
 } as const;
-const statusRows = (withIcon: boolean): readonly StateGridRow[] =>
-  TONES.map(({ tone, label }) => ({
-    label: `${tone} · ${withIcon ? 'icon' : 'dot'}`,
+const statusRows = (samples: readonly ToneSample[], mark: 'dot' | 'icon'): readonly StateGridRow[] =>
+  samples.map(({ tone, label, icon }) => ({
+    label: `${tone} · ${mark}`,
     cell: (state) => (
       <StatusChip
         tone={tone}
         label={label}
-        {...(withIcon ? { icon: <CheckCircleOutlinedIcon /> } : {})}
+        {...(mark === 'icon' ? { icon } : {})}
         {...STATUS_FORMS[state as keyof typeof STATUS_FORMS]}
       />
     ),
   }));
-const DOT_STATUSES = statusRows(false);
-const ICON_STATUSES = statusRows(true);
+const DOT_STATUSES = statusRows(TONES, 'dot');
+const ICON_STATUSES = statusRows(
+  TONES.filter(({ icon }) => icon),
+  'icon',
+);
 const DOTS: readonly StateGridRow[] = TONES.map(({ tone }) => ({ label: tone, cell: () => <StatusDot tone={tone} /> }));
 
 export const StatusPage: Story = {
@@ -389,10 +400,15 @@ export const StatusPage: Story = {
       </Schemes>
     </ElementPage>
   ),
-  // The five tones are five colours.
+  // The five tones are five colours, and a problem does not get the icon of a success.
   play: async ({ canvasElement }) => {
     const looks = TONES.map(({ tone }) => lookOf(canvasElement, tone, 'dot'));
     await expect(new Set(looks).size).toBe(TONES.length);
+    const icons = ['success', 'warning', 'danger'].map(
+      (tone) => cellOf(canvasElement, `${tone} · icon`, 'icon').querySelector('svg')?.innerHTML,
+    );
+    await expect(icons).not.toContain(undefined);
+    await expect(new Set(icons).size).toBe(icons.length);
   },
 };
 

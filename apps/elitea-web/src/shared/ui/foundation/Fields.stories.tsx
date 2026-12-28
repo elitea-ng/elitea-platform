@@ -194,6 +194,7 @@ const AGENTS: SingleSelectOption[] = [
   { value: 'editor', label: 'Editor', icon: <SmartToyOutlinedIcon />, description: 'Reviews texts' },
   { value: 'researcher', label: 'Researcher', disabled: true },
 ];
+const NO_AGENTS: SingleSelectOption[] = [];
 const SELECT_PROPS = { label: 'Agent', placeholder: 'Select an agent', options: AGENTS, onChange: noop };
 const SELECT_ROWS: readonly StateGridRow[] = [
   {
@@ -231,7 +232,7 @@ export const SelectPage: Story = {
         </Example>
         <Example label="SingleSelect · open, no options">
           <OverlayFrame open="select" sx={LIST_ROOM}>
-            <SingleSelect {...SELECT_PROPS} options={[]} value="" />
+            <SingleSelect {...SELECT_PROPS} options={NO_AGENTS} value="" />
           </OverlayFrame>
         </Example>
       </Schemes>
