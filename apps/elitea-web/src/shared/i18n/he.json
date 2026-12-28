@@ -11545,5 +11545,8 @@
   "pages.admin.platformModels.field.toolsInRequestsHelp": "״אוטומטי״ שולח רשימה קצרה של הכלים, ואת התיאור המלא רק כשהסוכן צריך אותו, כך שהבקשות נשארות קטנות. ״שליחת הכול״ שולחת כל תיאור עם כל בקשה למודל הזה, לכל סוכן שמשתמש בו. בחרו בזה למודל שלא מתמודד היטב עם הרשימה הקצרה. התוקף מהריצה הבאה.",
   "pages.admin.platformModels.field.toolsInRequestsSendAll": "שליחת הכול",
   "features.agents.compareVersions.keptReady": "מוחזק מוכן",
-  "features.agents.compareVersions.keptReadyModules": "מודולים שמוחזקים מוכנים"
+  "features.agents.compareVersions.keptReadyModules": "מודולים שמוחזקים מוכנים",
+  "features.agents.keepReady.fitUnknown": "לא ידוע אם זה נכנס במודל, כי לכלי שלפניו אין גודל.",
+  "features.agents.keepReady.sizeUnknown": "הגודל לא ידוע. השרת לא יכול לומר כמה אסימונים זה מוסיף.",
+  "features.agents.keepReady.switchLabel": "להחזיק את {{name}} מוכן"
 }

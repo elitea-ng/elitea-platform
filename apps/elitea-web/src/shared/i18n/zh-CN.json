@@ -11545,5 +11545,8 @@
   "pages.admin.platformModels.field.toolsInRequestsHelp": "“自动”会发送工具的简短列表，只在智能体需要时才发送完整说明，让请求保持较小。“全部发送”会随每个请求向该模型发送全部说明，对使用该模型的每个智能体都生效。适合处理不好简短列表的模型。从下一次运行起生效。",
   "pages.admin.platformModels.field.toolsInRequestsSendAll": "全部发送",
   "features.agents.compareVersions.keptReady": "已常备",
-  "features.agents.compareVersions.keptReadyModules": "已常备的模块"
+  "features.agents.compareVersions.keptReadyModules": "已常备的模块",
+  "features.agents.keepReady.fitUnknown": "由于前面有工具没有大小，无法确定这一项是否能放进模型。",
+  "features.agents.keepReady.sizeUnknown": "大小未知。服务器无法说明它会增加多少词元。",
+  "features.agents.keepReady.switchLabel": "常备 {{name}}"
 }

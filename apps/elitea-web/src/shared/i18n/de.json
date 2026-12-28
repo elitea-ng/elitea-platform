@@ -11545,5 +11545,8 @@
   "pages.admin.platformModels.field.toolsInRequestsHelp": "„Automatisch“ sendet eine kurze Liste der Tools und die vollständige Beschreibung nur, wenn der Agent sie braucht. So bleiben Anfragen klein. „Alle senden“ schickt jede Beschreibung mit jeder Anfrage an dieses Modell, für jeden Agent, der es nutzt. Wählen Sie das für ein Modell, das mit der kurzen Liste nicht gut zurechtkommt. Es gilt ab dem nächsten Lauf.",
   "pages.admin.platformModels.field.toolsInRequestsSendAll": "Alle senden",
   "features.agents.compareVersions.keptReady": "Bereitgehalten",
-  "features.agents.compareVersions.keptReadyModules": "Bereitgehaltene Module"
+  "features.agents.compareVersions.keptReadyModules": "Bereitgehaltene Module",
+  "features.agents.keepReady.fitUnknown": "Es ist nicht bekannt, ob das in das Modell passt, weil ein Werkzeug davor keine Größe hat.",
+  "features.agents.keepReady.sizeUnknown": "Größe unbekannt. Der Server kann nicht sagen, wie viele Token es hinzufügt.",
+  "features.agents.keepReady.switchLabel": "{{name}} bereithalten"
 }

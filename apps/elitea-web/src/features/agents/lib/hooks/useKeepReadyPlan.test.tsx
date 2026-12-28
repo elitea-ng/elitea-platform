@@ -47,8 +47,8 @@ describe('useKeepReadyPlan', () => {
     await waitFor(() => expect(result.current.modules?.tokens).toEqual({ planner: 400 }));
     await waitFor(() => expect(result.current.toolkit(0)?.tokens).toBe(1_500));
     // A fifth of 10,000 is 2,000: the first toolkit (1,500) fits, the second (1,000) does not, and neither does the module after it.
-    expect(result.current.toolkit(0)).toEqual({ tokens: 1_500, doesNotFit: false });
-    expect(result.current.toolkit(1)).toEqual({ tokens: 1_000, doesNotFit: true });
+    expect(result.current.toolkit(0)).toEqual({ tokens: 1_500, doesNotFit: false, fitUnknown: false });
+    expect(result.current.toolkit(1)).toEqual({ tokens: 1_000, doesNotFit: true, fitUnknown: false });
     expect(result.current.toolkit(2)?.doesNotFit).toBe(false);
     expect(result.current.modules?.tokens).toEqual({ planner: 400 });
     expect([...(result.current.modules?.doNotFit ?? [])]).toEqual(['planner']);

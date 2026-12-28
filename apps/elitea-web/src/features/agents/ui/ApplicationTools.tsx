@@ -242,6 +242,7 @@ export function ApplicationTools({
                       />
                       <ModuleKeepReady
                         name={tool.name}
+                        title={tool.title}
                         state={keepReady}
                         moduleOn={internalTools.includes(tool.name)}
                         disabled={disabled}

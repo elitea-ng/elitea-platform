@@ -11545,5 +11545,8 @@
   "pages.admin.platformModels.field.toolsInRequestsHelp": "Automatisch stuurt een korte lijst van de tools en de volledige beschrijving alleen wanneer de agent die nodig heeft, zodat verzoeken klein blijven. Alles sturen verstuurt elke beschrijving bij elk verzoek naar dit model, voor elke agent die het gebruikt. Kies dit voor een model dat de korte lijst niet goed aankan. Het geldt vanaf de volgende run.",
   "pages.admin.platformModels.field.toolsInRequestsSendAll": "Alles sturen",
   "features.agents.compareVersions.keptReady": "Klaargehouden",
-  "features.agents.compareVersions.keptReadyModules": "Klaargehouden modules"
+  "features.agents.compareVersions.keptReadyModules": "Klaargehouden modules",
+  "features.agents.keepReady.fitUnknown": "Het is niet bekend of dit in het model past, omdat een eerder hulpmiddel geen grootte heeft.",
+  "features.agents.keepReady.sizeUnknown": "Grootte onbekend. De server kan niet zeggen hoeveel tokens dit toevoegt.",
+  "features.agents.keepReady.switchLabel": "{{name}} klaarhouden"
 }

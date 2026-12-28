@@ -11545,5 +11545,8 @@
   "pages.admin.platformModels.field.toolsInRequestsHelp": "Automatique envoie une courte liste des outils et la description complète seulement quand l’agent en a besoin, ce qui garde les requêtes petites. Tout envoyer envoie chaque description avec chaque requête à ce modèle, pour tous les agents qui l’utilisent. Choisissez-le pour un modèle qui gère mal la courte liste. Le réglage s’applique dès la prochaine exécution.",
   "pages.admin.platformModels.field.toolsInRequestsSendAll": "Tout envoyer",
   "features.agents.compareVersions.keptReady": "Gardé prêt",
-  "features.agents.compareVersions.keptReadyModules": "Modules gardés prêts"
+  "features.agents.compareVersions.keptReadyModules": "Modules gardés prêts",
+  "features.agents.keepReady.fitUnknown": "On ne sait pas si cela tient dans le modèle, car un outil placé avant n'a pas de taille.",
+  "features.agents.keepReady.sizeUnknown": "Taille inconnue. Le serveur ne peut pas dire combien de jetons cela ajoute.",
+  "features.agents.keepReady.switchLabel": "Garder {{name}} prêt"
 }

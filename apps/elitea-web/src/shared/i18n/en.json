@@ -11545,5 +11545,8 @@
   "pages.admin.platformModels.field.toolsInRequestsHelp": "Automatic sends a short list of the tools and the full description only when the agent needs it, which keeps requests small. Send all sends every description with every request to this model, for every agent that uses it. Choose it for a model that does not handle the short list well. It holds from the next run.",
   "pages.admin.platformModels.field.toolsInRequestsSendAll": "Send all",
   "features.agents.compareVersions.keptReady": "Kept ready",
-  "features.agents.compareVersions.keptReadyModules": "Modules kept ready"
+  "features.agents.compareVersions.keptReadyModules": "Modules kept ready",
+  "features.agents.keepReady.fitUnknown": "Whether this fits the model is not known, because a tool before it has no size.",
+  "features.agents.keepReady.sizeUnknown": "Size unknown. The server cannot say how many tokens it adds.",
+  "features.agents.keepReady.switchLabel": "Keep {{name}} ready"
 }

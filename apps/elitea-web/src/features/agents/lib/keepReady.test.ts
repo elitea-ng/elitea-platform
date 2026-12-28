@@ -1,26 +1,27 @@
 import { describe, expect, it } from 'vitest';
 
-import { keepReadyBudget, keepReadyOverflow, toolkitKeepReadyTokens } from './keepReady';
+import { keepReadyBudget, keepReadyOverflow, toolkitKeepReadySize } from './keepReady';
 
 const schemas = {
   github: { properties: { selected_tools: { definition_tokens: { a: 100, b: 250, c: 50 } } } },
   plain: { properties: { selected_tools: {} } },
 } as never;
 
-describe('toolkitKeepReadyTokens', () => {
+describe('toolkitKeepReadySize', () => {
   it('adds up the server numbers of the tools the agent uses', () => {
-    expect(toolkitKeepReadyTokens(schemas, 'github', ['a', 'c'])).toBe(150);
+    expect(toolkitKeepReadySize(schemas, 'github', ['a', 'c'])).toEqual({ tokens: 150, unknown: false });
   });
 
   it('counts every tool of the type when none is chosen', () => {
-    expect(toolkitKeepReadyTokens(schemas, 'github', [])).toBe(400);
-    expect(toolkitKeepReadyTokens(schemas, 'github', undefined)).toBe(400);
+    expect(toolkitKeepReadySize(schemas, 'github', [])).toEqual({ tokens: 400, unknown: false });
+    expect(toolkitKeepReadySize(schemas, 'github', undefined)).toEqual({ tokens: 400, unknown: false });
   });
 
-  it('gives no number when the catalogue has none for the type', () => {
-    expect(toolkitKeepReadyTokens(schemas, 'plain', ['a'])).toBeUndefined();
-    expect(toolkitKeepReadyTokens(schemas, 'unknown', ['a'])).toBeUndefined();
-    expect(toolkitKeepReadyTokens(undefined, 'github', ['a'])).toBeUndefined();
+  it('is unknown, not zero, when the catalogue has no numbers for the type or for a tool', () => {
+    expect(toolkitKeepReadySize(schemas, 'plain', ['a']).unknown).toBe(true);
+    expect(toolkitKeepReadySize(schemas, 'unknown', ['a']).unknown).toBe(true);
+    expect(toolkitKeepReadySize(undefined, 'github', ['a']).unknown).toBe(true);
+    expect(toolkitKeepReadySize(schemas, 'github', ['a', 'found-late'])).toEqual({ tokens: 100, unknown: true });
   });
 });
 
@@ -40,11 +41,17 @@ describe('keepReadyOverflow', () => {
   ];
 
   it('leaves out the first that does not fit and everything after it, as the worker does', () => {
-    expect([...keepReadyOverflow(items, 2_000)]).toEqual(['second', 'third']);
+    expect([...keepReadyOverflow(items, 2_000).overflow]).toEqual(['second', 'third']);
   });
 
   it('leaves nothing out when all fit or the model is unknown', () => {
-    expect(keepReadyOverflow(items, 5_000).size).toBe(0);
-    expect(keepReadyOverflow(items, undefined).size).toBe(0);
+    expect(keepReadyOverflow(items, 5_000).overflow.size).toBe(0);
+    expect(keepReadyOverflow(items, undefined).overflow.size).toBe(0);
+  });
+
+  it('does not claim that entries after one of unknown size fit', () => {
+    const result = keepReadyOverflow([{ key: 'a', tokens: 100 }, { key: 'remote', tokens: undefined }, { key: 'b', tokens: 100 }], 5_000);
+    expect(result.overflow.size).toBe(0);
+    expect([...result.uncertain]).toEqual(['b']);
   });
 });

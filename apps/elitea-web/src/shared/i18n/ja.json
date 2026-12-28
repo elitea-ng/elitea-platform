@@ -11545,5 +11545,8 @@
   "pages.admin.platformModels.field.toolsInRequestsHelp": "「自動」では、ツールの短い一覧を送り、詳しい説明はエージェントが必要としたときだけ送るため、リクエストが小さく保たれます。「すべて送る」では、このモデルを使うすべてのエージェントについて、すべての説明を毎回のリクエストと一緒に送ります。短い一覧をうまく扱えないモデルに選んでください。次の実行から反映されます。",
   "pages.admin.platformModels.field.toolsInRequestsSendAll": "すべて送る",
   "features.agents.compareVersions.keptReady": "常備",
-  "features.agents.compareVersions.keptReadyModules": "常備するモジュール"
+  "features.agents.compareVersions.keptReadyModules": "常備するモジュール",
+  "features.agents.keepReady.fitUnknown": "手前のツールにサイズがないため、これがモデルに収まるかどうかは分かりません。",
+  "features.agents.keepReady.sizeUnknown": "サイズ不明。サーバーは追加されるトークン数を示せません。",
+  "features.agents.keepReady.switchLabel": "{{name}}を常備する"
 }

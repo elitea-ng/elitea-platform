@@ -3,14 +3,17 @@ import { useMemo } from 'react';
 import { useRuntimeCapabilities } from '@/shared/api/runtimeCapabilities';
 
 import { useToolkitTypeSchemas } from '../../api/useToolkitTypeSchemas';
-import { keepReadyBudget, keepReadyOverflow, toolkitKeepReadyTokens } from '../keepReady';
+import { keepReadyBudget, keepReadyOverflow, toolkitKeepReadySize } from '../keepReady';
 import type { AgentToolAssociation } from '../types';
 import type { ModuleKeepReadyState } from '../../ui/ModuleKeepReady';
 
 /** What the page knows about one toolkit's Keep ready: its estimate and whether it does not fit the model. */
 export interface ToolkitKeepReadyView {
+  /** The server's size; `undefined` when it has none for the toolkit or for a tool the agent uses. */
   readonly tokens: number | undefined;
   readonly doesNotFit: boolean;
+  /** An entry before this one has no size, so the page cannot say that this one fits. */
+  readonly fitUnknown: boolean;
 }
 
 interface KeepReadyInput {
@@ -54,16 +57,24 @@ export function useKeepReadyPlan({ projectId, tools, keepReady }: KeepReadyPlanI
 
   return useMemo(() => {
     if (onModulesChange === undefined) return NOT_OFFERED;
-    const toolkitTokens = tools.map((tool) => toolkitKeepReadyTokens(toolkitTypeSchemas, tool.type, tool.settings?.selected_tools));
+    const toolkitTokens = tools.map((tool) => {
+      const size = toolkitKeepReadySize(toolkitTypeSchemas, tool.type, tool.settings?.selected_tools);
+      return size.unknown ? undefined : size.tokens;
+    });
     const kept = [
       ...tools.flatMap((tool, index) => (tool.keep_ready === true ? [{ key: `tool:${index}`, tokens: toolkitTokens[index] }] : [])),
       ...modules.map((name) => ({ key: `module:${name}`, tokens: moduleTokens[name] })),
     ];
-    const overflow = keepReadyOverflow(kept, keepReadyBudget(windowTokens));
+    const { overflow, uncertain } = keepReadyOverflow(kept, keepReadyBudget(windowTokens));
     const doNotFit = new Set(modules.filter((name) => overflow.has(`module:${name}`)));
+    const fitUnknown = new Set(modules.filter((name) => uncertain.has(`module:${name}`)));
     return {
-      modules: { modules, onChange: onModulesChange, tokens: moduleTokens, doNotFit },
-      toolkit: (index: number) => ({ tokens: toolkitTokens[index], doesNotFit: overflow.has(`tool:${index}`) }),
+      modules: { modules, onChange: onModulesChange, tokens: moduleTokens, doNotFit, fitUnknown },
+      toolkit: (index: number) => ({
+        tokens: toolkitTokens[index],
+        doesNotFit: overflow.has(`tool:${index}`),
+        fitUnknown: uncertain.has(`tool:${index}`),
+      }),
     };
   }, [tools, modules, onModulesChange, toolkitTypeSchemas, moduleTokens, windowTokens]);
 }

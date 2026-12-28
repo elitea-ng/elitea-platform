@@ -11545,5 +11545,8 @@
   "pages.admin.platformModels.field.toolsInRequestsHelp": "Automático envía una lista corta de las herramientas y la descripción completa solo cuando el agente la necesita, lo que mantiene las solicitudes pequeñas. Enviar todo envía cada descripción con cada solicitud a este modelo, para todos los agentes que lo usan. Elígelo para un modelo que no maneja bien la lista corta. Se aplica desde la siguiente ejecución.",
   "pages.admin.platformModels.field.toolsInRequestsSendAll": "Enviar todo",
   "features.agents.compareVersions.keptReady": "Preparado",
-  "features.agents.compareVersions.keptReadyModules": "Módulos preparados"
+  "features.agents.compareVersions.keptReadyModules": "Módulos preparados",
+  "features.agents.keepReady.fitUnknown": "No se sabe si esto cabe en el modelo, porque una herramienta anterior no tiene tamaño.",
+  "features.agents.keepReady.sizeUnknown": "Tamaño desconocido. El servidor no puede decir cuántos tokens añade.",
+  "features.agents.keepReady.switchLabel": "Mantener {{name}} preparado"
 }

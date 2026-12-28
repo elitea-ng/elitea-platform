@@ -196,8 +196,11 @@ function keepReadySwitch(
       name={`toolkit-${tool.tool_id ?? tool.name ?? ''}`}
       checked={tool.keep_ready === true}
       onCheckedChange={onChange}
+      displayName={tool.name ?? tool.type ?? ''}
       tokens={keepReady.tokens}
+      sizeUnknown={keepReady.tokens === undefined}
       doesNotFit={keepReady.doesNotFit}
+      fitUnknown={keepReady.fitUnknown}
       disabled={disabled}
     />
   );
