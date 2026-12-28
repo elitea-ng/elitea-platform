@@ -27,7 +27,7 @@ use std::sync::Arc;
 
 use adk_rust::LlmRequest;
 use elitea_agent_runtime::tool_deferral::{self, CallOutcome, ToolPlan};
-use elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl;
+use elitea_agent_runtime::tool_deferral_tools::{self, ToolSurfaceControl};
 use serde_json::Value;
 
 use super::openai_compatible_facade::ModelFacadeInvocation;
@@ -329,6 +329,9 @@ fn prepare_with<'a>(
         .map(|budget| u64::from(budget.input_limit));
     // A run whose first call of `call_tool` was refused sends every
     // definition from then on, when they all fit half of the input.
+    if surface.may_switch() {
+        control.note_reads_in_history(tool_deferral_tools::read_answers_in(&request.contents));
+    }
     if surface.may_switch()
         && let Some(reason) = control.fallback_reason()
         && tool_deferral::full_surface_fits(request, input_limit)
@@ -340,7 +343,7 @@ fn prepare_with<'a>(
             refused_calls = control.refusals(),
             "the run sends every tool definition from now on"
         );
-        crate::metrics::global().tool_surface_fallback();
+        crate::metrics::global().tool_surface_fallback(reason);
     }
     let deferred = if control.fell_back() {
         let mut full =

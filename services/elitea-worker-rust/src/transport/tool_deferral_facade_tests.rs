@@ -100,6 +100,14 @@ fn control_with(settings: DeferralSettings) -> Arc<ToolSurfaceControl> {
 }
 
 fn invocation(model: &str, control: &Arc<ToolSurfaceControl>) -> ModelFacadeInvocation {
+    invocation_in(model, control, 200_000)
+}
+
+fn invocation_in(
+    model: &str,
+    control: &Arc<ToolSurfaceControl>,
+    window: u32,
+) -> ModelFacadeInvocation {
     let mut invocation = ModelFacadeInvocation {
         model_name: model.to_owned(),
         reasoning_effort: None,
@@ -107,8 +115,8 @@ fn invocation(model: &str, control: &Arc<ToolSurfaceControl>) -> ModelFacadeInvo
     };
     invocation.context_budget = RequestContextBudget::resolve(
         Some(ModelContextLimits {
-            context_window_tokens: 200_000,
-            max_output_tokens: 8_000,
+            context_window_tokens: window,
+            max_output_tokens: 4_000,
             context_window_fallback: false,
             max_output_fallback: false,
             max_input_tokens: None,
@@ -1992,4 +2000,114 @@ async fn full_sends_the_request_of_a_worker_without_the_deferral() {
         let sent_body = run.captured.lock().expect("captured")[0].body.clone();
         assert_eq!(sent_body, expected, "the request of `full`, route {route}");
     }
+}
+
+/// A history of `reads` calls of `read_tools`, each answered.
+fn history_of_reads(reads: usize) -> Vec<Content> {
+    let mut history = vec![user("hi")];
+    for n in 0..reads {
+        let id = format!("r{n}");
+        history.push(Content {
+            role: "model".to_owned(),
+            parts: vec![Part::FunctionCall {
+                name: READ_TOOLS.to_owned(),
+                args: json!({"names": ["tool_05"]}),
+                id: Some(id.clone()),
+                thought_signature: None,
+            }],
+        });
+        history.push(Content {
+            role: "function".to_owned(),
+            parts: vec![response_part(READ_TOOLS, &id, json!({"tools": []}))],
+        });
+    }
+    history
+}
+
+/// A run that keeps reading definitions saves nothing with the list: after the
+/// third answer of `read_tools` the next request sends every definition and
+/// not the two tools of the deferral.
+#[tokio::test(flavor = "current_thread")]
+async fn the_third_read_brings_every_definition_with_the_next_request() {
+    let control = control();
+    let run = run_chat(
+        chat_sse(&[]),
+        request("fixture-model", history_of_reads(3)),
+        &control,
+    )
+    .await;
+    run.responses.expect("an answer");
+    let names = names_of_sent_tools(&body_of(&run.captured, 0));
+    assert_eq!(names.len(), 20, "{names:?}");
+    assert!(!names.contains(&CALL_TOOL.to_owned()) && !names.contains(&READ_TOOLS.to_owned()));
+    assert!(control.fell_back());
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn two_reads_change_nothing_and_a_repeated_read_counts() {
+    let control = control();
+    let run = run_chat(
+        chat_sse(&[]),
+        request("fixture-model", history_of_reads(2)),
+        &control,
+    )
+    .await;
+    run.responses.expect("an answer");
+    assert_eq!(
+        names_of_sent_tools(&body_of(&run.captured, 0)),
+        [CALL_TOOL, READ_TOOLS]
+    );
+    assert!(!control.fell_back());
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn reads_do_not_bring_every_definition_when_they_do_not_fit_the_input() {
+    let control = control();
+    let (client, captured) = test_model_gateway_client(
+        vec![TestModelGatewayOutcome::Response(
+            test_model_gateway_response(Body::new(Full::new(Bytes::from(chat_sse(&[]))))),
+        )],
+        test_model_gateway_config(),
+    )
+    .expect("a client");
+    let bound = client
+        .bind_ordinary(
+            &ClaimScopedEliteaContext::fixture(17, TOKEN),
+            ProjectId::from_test_number(17),
+            invocation_in("fixture-model", &control, 14_000),
+        )
+        .expect("a bound model");
+    drain(
+        bound
+            .generate_for_test(request("fixture-model", history_of_reads(3)))
+            .await
+            .expect("a stream"),
+    )
+    .await
+    .expect("an answer");
+    let body: Value =
+        serde_json::from_slice(&captured.lock().expect("captured")[0].body).expect("a JSON body");
+    assert_eq!(names_of_sent_tools(&body), [CALL_TOOL, READ_TOOLS]);
+    assert!(!control.fell_back());
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn reads_do_not_change_the_surface_on_the_anthropic_route() {
+    let control = control();
+    let run = run_anthropic_with(
+        anthropic_text_sse(&["ok"]),
+        request(MODEL, history_of_reads(4)),
+        &control,
+    )
+    .await;
+    run.responses.expect("an answer");
+    let body = body_of(&run.captured, 0);
+    let names: Vec<&str> = body["tools"]
+        .as_array()
+        .expect("tools")
+        .iter()
+        .filter_map(|tool| tool["name"].as_str())
+        .collect();
+    assert_eq!(names, [CALL_TOOL, READ_TOOLS]);
+    assert!(!control.fell_back());
 }

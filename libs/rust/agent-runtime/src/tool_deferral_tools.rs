@@ -61,6 +61,27 @@ pub struct ToolSurfaceControl {
     refused: RefusedCalls,
 }
 
+/// The answers of `read_tools` after which a run sends every definition: a
+/// run that keeps reading definitions saves nothing with the list, and each
+/// tool it reaches costs it two steps.
+pub const READS_BEFORE_FALLBACK: u32 = 3;
+
+/// How many answers of `read_tools` the history holds (calls, not names: a
+/// repeated read counts too). The count comes from the history of the
+/// request, so it is the same after a restart of the worker.
+#[must_use]
+pub fn read_answers_in(contents: &[Content]) -> u32 {
+    let count = contents
+        .iter()
+        .flat_map(|content| content.parts.iter())
+        .filter(|part| {
+            matches!(part, Part::FunctionResponse { function_response, .. }
+                if function_response.name == READ_TOOLS)
+        })
+        .count();
+    u32::try_from(count).unwrap_or(u32::MAX)
+}
+
 /// The same refusal in a row, after which the model is told to stop.
 pub const EQUAL_REFUSALS_BEFORE_STOP: u32 = 5;
 
@@ -80,12 +101,16 @@ struct RefusedCalls {
     /// The arguments of the latest refusal and how many in a row had them.
     streak: Mutex<(String, u32)>,
     fell_back: AtomicBool,
+    /// The most answers of `read_tools` a request of the run held.
+    reads_seen: AtomicU32,
     /// Written calls replaced by a correction.
     corrections: AtomicU32,
 }
 
 /// Free reads in a row, before and after a summary of the history (decision
-/// 5 of the ADR).
+/// 5 of the ADR). On a route that may switch to every definition the limits
+/// are reached only when not everything fits the model's input: from the third
+/// answer of `read_tools` the run sends every definition that fits.
 pub const FREE_READS_PER_SEGMENT: u32 = 5;
 /// Free reads in one run.
 pub const FREE_READS_PER_RUN: u32 = 20;
@@ -213,9 +238,16 @@ impl ToolSurfaceControl {
         self.refused.surface_used.load(Ordering::Acquire)
     }
 
+    /// The answers of `read_tools` the history of a request holds
+    /// ([`read_answers_in`]): the third one brings every definition.
+    pub fn note_reads_in_history(&self, answers: u32) {
+        self.refused.reads_seen.fetch_max(answers, Ordering::AcqRel);
+    }
+
     /// Why the run should send every definition now, when it should and did
-    /// not yet: the first refused call of `call_tool`, or two answers that only
-    /// wrote a call as text. A closed set of two reasons.
+    /// not yet: the first refused call of `call_tool`, two answers that only
+    /// wrote a call as text, or the third answer of `read_tools`. A closed set
+    /// of three reasons.
     #[must_use]
     pub fn fallback_reason(&self) -> Option<&'static str> {
         if self.fell_back() {
@@ -224,6 +256,8 @@ impl ToolSurfaceControl {
             Some("call_tool_refused")
         } else if self.refused.corrections.load(Ordering::Acquire) >= MAX_TEXT_CORRECTIONS {
             Some("written_as_text")
+        } else if self.refused.reads_seen.load(Ordering::Acquire) >= READS_BEFORE_FALLBACK {
+            Some("definitions_read")
         } else {
             None
         }
