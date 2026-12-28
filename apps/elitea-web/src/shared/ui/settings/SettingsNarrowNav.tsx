@@ -42,12 +42,15 @@ export function SettingsNarrowNav({ sections, currentLabel, onItemClick }: Setti
         <Box component="span">{currentLabel === '' ? title : `${title}: ${currentLabel}`}</Box>
         <ExpandMoreIcon sx={open ? openChevronSx : chevronSx} />
       </Box>
-      <Box id={panelId} hidden={!open}>
+      <Box id={panelId} hidden={!open} sx={panelSx}>
         {open ? <SettingsDrawer sections={sections} onItemClick={choose} layout="stacked" /> : null}
       </Box>
     </Box>
   );
 }
+
+// An unfolded menu is taller than a short window: it scrolls inside, and the page below keeps its room.
+const panelSx: SxProps<Theme> = { maxHeight: '60vh', overflowY: 'auto' };
 
 const rootSx: SxProps<Theme> = { flexShrink: 0, width: '100%' };
 

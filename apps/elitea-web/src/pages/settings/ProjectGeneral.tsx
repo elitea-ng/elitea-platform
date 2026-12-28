@@ -178,7 +178,12 @@ export const ProjectGeneral = memo(function ProjectGeneral({
           items={[
             {
               title: t('settings.projectGeneral.connection', 'Connection'),
-              content: <ProjectConnectionPanel projectId={projectId} />,
+              // In a narrow pane the address row and the code sample scroll sideways instead of being cut off.
+              content: (
+                <Box sx={{ minWidth: 0, overflowX: 'auto' }}>
+                  <ProjectConnectionPanel projectId={projectId} />
+                </Box>
+              ),
             },
           ]}
         />

@@ -245,6 +245,6 @@ const styles: Record<string, SxProps<Theme>> = {
     background: theme.vars.palette.background.settingsPage,
     maxWidth: NATIVE ? undefined : `calc(100% - ${SETTINGS_LAYOUT.DRAWER_WIDTH})`,
     overflow: 'auto',
-    [theme.breakpoints.down('md')]: { maxWidth: 'none', minHeight: 0 },
+    [theme.breakpoints.down('md')]: { maxWidth: 'none', minHeight: 0, height: 'auto', flexBasis: 0 },
   }),
 };
