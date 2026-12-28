@@ -93,7 +93,7 @@ describe('a team card', () => {
 
   it('has Delete in the danger role', async () => {
     await userEvent.click(screen.getByTestId(`agent-team-menu-${TEAM}`));
-    expectColour(await screen.findByTestId(`agent-team-delete-${TEAM}`), 'dangerFill');
+    expectColour(await screen.findByTestId(`agent-team-delete-${TEAM}`), 'danger');
   });
 });
 

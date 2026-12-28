@@ -241,6 +241,6 @@ const updatedSx: SxProps<Theme> = (theme: Theme) => ({ ...theme.typography.bodyS
 
 const startSx: SxProps<Theme> = { marginLeft: 'auto', flexShrink: 0 };
 
-const dangerSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.role.dangerFill });
+const dangerSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.role.danger });
 
 const inheritColorSx: SxProps<Theme> = { color: 'inherit' };
