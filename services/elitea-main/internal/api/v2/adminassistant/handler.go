@@ -95,14 +95,12 @@ type PanelResponse struct {
 }
 
 // browserRefusal says why a credential may not use the panel at all: it is not
-// a server-side browser session of a signed-in person, or it is a sealed one.
+// a server-side browser session of a person, or it is a sealed one.
 // It is the one rule of the routes (requireBrowser) and of the capability
 // document (Availability).
-func browserRefusal(principal auth.User, signedIn bool) (label string, status int, fault faults.Code, refused bool) {
+func browserRefusal(principal auth.User) (label string, status int, fault faults.Code, refused bool) {
 	credential := principal.Credential()
 	switch {
-	case !signedIn:
-		return "", http.StatusUnauthorized, faults.AdminMcpPlanBrowserOnly, true
 	case credential.IsSealed():
 		return "sealed_session", http.StatusForbidden, faults.AdminAssistantSealedSession, true
 	case (credential.Kind == auth.CredentialKindSession || credential.Kind == auth.CredentialKindForm) && credential.BrowserSessionRef > 0:
@@ -116,7 +114,12 @@ func browserRefusal(principal auth.User, signedIn bool) (label string, status in
 func (h *Handler) requireBrowser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		principal, ok := auth.UserFromContext(r.Context())
-		label, status, fault, refused := browserRefusal(principal, ok)
+		if !ok {
+			// The authentication middleware raised the signal of this refusal.
+			writeFault(w, http.StatusUnauthorized, faults.AdminMcpPlanBrowserOnly)
+			return
+		}
+		label, status, fault, refused := browserRefusal(principal)
 		if refused {
 			if label != "" {
 				h.refuse(r, principal, label)
@@ -186,7 +189,7 @@ func refusal(label string, status int, fault faults.Code) Availability {
 
 // Availability decides, see the type.
 func (h *Handler) Availability(ctx context.Context, principal auth.User, signInRecent func() bool) Availability {
-	if label, status, fault, refused := browserRefusal(principal, true); refused {
+	if label, status, fault, refused := browserRefusal(principal); refused {
 		return refusal(label, status, fault)
 	}
 	person, ok := principal.OwningUserID()
