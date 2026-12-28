@@ -1,0 +1,120 @@
+/**
+ * Step 3 of a restore (issue 3920): the progress while it runs, then the result
+ * with the list of what to connect again, each group with a link to the page of
+ * the project the restore wrote to.
+ */
+import type { ReactNode } from 'react';
+
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import Link from '@mui/material/Link';
+import LinearProgress from '@mui/material/LinearProgress';
+import Typography from '@mui/material/Typography';
+
+import type { ProjectRestoreOutput } from '@/shared/api/generated/model';
+import { t } from '@/shared/i18n';
+import { appPageLink } from '@/shared/lib/projectLink';
+import { StatusChip } from '@/shared/ui/status-chip';
+
+import { isActive, percentDone, stateLabel, stateTone } from '../model/backupState';
+import { categoryLabel, cannotRestoreText } from '../model/categories';
+import { codedFaultText } from '../model/faults';
+import type { RestoreFlow } from '../model/useRestoreFlow';
+import { FaultNotice } from './FaultNotice';
+import { ReconnectListView } from './ReconnectListView';
+import { ObjectCounts } from './RestorePreviewFacts';
+
+function NewProjectLink({ job }: { readonly job: ProjectRestoreOutput }): ReactNode {
+  const projectId = job.target.project_id;
+  if (job.target.mode !== 'new_project' || projectId === undefined || projectId === null) return null;
+  const href = appPageLink(`/${encodeURIComponent(projectId)}/agents`);
+  if (href === null) return null;
+  return (
+    <Link href={href} variant="bodyMedium" data-testid="restore-open-new-project">
+      {t('projectBackup.job.openNewProject', 'Open the new project')}
+    </Link>
+  );
+}
+
+function Progress({ job, flow }: { readonly job: ProjectRestoreOutput; readonly flow: RestoreFlow }): ReactNode {
+  const percent = percentDone(job.progress);
+  return (
+    <Box component="output" sx={columnSx} data-testid="restore-progress">
+      <LinearProgress
+        variant={percent === undefined ? 'indeterminate' : 'determinate'}
+        value={percent ?? 0}
+        aria-label={t('projectBackup.job.progressLabel', 'Progress of the restore')}
+      />
+      <Typography variant="bodySmall" sx={mutedSx}>
+        {t('projectBackup.job.cancelHint', 'You can cancel until the definitions are written. After that the restore finishes.')}
+      </Typography>
+      {flow.cancelError === undefined || flow.cancelError === null ? null : (
+        <FaultNotice error={flow.cancelError} fallback={t('projectBackup.job.cancelFailed', 'The restore could not be canceled.')} />
+      )}
+    </Box>
+  );
+}
+
+function Result({ job }: { readonly job: ProjectRestoreOutput }): ReactNode {
+  const projectId = job.target.project_id ?? undefined;
+  const skipped = job.skipped ?? [];
+  return (
+    <Box sx={columnSx} data-testid="restore-result">
+      <Alert severity="success">
+        {job.target.mode === 'new_project'
+          ? t('projectBackup.job.doneNew', 'The restore is done. The objects are in the new project.')
+          : t('projectBackup.job.doneThis', 'The restore is done. The objects were added to this project.')}
+      </Alert>
+      <NewProjectLink job={job} />
+      <ObjectCounts objects={job.objects ?? []} label={t('projectBackup.job.objectsLabel', 'Objects the restore made, by type')} />
+      {skipped.length === 0 ? null : (
+        <Box component="ul" sx={linesSx} data-testid="restore-skipped">
+          {skipped.map((entry) => (
+            <Typography key={`${entry.category}/${entry.reason}`} component="li" variant="bodySmall">
+              {`${categoryLabel(entry.category)}: ${cannotRestoreText(entry.reason, entry.count)}`}
+            </Typography>
+          ))}
+        </Box>
+      )}
+      <Typography variant="labelMedium" component="h3">
+        {t('projectBackup.job.reconnect', 'Connect these again, and switch on what you want to run')}
+      </Typography>
+      <ReconnectListView reconnect={job.reconnect ?? {}} projectId={projectId} />
+    </Box>
+  );
+}
+
+export function RestoreJobView({ flow }: { readonly flow: RestoreFlow }): ReactNode {
+  const { job } = flow;
+  if (job === undefined) {
+    return flow.jobError === undefined || flow.jobError === null ? (
+      <Typography variant="bodyMedium" component="output" data-testid="restore-job-loading">
+        {t('projectBackup.job.starting', 'Starting the restore.')}
+      </Typography>
+    ) : (
+      <FaultNotice error={flow.jobError} fallback={t('projectBackup.job.readFailed', 'The state of the restore could not be read.')} />
+    );
+  }
+  const reason = job.error_reason === null || job.error_reason === undefined ? undefined : codedFaultText(job.error_reason);
+  return (
+    <Box sx={columnSx} data-testid="restore-job" data-state={job.state}>
+      <StatusChip tone={stateTone(job.state)} label={stateLabel(job.state)} data-testid="restore-job-state" />
+      {isActive(job.state) ? <Progress job={job} flow={flow} /> : null}
+      {job.state === 'succeeded' ? <Result job={job} /> : null}
+      {job.state === 'failed' ? (
+        <Alert severity="error" role="alert" data-testid="restore-failed">
+          {reason ?? t('projectBackup.job.failed', 'The restore failed.')}
+        </Alert>
+      ) : null}
+      {job.state === 'canceled' ? (
+        <Alert severity="info" data-testid="restore-canceled">
+          {t('projectBackup.job.canceled', 'The restore was canceled.')}
+        </Alert>
+      ) : null}
+    </Box>
+  );
+}
+
+const columnSx = { display: 'flex', flexDirection: 'column', gap: 2 } as const;
+const linesSx = { margin: 0, paddingLeft: 2.5 } as const;
+const mutedSx = { color: 'role.textMuted' } as const;

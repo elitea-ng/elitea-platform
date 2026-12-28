@@ -5,6 +5,7 @@ import { useLocation } from '@tanstack/react-router';
 import DevicesOutlinedIcon from '@mui/icons-material/DevicesOutlined';
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import MonitorHeartOutlinedIcon from '@mui/icons-material/MonitorHeartOutlined';
+import BackupOutlinedIcon from '@mui/icons-material/BackupOutlined';
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
 
 import Box from '@mui/material/Box';
@@ -114,6 +115,8 @@ const ICON_COMPONENTS: Record<string, React.ComponentType> = {
   security: ShieldOutlinedIcon,
   // ADR-0040 Amendment 1 (issue 4129): the watched agents and their scores.
   monitoring: MonitorHeartOutlinedIcon,
+  // Issue 3920: back up and restore the project.
+  backup: BackupOutlinedIcon,
   logout: LogoutIcon,
 };
 

@@ -1,0 +1,135 @@
+/**
+ * "Back up this project" (issue 3920): the categories, the passphrase and the
+ * start. Definitions and skill files are always in; the rest is chosen here. A
+ * category the platform does not allow is shown disabled, with the reason.
+ */
+import type { ReactNode } from 'react';
+
+import Box from '@mui/material/Box';
+import CircularProgress from '@mui/material/CircularProgress';
+import Typography from '@mui/material/Typography';
+
+import type { ProjectBackupOptionsOutput } from '@/shared/api/generated/model';
+import { t } from '@/shared/i18n';
+import { BaseModal } from '@/shared/ui/BaseModal';
+
+import { CATEGORY_ORDER, unavailableText } from '../model/categories';
+import { isChoosable, useCreateBackupForm, type CreateBackupForm } from '../model/useCreateBackupForm';
+import { CategoryChoice, type CategoryRow } from './CategoryChoice';
+import { FaultNotice } from './FaultNotice';
+import { PassphraseFields } from './PassphraseFields';
+
+export interface CreateBackupDialogProps {
+  readonly open: boolean;
+  readonly onClose: () => void;
+  /** The options load; undefined while they do. */
+  readonly options: ProjectBackupOptionsOutput | undefined;
+  readonly optionsError: unknown;
+  readonly onSubmit: (request: ReturnType<CreateBackupForm['request']>) => void;
+  readonly submitting: boolean;
+  /** The refusal of the last start, shown inside the dialog. */
+  readonly submitError: unknown;
+}
+
+function rowsOf(options: ProjectBackupOptionsOutput, form: CreateBackupForm): CategoryRow[] {
+  return CATEGORY_ORDER.flatMap((category) => {
+    const option = options.categories.find((entry) => entry.category === category);
+    if (option === undefined) return [];
+    const choosable = isChoosable(option);
+    const always = category === 'definitions';
+    return [
+      {
+        category,
+        checked: always || (choosable && form.selected.has(category)),
+        disabled: always || !choosable,
+        note: choosable ? undefined : unavailableText(option.unavailable_reason),
+      },
+    ];
+  });
+}
+
+/** The body is its own component so the form state starts from the options once they are there. */
+function CreateBackupBody({
+  options,
+  form,
+  submitError,
+}: {
+  readonly options: ProjectBackupOptionsOutput;
+  readonly form: CreateBackupForm;
+  readonly submitError: unknown;
+}): ReactNode {
+  return (
+    <Box sx={columnSx}>
+      <Typography variant="bodyMedium">
+        {t(
+          'projectBackup.create.intro',
+          'The backup is kept on the server for {{days}} days. You can download it, restore it into a new project or into this one, or delete it. It never holds access tokens, sessions or audit records.',
+          { days: options.limits.keep_days },
+        )}
+      </Typography>
+      <CategoryChoice
+        rows={rowsOf(options, form)}
+        onToggle={form.toggle}
+        label={t('projectBackup.create.categories', 'What the backup holds')}
+      />
+      <PassphraseFields
+        passphrase={form.passphrase}
+        onPassphrase={form.setPassphrase}
+        confirmation={form.confirmation}
+        onConfirmation={form.setConfirmation}
+        minLength={options.passphrase.min_length}
+        required={form.passphraseRequired}
+        recommended={form.passphraseRecommended}
+        problem={form.problem}
+      />
+      {submitError === undefined || submitError === null ? null : (
+        <FaultNotice error={submitError} fallback={t('projectBackup.create.failed', 'The backup could not be started.')} />
+      )}
+    </Box>
+  );
+}
+
+function LoadedCreateBackup(props: CreateBackupDialogProps & { readonly options: ProjectBackupOptionsOutput }): ReactNode {
+  const { open, onClose, options, onSubmit, submitting, submitError } = props;
+  const form = useCreateBackupForm(options);
+  return (
+    <BaseModal
+      open={open}
+      onClose={onClose}
+      title={t('projectBackup.create.title', 'Back up this project')}
+      content={<CreateBackupBody options={options} form={form} submitError={submitError} />}
+      onConfirm={() => onSubmit(form.request())}
+      actions={{
+        confirmText: t('projectBackup.create.start', 'Start backup'),
+        confirming: submitting,
+        confirmDisabled: !form.canSubmit,
+      }}
+      data-testid="backup-create-dialog"
+    />
+  );
+}
+
+export function CreateBackupDialog(props: CreateBackupDialogProps): ReactNode {
+  const { open, onClose, options, optionsError } = props;
+  if (options !== undefined) return <LoadedCreateBackup {...props} options={options} />;
+  return (
+    <BaseModal
+      open={open}
+      onClose={onClose}
+      title={t('projectBackup.create.title', 'Back up this project')}
+      content={
+        optionsError === undefined || optionsError === null ? (
+          <Box component="output" sx={centerSx} data-testid="backup-create-loading">
+            <CircularProgress size={24} aria-label={t('projectBackup.loading', 'Loading')} />
+          </Box>
+        ) : (
+          <FaultNotice error={optionsError} fallback={t('projectBackup.options.failed', 'The options of a backup could not be loaded.')} />
+        )
+      }
+      data-testid="backup-create-dialog"
+    />
+  );
+}
+
+const columnSx = { display: 'flex', flexDirection: 'column', gap: 2 } as const;
+const centerSx = { display: 'flex', justifyContent: 'center', padding: 3 } as const;

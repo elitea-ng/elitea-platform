@@ -1,0 +1,149 @@
+/**
+ * The categories of a backup (issue 3920) and the words for them.
+ *
+ * Every `t()` call is a literal on purpose: `scripts/i18n-backfill.mjs` reads
+ * literal call sites only, so a table of keys would render and never reach
+ * the catalogues.
+ */
+import type { BackupCategoryId, BackupCategoryUnavailableReason } from '@/shared/api/generated/model';
+import { t } from '@/shared/i18n';
+
+/** The order the dialogs list the categories in: what is always there first, what is most sensitive last. */
+export const CATEGORY_ORDER: readonly BackupCategoryId[] = [
+  'definitions',
+  'agent_memory',
+  'chats',
+  'members',
+  'run_history',
+  'secrets',
+];
+
+export function categoryLabel(category: BackupCategoryId): string {
+  switch (category) {
+    case 'definitions':
+      return t('projectBackup.category.definitions', 'Definitions and skill files');
+    case 'agent_memory':
+      return t('projectBackup.category.agentMemory', 'Agent memory');
+    case 'chats':
+      return t('projectBackup.category.chats', 'Chats');
+    case 'members':
+      return t('projectBackup.category.members', 'Members and roles');
+    case 'run_history':
+      return t('projectBackup.category.runHistory', 'Run history');
+    case 'secrets':
+      return t('projectBackup.category.secrets', 'Passwords and keys');
+  }
+}
+
+export function categoryHelp(category: BackupCategoryId): string {
+  switch (category) {
+    case 'definitions':
+      return t(
+        'projectBackup.categoryHelp.definitions',
+        'Agents, pipelines, toolkits without credentials, skills with their files, variables, tags and folders. Always included.',
+      );
+    case 'agent_memory':
+      return t(
+        'projectBackup.categoryHelp.agentMemory',
+        'What the agents of the project remember for everyone. It is checked for passwords and keys like any other text.',
+      );
+    case 'chats':
+      return t(
+        'projectBackup.categoryHelp.chats',
+        'Chats of the project with their attachments, and your own personal memory.',
+      );
+    case 'members':
+      return t(
+        'projectBackup.categoryHelp.members',
+        'Who belongs to the project and which roles they hold. A restore matches people and never creates or invites anyone.',
+      );
+    case 'run_history':
+      return t(
+        'projectBackup.categoryHelp.runHistory',
+        'Pipeline runs, evaluation runs and their evidence. It is read-only history: it is never resumed and never counts for budgets.',
+      );
+    case 'secrets':
+      return t(
+        'projectBackup.categoryHelp.secrets',
+        'Named secrets and the secret values of the credentials and toolkits of this project. Needs a passphrase.',
+      );
+  }
+}
+
+/** Why a category cannot be chosen, in a sentence. */
+export function unavailableText(reason: BackupCategoryUnavailableReason | null | undefined): string {
+  if (reason === null || reason === undefined) return t('projectBackup.unavailable.other', 'This cannot be chosen now.');
+  switch (reason) {
+    case 'setting_off':
+      return t('projectBackup.unavailable.settingOff', 'An administrator of the platform has not allowed backups to hold this.');
+    case 'permission_missing':
+      return t('projectBackup.unavailable.permissionMissing', 'You need more rights in this project to include this.');
+    case 'passphrase_required':
+      return t('projectBackup.unavailable.passphraseRequired', 'Set a passphrase to include this.');
+    case 'not_in_archive':
+      return t('projectBackup.unavailable.notInArchive', 'This file does not hold it.');
+    case 'not_yet_available':
+      return t('projectBackup.unavailable.notYetAvailable', 'Not available yet on this server.');
+    case 'target_rule':
+      return t('projectBackup.unavailable.targetRule', 'A rule of the target would remove it.');
+    case 'directory_managed':
+      return t('projectBackup.unavailable.directoryManaged', 'Your directory manages this.');
+    case 'setting_unreadable':
+      return t('projectBackup.unavailable.settingUnreadable', 'The platform setting that allows this could not be read, so it counts as off.');
+  }
+}
+
+/** What a backup or a restore could not take of a category, as a sentence with the count. */
+export function leftOutText(reason: string | null | undefined, count: number): string {
+  if (reason === null || reason === undefined) return t('projectBackup.leftOut.other', '{{total}} objects were left out.', { total: count });
+  switch (reason) {
+    case 'private_chats_of_others':
+      return t('projectBackup.leftOut.privateChats', '{{total}} private chats of other members were left out.', { total: count });
+    case 'hidden_value':
+      return t('projectBackup.leftOut.hiddenValue', '{{total}} values hidden from people were left out. Enter them again after a restore.', { total: count });
+    default:
+      return t('projectBackup.leftOut.other', '{{total}} objects were left out.', { total: count });
+  }
+}
+
+/** Why some objects of a category cannot be restored. */
+export function cannotRestoreText(reason: string, count: number): string {
+  switch (reason) {
+    case 'person_not_found':
+      return t('projectBackup.cannotRestore.personNotFound', '{{total}} cannot be restored: the person is not in the target.', { total: count });
+    case 'person_erased':
+      return t('projectBackup.cannotRestore.personErased', '{{total}} cannot be restored: the person was erased.', { total: count });
+    case 'retention_would_remove':
+      return t('projectBackup.cannotRestore.retention', '{{total}} cannot be restored: the retention rules of the target would remove them.', { total: count });
+    case 'secret_exists':
+      return t('projectBackup.cannotRestore.secretExists', '{{total}} are kept as they are: a secret of that name already exists in the target.', { total: count });
+    default:
+      return t('projectBackup.cannotRestore.other', '{{total}} cannot be restored.', { total: count });
+  }
+}
+
+/** The name of an object type (`agent`, `pipeline`, ...); a type this build does not know is printed as the server wrote it. */
+export function objectTypeLabel(type: string): string {
+  switch (type) {
+    case 'agent':
+      return t('projectBackup.objectType.agent', 'Agents');
+    case 'pipeline':
+      return t('projectBackup.objectType.pipeline', 'Pipelines');
+    case 'skill':
+      return t('projectBackup.objectType.skill', 'Skills');
+    case 'toolkit':
+      return t('projectBackup.objectType.toolkit', 'Toolkits');
+    case 'folder':
+      return t('projectBackup.objectType.folder', 'Folders');
+    case 'dataset':
+      return t('projectBackup.objectType.dataset', 'Evaluation datasets');
+    case 'schedule':
+      return t('projectBackup.objectType.schedule', 'Schedules');
+    case 'trigger':
+      return t('projectBackup.objectType.trigger', 'Triggers');
+    case 'webhook':
+      return t('projectBackup.objectType.webhook', 'Webhooks');
+    default:
+      return type.replaceAll('_', ' ');
+  }
+}

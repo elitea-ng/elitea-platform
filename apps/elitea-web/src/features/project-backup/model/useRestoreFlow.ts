@@ -1,0 +1,182 @@
+/**
+ * The steps of a restore (issue 3920): choose an archive, read the preview
+ * (it writes nothing), choose the categories and the target, start, follow the
+ * job. The state lives here, not in the dialog, so closing the dialog while a
+ * restore runs does not lose it and a second restore is not started by mistake.
+ */
+import { useState } from 'react';
+
+import {
+  restoreTargetNameMax,
+  type BackupCategoryId,
+  type ProjectBackupOutput,
+  type ProjectRestoreOutput,
+  type RestorePreviewOutput,
+  type StartProjectRestoreRequest,
+} from '@/shared/api/generated/model';
+
+import { useRestoreActions, useRestoreJob, type PreviewRequest } from '../api/backupApi';
+import { isActive } from './backupState';
+
+export type RestoreStep = 'source' | 'preview' | 'job';
+export type RestoreSource = { readonly kind: 'file'; readonly file: File } | { readonly kind: 'kept'; readonly backup: ProjectBackupOutput };
+export type RestoreMode = 'new_project' | 'this_project';
+
+const NEW_NAME_SUFFIX = ' (restored)';
+
+export interface RestoreFlow {
+  readonly step: RestoreStep;
+  readonly source: RestoreSource | undefined;
+  readonly chooseFile: (file: File | undefined) => void;
+  readonly chooseKept: (backup: ProjectBackupOutput) => void;
+  readonly passphrase: string;
+  readonly setPassphrase: (value: string) => void;
+  readonly previewing: boolean;
+  readonly previewError: unknown;
+  readonly runPreview: () => void;
+  readonly preview: RestorePreviewOutput | undefined;
+  readonly selected: ReadonlySet<BackupCategoryId>;
+  readonly toggle: (category: BackupCategoryId) => void;
+  readonly mode: RestoreMode;
+  readonly setMode: (mode: RestoreMode) => void;
+  readonly name: string;
+  readonly setName: (name: string) => void;
+  readonly canStart: boolean;
+  readonly starting: boolean;
+  readonly startError: unknown;
+  readonly start: () => void;
+  readonly job: ProjectRestoreOutput | undefined;
+  readonly jobError: unknown;
+  readonly canceling: boolean;
+  readonly cancelError: unknown;
+  readonly cancelJob: () => void;
+  /** Back to the first step (after a result, a refusal or a change of mind). */
+  readonly reset: () => void;
+  /** Back from the preview to the choice of the archive, keeping what was chosen. */
+  readonly back: () => void;
+  /** A restore is queued or running: a second one cannot start. */
+  readonly busy: boolean;
+}
+
+function defaultMode(preview: RestorePreviewOutput): RestoreMode {
+  return preview.targets.new_project_allowed ? 'new_project' : 'this_project';
+}
+
+function defaultSelection(preview: RestorePreviewOutput): ReadonlySet<BackupCategoryId> {
+  return new Set(preview.categories.filter((plan) => plan.in_archive && plan.selectable && plan.selected_by_default).map((plan) => plan.category));
+}
+
+function previewRequest(source: RestoreSource, passphrase: string): PreviewRequest {
+  return source.kind === 'file'
+    ? { kind: 'file', file: source.file, passphrase }
+    : { kind: 'kept', backupId: source.backup.id, passphrase };
+}
+
+export function useRestoreFlow(projectId: string, projectName: string): RestoreFlow {
+  const actions = useRestoreActions(projectId);
+  const [step, setStep] = useState<RestoreStep>('source');
+  const [source, setSource] = useState<RestoreSource | undefined>(undefined);
+  const [passphrase, setPassphrase] = useState('');
+  const [preview, setPreview] = useState<RestorePreviewOutput | undefined>(undefined);
+  const [selected, setSelected] = useState<ReadonlySet<BackupCategoryId>>(new Set());
+  const [mode, setMode] = useState<RestoreMode>('new_project');
+  const [name, setName] = useState('');
+  const [jobId, setJobId] = useState<string | undefined>(undefined);
+  const jobQuery = useRestoreJob(projectId, jobId);
+  const job = jobQuery.data;
+
+  const runPreview = (): void => {
+    if (source === undefined) return;
+    actions.preview.mutate(previewRequest(source, passphrase), {
+      onSuccess: (result) => {
+        setPreview(result);
+        setSelected(defaultSelection(result));
+        setMode(defaultMode(result));
+        setName(`${projectName}${NEW_NAME_SUFFIX}`.slice(0, restoreTargetNameMax));
+        setStep('preview');
+      },
+    });
+  };
+
+  const canStart =
+    preview !== undefined &&
+    selected.size > 0 &&
+    (mode === 'new_project' ? preview.targets.new_project_allowed && name.trim() !== '' : preview.targets.this_project_allowed);
+
+  const start = (): void => {
+    if (preview === undefined || !canStart) return;
+    const body: StartProjectRestoreRequest = {
+      preview_id: preview.id,
+      target: mode === 'new_project' ? { mode, name: name.trim() } : { mode },
+      categories: [...selected],
+      ...(preview.source.encrypted && passphrase !== '' ? { passphrase } : {}),
+    };
+    actions.start.mutate(body, {
+      onSuccess: (started) => {
+        // The passphrase has done its work: it is not kept in the page.
+        setPassphrase('');
+        setJobId(started.id);
+        setStep('job');
+      },
+    });
+  };
+
+  const reset = (): void => {
+    actions.preview.reset();
+    actions.start.reset();
+    actions.cancel.reset();
+    setStep('source');
+    setSource(undefined);
+    setPassphrase('');
+    setPreview(undefined);
+    setSelected(new Set());
+    setJobId(undefined);
+  };
+
+  const choose = (next: RestoreSource | undefined): void => {
+    actions.preview.reset();
+    setSource(next);
+  };
+
+  return {
+    step,
+    source,
+    chooseFile: (file) => choose(file === undefined ? undefined : { kind: 'file', file }),
+    chooseKept: (backup) => choose({ kind: 'kept', backup }),
+    passphrase,
+    setPassphrase,
+    previewing: actions.preview.isPending,
+    previewError: actions.preview.error,
+    runPreview,
+    preview,
+    selected,
+    toggle: (category) =>
+      setSelected((current) => {
+        const next = new Set(current);
+        if (next.has(category)) next.delete(category);
+        else next.add(category);
+        return next;
+      }),
+    mode,
+    setMode,
+    name,
+    setName,
+    canStart,
+    starting: actions.start.isPending,
+    startError: actions.start.error,
+    start,
+    job,
+    jobError: jobQuery.error,
+    canceling: actions.cancel.isPending,
+    cancelError: actions.cancel.error,
+    cancelJob: () => {
+      if (jobId !== undefined) actions.cancel.mutate(jobId);
+    },
+    reset,
+    back: () => {
+      actions.start.reset();
+      setStep('source');
+    },
+    busy: step === 'job' && (job === undefined || isActive(job.state)),
+  };
+}
