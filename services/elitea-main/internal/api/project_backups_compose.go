@@ -67,6 +67,14 @@ func composeProjectBackups(cfg RouterConfig, core *v2core.Handler, provisioner *
 			sealer = sealed
 		}
 	}
+	// Passwords and keys need the vault and the key ring that wraps its keys. With
+	// either missing, the category is not offered at all.
+	var vault projectbackup.SecretsVault
+	if ring, ringErr := v2secrets.RingFromEnv(os.LookupEnv); ringErr == nil {
+		if repo, repoErr := dbrepos.NewCurrentSecretVaultRepository(cfg.Pool, ring); repoErr == nil && repo != nil {
+			vault = backupVault{vault: repo}
+		}
+	}
 	var maker v2projectbackups.ProjectMaker
 	var lifecycle v2core.ProjectLifecycle
 	if provisionerOK && provisioner != nil {
@@ -79,6 +87,7 @@ func composeProjectBackups(cfg RouterConfig, core *v2core.Handler, provisioner *
 		Blobs: projectbackup.ObjectBlobs{Store: cfg.ObjectStore, Ensure: func(ctx context.Context, project objectids.ProjectID) error {
 			return dbrepos.RequireProjectBackupBucket(ctx, buckets, project)
 		}},
+		Secrets:       vault,
 		SecretsPolicy: backupSecretsPolicy{pool: cfg.Pool, permissions: permissions},
 		Chats:         v2core.NewBackupChatSource(core, newAttachmentStore(cfg.Pool)),
 		ChatPolicy:    backupChatPolicy{pool: cfg.Pool},
