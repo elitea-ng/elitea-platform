@@ -139,7 +139,7 @@ func TestCreateWithoutASignedInPersonIsRefused(t *testing.T) {
 
 func TestWeakPassphraseIsRefusedAndNeverEchoedOrStored(t *testing.T) {
 	f := newFixture(t)
-	const weak = "tooshortcanary"
+	const weak = "shortcanary1"
 	recorder := f.do(t, http.MethodPost, "/backups", map[string]any{"categories": []string{"definitions"}, "passphrase": weak}, true)
 	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "backup.passphrase_too_weak") {
 		t.Fatalf("weak passphrase = %d %s", recorder.Code, recorder.Body.String())
