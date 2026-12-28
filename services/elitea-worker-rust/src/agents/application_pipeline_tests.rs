@@ -357,6 +357,7 @@ fn harness_with_parent(
             resume: Some(resume.clone()),
             tool_journals: None,
             under_graph_root,
+            orchestrator_launch: None,
         },
         definition_sha256,
     );
@@ -2951,6 +2952,7 @@ nodes:
                 resume: Some(ApplicationResumeCoordinator::default()),
                 tool_journals: authority,
                 under_graph_root: false,
+                orchestrator_launch: None,
             },
             Some([7; 32]),
         )
@@ -3339,6 +3341,7 @@ nodes:
                 resume: Some(resume.clone()),
                 tool_journals,
                 under_graph_root: false,
+                orchestrator_launch: None,
             },
             Some([0x5d; 32]),
         );

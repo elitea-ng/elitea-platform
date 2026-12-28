@@ -253,6 +253,13 @@ impl SavedChildHttpOwner {
     }
 }
 
+/// Wire mirror of Go `executionchildscope.DelegatedLaunchRef`.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub(crate) struct DelegatedLaunchRefWire {
+    pub(crate) launch_id: String,
+    pub(crate) digest_sha256: String,
+}
+
 /// Wire mirror of Go `executionchildscope.OriginalFamily`.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub(crate) struct SavedChildFamilyWire {
@@ -274,6 +281,8 @@ pub(crate) struct SavedChildFamilyWire {
     pub(crate) branches_sha256: String,
     pub(crate) catalog_sha256: String,
     pub(crate) admitted_threads: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) delegated_launch: Option<DelegatedLaunchRefWire>,
 }
 
 /// Wire mirror of Go `executionchildscope.SavedSelector`.
@@ -379,6 +388,18 @@ pub(crate) struct RegisteredSavedChildScopeProvider {
     cached: Mutex<Option<SavedChildScopeRef>>,
 }
 
+/// Parameters for constructing an `orchestrator_launch` scope provider.
+pub(crate) struct OrchestratorLaunchScopeParams<'a> {
+    pub(crate) parent_thread_id: &'a str,
+    pub(crate) launch_id: &'a str,
+    pub(crate) launch_digest_sha256: &'a str,
+    pub(crate) original_invocation_id: &'a str,
+    pub(crate) original_batch_event_id: &'a str,
+    pub(crate) ordinal: u32,
+    pub(crate) original_call_id: &'a str,
+    pub(crate) arguments_sha256: &'a str,
+}
+
 impl RegisteredSavedChildScopeProvider {
     pub(crate) fn new(
         registrar: Arc<dyn SavedChildScopeRegistrar>,
@@ -478,6 +499,7 @@ impl RegisteredSavedChildScopeProvider {
             branches_sha256,
             catalog_sha256,
             admitted_threads: vec![child_thread_id.to_owned()],
+            delegated_launch: None,
         };
         let selected = SavedChildSelectedWire {
             application_id: root.application_id,
@@ -626,6 +648,7 @@ impl RegisteredSavedChildScopeProvider {
             branches_sha256,
             catalog_sha256,
             admitted_threads,
+            delegated_launch: None,
         };
         let selected = SavedChildSelectedWire {
             application_id: root.application_id,
@@ -730,6 +753,107 @@ impl RegisteredSavedChildScopeProvider {
             branches_sha256: String::new(),
             catalog_sha256,
             admitted_threads,
+            delegated_launch: None,
+        };
+        let selected = SavedChildSelectedWire {
+            application_id: child_owner.application_id,
+            version_id: child_owner.version_id,
+            frozen_definition_sha256: child_owner.frozen_definition_sha256.clone(),
+            member_path: String::new(),
+        };
+        Ok(Self::new(
+            registrar,
+            parent,
+            SavedChildRegistrationWire {
+                schema_version: SAVED_CHILD_SCOPE_SCHEMA,
+                parent: None,
+                family,
+                selected,
+                purposes,
+                members: requested_members,
+            },
+            members_map,
+        ))
+    }
+
+    /// Build a provider for a dynamically launched Orchestrator capability
+    /// (`kind: "orchestrator_launch"`), matching Go Main's
+    /// `executionchildscope.Registration` and `OrchestratorLaunchChildThread`.
+    pub(crate) fn for_orchestrator_launch(
+        registrar: Arc<dyn SavedChildScopeRegistrar>,
+        parent: Option<Arc<dyn SavedChildScopeProvider>>,
+        params: &OrchestratorLaunchScopeParams<'_>,
+        child_owner: &SavedChildHttpOwner,
+        purposes: Vec<SavedChildPurpose>,
+    ) -> Result<Self, HttpActionError> {
+        let &OrchestratorLaunchScopeParams {
+            parent_thread_id,
+            launch_id,
+            launch_digest_sha256,
+            original_invocation_id,
+            original_batch_event_id,
+            ordinal,
+            original_call_id,
+            arguments_sha256,
+        } = params;
+        if !valid_bounded_wire_text(original_invocation_id, 1024)
+            || !valid_bounded_wire_text(original_batch_event_id, 1024)
+            || !valid_bounded_wire_text(original_call_id, 1024)
+            || !(1..=64).contains(&ordinal)
+            || !is_valid_sha256_hex(arguments_sha256)
+        {
+            return Err(HttpActionError::InvalidInput);
+        }
+        let child_thread_id =
+            orchestrator_launch_child_thread(parent_thread_id, launch_id, launch_digest_sha256)?;
+        let original_batch_sha256 = sha256_bytes(original_batch_event_id.as_bytes());
+        let catalog_sha256 = sha256_domain(
+            b"elitea.runtime.orchestrator-launch-catalog.v1\0",
+            &[
+                child_owner.frozen_definition_sha256.as_bytes(),
+                child_thread_id.as_bytes(),
+            ],
+        );
+        let mut requested_members = Vec::with_capacity(child_owner.members.len());
+        let mut admitted_threads = Vec::with_capacity(child_owner.members.len());
+        let mut members_map: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for spec in &child_owner.members {
+            let thread_id = if spec.member_path.is_empty() {
+                child_thread_id.clone()
+            } else {
+                format!("{child_thread_id}/{}", spec.member_path)
+            };
+            admitted_threads.push(thread_id.clone());
+            requested_members.push(SavedChildRequestedMemberWire {
+                member_path: spec.member_path.clone(),
+                thread_id: thread_id.clone(),
+                frozen_definition_sha256: spec.frozen_definition_sha256.clone(),
+            });
+            members_map.insert(thread_id, spec.allowed_node_ids.clone());
+        }
+        let family = SavedChildFamilyWire {
+            kind: "orchestrator_launch".to_owned(),
+            parent_thread_id: parent_thread_id.to_owned(),
+            child_thread_id,
+            node_id: crate::agents::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME.to_owned(),
+            owned_node_id: String::new(),
+            graph_step: 0,
+            ordinal,
+            original_invocation_id: original_invocation_id.to_owned(),
+            original_call_id: original_call_id.to_owned(),
+            original_batch_sha256,
+            original_lineage_wire_b64: String::new(),
+            config_sha256: String::new(),
+            input_sha256: arguments_sha256.to_owned(),
+            worker_sha256: String::new(),
+            source_sha256: String::new(),
+            branches_sha256: String::new(),
+            catalog_sha256,
+            admitted_threads,
+            delegated_launch: Some(DelegatedLaunchRefWire {
+                launch_id: launch_id.to_owned(),
+                digest_sha256: launch_digest_sha256.to_owned(),
+            }),
         };
         let selected = SavedChildSelectedWire {
             application_id: child_owner.application_id,
@@ -1030,6 +1154,42 @@ fn is_valid_sha256_hex(value: &str) -> bool {
         && value
             .bytes()
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+fn valid_bounded_wire_text(value: &str, max_bytes: usize) -> bool {
+    !value.is_empty()
+        && value.len() <= max_bytes
+        && !value.bytes().any(|b| matches!(b, 0 | b'\r' | b'\n'))
+}
+
+/// Derives the deterministic domain-separated child graph thread matching Go
+/// `executionchildscope.OrchestratorLaunchChildThread` byte-for-byte.
+pub(crate) fn orchestrator_launch_child_thread(
+    parent_thread: &str,
+    launch_id: &str,
+    launch_digest_sha256: &str,
+) -> Result<String, HttpActionError> {
+    if !valid_bounded_wire_text(parent_thread, 1024)
+        || !is_valid_sha256_hex(launch_id)
+        || !is_valid_sha256_hex(launch_digest_sha256)
+    {
+        return Err(HttpActionError::InvalidInput);
+    }
+    let mut ctx = digest::Context::new(&digest::SHA256);
+    ctx.update(b"elitea.runtime.orchestrator-launch-thread.v1\0");
+    ctx.update(parent_thread.as_bytes());
+    ctx.update(&[0]);
+    ctx.update(launch_id.as_bytes());
+    ctx.update(&[0]);
+    ctx.update(launch_digest_sha256.as_bytes());
+    let thread = format!(
+        "{parent_thread}/orch-v1:{}",
+        crate::sandbox::code_recovery::hex(ctx.finish().as_ref())
+    );
+    if thread.len() > 1024 {
+        return Err(HttpActionError::InvalidInput);
+    }
+    Ok(thread)
 }
 
 #[cfg(test)]
@@ -1613,5 +1773,141 @@ mod tests {
                 .await,
             Err(HttpActionError::PolicyDenied)
         ));
+    }
+
+    #[tokio::test]
+    async fn orchestrator_launch_child_thread_and_wire_match_go_fixture() {
+        // Matches Go `executionchildscope/orchestrator_launch_test.go`.
+        let parent_thread = "original/root";
+        let launch_id = sha256_bytes(b"launch-1");
+        let launch_digest = sha256_bytes(b"launch-receipt-1");
+        let child_thread =
+            orchestrator_launch_child_thread(parent_thread, &launch_id, &launch_digest)
+                .expect("valid orch thread");
+
+        // Independent golden SHA-256 verification of the exact Go framing:
+        // sha256("elitea.runtime.orchestrator-launch-thread.v1\0" + parent + "\0" + launch_id + "\0" + launch_digest)
+        let mut ctx = digest::Context::new(&digest::SHA256);
+        ctx.update(
+            format!(
+                "elitea.runtime.orchestrator-launch-thread.v1\0{parent_thread}\0{launch_id}\0{launch_digest}"
+            )
+            .as_bytes(),
+        );
+        let expected = format!(
+            "{parent_thread}/orch-v1:{}",
+            crate::sandbox::code_recovery::hex(ctx.finish().as_ref())
+        );
+        assert_eq!(child_thread, expected);
+
+        assert!(matches!(
+            orchestrator_launch_child_thread("", &launch_id, &launch_digest),
+            Err(HttpActionError::InvalidInput)
+        ));
+        assert!(matches!(
+            orchestrator_launch_child_thread(parent_thread, "not-hex", &launch_digest),
+            Err(HttpActionError::InvalidInput)
+        ));
+        assert!(matches!(
+            orchestrator_launch_child_thread(parent_thread, &launch_id, &"Z".repeat(64)),
+            Err(HttpActionError::InvalidInput)
+        ));
+
+        let registrar = Arc::new(RecordingRegistrar::new(0x44));
+        let owner = SavedChildHttpOwner::new(
+            ApplicationId::from_test_number(31),
+            ApplicationVersionId::from_test_number(41),
+            &[0xaa; 32],
+            BTreeSet::from(["fetch".to_owned()]),
+        );
+        let args_sha = sha256_bytes(br#"{"goal":"check"}"#);
+        let provider = RegisteredSavedChildScopeProvider::for_orchestrator_launch(
+            registrar.clone(),
+            None,
+            &OrchestratorLaunchScopeParams {
+                parent_thread_id: parent_thread,
+                launch_id: &launch_id,
+                launch_digest_sha256: &launch_digest,
+                original_invocation_id: "inv-orch-1",
+                original_batch_event_id: "batch-orch-1",
+                ordinal: 1,
+                original_call_id: "call-orch-1",
+                arguments_sha256: &args_sha,
+            },
+            &owner,
+            vec![SavedChildPurpose::NestedHttp],
+        )
+        .expect("for_orchestrator_launch");
+        let scope = provider
+            .for_visit(&child_thread, "fetch", SavedChildPurpose::NestedHttp)
+            .await
+            .expect("visit admitted");
+        assert_eq!(
+            scope,
+            CodeVisitScope::Registered(registrar.scope_ref.clone())
+        );
+        let wire: serde_json::Value =
+            serde_json::from_slice(registrar.last_json.lock().await.as_ref().expect("json"))
+                .expect("decode");
+        assert_eq!(wire["family"]["kind"], "orchestrator_launch");
+        assert_eq!(wire["family"]["parent_thread_id"], parent_thread);
+        assert_eq!(wire["family"]["child_thread_id"], child_thread);
+        assert_eq!(wire["family"]["node_id"], "launch_capability");
+        assert_eq!(wire["family"]["ordinal"], 1);
+        assert_eq!(wire["family"]["original_invocation_id"], "inv-orch-1");
+        assert_eq!(wire["family"]["original_call_id"], "call-orch-1");
+        assert_eq!(
+            wire["family"]["original_batch_sha256"],
+            sha256_bytes(b"batch-orch-1")
+        );
+        assert_eq!(wire["family"]["original_lineage_wire_b64"], "");
+        assert_eq!(wire["family"]["input_sha256"], args_sha);
+        assert_eq!(wire["family"]["delegated_launch"]["launch_id"], launch_id);
+        assert_eq!(
+            wire["family"]["delegated_launch"]["digest_sha256"],
+            launch_digest
+        );
+    }
+
+    #[tokio::test]
+    async fn agent_native_wire_omits_delegated_launch_key() {
+        let registrar = Arc::new(RecordingRegistrar::new(0x55));
+        let owner = SavedChildHttpOwner::new(
+            ApplicationId::from_test_number(10),
+            ApplicationVersionId::from_test_number(20),
+            &[0x11; 32],
+            BTreeSet::from(["send".to_owned()]),
+        );
+        let provider = RegisteredSavedChildScopeProvider::for_saved_tool_pipeline(
+            registrar.clone(),
+            None,
+            "agent_native",
+            "e1:root",
+            "e1:root/static-v1:abc",
+            "elitea_agent_test",
+            "inv-1",
+            "batch-1",
+            1,
+            "call-1",
+            "elitea_agent_test",
+            &"0".repeat(64),
+            &owner,
+            vec![SavedChildPurpose::NestedHttp],
+        )
+        .expect("for_saved_tool_pipeline");
+        let _ = provider
+            .for_visit(
+                "e1:root/static-v1:abc",
+                "send",
+                SavedChildPurpose::NestedHttp,
+            )
+            .await
+            .expect("visit");
+        let raw = registrar.last_json.lock().await.clone().expect("json");
+        let text = std::str::from_utf8(&raw).expect("utf8");
+        assert!(
+            !text.contains("delegated_launch"),
+            "agent_native wire must omit delegated_launch: {text}"
+        );
     }
 }

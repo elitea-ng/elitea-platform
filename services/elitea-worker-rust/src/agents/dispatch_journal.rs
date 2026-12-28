@@ -677,6 +677,29 @@ impl DispatchJournal {
     where
         F: std::future::Future<Output = adk_rust::Result<Value>>,
     {
+        self.run_recorded_unless(decision, call_id, run, |_| false)
+            .await
+    }
+
+    /// Run one journaled call, skipping `Phase::Completed` when `skip_completed`
+    /// matches an `Ok` result (for example, a nested pause payload that must be
+    /// re-entered instead of replayed as a completed call on retry).
+    ///
+    /// # Errors
+    ///
+    /// The invocation already stopped, or the `dispatched` append failed; or
+    /// the error `run` returned.
+    pub(crate) async fn run_recorded_unless<F, P>(
+        &self,
+        decision: &JournalDecision<'_>,
+        call_id: &str,
+        run: F,
+        skip_completed: P,
+    ) -> adk_rust::Result<Value>
+    where
+        F: std::future::Future<Output = adk_rust::Result<Value>>,
+        P: FnOnce(&Value) -> bool,
+    {
         let record = |phase, result| DispatchRecord {
             version: RECORD_VERSION,
             phase,
@@ -697,6 +720,11 @@ impl DispatchJournal {
             }
         }
         let outcome = run.await;
+        if let Ok(result) = &outcome
+            && skip_completed(result)
+        {
+            return outcome;
+        }
         let recorded = match &outcome {
             Ok(result) => result.clone(),
             Err(error) => serde_json::json!({ "error": error.to_string() }),

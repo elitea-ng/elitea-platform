@@ -254,6 +254,19 @@ impl TurnHold {
         })
     }
 
+    /// Wrap the orchestrator toolset: `launch_capability` pauses hold the
+    /// rest of the parent's turn and resume through the same journaled
+    /// replay rules as nested application tools; discovery tools behave like
+    /// effect tools.
+    #[must_use]
+    pub(crate) fn hold_orchestrator(&self, inner: Arc<dyn Toolset>) -> Arc<dyn Toolset> {
+        Arc::new(HoldToolset {
+            inner,
+            hold: self.clone(),
+            role: HoldRole::Orchestrator,
+        })
+    }
+
     /// Wrap one of a parent's other toolsets: its calls do not run in a held
     /// turn, and a re-emitted held call runs once, journaled.
     #[must_use]
@@ -356,6 +369,7 @@ pub(crate) fn may_have_started_result(tool_name: &str) -> Value {
 enum HoldRole {
     Applications,
     Effects,
+    Orchestrator,
 }
 
 struct HoldToolset {
@@ -441,28 +455,125 @@ impl Tool for HoldTool {
         context: Arc<dyn ToolContext>,
         arguments: Value,
     ) -> adk_rust::Result<Value> {
-        let invocation_id = context.invocation_id().to_owned();
-        if self.role == HoldRole::Applications {
-            let call_id = context.function_call_id().to_owned();
-            let agent = context.agent_name().to_owned();
-            // An earlier attempt of this answer finished this child: serve it.
-            if let Some(result) = self.hold.take_served(&agent, &call_id) {
-                return Ok(result);
+        match self.role {
+            HoldRole::Applications => self.execute_application(context, arguments).await,
+            HoldRole::Orchestrator
+                if self.inner.name() == super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME =>
+            {
+                self.execute_orchestrator_launch(context, arguments).await
             }
-            let result = self.inner.execute(context, arguments).await?;
+            HoldRole::Effects | HoldRole::Orchestrator => {
+                self.execute_effect(context, arguments).await
+            }
+        }
+    }
+}
+
+impl HoldTool {
+    async fn execute_application(
+        &self,
+        context: Arc<dyn ToolContext>,
+        arguments: Value,
+    ) -> adk_rust::Result<Value> {
+        let invocation_id = context.invocation_id().to_owned();
+        let call_id = context.function_call_id().to_owned();
+        let agent = context.agent_name().to_owned();
+        // An earlier attempt of this answer finished this child: serve it.
+        if let Some(result) = self.hold.take_served(&agent, &call_id) {
+            return Ok(result);
+        }
+        let result = self.inner.execute(context, arguments).await?;
+        if super::application_tools::nested_application_interrupt_ids(&result).is_some() {
+            self.hold.hold(&invocation_id);
+        } else if let Some((journal, decision_invocation_id, interrupt_id)) =
+            self.hold.record_scope(&agent, &call_id)
+        {
+            let decision = JournalDecision {
+                invocation_id: &decision_invocation_id,
+                interrupt_id: &interrupt_id,
+            };
+            journal.record_completed(&decision, &call_id, &result).await;
+        }
+        Ok(result)
+    }
+
+    async fn execute_orchestrator_launch(
+        &self,
+        context: Arc<dyn ToolContext>,
+        arguments: Value,
+    ) -> adk_rust::Result<Value> {
+        let invocation_id = context.invocation_id().to_owned();
+        if self.hold.is_held(&invocation_id) {
+            tracing::info!(
+                event = "mixed_parent_call_held",
+                "a nested capability paused; the parent's later launch call waits for the resume"
+            );
+            return Ok(held_call_result());
+        }
+        let call_id = context.function_call_id().to_owned();
+        let agent = context.agent_name().to_owned();
+        if let Some(result) = self.hold.take_served(&agent, &call_id) {
+            return Ok(result);
+        }
+        if let Some(installed) = self.hold.take(&agent, &call_id) {
+            if installed.call.tool_name != self.inner.name()
+                || installed.call.arguments != arguments
+            {
+                return Err(held_call_mismatch());
+            }
+            let result = match installed.call.outcome {
+                HeldCallOutcome::Recorded(result) => result,
+                HeldCallOutcome::MayHaveStarted => may_have_started_result(self.inner.name()),
+                HeldCallOutcome::Run => match installed.journal {
+                    Some(journal) => {
+                        let decision = JournalDecision {
+                            invocation_id: &installed.call.decision_invocation_id,
+                            interrupt_id: &installed.call.interrupt_id,
+                        };
+                        journal
+                            .run_recorded_unless(
+                                &decision,
+                                &call_id,
+                                self.inner.execute(context, arguments),
+                                |result| {
+                                    super::application_tools::nested_application_interrupt_ids(
+                                        result,
+                                    )
+                                    .is_some()
+                                },
+                            )
+                            .await?
+                    }
+                    // `install` refuses a call to run with no journal.
+                    None => return Err(held_call_mismatch()),
+                },
+            };
             if super::application_tools::nested_application_interrupt_ids(&result).is_some() {
                 self.hold.hold(&invocation_id);
-            } else if let Some((journal, decision_invocation_id, interrupt_id)) =
-                self.hold.record_scope(&agent, &call_id)
-            {
-                let decision = JournalDecision {
-                    invocation_id: &decision_invocation_id,
-                    interrupt_id: &interrupt_id,
-                };
-                journal.record_completed(&decision, &call_id, &result).await;
             }
             return Ok(result);
         }
+        let result = self.inner.execute(context, arguments).await?;
+        if super::application_tools::nested_application_interrupt_ids(&result).is_some() {
+            self.hold.hold(&invocation_id);
+        } else if let Some((journal, decision_invocation_id, interrupt_id)) =
+            self.hold.record_scope(&agent, &call_id)
+        {
+            let decision = JournalDecision {
+                invocation_id: &decision_invocation_id,
+                interrupt_id: &interrupt_id,
+            };
+            journal.record_completed(&decision, &call_id, &result).await;
+        }
+        Ok(result)
+    }
+
+    async fn execute_effect(
+        &self,
+        context: Arc<dyn ToolContext>,
+        arguments: Value,
+    ) -> adk_rust::Result<Value> {
+        let invocation_id = context.invocation_id().to_owned();
         // A sibling agent of this turn paused: this call does not run now.
         // Its resume re-emits it after the child.
         if self.hold.is_held(&invocation_id) {
@@ -564,5 +675,283 @@ mod tests {
         assert!(!hold.is_mixed_root());
         hold.mark_mixed_root();
         assert!(hold.is_mixed_root());
+    }
+
+    struct FixedTurnContext {
+        invocation_id: String,
+        call_id: String,
+        content: adk_rust::Content,
+        actions: Mutex<adk_rust::EventActions>,
+    }
+
+    #[async_trait]
+    impl ReadonlyContext for FixedTurnContext {
+        fn invocation_id(&self) -> &str {
+            &self.invocation_id
+        }
+        fn agent_name(&self) -> &'static str {
+            "orchestrator-root"
+        }
+        fn user_id(&self) -> &'static str {
+            "user-1"
+        }
+        fn app_name(&self) -> &'static str {
+            "elitea-agent-v1"
+        }
+        fn session_id(&self) -> &'static str {
+            "session-1"
+        }
+        fn branch(&self) -> &'static str {
+            ""
+        }
+        fn user_content(&self) -> &adk_rust::Content {
+            &self.content
+        }
+    }
+
+    #[async_trait]
+    impl adk_rust::CallbackContext for FixedTurnContext {
+        fn artifacts(&self) -> Option<Arc<dyn adk_rust::Artifacts>> {
+            None
+        }
+    }
+
+    #[async_trait]
+    impl ToolContext for FixedTurnContext {
+        fn function_call_id(&self) -> &str {
+            &self.call_id
+        }
+        fn actions(&self) -> adk_rust::EventActions {
+            self.actions
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone()
+        }
+        fn set_actions(&self, actions: adk_rust::EventActions) {
+            *self
+                .actions
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = actions;
+        }
+        async fn search_memory(
+            &self,
+            _query: &str,
+        ) -> adk_rust::Result<Vec<adk_rust::MemoryEntry>> {
+            Ok(Vec::new())
+        }
+    }
+
+    struct CountingTool {
+        name: &'static str,
+        calls: Arc<std::sync::atomic::AtomicUsize>,
+        response: Value,
+    }
+
+    #[async_trait]
+    impl Tool for CountingTool {
+        fn name(&self) -> &str {
+            self.name
+        }
+        fn description(&self) -> &'static str {
+            "probe"
+        }
+        async fn execute(
+            &self,
+            _context: Arc<dyn ToolContext>,
+            _arguments: Value,
+        ) -> adk_rust::Result<Value> {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+            Ok(self.response.clone())
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn orchestrator_launch_pause_holds_later_effect_and_launch_calls() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let hold = TurnHold::default();
+        let launch_calls = Arc::new(AtomicUsize::new(0));
+        let effect_calls = Arc::new(AtomicUsize::new(0));
+        let pausing = super::super::application_tools::nested_interrupt_result(
+            &std::collections::BTreeSet::from(["int-1".to_owned()]),
+        );
+        let orch_inner = Arc::new(adk_rust::tool::BasicToolset::new(
+            super::super::orchestrator::ORCHESTRATOR_TOOLSET_NAME,
+            vec![Arc::new(CountingTool {
+                name: super::super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME,
+                calls: Arc::clone(&launch_calls),
+                response: pausing.clone(),
+            }) as Arc<dyn Tool>],
+        ));
+        let effect_inner = Arc::new(adk_rust::tool::BasicToolset::new(
+            "github",
+            vec![Arc::new(CountingTool {
+                name: "side_effect_tool",
+                calls: Arc::clone(&effect_calls),
+                response: json!({"ok": true}),
+            }) as Arc<dyn Tool>],
+        ));
+        let orch = hold.hold_orchestrator(orch_inner);
+        let effect = hold.hold_effects(effect_inner);
+        let ctx = |call_id: &str| -> Arc<dyn ToolContext> {
+            Arc::new(FixedTurnContext {
+                invocation_id: "inv-orch-hold".to_owned(),
+                call_id: call_id.to_owned(),
+                content: adk_rust::Content::new("user"),
+                actions: Mutex::default(),
+            })
+        };
+        let orch_tool = orch
+            .tools(ctx("lookup"))
+            .await
+            .expect("orch tools")
+            .remove(0);
+        let effect_tool = effect
+            .tools(ctx("lookup"))
+            .await
+            .expect("effect tools")
+            .remove(0);
+
+        let first = orch_tool
+            .execute(ctx("call-1"), json!({"kind": "agent"}))
+            .await
+            .expect("first launch");
+        assert_eq!(first, pausing);
+        assert!(hold.is_held("inv-orch-hold"));
+
+        let second = effect_tool
+            .execute(ctx("call-2"), json!({}))
+            .await
+            .expect("held effect");
+        assert!(is_held_call_result(&second));
+
+        let third = orch_tool
+            .execute(ctx("call-3"), json!({"kind": "agent"}))
+            .await
+            .expect("held second launch");
+        assert!(is_held_call_result(&third));
+
+        assert_eq!(launch_calls.load(Ordering::Acquire), 1);
+        assert_eq!(effect_calls.load(Ordering::Acquire), 0);
+    }
+
+    async fn test_session_journal() -> (
+        Arc<adk_rust::session::InMemorySessionService>,
+        super::super::dispatch_journal::DispatchJournal,
+    ) {
+        use adk_rust::session::{CreateRequest, InMemorySessionService, SessionService};
+        let sessions = Arc::new(InMemorySessionService::new());
+        sessions
+            .create(CreateRequest {
+                app_name: "elitea-agent-v1".to_owned(),
+                user_id: "user-1".to_owned(),
+                session_id: Some("session-1".to_owned()),
+                state: std::collections::HashMap::new(),
+            })
+            .await
+            .expect("session");
+        let journal = super::super::dispatch_journal::DispatchJournal::new(
+            sessions.clone(),
+            adk_rust::AdkIdentity::new(
+                adk_rust::AppName::new("elitea-agent-v1").expect("app"),
+                adk_rust::UserId::new("user-1").expect("user"),
+                adk_rust::SessionId::new("session-1").expect("session"),
+            ),
+            super::super::dispatch_journal::DispatchOwner::new("exec-1", 1),
+            super::super::dispatch_journal::DispatchAbort::default(),
+        );
+        (sessions, journal)
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn orchestrator_held_launch_pause_skips_journal_completed_and_reholds() {
+        use adk_rust::session::{GetRequest, SessionService};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let (sessions, journal) = test_session_journal().await;
+        let hold = TurnHold::default();
+        let launch_args =
+            json!({"kind": "agent", "id": "00000000-0000-0000-0000-000000000010", "task": "b"});
+        hold.install(
+            "orchestrator-root",
+            vec![HeldCall {
+                call_id: "call-b".to_owned(),
+                tool_name: super::super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME.to_owned(),
+                arguments: launch_args.clone(),
+                ordinal: 2,
+                outcome: HeldCallOutcome::Run,
+                decision_invocation_id: "inv-orig".to_owned(),
+                interrupt_id: "int-a".to_owned(),
+            }],
+            Some(&journal),
+        )
+        .expect("install held launch");
+
+        let pausing = super::super::application_tools::nested_interrupt_result(
+            &std::collections::BTreeSet::from(["int-b".to_owned()]),
+        );
+        let launch_calls = Arc::new(AtomicUsize::new(0));
+        let effect_calls = Arc::new(AtomicUsize::new(0));
+        let orch = hold.hold_orchestrator(Arc::new(adk_rust::tool::BasicToolset::new(
+            super::super::orchestrator::ORCHESTRATOR_TOOLSET_NAME,
+            vec![Arc::new(CountingTool {
+                name: super::super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME,
+                calls: Arc::clone(&launch_calls),
+                response: pausing.clone(),
+            }) as Arc<dyn Tool>],
+        )));
+        let effect = hold.hold_effects(Arc::new(adk_rust::tool::BasicToolset::new(
+            "github",
+            vec![Arc::new(CountingTool {
+                name: "side_effect",
+                calls: Arc::clone(&effect_calls),
+                response: json!({"ok": true}),
+            }) as Arc<dyn Tool>],
+        )));
+        let ctx = |call_id: &str| -> Arc<dyn ToolContext> {
+            Arc::new(FixedTurnContext {
+                invocation_id: "inv-resume".to_owned(),
+                call_id: call_id.to_owned(),
+                content: adk_rust::Content::new("user"),
+                actions: Mutex::default(),
+            })
+        };
+        let orch_tool = orch.tools(ctx("lookup")).await.expect("orch").remove(0);
+        let eff_tool = effect.tools(ctx("lookup")).await.expect("eff").remove(0);
+        assert_eq!(
+            orch_tool
+                .execute(ctx("call-b"), launch_args)
+                .await
+                .expect("pause"),
+            pausing
+        );
+        assert!(hold.is_held("inv-resume"));
+        assert!(is_held_call_result(
+            &eff_tool
+                .execute(ctx("call-c"), json!({}))
+                .await
+                .expect("held effect")
+        ));
+        assert_eq!(launch_calls.load(Ordering::Acquire), 1);
+        assert_eq!(effect_calls.load(Ordering::Acquire), 0);
+
+        let stored = sessions
+            .get(GetRequest {
+                app_name: "elitea-agent-v1".to_owned(),
+                user_id: "user-1".to_owned(),
+                session_id: "session-1".to_owned(),
+                num_recent_events: None,
+                after: None,
+            })
+            .await
+            .expect("get session");
+        let recorded = super::super::dispatch_journal::recorded_dispatches_answering(
+            &stored.events().all(),
+            "inv-orig",
+            |id| id == "int-a",
+        )
+        .expect("parse journal");
+        assert!(recorded.dispatched.contains("call-b"));
+        assert!(!recorded.completed.contains_key("call-b"));
     }
 }

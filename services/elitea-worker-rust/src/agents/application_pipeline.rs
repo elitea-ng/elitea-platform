@@ -451,11 +451,38 @@ impl PipelineToolCallLineage {
 }
 
 pub(crate) const STATIC_TOOL_THREAD_METADATA_KEY: &str = "elitea.pipeline.static-tool-thread.v1";
+#[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+struct OrchestratorLaunchThreadRef {
+    launch_id: String,
+    launch_digest_sha256: String,
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct StaticToolThreadReceipt {
     schema: String,
     lineage: PipelineToolCallLineage,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    orchestrator_launch: Option<OrchestratorLaunchThreadRef>,
+}
+
+fn expected_receipt_thread(
+    conversation: &str,
+    receipt: &StaticToolThreadReceipt,
+) -> Result<String, NativeAgentAssemblyError> {
+    if let Some(ref_) = &receipt.orchestrator_launch {
+        if receipt.lineage.tool_name != super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME {
+            return Err(invalid_boundary());
+        }
+        return super::pipeline::saved_child_scope_provider::orchestrator_launch_child_thread(
+            conversation,
+            &ref_.launch_id,
+            &ref_.launch_digest_sha256,
+        )
+        .map_err(|_| invalid_boundary());
+    }
+    static_checkpoint_thread(conversation, &receipt.lineage)
 }
 
 /// Match a private producer receipt to the exact model call already admitted by the projector.
@@ -484,7 +511,7 @@ pub(crate) fn static_thread_for_projected_call(
     {
         return Err(invalid_boundary());
     }
-    let thread = static_checkpoint_thread(conversation, &receipt.lineage)?;
+    let thread = expected_receipt_thread(conversation, &receipt)?;
     if event
         .provider_metadata
         .get(DESCENDANT_CHECKPOINT_THREAD_KEY)
@@ -522,12 +549,15 @@ pub(crate) fn validate_static_thread_for_saved_start(
     }
     let receipt: StaticToolThreadReceipt =
         serde_json::from_str(raw).map_err(|_| invalid_boundary())?;
-    let (conversation, _) = root_thread
-        .rsplit_once("/static-v1:")
-        .ok_or_else(invalid_boundary)?;
+    let (conversation, _) = if receipt.orchestrator_launch.is_some() {
+        root_thread.rsplit_once("/orch-v1:")
+    } else {
+        root_thread.rsplit_once("/static-v1:")
+    }
+    .ok_or_else(invalid_boundary)?;
     if receipt.schema != STATIC_TOOL_THREAD_METADATA_KEY
         || receipt.lineage != *lineage
-        || static_checkpoint_thread(conversation, lineage)? != root_thread
+        || expected_receipt_thread(conversation, &receipt)? != root_thread
         || event
             .provider_metadata
             .get(DESCENDANT_CHECKPOINT_THREAD_KEY)
@@ -1330,6 +1360,16 @@ pub(crate) fn printer_pause_unsupported_result(
     })
 }
 
+/// Durable receipt metadata attached when `launch_capability` executes a
+/// saved pipeline directly as an `orchestrator_launch` scope.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct OrchestratorPipelineLaunchBinding {
+    pub(super) launch_id: String,
+    pub(super) launch_digest_sha256: String,
+    pub(super) definition_sha256: [u8; 32],
+    pub(super) child_thread_id: String,
+}
+
 /// One saved pipeline exposed to the parent model as a `task` tool.
 pub(super) struct ApplicationPipelineTool {
     name: String,
@@ -1353,6 +1393,8 @@ pub(super) struct ApplicationPipelineTool {
     /// #3424: the call is made beneath a pipeline root, whose Printer pauses
     /// are refused by name when reached instead of shown as a card.
     under_graph_root: bool,
+    /// Set only for a saved pipeline executed directly via `launch_capability`.
+    orchestrator_launch: Option<OrchestratorPipelineLaunchBinding>,
 }
 
 /// What one pipeline child needs from the parent that calls it.
@@ -1366,6 +1408,7 @@ pub(super) struct PipelineToolParentBinding {
         Option<Arc<dyn super::graph::node_recovery_runtime::PipelineToolJournalAuthority>>,
     /// #3424: the parent is an Agent node beneath a pipeline root.
     pub(super) under_graph_root: bool,
+    pub(super) orchestrator_launch: Option<OrchestratorPipelineLaunchBinding>,
 }
 
 impl ApplicationPipelineTool {
@@ -1390,6 +1433,7 @@ impl ApplicationPipelineTool {
             definition_sha256,
             tool_journals: parent.tool_journals,
             under_graph_root: parent.under_graph_root,
+            orchestrator_launch: parent.orchestrator_launch,
         }
     }
 }
@@ -1566,6 +1610,31 @@ impl ApplicationPipelineTool {
         ctx: &dyn ToolContext,
         arguments: &Value,
     ) -> adk_rust::Result<String> {
+        if let Some(binding) = &self.orchestrator_launch {
+            let Some(coordinator) = &self.resume else {
+                return Err(child_execution_error());
+            };
+            coordinator
+                .pipeline_call_lineage(
+                    ctx.invocation_id(),
+                    ctx.function_call_id(),
+                    &self.name,
+                    arguments,
+                )
+                .await
+                .map_err(|_| child_execution_error())?;
+            let expected =
+                super::pipeline::saved_child_scope_provider::orchestrator_launch_child_thread(
+                    &self.conversation_thread_id,
+                    &binding.launch_id,
+                    &binding.launch_digest_sha256,
+                )
+                .map_err(|_| child_execution_error())?;
+            if expected != binding.child_thread_id {
+                return Err(child_execution_error());
+            }
+            return Ok(binding.child_thread_id.clone());
+        }
         let static_tool = self.definition.has_static_interrupts()
             || self.has_scoped_action_nodes_in_scope()
             || self
@@ -1614,7 +1683,8 @@ impl ApplicationPipelineTool {
     /// #3424: whether this call's Printer pauses are bound as static `after`
     /// pauses: only on the call's lineage thread, never beneath a pipeline root.
     fn binds_printer_pauses(&self, thread_id: &str) -> bool {
-        !self.under_graph_root && thread_id.contains("/static-v1:")
+        !self.under_graph_root
+            && (thread_id.contains("/static-v1:") || thread_id.contains("/orch-v1:"))
     }
 
     /// Whether this pipeline holds anything a durable nested thread cannot
@@ -1736,25 +1806,80 @@ impl ApplicationPipelineTool {
             return runtimes;
         };
         let purposes = child_owner.requested_purposes();
-        let Ok(provider) =
-            super::pipeline::saved_child_scope_provider::RegisteredSavedChildScopeProvider::for_saved_tool_pipeline(
-                registrar,
-                parent_scope,
-                "agent_native",
-                agent_thread,
-                child_thread,
-                tool,
-                invocation_id,
-                batch,
-                ordinal_u32,
-                call,
-                tool,
-                args_digest,
-                &child_owner,
-                purposes,
-            )
-        else {
-            return runtimes;
+        let provider = if let Some(binding) = &self.orchestrator_launch {
+            if child_owner.frozen_definition_sha256
+                != crate::sandbox::code_recovery::hex(&binding.definition_sha256)
+            {
+                return runtimes;
+            }
+            let Ok(provider) =
+                super::pipeline::saved_child_scope_provider::RegisteredSavedChildScopeProvider::for_orchestrator_launch(
+                    registrar,
+                    None,
+                    &super::pipeline::saved_child_scope_provider::OrchestratorLaunchScopeParams {
+                        parent_thread_id: &self.conversation_thread_id,
+                        launch_id: &binding.launch_id,
+                        launch_digest_sha256: &binding.launch_digest_sha256,
+                        original_invocation_id: invocation_id,
+                        original_batch_event_id: batch,
+                        ordinal: ordinal_u32,
+                        original_call_id: call,
+                        arguments_sha256: args_digest,
+                    },
+                    &child_owner,
+                    purposes,
+                )
+            else {
+                return runtimes;
+            };
+            provider
+        } else {
+            // Chain `parent_scope` when a launched Saved Agent calls a Saved
+            // Pipeline tool so Main verifies the edge against the launched
+            // Agent's `orchestrator_launch` receipt rather than the ad-hoc root.
+            let orch_parent = super::application_tools::current_orchestrator_launch_scope();
+            let (effective_parent, effective_agent_thread) = match (parent_scope, orch_parent) {
+                (Some(parent), _) => (Some(parent), agent_thread.to_owned()),
+                (None, Some(orch))
+                    if orch.agent_thread == agent_thread
+                        || orch.agent_thread.rsplit_once("/orch-v1:").is_some_and(
+                            |(parent, suffix)| {
+                                parent == agent_thread
+                                    && suffix.len() == 64
+                                    && suffix
+                                        .bytes()
+                                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                            },
+                        ) =>
+                {
+                    (Some(orch.parent_scope), orch.agent_thread)
+                }
+                (None, Some(_)) => {
+                    return runtimes;
+                }
+                (None, None) => (None, agent_thread.to_owned()),
+            };
+            let Ok(provider) =
+                super::pipeline::saved_child_scope_provider::RegisteredSavedChildScopeProvider::for_saved_tool_pipeline(
+                    registrar,
+                    effective_parent,
+                    "agent_native",
+                    &effective_agent_thread,
+                    child_thread,
+                    tool,
+                    invocation_id,
+                    batch,
+                    ordinal_u32,
+                    call,
+                    tool,
+                    args_digest,
+                    &child_owner,
+                    purposes,
+                )
+            else {
+                return runtimes;
+            };
+            provider
         };
         runtimes.with_saved_child_scope_provider(Arc::new(provider))
     }
@@ -1778,9 +1903,14 @@ impl ApplicationPipelineTool {
             Arc<dyn super::pipeline::saved_child_scope_provider::SavedChildScopeProvider>,
         >,
     ) -> adk_rust::Result<Value> {
-        let task = application_task(&arguments)
-            .map_err(|_| tool_input_error())?
-            .to_owned();
+        let task = if self.orchestrator_launch.is_some() {
+            super::application_tools::orchestrator_launch_task(&arguments)
+                .map_err(|_| tool_input_error())?
+        } else {
+            application_task(&arguments)
+                .map_err(|_| tool_input_error())?
+                .to_owned()
+        };
         if self.durable_unsupported() {
             return Err(child_execution_error());
         }
@@ -1915,9 +2045,14 @@ impl ApplicationPipelineTool {
                 )
                 .await;
         }
-        let task = application_task(&arguments)
-            .map_err(|_| tool_input_error())?
-            .to_owned();
+        let task = if self.orchestrator_launch.is_some() {
+            super::application_tools::orchestrator_launch_task(&arguments)
+                .map_err(|_| tool_input_error())?
+        } else {
+            application_task(&arguments)
+                .map_err(|_| tool_input_error())?
+                .to_owned()
+        };
         let thread_id = self
             .checkpoint_thread_for_call(ctx.as_ref(), &arguments)
             .await?;
@@ -2202,7 +2337,8 @@ impl ApplicationPipelineTool {
         // Every exit, `?` and pause included, stops the child before the
         // node-event drain guard is released: nothing it owns may keep
         // sending into a channel a later call of this tool will read.
-        let outcome = async {
+        let outcome = Box::pin(super::application_tools::without_orchestrator_launch_scope(
+            async {
             let mut node_events_open = true;
             let mut result_text = None;
             loop {
@@ -2270,7 +2406,7 @@ impl ApplicationPipelineTool {
             Ok(json!({
                 "response": result_text.unwrap_or_else(|| "No response from pipeline".to_owned())
             }))
-        }
+        }))
         .await;
         stream.cancel().await;
         outcome
@@ -2624,6 +2760,73 @@ impl ApplicationPipelineTool {
         Ok(nested_interrupt_result(&interrupt_ids))
     }
 
+    async fn stamp_forward_thread_receipt(
+        &self,
+        ctx: &dyn ToolContext,
+        thread_id: &str,
+        durable: Option<&DurableToolCall>,
+        arguments: &Value,
+        event: &mut Event,
+    ) -> adk_rust::Result<()> {
+        if let Some(durable) = durable {
+            // C1: every event names its nested thread with the receipt the
+            // member's projector re-derives it from.
+            event.provider_metadata.insert(
+                super::graph::tool_pipeline_threads::DURABLE_TOOL_THREAD_METADATA_KEY.to_owned(),
+                durable.receipt.clone(),
+            );
+            return Ok(());
+        }
+        if thread_id == self.checkpoint_thread_id(ctx.function_call_id()) {
+            return Ok(());
+        }
+        let lineage = self
+            .resume
+            .as_ref()
+            .ok_or_else(child_execution_error)?
+            .pipeline_call_lineage(
+                ctx.invocation_id(),
+                ctx.function_call_id(),
+                &self.name,
+                arguments,
+            )
+            .await
+            .map_err(|_| child_execution_error())?;
+        let expected_thread = self
+            .orchestrator_launch
+            .as_ref()
+            .map_or_else(
+                || static_checkpoint_thread(&self.conversation_thread_id, &lineage),
+                |binding| Ok(binding.child_thread_id.clone()),
+            )
+            .map_err(|_| child_execution_error())?;
+        if expected_thread != thread_id {
+            return Err(child_execution_error());
+        }
+        if owns_tool_boundary(event, ctx.invocation_id(), ctx.function_call_id())? {
+            let receipt = serde_json::to_string(&StaticToolThreadReceipt {
+                schema: STATIC_TOOL_THREAD_METADATA_KEY.to_owned(),
+                lineage,
+                orchestrator_launch: self.orchestrator_launch.as_ref().map(|binding| {
+                    OrchestratorLaunchThreadRef {
+                        launch_id: binding.launch_id.clone(),
+                        launch_digest_sha256: binding.launch_digest_sha256.clone(),
+                    }
+                }),
+            })
+            .map_err(|_| child_execution_error())?;
+            if receipt.len() > 4096
+                || event
+                    .provider_metadata
+                    .insert(STATIC_TOOL_THREAD_METADATA_KEY.to_owned(), receipt)
+                    .is_some()
+            {
+                return Err(child_execution_error());
+            }
+        }
+        Ok(())
+    }
+
     async fn forward(
         &self,
         ctx: &dyn ToolContext,
@@ -2637,48 +2840,8 @@ impl ApplicationPipelineTool {
             return Ok(());
         };
         event.llm_request = None;
-        if let Some(durable) = durable {
-            // C1: every event names its nested thread with the receipt the
-            // member's projector re-derives it from.
-            event.provider_metadata.insert(
-                super::graph::tool_pipeline_threads::DURABLE_TOOL_THREAD_METADATA_KEY.to_owned(),
-                durable.receipt.clone(),
-            );
-        } else if thread_id != self.checkpoint_thread_id(ctx.function_call_id()) {
-            let lineage = self
-                .resume
-                .as_ref()
-                .ok_or_else(child_execution_error)?
-                .pipeline_call_lineage(
-                    ctx.invocation_id(),
-                    ctx.function_call_id(),
-                    &self.name,
-                    arguments,
-                )
-                .await
-                .map_err(|_| child_execution_error())?;
-            if static_checkpoint_thread(&self.conversation_thread_id, &lineage)
-                .map_err(|_| child_execution_error())?
-                != thread_id
-            {
-                return Err(child_execution_error());
-            }
-            if owns_tool_boundary(&event, ctx.invocation_id(), ctx.function_call_id())? {
-                let receipt = serde_json::to_string(&StaticToolThreadReceipt {
-                    schema: STATIC_TOOL_THREAD_METADATA_KEY.to_owned(),
-                    lineage,
-                })
-                .map_err(|_| child_execution_error())?;
-                if receipt.len() > 4096
-                    || event
-                        .provider_metadata
-                        .insert(STATIC_TOOL_THREAD_METADATA_KEY.to_owned(), receipt)
-                        .is_some()
-                {
-                    return Err(child_execution_error());
-                }
-            }
-        }
+        self.stamp_forward_thread_receipt(ctx, thread_id, durable, arguments, &mut event)
+            .await?;
         if event
             .provider_metadata
             .contains_key(DESCENDANT_CONTAINER_INVOCATION_KEY)
@@ -2893,6 +3056,7 @@ mod family_tests {
             serde_json::to_string(&StaticToolThreadReceipt {
                 schema: STATIC_TOOL_THREAD_METADATA_KEY.to_owned(),
                 lineage,
+                orchestrator_launch: None,
             })
             .unwrap(),
         );
@@ -2966,6 +3130,80 @@ mod family_tests {
                 &json!({"task":"work"})
             )
             .is_err()
+        );
+    }
+
+    #[test]
+    fn orchestrator_launch_receipt_rejects_non_launch_tool_name() {
+        let orch_launch_id = "1".repeat(64);
+        let orch_digest = "2".repeat(64);
+        let wrong_tool_lineage = PipelineToolCallLineage::from_call(
+            &{
+                let mut wrong = Event::with_id("original-batch", "parent-invocation");
+                wrong.llm_response.content = Some(Content {
+                    role: "model".to_owned(),
+                    parts: vec![Part::FunctionCall {
+                        name: "saved_pipeline".to_owned(),
+                        args: json!({"task":"work"}),
+                        id: Some("call-one".to_owned()),
+                        thought_signature: None,
+                    }],
+                });
+                wrong
+            },
+            0,
+        )
+        .unwrap();
+        let orch_thread =
+            super::super::pipeline::saved_child_scope_provider::orchestrator_launch_child_thread(
+                "conversation",
+                &orch_launch_id,
+                &orch_digest,
+            )
+            .unwrap();
+        let mut wrong_tool_event = Event::new("child");
+        wrong_tool_event.provider_metadata.insert(
+            STATIC_TOOL_THREAD_METADATA_KEY.to_owned(),
+            serde_json::to_string(&StaticToolThreadReceipt {
+                schema: STATIC_TOOL_THREAD_METADATA_KEY.to_owned(),
+                lineage: wrong_tool_lineage.clone(),
+                orchestrator_launch: Some(OrchestratorLaunchThreadRef {
+                    launch_id: orch_launch_id,
+                    launch_digest_sha256: orch_digest,
+                }),
+            })
+            .unwrap(),
+        );
+        wrong_tool_event.provider_metadata.insert(
+            DESCENDANT_CHECKPOINT_THREAD_KEY.to_owned(),
+            orch_thread.clone(),
+        );
+        wrong_tool_event
+            .provider_metadata
+            .insert(DESCENDANT_PARENT_CALL_KEY.to_owned(), "call-one".to_owned());
+        assert_eq!(
+            static_thread_for_projected_call(
+                &wrong_tool_event,
+                "conversation",
+                "original-batch",
+                1,
+                "call-one",
+                "saved_pipeline",
+                &json!({"task":"work"})
+            )
+            .unwrap_err()
+            .code(),
+            NativeAgentAssemblyErrorCode::InvalidConfiguration
+        );
+        assert_eq!(
+            validate_static_thread_for_saved_start(
+                &wrong_tool_event,
+                &orch_thread,
+                &wrong_tool_lineage
+            )
+            .unwrap_err()
+            .code(),
+            NativeAgentAssemblyErrorCode::InvalidConfiguration
         );
     }
 
@@ -3270,6 +3508,7 @@ nodes:
                 resume: Some(resume),
                 tool_journals: None,
                 under_graph_root: false,
+                orchestrator_launch: None,
             },
             Some([0x55; 32]),
         )
@@ -3361,6 +3600,303 @@ nodes:
         let wire = registrar.wires.lock().await[0].clone();
         assert_eq!(wire["purposes"], json!(["code_recovery"]));
         assert!(wire.get("parent").is_none());
+    }
+
+    fn test_orch_scope(
+        registrar: &Arc<RecordingRegistrar>,
+        parent_thread_id: &str,
+        launch_id: &str,
+        launch_digest: &str,
+        parent_owner: &super::super::pipeline::saved_child_scope_provider::SavedChildHttpOwner,
+    ) -> super::super::application_tools::OrchestratorLaunchScope {
+        use super::super::pipeline::saved_child_scope_provider::{
+            OrchestratorLaunchScopeParams, RegisteredSavedChildScopeProvider, SavedChildPurpose,
+            orchestrator_launch_child_thread,
+        };
+
+        let agent_thread =
+            orchestrator_launch_child_thread(parent_thread_id, launch_id, launch_digest).unwrap();
+        let parent_scope = Arc::new(
+            RegisteredSavedChildScopeProvider::for_orchestrator_launch(
+                registrar.clone(),
+                None,
+                &OrchestratorLaunchScopeParams {
+                    parent_thread_id,
+                    launch_id,
+                    launch_digest_sha256: launch_digest,
+                    original_invocation_id: "inv-orch",
+                    original_batch_event_id: "batch-orch",
+                    ordinal: 1,
+                    original_call_id: "call-orch",
+                    arguments_sha256: &"4".repeat(64),
+                },
+                parent_owner,
+                vec![SavedChildPurpose::CodeRecovery],
+            )
+            .unwrap(),
+        );
+        super::super::application_tools::OrchestratorLaunchScope {
+            parent_scope,
+            agent_thread,
+        }
+    }
+
+    #[tokio::test]
+    async fn saved_pipeline_under_launched_agent_chains_orchestrator_parent_scope() {
+        use super::super::application_tools::with_orchestrator_launch_scope;
+        use super::super::pipeline::saved_child_scope_provider::{
+            SavedChildHttpOwner, SavedChildPurpose, orchestrator_launch_child_thread,
+        };
+
+        let registrar = Arc::new(RecordingRegistrar::new(0x41));
+        let tool = code_only_tool(
+            PipelineNodeRuntimes::default()
+                .with_saved_child_registrar(registrar.clone())
+                .with_saved_http_owner(code_only_owner(false, false, false)),
+        );
+        let (lineage, static_thread) = observed_code_call(&tool).await;
+        let launch_id = "1".repeat(64);
+        let launch_digest = "2".repeat(64);
+        let orch_thread =
+            orchestrator_launch_child_thread("e1:root", &launch_id, &launch_digest).unwrap();
+        let parent_owner = SavedChildHttpOwner::new(
+            ApplicationId::from_test_number(88),
+            ApplicationVersionId::from_test_number(99),
+            &[0x33; 32],
+            BTreeSet::new(),
+        )
+        .with_action_kinds(false, false)
+        .with_code_capabilities(true, false, false, false);
+        let child_runtimes = with_orchestrator_launch_scope(
+            test_orch_scope(
+                &registrar,
+                "e1:root",
+                &launch_id,
+                &launch_digest,
+                &parent_owner,
+            ),
+            async {
+                tool.bind_durable_http_scope(
+                    tool.runtimes.clone(),
+                    "inv-agent",
+                    "e1:root",
+                    &static_thread,
+                    &lineage,
+                    None,
+                )
+            },
+        )
+        .await;
+        let provider = child_runtimes
+            .saved_child_scope_provider()
+            .expect("chained scope provider");
+        let scope = provider
+            .for_visit(&static_thread, "tidy", SavedChildPurpose::CodeRecovery)
+            .await
+            .expect("chained CodeRecovery admitted");
+        assert_eq!(scope.registered_scope_ref(), Some(&registrar.scope_ref()));
+        let calls = registrar.wires.lock().await;
+        assert_eq!(
+            calls.len(),
+            2,
+            "must register parent orch scope then child agent_native scope"
+        );
+        let (parent_wire, child_wire) = (&calls[0], &calls[1]);
+        assert_eq!(parent_wire["family"]["kind"], "orchestrator_launch");
+        assert_eq!(parent_wire["family"]["child_thread_id"], orch_thread);
+        assert_eq!(child_wire["family"]["kind"], "agent_native");
+        let mismatched_runtimes = with_orchestrator_launch_scope(
+            test_orch_scope(
+                &registrar,
+                "e1:other",
+                &launch_id,
+                &launch_digest,
+                &parent_owner,
+            ),
+            async {
+                tool.bind_durable_http_scope(
+                    tool.runtimes.clone(),
+                    "inv-agent",
+                    "e1:root",
+                    &static_thread,
+                    &lineage,
+                    None,
+                )
+            },
+        )
+        .await;
+        assert!(mismatched_runtimes.saved_child_scope_provider().is_none());
+        assert_eq!(child_wire["family"]["parent_thread_id"], orch_thread);
+        assert_eq!(
+            child_wire["parent"]["scope_id"],
+            registrar.scope_ref().scope_id
+        );
+    }
+
+    #[tokio::test]
+    async fn bind_durable_http_scope_rejects_deeper_trailing_uppercase_and_short_orch_threads() {
+        use super::super::application_tools::{
+            OrchestratorLaunchScope, with_orchestrator_launch_scope,
+        };
+        use super::super::pipeline::saved_child_scope_provider::SavedChildHttpOwner;
+
+        let registrar = Arc::new(RecordingRegistrar::new(0x42));
+        let tool = code_only_tool(
+            PipelineNodeRuntimes::default()
+                .with_saved_child_registrar(registrar.clone())
+                .with_saved_http_owner(code_only_owner(false, false, false)),
+        );
+        let (lineage, static_thread) = observed_code_call(&tool).await;
+        let valid_scope = test_orch_scope(
+            &registrar,
+            "e1:root",
+            &"1".repeat(64),
+            &"2".repeat(64),
+            &SavedChildHttpOwner::new(
+                ApplicationId::from_test_number(88),
+                ApplicationVersionId::from_test_number(99),
+                &[0x33; 32],
+                BTreeSet::new(),
+            )
+            .with_action_kinds(false, false)
+            .with_code_capabilities(true, false, false, false),
+        );
+        let bad_threads = [
+            format!("{}/orch-v1:{}", valid_scope.agent_thread, "a".repeat(64)),
+            format!("{}/extra", valid_scope.agent_thread),
+            format!("e1:root/orch-v1:{}", "A".repeat(64)),
+            format!("e1:root/orch-v1:{}", "a".repeat(63)),
+            format!("e1:root/orch-v1:{}", "a".repeat(65)),
+        ];
+        for bad_thread in bad_threads {
+            let runtimes = with_orchestrator_launch_scope(
+                OrchestratorLaunchScope {
+                    parent_scope: valid_scope.parent_scope.clone(),
+                    agent_thread: bad_thread.clone(),
+                },
+                async {
+                    tool.bind_durable_http_scope(
+                        tool.runtimes.clone(),
+                        "inv-agent",
+                        "e1:root",
+                        &static_thread,
+                        &lineage,
+                        None,
+                    )
+                },
+            )
+            .await;
+            assert!(
+                runtimes.saved_child_scope_provider().is_none(),
+                "must reject malformed orch thread: {bad_thread}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn direct_orchestrator_pipeline_binds_orchestrator_launch_and_rejects_digest_drift() {
+        use super::super::pipeline::saved_child_scope_provider::{
+            SavedChildPurpose, orchestrator_launch_child_thread,
+        };
+
+        let registrar = Arc::new(RecordingRegistrar::new(0x51));
+        let launch_id = "a".repeat(64);
+        let launch_digest = "b".repeat(64);
+        let orch_thread =
+            orchestrator_launch_child_thread("e1:root", &launch_id, &launch_digest).unwrap();
+        let definition = PipelineDefinition::from_yaml(CODE_ONLY_PIPELINE).unwrap();
+        let (_tx, rx) = super::super::graph::pipeline_node_event_channel();
+        let tool = ApplicationPipelineTool::new(
+            "launch_capability".to_owned(),
+            "orch pipeline".to_owned(),
+            definition.clone(),
+            PipelineNodeRuntimes::default()
+                .with_saved_child_registrar(registrar.clone())
+                .with_saved_http_owner(code_only_owner(false, false, false)),
+            rx,
+            PipelineToolParentBinding {
+                conversation_thread_id: "e1:root".to_owned(),
+                event_sender: None,
+                resume: Some(ApplicationResumeCoordinator::default()),
+                tool_journals: None,
+                under_graph_root: false,
+                orchestrator_launch: Some(OrchestratorPipelineLaunchBinding {
+                    launch_id: launch_id.clone(),
+                    launch_digest_sha256: launch_digest.clone(),
+                    definition_sha256: [0x44; 32],
+                    child_thread_id: orch_thread.clone(),
+                }),
+            },
+            Some([0x44; 32]),
+        );
+        let args =
+            json!({"kind": "pipeline", "id": ApplicationId::from_test_number(10), "task": "run"});
+        let mut call_event = Event::with_id("batch-orch-p", "inv-orch-p");
+        call_event.llm_response.content = Some(Content {
+            role: "model".to_owned(),
+            parts: vec![Part::FunctionCall {
+                name: "launch_capability".to_owned(),
+                args: args.clone(),
+                id: Some("call-orch-p".to_owned()),
+                thought_signature: None,
+            }],
+        });
+        let lineage = PipelineToolCallLineage::from_call(&call_event, 0).unwrap();
+        let bound = tool.bind_durable_http_scope(
+            tool.runtimes.clone(),
+            "inv-orch-p",
+            "e1:root",
+            &orch_thread,
+            &lineage,
+            None,
+        );
+        let provider = bound.saved_child_scope_provider().expect("orch provider");
+        let _ = provider
+            .for_visit(&orch_thread, "tidy", SavedChildPurpose::CodeRecovery)
+            .await
+            .expect("orch CodeRecovery");
+        let calls = registrar.wires.lock().await;
+        assert_eq!(calls.len(), 1);
+        let wire = &calls[0];
+        assert_eq!(wire["family"]["kind"], "orchestrator_launch");
+        assert_eq!(wire["family"]["child_thread_id"], orch_thread);
+        assert_eq!(wire["family"]["delegated_launch"]["launch_id"], launch_id);
+        assert!(tool.binds_printer_pauses(&orch_thread));
+
+        // Mismatched definition digest fails closed with no provider bound.
+        let (_tx2, rx2) = super::super::graph::pipeline_node_event_channel();
+        let mismatched = ApplicationPipelineTool::new(
+            "launch_capability".to_owned(),
+            "orch pipeline".to_owned(),
+            definition,
+            PipelineNodeRuntimes::default()
+                .with_saved_child_registrar(registrar.clone())
+                .with_saved_http_owner(code_only_owner(false, false, false)),
+            rx2,
+            PipelineToolParentBinding {
+                conversation_thread_id: "e1:root".to_owned(),
+                event_sender: None,
+                resume: Some(ApplicationResumeCoordinator::default()),
+                tool_journals: None,
+                under_graph_root: false,
+                orchestrator_launch: Some(OrchestratorPipelineLaunchBinding {
+                    launch_id,
+                    launch_digest_sha256: launch_digest,
+                    definition_sha256: [0x99; 32],
+                    child_thread_id: orch_thread.clone(),
+                }),
+            },
+            Some([0x99; 32]),
+        );
+        let unbound = mismatched.bind_durable_http_scope(
+            mismatched.runtimes.clone(),
+            "inv-orch-p",
+            "e1:root",
+            &orch_thread,
+            &lineage,
+            None,
+        );
+        assert!(unbound.saved_child_scope_provider().is_none());
     }
 
     #[tokio::test]
@@ -3475,7 +4011,7 @@ nodes:
         let registrar = Arc::new(RecordingRegistrar::new(0x41));
         let tool = code_only_tool(
             PipelineNodeRuntimes::default()
-                .with_saved_child_registrar(registrar)
+                .with_saved_child_registrar(registrar.clone())
                 .with_saved_http_owner(code_only_owner(true, true, true)),
         );
         let (lineage, static_thread) = observed_code_call(&tool).await;
@@ -3552,6 +4088,7 @@ nodes:
                     resume: None,
                     tool_journals: None,
                     under_graph_root: false,
+                    orchestrator_launch: None,
                 },
                 Some([0x55; 32]),
             )
