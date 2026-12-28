@@ -51,7 +51,8 @@ jobs:
   real-llm:
     name: Real model, ${{ matrix.worker }} runtime
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # A cold image cache makes the build alone take about 55 minutes.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
