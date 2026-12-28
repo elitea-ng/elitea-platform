@@ -103,6 +103,8 @@ pub mod subagents;
 pub mod text;
 pub mod thinking;
 pub mod tool_category;
+pub mod tool_deferral;
+pub mod tool_deferral_tools;
 pub mod tool_envelope;
 pub mod tool_namespacing;
 pub mod tool_notice;
