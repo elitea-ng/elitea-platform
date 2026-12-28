@@ -614,3 +614,100 @@ async fn anthropic_refuses_an_undeclared_name_and_reads_a_direct_name_as_valid()
     assert_eq!(calls_of(&responses).len(), 0);
     assert_eq!(recording.drafts().len(), 1);
 }
+
+/// The arguments of the first `call_tool` on the wire of a request.
+fn written_call_tool_arguments(body: &Value) -> String {
+    body["messages"]
+        .as_array()
+        .and_then(|messages| {
+            messages
+                .iter()
+                .find(|message| message["role"] == "assistant")
+        })
+        .and_then(|message| message["tool_calls"][0]["function"]["arguments"].as_str())
+        .expect("call_tool arguments")
+        .to_owned()
+}
+
+/// Story 4 (#4810): a call paused for approval is the real tool's call, and
+/// after a restart (a new control, a new plan) the same call is written to
+/// the model as the `call_tool` it came as, with the same id and the same
+/// arguments, byte for byte.
+#[tokio::test(flavor = "current_thread")]
+async fn a_call_paused_for_approval_survives_a_restart_byte_for_byte() {
+    let text = "{\"name\":\"tool_09\",\"arguments\":{\"path\":\"a b\",\"count\":3}}";
+    let first = control();
+    let run = run_chat(
+        chat_sse(&[("call_7", CALL_TOOL, text)]),
+        request("fixture-model", vec![user("hi")]),
+        &first,
+    )
+    .await;
+    let calls = calls_of(&run.responses.expect("an answer"));
+    // What approval, journal and the pause record see: the real tool.
+    assert_eq!(calls[0].0, "tool_09");
+    assert_eq!(calls[0].1, json!({"path": "a b", "count": 3}));
+    assert_eq!(calls[0].2, "call_7");
+    let (name, args, id) = calls[0].clone();
+    // The restart: a second control, as a new assembly makes one.
+    let second = control();
+    let history = vec![
+        user("hi"),
+        Content {
+            role: "model".to_owned(),
+            parts: vec![Part::FunctionCall {
+                name: name.clone(),
+                args: args.clone(),
+                id: Some(id.clone()),
+                thought_signature: None,
+            }],
+        },
+        Content {
+            role: "function".to_owned(),
+            parts: vec![Part::FunctionResponse {
+                function_response: adk_rust::FunctionResponseData::new(&name, json!({"ok": true})),
+                id: Some(id.clone()),
+                annotations: None,
+            }],
+        },
+    ];
+    let rerun = run_chat(chat_sse(&[]), request("fixture-model", history), &second).await;
+    rerun.responses.expect("an answer");
+    let body = body_of(&rerun.captured, 0);
+    assert!(body["messages"].to_string().contains("\"call_7\""));
+    let written = written_call_tool_arguments(&body);
+    assert_eq!(written, text, "the call as the model first made it");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn call_tool_naming_a_direct_tool_runs_it_and_loose_values_agree_with_a_direct_call() {
+    let settings = DeferralSettings {
+        kept: vec!["files".to_owned()],
+        ..DeferralSettings::default()
+    };
+    let groups: BTreeMap<String, String> = (0..20)
+        .map(|n| {
+            let group = if n % 2 == 0 { "files" } else { "other" };
+            (format!("tool_{n:02}"), group.to_owned())
+        })
+        .collect();
+    let control = ToolSurfaceControl::new(groups, settings);
+    // The even tools are kept direct, the odd ones deferred. A direct tool
+    // named in call_tool runs as the real call, like a call of its own.
+    let by_call_tool =
+        "{\"name\":\"tool_00\",\"arguments\":\"{\\\"path\\\":\\\"a\\\",\\\"count\\\":\\\"5\\\"}\"}";
+    let run = run_chat(
+        chat_sse(&[
+            ("call_a", CALL_TOOL, by_call_tool),
+            ("call_b", "tool_00", "{\"path\":\"a\",\"count\":\"5\"}"),
+        ]),
+        request("fixture-model", vec![user("hi")]),
+        &control,
+    )
+    .await;
+    let calls = calls_of(&run.responses.expect("an answer"));
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0].0, "tool_00");
+    assert_eq!(calls[0].0, calls[1].0);
+    assert_eq!(calls[0].1, calls[1].1, "the same arguments both ways");
+}

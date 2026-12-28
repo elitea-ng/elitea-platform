@@ -5606,13 +5606,18 @@ async fn prepare_direct_resume(
                 sub.decision.into_direct_replay(&sensitive_tools)
             }
             .map_err(|error| direct_hitl_error(&error))?;
+            let child_surface =
+                elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl::pending(
+                    elitea_agent_runtime::tool_deferral::DeferralSettings::default(),
+                );
             let (child_model, child_config) = host
                 .bind_child_model_for_resume(
                     sub.retained.model_name.as_deref(),
                     &sub.retained.system_instruction,
+                    &child_surface,
                 )
                 .map_err(|_| invalid_configuration())?;
-            let (child_replay_model, child_run_input, child_replay_toolsets) = child_replay
+            let (child_replay_model, child_run_input, mut child_replay_toolsets) = child_replay
                 .bind(child_model)
                 .into_parts(
                     toolsets.clone(),
@@ -5621,6 +5626,12 @@ async fn prepare_direct_resume(
                     &sensitive_tools,
                 )
                 .map_err(|error| direct_hitl_error(&error))?;
+            // The child has its own `read_tools` and `call_tool`, not the
+            // parent's (ADR-0073).
+            child_replay_toolsets.retain(|toolset| {
+                toolset.name() != elitea_agent_runtime::tool_deferral::TOOLSET_NAME
+            });
+            child_replay_toolsets.push(child_surface.toolset());
             let wait_response = match host
                 .resume_paused(
                     &sub.retained,

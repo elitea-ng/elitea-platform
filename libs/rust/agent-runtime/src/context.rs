@@ -173,17 +173,19 @@ impl ToolResultElision {
     #[must_use]
     pub fn request_tokens(&self, request: &LlmRequest) -> u64 {
         let contents: usize = request.contents.iter().map(content_bytes).sum();
+        // The same estimate as the deferral of tool definitions (ADR-0073).
         let tools: usize = request
             .tools
             .iter()
-            .map(|(name, declaration)| name.len() + declaration.to_string().len())
+            .map(|(name, declaration)| crate::tool_deferral::declaration_bytes(name, declaration))
             .sum();
         let config = request
             .config
             .as_ref()
             .and_then(|config| serde_json::to_string(config).ok())
             .map_or(0, |text| text.len());
-        estimate_tokens(contents + tools + config).saturating_add(self.fixed_tokens)
+        (estimate_tokens(contents + config) + crate::tool_deferral::definition_tokens(tools))
+            .saturating_add(self.fixed_tokens)
     }
 
     /// The setting in a conversation's context settings: `None` when

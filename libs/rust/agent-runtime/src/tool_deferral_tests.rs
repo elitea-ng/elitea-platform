@@ -648,20 +648,57 @@ fn a_deferred_tool_called_by_its_own_name_is_a_valid_call() {
 }
 
 #[test]
-fn call_tool_does_not_run_a_tool_that_is_already_direct() {
+fn call_tool_runs_a_tool_that_is_already_direct_like_a_call_of_its_own() {
     let mut request = big_request();
     request
         .tools
         .insert("ask_user".to_owned(), declaration("ask_user", 5));
     let plan = defer(request).plan.expect("deferred");
-    let outcome = plan.resolve_call(CALL_TOOL, &json!({"name": "ask_user"}));
-    assert_eq!(outcome, CallOutcome::Refuse { undeclared: None });
-    let answer = plan.refusal_for(&json!({"name": "ask_user"}));
-    assert!(
-        answer["error"]
-            .as_str()
-            .is_some_and(|e| e.contains("by its name"))
+    assert!(!plan.is_deferred("ask_user"));
+    let outcome = plan.resolve_call(
+        CALL_TOOL,
+        &json!({"name": "ask_user", "arguments": {"path": "p"}}),
     );
+    assert_eq!(
+        outcome,
+        CallOutcome::Replace {
+            name: "ask_user".to_owned(),
+            args: json!({"path": "p"})
+        }
+    );
+    // read_tools answers a direct tool's definition too.
+    let answer = plan.read(&json!({"names": ["ask_user"]}));
+    assert_eq!(answer["tools"][0]["name"], "ask_user");
+}
+
+#[test]
+fn loose_values_and_a_text_of_arguments_read_the_same_through_call_tool_and_directly() {
+    // A direct call keeps the arguments it was given: a text "5" for a
+    // number is left to the tool. Through call_tool the arguments are the
+    // same, whether they come as an object or as one JSON text.
+    let plan = plan();
+    let loose = json!({"path": "a", "count": "5"});
+    let by_object = plan.resolve_call(CALL_TOOL, &json!({"name": "tool_01", "arguments": loose}));
+    let by_text = plan.resolve_call(
+        CALL_TOOL,
+        &json!({"name": "tool_01", "arguments": loose.to_string()}),
+    );
+    let expected = CallOutcome::Replace {
+        name: "tool_01".to_owned(),
+        args: loose,
+    };
+    assert_eq!(by_object, expected);
+    assert_eq!(by_text, expected);
+    // A wrong type that is no text is refused, and the answer names the
+    // field and the type.
+    let bad = json!({"name": "tool_01", "arguments": {"path": "a", "count": true}});
+    assert!(matches!(
+        plan.resolve_call(CALL_TOOL, &bad),
+        CallOutcome::Refuse { .. }
+    ));
+    let answer = plan.refusal_for(&bad);
+    let error = answer["error"].as_str().expect("an error");
+    assert!(error.contains("count must be of type integer"), "{error}");
 }
 
 #[test]

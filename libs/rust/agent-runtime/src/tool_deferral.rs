@@ -570,9 +570,6 @@ impl ToolPlan {
         if !self.knows(name) {
             return Err(Refusal::Unknown);
         }
-        if !self.deferred.contains(name) {
-            return Err(Refusal::NotDeferred(name.to_owned()));
-        }
         let arguments = decode_arguments(args.get("arguments"))
             .map_err(|reason| Refusal::BadArguments(name.to_owned(), reason))?;
         let declaration = self.declarations.get(name).unwrap_or(&Value::Null);
@@ -602,7 +599,7 @@ impl ToolPlan {
                 "hint": "Nothing ran. Use a name from the index, spelled exactly.",
             }),
             Refusal::NotDeferred(name) => json!({
-                "error": format!("{} is in your tool list: call it by its name", noted_name(&name)),
+                "error": format!("{} is not a tool to run with call_tool", noted_name(&name)),
                 "hint": "Nothing ran.",
             }),
             Refusal::BadArguments(name, reason) => json!({
@@ -821,7 +818,11 @@ pub fn call_tool_parameters() -> Value {
         "type": "object",
         "properties": {
             "name": {"type": "string", "description": "Exact tool name"},
-            "arguments": {"type": "object", "description": "The tool's arguments"}
+            "arguments": {
+                "type": "object",
+                "description": "The tool's arguments",
+                "additionalProperties": true
+            }
         },
         "required": ["name"]
     })

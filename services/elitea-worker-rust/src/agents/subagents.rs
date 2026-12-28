@@ -745,6 +745,14 @@ impl WorkerSubAgents {
             .disallow_transfer_to_parent(true)
             .disallow_transfer_to_peers(true)
             .tool_execution_strategy(adk_rust::ToolExecutionStrategy::Auto);
+        // The child's own `read_tools` and `call_tool`, not filtered by the
+        // grant: what they reach is what the child's own request holds.
+        for toolset in replay_toolsets
+            .iter()
+            .filter(|toolset| toolset.name() == elitea_agent_runtime::tool_deferral::TOOLSET_NAME)
+        {
+            builder = builder.toolset(Arc::clone(toolset));
+        }
         for toolset in Self::child_toolsets(replay_toolsets) {
             let normalized = UnblockedToolsetName::wrap(toolset);
             let filtered = if retained.isolated {
@@ -985,6 +993,7 @@ impl WorkerSubAgents {
         &self,
         model_name: Option<&str>,
         system_instruction: &str,
+        surface: &Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>,
     ) -> Result<(Arc<dyn Llm>, GenerateContentConfig), HostError> {
         let (adapter, model_project_id, invocation) = child_invocation(
             &self.invocation,
@@ -1002,8 +1011,9 @@ impl WorkerSubAgents {
         let invocation = ModelInvocation {
             system_instruction: system_instruction.to_owned(),
             max_model_turns: MAX_CHILD_STEPS,
-            // A resumed child binds no `read_tools` (ADR-0073).
-            tool_surface: None,
+            // The resumed child's own `read_tools` and `call_tool` state
+            // (ADR-0073): history written as `call_tool` needs them declared.
+            tool_surface: Some(Arc::clone(surface)),
             ..invocation
         };
         let bound = self
