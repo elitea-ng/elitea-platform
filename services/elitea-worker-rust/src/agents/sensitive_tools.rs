@@ -161,7 +161,7 @@ struct SensitiveToolIdentity {
     tool_name: Box<str>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Eq, PartialEq)]
 struct SensitiveToolEntry {
     policy: SensitiveToolPolicy,
     read_only: bool,
@@ -271,6 +271,20 @@ impl SensitiveToolCatalog {
     #[must_use]
     pub(crate) fn is_empty(&self) -> bool {
         self.scoped_entries.is_empty()
+    }
+
+    /// Compare policy entries and grant identity without inspecting trait-object
+    /// checkers or test-only counters.
+    #[must_use]
+    pub(crate) fn same_policy_entries(&self, other: &Self) -> bool {
+        self.scoped_entries == other.scoped_entries
+            && self.provider_entries == other.provider_entries
+            && self.other_tools == other.other_tools
+            && self.read_only_provider_names == other.read_only_provider_names
+            && self.other_provider_names == other.other_provider_names
+            && self.live_checker.is_some() == other.live_checker.is_some()
+            && self.unattended_grant.as_ref().map(|g| g.grant_id())
+                == other.unattended_grant.as_ref().map(|g| g.grant_id())
     }
 
     /// The names confirmed on every call (conditional entries and the

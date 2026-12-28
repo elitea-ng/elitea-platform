@@ -531,7 +531,13 @@ impl InternalToolClient {
                 .map(|id| id.to_string())
                 .collect(),
             current_depth: req.current_depth,
-            ..pb::AdmitDelegatedLaunchRequestV1::default()
+            claim_id: req.claim_id,
+            fence_token: req.fence_token,
+            parent_launch_id: req.parent_launch_id,
+            call_id: req.call_id,
+            batch_event_id: req.batch_event_id,
+            ordinal: req.ordinal,
+            arguments_sha256: req.arguments_sha256,
         });
         let resp = self
             .inner
@@ -560,6 +566,10 @@ impl InternalToolClient {
             grant_json: resp.grant_json,
             required_toolkit_types: resp.required_toolkit_types,
             required_data_classes: resp.required_data_classes,
+            launch_id: resp.launch_id,
+            launch_digest_sha256: resp.launch_digest_sha256,
+            definition_sha256: resp.definition_sha256,
+            admitted_depth: resp.admitted_depth,
         })
     }
 
@@ -719,6 +729,20 @@ pub struct AdmitDelegatedLaunchRequest {
     pub version_id: Option<ApplicationVersionId>,
     pub active_ancestor_ids: Vec<ApplicationId>,
     pub current_depth: u32,
+    /// Claim identifier bound to the live execution lease.
+    pub claim_id: String,
+    /// Raw 32-byte fence token bound to `claim_id`.
+    pub fence_token: Bytes,
+    /// Parent launch receipt ID for nested launches; empty at root.
+    pub parent_launch_id: String,
+    /// Exact persisted tool call ID of `launch_capability`.
+    pub call_id: String,
+    /// Exact persisted model batch event ID containing `call_id`.
+    pub batch_event_id: String,
+    /// 1-based ordinal of `call_id` inside `batch_event_id`.
+    pub ordinal: u32,
+    /// Canonical lowercase SHA-256 hex digest of the `launch_capability` arguments.
+    pub arguments_sha256: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -735,6 +759,11 @@ pub struct AdmitDelegatedLaunchResponse {
     pub grant_json: Bytes,
     pub required_toolkit_types: Vec<String>,
     pub required_data_classes: Vec<String>,
+    /// Empty when Main did not mint a durable launch receipt (fail closed).
+    pub launch_id: String,
+    pub launch_digest_sha256: String,
+    pub definition_sha256: String,
+    pub admitted_depth: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
