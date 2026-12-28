@@ -16,8 +16,8 @@ interface BucketFooterProps {
  *
  * Ported from `apps/elitea-ui/src/pages/Artifacts/Components/BucketFooter.jsx`.
  * Measured on next.elitea.ai: a 45px strip, `0.75rem 1.5rem`, `background.
- * tabPanel` under a divider rule, labels at `bodySmall` in `text.primary` and
- * their values in `text.secondary`.
+ * tabPanel` under a divider rule, labels at `bodySmall` in the inherited
+ * colour and their values in `role.text`.
  */
 export function BucketFooter(props: BucketFooterProps): ReactNode {
   return (
