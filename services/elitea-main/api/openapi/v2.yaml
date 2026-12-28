@@ -220,6 +220,22 @@ components:
         type: string
         format: uuid
       description: Project identifier (extracted from URL path)
+    BackupId:
+      name: backup_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+      description: Backup identifier
+    RestoreId:
+      name: restore_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+      description: Restore identifier
     SecuritySignalId:
       name: signal_id
       in: path
@@ -33831,6 +33847,350 @@ components:
           type: string
           enum: [schedule_too_frequent, schedule_timezone_invalid, schedule_cron_timezone_prefix]
 
+    BackupCategoryId:
+      type: string
+      enum: [definitions, agent_memory, chats, members, run_history, secrets]
+      description: >
+        Issue 3920. `definitions`: agents, pipelines (all versions), skills with
+        their package files, toolkits without credentials, variables, tags,
+        folders, evaluation datasets, schedules, webhooks, triggers and project
+        settings; always in a backup. `agent_memory`: what the project's agents
+        remember for everyone. `chats`: chats with their attachments and
+        personal memory. `members`: members and their roles. `run_history`:
+        pipeline runs, evaluation runs and the step records of them, as history
+        only. `secrets`: passwords and keys, only in an encrypted archive and
+        only when an administrator allowed it.
+    BackupCategoryUnavailableReason:
+      type: string
+      enum:
+        - setting_off
+        - permission_missing
+        - passphrase_required
+        - not_in_archive
+        - not_yet_available
+        - target_rule
+        - directory_managed
+        - setting_unreadable
+      description: >
+        Why a category cannot be chosen. `setting_off`: the platform setting that
+        allows it is off (`secrets`, and the private chats of other members).
+        `permission_missing`: the caller lacks a permission it needs (for
+        `secrets` the right to manage the secrets and credentials of the
+        project; for `members` the right to manage members).
+        `passphrase_required`: ask for a passphrase first. `not_in_archive`:
+        a restore only. `not_yet_available`: this server does not offer it yet.
+        `target_rule`: a rule of the target (retention, content controls) would
+        remove it. `directory_managed`: the directory manages it.
+        `setting_unreadable`: the setting could not be read, so it counts as off.
+    BackupCategoryOption:
+      type: object
+      required: [category, available, selected_by_default, requires_passphrase]
+      properties:
+        category: { $ref: '#/components/schemas/BackupCategoryId' }
+        available: { type: boolean }
+        selected_by_default: { type: boolean }
+        requires_passphrase: { type: boolean, description: A passphrase is required when this category is chosen. }
+        unavailable_reason:
+          allOf: [{ $ref: '#/components/schemas/BackupCategoryUnavailableReason' }]
+          nullable: true
+        recommend_passphrase: { type: boolean, description: The dialog should recommend a passphrase when this category is chosen. }
+    ProjectBackupOptions:
+      type: object
+      required: [categories, passphrase, limits]
+      properties:
+        categories:
+          type: array
+          items: { $ref: '#/components/schemas/BackupCategoryOption' }
+        passphrase:
+          type: object
+          required: [min_length]
+          properties:
+            min_length: { type: integer, description: The shortest passphrase the server takes. }
+            cannot_be_recovered: { type: boolean, description: Always true. A lost passphrase cannot be recovered. }
+        private_chats_of_all_members_allowed:
+          type: boolean
+          description: >
+            True when the platform setting that lets a backup hold the private
+            chats of other members is on. When false, only shared chats and the
+            caller's own chats can be chosen.
+        limits:
+          type: object
+          required: [max_archive_bytes, max_kept, keep_days]
+          properties:
+            max_archive_bytes: { type: integer, format: int64 }
+            max_entries: { type: integer }
+            max_objects: { type: integer }
+            max_kept: { type: integer, description: How many archives the server keeps for a project. }
+            keep_days: { type: integer, description: How many days an archive is kept. }
+    CreateProjectBackupRequest:
+      type: object
+      required: [categories]
+      properties:
+        categories:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/BackupCategoryId' }
+          description: '`definitions` is always included, also when it is not named.'
+        passphrase:
+          type: string
+          format: password
+          writeOnly: true
+          description: >
+            Encrypts the whole archive. Required with `secrets`. At least
+            `passphrase.min_length` characters. Never stored or logged. A lost
+            passphrase cannot be recovered.
+    BackupCategorySummary:
+      type: object
+      required: [category, included, count]
+      properties:
+        category: { $ref: '#/components/schemas/BackupCategoryId' }
+        included: { type: boolean }
+        count: { type: integer, description: Objects of the category in the archive. }
+        left_out_count: { type: integer, description: Objects the category could have held and that were left out. }
+        left_out_reason:
+          type: string
+          nullable: true
+          description: A code, for example `private_chats_of_others` or `hidden_value`.
+    BackupExcludedType:
+      type: object
+      required: [type, count]
+      properties:
+        type: { type: string, description: A type the backup never holds, for example `audit_events` or `legal_holds`. }
+        count: { type: integer }
+    BackupWithheldField:
+      type: object
+      required: [object_type, object_name, field]
+      properties:
+        object_type: { type: string }
+        object_name: { type: string }
+        field: { type: string, description: The name of the field. The text is never given. }
+    ReconnectList:
+      type: object
+      description: >
+        What the person must enter or pick again after a restore. It holds
+        names and types, never a value.
+      properties:
+        toolkit_fields:
+          type: array
+          items:
+            type: object
+            required: [toolkit, field]
+            properties:
+              toolkit: { type: string }
+              field: { type: string }
+        configurations:
+          type: array
+          items:
+            type: object
+            required: [title, type]
+            properties:
+              title: { type: string }
+              type: { type: string }
+        secret_names: { type: array, items: { type: string } }
+        enter_again: { type: array, items: { type: string }, description: Names of values that are hidden from people and so were not in the archive. }
+        models_missing: { type: array, items: { type: string } }
+        webhooks:
+          type: array
+          items:
+            type: object
+            required: [name]
+            properties:
+              name: { type: string }
+              note: { type: string }
+        switched_off:
+          type: object
+          properties:
+            triggers: { type: integer }
+            schedules: { type: integer }
+            webhooks: { type: integer }
+            heartbeats: { type: integer }
+        needs_indexing: { type: array, items: { type: string } }
+        members_not_found: { type: array, items: { type: string }, description: E-mail addresses or names that matched nobody. }
+    ProjectBackupState:
+      type: string
+      enum: [queued, running, ready, failed, canceled, expired]
+    ProjectBackup:
+      type: object
+      required: [id, state, created_by, created_at, encrypted, categories]
+      properties:
+        id: { type: string, format: uuid }
+        state: { $ref: '#/components/schemas/ProjectBackupState' }
+        created_by: { type: string, format: uuid, description: The person who asked for the backup. }
+        created_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time, nullable: true }
+        expires_at: { type: string, format: date-time, nullable: true }
+        size_bytes: { type: integer, format: int64, nullable: true }
+        sha256: { type: string, nullable: true, description: The SHA-256 of the archive, hex. }
+        encrypted: { type: boolean }
+        platform_version: { type: string }
+        schema: { type: string, description: The format of the archive, for example `elitea.project-backup/v1`. }
+        categories:
+          type: array
+          items: { $ref: '#/components/schemas/BackupCategorySummary' }
+        excluded:
+          type: array
+          items: { $ref: '#/components/schemas/BackupExcludedType' }
+        withheld_text:
+          type: array
+          items: { $ref: '#/components/schemas/BackupWithheldField' }
+          description: Free text that looked like a secret and was cut out. The fix is in the original.
+        credential_slots: { type: integer }
+        reconnect: { $ref: '#/components/schemas/ReconnectList' }
+        progress:
+          type: object
+          properties:
+            done: { type: integer }
+            total: { type: integer }
+        cancel_requested: { type: boolean }
+        error_reason: { type: string, nullable: true, description: A code of the failure. }
+    ProjectBackupList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ProjectBackup' }
+    RestorePreviewFromBackupRequest:
+      type: object
+      properties:
+        passphrase: { type: string, format: password, writeOnly: true }
+    RestoreObjectCount:
+      type: object
+      required: [type, create, rename]
+      properties:
+        type: { type: string, description: 'For example `agent`, `pipeline`, `skill`, `toolkit`, `folder`.' }
+        create: { type: integer }
+        rename: { type: integer, description: How many get " (restored)" because the name is taken. }
+        skip: { type: integer }
+    RestoreClash:
+      type: object
+      required: [type, name, new_name]
+      properties:
+        type: { type: string }
+        name: { type: string }
+        new_name: { type: string }
+    RestoreCategoryPlan:
+      type: object
+      required: [category, in_archive, selectable, selected_by_default, count]
+      properties:
+        category: { $ref: '#/components/schemas/BackupCategoryId' }
+        in_archive: { type: boolean }
+        selectable: { type: boolean }
+        selected_by_default: { type: boolean }
+        count: { type: integer }
+        restorable_count: { type: integer }
+        unavailable_reason:
+          allOf: [{ $ref: '#/components/schemas/BackupCategoryUnavailableReason' }]
+          nullable: true
+        cannot_restore:
+          type: array
+          items:
+            type: object
+            required: [reason, count]
+            properties:
+              reason: { type: string, description: 'A code, for example `person_not_found`, `person_erased`, `retention_would_remove`, `secret_exists`.' }
+              count: { type: integer }
+    RestorePreview:
+      type: object
+      required: [id, expires_at, source, categories, objects, reconnect, targets]
+      properties:
+        id: { type: string, format: uuid, description: The preview. Give it to `startProjectRestore`. }
+        expires_at: { type: string, format: date-time }
+        source:
+          type: object
+          required: [schema, encrypted]
+          properties:
+            schema: { type: string }
+            platform_version: { type: string }
+            created_at: { type: string, format: date-time }
+            encrypted: { type: boolean }
+        categories:
+          type: array
+          items: { $ref: '#/components/schemas/RestoreCategoryPlan' }
+        objects:
+          type: array
+          items: { $ref: '#/components/schemas/RestoreObjectCount' }
+        clashes:
+          type: array
+          maxItems: 200
+          items: { $ref: '#/components/schemas/RestoreClash' }
+        withheld_text:
+          type: array
+          items: { $ref: '#/components/schemas/BackupWithheldField' }
+        reconnect: { $ref: '#/components/schemas/ReconnectList' }
+        warnings: { type: array, items: { type: string }, description: Codes. }
+        targets:
+          type: object
+          required: [new_project_allowed, this_project_allowed]
+          properties:
+            new_project_allowed: { type: boolean, description: The caller may create a project in the console. }
+            this_project_allowed: { type: boolean }
+            this_project_additive_only: { type: boolean, description: True under a legal hold. }
+    RestoreTarget:
+      type: object
+      required: [mode]
+      properties:
+        mode: { type: string, enum: [new_project, this_project] }
+        name: { type: string, minLength: 1, maxLength: 128, description: The name of the new project (`new_project` only). }
+        project_id: { type: string, format: uuid, nullable: true, description: The project that was made or filled. Set by the server. }
+    StartProjectRestoreRequest:
+      type: object
+      required: [preview_id, target, categories]
+      properties:
+        preview_id: { type: string, format: uuid }
+        target: { $ref: '#/components/schemas/RestoreTarget' }
+        categories:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/BackupCategoryId' }
+        passphrase:
+          type: string
+          format: password
+          writeOnly: true
+          description: Needed again for an encrypted archive. Never stored or logged.
+    ProjectRestoreState:
+      type: string
+      enum: [queued, running, succeeded, failed, canceled]
+    ProjectRestore:
+      type: object
+      required: [id, state, created_by, created_at, target, categories]
+      properties:
+        id: { type: string, format: uuid }
+        state: { $ref: '#/components/schemas/ProjectRestoreState' }
+        created_by: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time, nullable: true }
+        target: { $ref: '#/components/schemas/RestoreTarget' }
+        categories:
+          type: array
+          items: { $ref: '#/components/schemas/BackupCategoryId' }
+        objects:
+          type: array
+          items: { $ref: '#/components/schemas/RestoreObjectCount' }
+        skipped:
+          type: array
+          items:
+            type: object
+            required: [category, reason, count]
+            properties:
+              category: { $ref: '#/components/schemas/BackupCategoryId' }
+              reason: { type: string }
+              count: { type: integer }
+        reconnect: { $ref: '#/components/schemas/ReconnectList' }
+        progress:
+          type: object
+          properties:
+            done: { type: integer }
+            total: { type: integer }
+        cancel_requested: { type: boolean }
+        error_reason: { type: string, nullable: true }
+    ProjectRestoreList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ProjectRestore' }
     InboundWebhook:
       type: object
       description: >
@@ -64409,6 +64769,458 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '409':
           description: The current state does not allow this action
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/backup_options:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: getProjectBackupOptions
+      summary: What a backup of the project can contain, and why a part is not offered
+      description: >
+        Issue 3920. The options of the backup dialog and of the restore dialog,
+        read once: each category with whether the caller may choose it, whether
+        it is chosen by default, and the reason when it is not available. A
+        reason is a code, never free text. The passphrase rules and the limits
+        are in the same answer. Needs `project.backup.create`. The answer says
+        nothing about the content of the project. A setting that cannot be read
+        makes the category unavailable.
+      tags: [projects]
+      responses:
+        '200':
+          description: The options
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectBackupOptions' }
+        '400':
+          description: A bad project id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: The project does not exist or the caller cannot see it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/backups:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: listProjectBackups
+      summary: List the backups the server keeps for the project
+      description: >
+        Issue 3920. The archives made for this project that are still kept: at
+        most 10, each for 7 days. A running backup is in the list. Needs
+        `project.backup.create`.
+      tags: [projects]
+      responses:
+        '200':
+          description: The backups, newest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectBackupList' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: The project does not exist or the caller cannot see it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    post:
+      operationId: createProjectBackup
+      summary: Start a backup of the project
+      description: >
+        Issue 3920. Starts a job that writes one archive (`.elitea-backup`) of
+        the categories asked for and keeps it on the server for 7 days. The
+        definitions are always in it. A project that is suspended or under a
+        legal hold can be backed up. One backup or restore runs for a project at
+        a time (409 `backup_in_progress`); 10 archives are kept (409
+        `backup_limit_reached`, delete one). A category that is not available
+        (see `getProjectBackupOptions`) is a 409 `category_unavailable`. A
+        `passphrase` encrypts the whole archive; it is needed when `secrets` is
+        asked for and it is never stored or logged. A lost passphrase cannot be
+        recovered. Needs `project.backup.create`. The answer is 202 with the
+        job; poll `getProjectBackup`.
+      tags: [projects]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateProjectBackupRequest' }
+            example:
+              categories: [definitions, agent_memory]
+      responses:
+        '202':
+          description: The backup was queued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectBackup' }
+        '400':
+          description: A bad body, an unknown category or a passphrase that is too weak
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: The project does not exist or the caller cannot see it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: Another job runs, the limit is reached, or a category is not available
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/backups/{backup_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/BackupId'
+    get:
+      operationId: getProjectBackup
+      summary: Read one backup and the state of its job
+      description: >
+        Issue 3920. The state, the progress, the categories with their counts,
+        what was left out and why, the free text that was withheld because it
+        looked like a secret (object and field, never the text), and the list of
+        what the person must connect again after a restore. Needs
+        `project.backup.create`.
+      tags: [projects]
+      responses:
+        '200':
+          description: The backup
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectBackup' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: There is no such backup in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    delete:
+      operationId: deleteProjectBackup
+      summary: Delete the archive of a backup
+      description: >
+        Issue 3920. Removes the archive from the server and, for an archive that
+        holds an encryption key of a job, the key. A running backup is stopped
+        first (use `cancelProjectBackup`; a running one answers 409
+        `backup_in_progress`). Audited. Needs `project.backup.create`.
+      tags: [projects]
+      responses:
+        '204': { description: The archive is gone }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: There is no such backup in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The backup is running
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/backups/{backup_id}:cancel:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/BackupId'
+    post:
+      operationId: cancelProjectBackup
+      summary: Stop a running backup
+      description: >
+        Issue 3920. Sets the cancel flag of the job. The job stops at its next
+        step, keeps no archive and deletes its key. A backup that is finished
+        answers 409. Needs `project.backup.create`.
+      tags: [projects]
+      responses:
+        '202':
+          description: The cancel was requested
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectBackup' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: There is no such backup in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The backup is not running
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/backups/{backup_id}/download:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/BackupId'
+    get:
+      operationId: downloadProjectBackup
+      summary: Download the archive of a backup
+      description: >
+        Issue 3920. The archive, streamed through Main (no address of the object
+        store is given out). The download is written to the audit trail BEFORE
+        the first byte; when it cannot be recorded, nothing is sent (503
+        `audit_unavailable`). A download of an archive that holds passwords and
+        keys also raises a security signal. Needs `project.backup.download`.
+        The `Content-Disposition` file name is made by the server.
+      tags: [projects]
+      responses:
+        '200':
+          description: The archive
+          headers:
+            Content-Disposition: { schema: { type: string } }
+            X-Content-SHA256: { schema: { type: string }, description: The SHA-256 of the archive, hex. }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: There is no such backup, or it is not ready, or it has expired
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The download could not be recorded in the audit trail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/backups/{backup_id}:preview:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/BackupId'
+    post:
+      operationId: previewProjectBackupRestore
+      summary: Preview a restore of a backup that the server keeps
+      description: >
+        Issue 3920. The same as `previewProjectRestore`, for an archive that is
+        already on the server. Writes nothing. A passphrase is given when the
+        archive is encrypted. Needs `project.restore.apply`.
+      tags: [projects]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RestorePreviewFromBackupRequest' }
+      responses:
+        '200':
+          description: What a restore would do
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RestorePreview' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: There is no such backup in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422':
+          description: The archive cannot be read (`archive_unreadable`, `archive_unsupported_version`, `archive_limits_exceeded`, `passphrase_wrong`, `passphrase_required`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429':
+          description: Too many attempts to open an encrypted archive
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/restore_previews:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      operationId: previewProjectRestore
+      summary: Upload an archive and see what a restore would do
+      description: >
+        Issue 3920. A `multipart/form-data` upload that is read as a stream:
+        the optional text part `passphrase` must come BEFORE the part `file`. The
+        file is kept on the server as a preview for 7 days (it counts as one of
+        the 10 archives) and is never held whole in memory. The server checks
+        the archive with the limits of a hostile input (size, number of entries,
+        ratio, names, SHA-256 of every file, an unknown major version is
+        refused) and writes nothing else. The answer lists, for each category,
+        the count in the archive and what cannot be restored with the reason, the
+        clashes that would be renamed, and the list of what the person must
+        connect again. Needs `project.restore.apply`.
+      tags: [projects]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                passphrase: { type: string, format: password, writeOnly: true }
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: What a restore would do
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RestorePreview' }
+        '400':
+          description: A bad form
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: The project does not exist or the caller cannot see it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '413':
+          description: The file is larger than the limit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422':
+          description: The archive cannot be read (`archive_unreadable`, `archive_unsupported_version`, `archive_limits_exceeded`, `passphrase_wrong`, `passphrase_required`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429':
+          description: Too many attempts to open an encrypted archive
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/restores:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: listProjectRestores
+      summary: List the restores that started from this project
+      description: Issue 3920. Newest first. Needs `project.restore.apply`.
+      tags: [projects]
+      responses:
+        '200':
+          description: The restores
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectRestoreList' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: The project does not exist or the caller cannot see it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    post:
+      operationId: startProjectRestore
+      summary: Restore a previewed archive
+      description: >
+        Issue 3920. Starts the restore of a preview. The target is a NEW project
+        (the default; needs the right to create projects in the console) or THIS
+        project, to which objects are added. Nothing is replaced: an object
+        whose name is taken gets " (restored)". Every object gets a new id and
+        belongs to the person who restores. The definitions are written in one
+        transaction, so a failure leaves nothing. Triggers, schedules, webhooks
+        and the heartbeat come back switched off. What a project grants as
+        authority (agent identities, delegation, approval and webhook grants,
+        skill trust, owner consents) is never carried. `categories` are the
+        categories to restore; a category not in the archive or not available
+        is 409 `category_unavailable`. A project under a legal hold takes a
+        restore as an addition only. The answer is 202 with the job. Needs
+        `project.restore.apply`.
+      tags: [projects]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StartProjectRestoreRequest' }
+      responses:
+        '202':
+          description: The restore was queued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectRestore' }
+        '400':
+          description: A bad body
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: The project or the preview does not exist
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: Another job runs, a category is not available, the project is suspended or deleted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/restores/{restore_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/RestoreId'
+    get:
+      operationId: getProjectRestore
+      summary: Read one restore and the state of its job
+      description: >
+        Issue 3920. The state, the progress, what was created and renamed, what
+        was skipped with the reason, and the reconnect list. It holds no secret.
+        Needs `project.restore.apply`.
+      tags: [projects]
+      responses:
+        '200':
+          description: The restore
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectRestore' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: There is no such restore in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/restores/{restore_id}:cancel:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/RestoreId'
+    post:
+      operationId: cancelProjectRestore
+      summary: Stop a restore that has not written its definitions yet
+      description: >
+        Issue 3920. A restore can be stopped before its definitions are written.
+        After that it is complete or it has failed and left nothing. 409 when it
+        is too late. Needs `project.restore.apply`.
+      tags: [projects]
+      responses:
+        '202':
+          description: The cancel was requested
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectRestore' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: There is no such restore in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The restore cannot be stopped
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
