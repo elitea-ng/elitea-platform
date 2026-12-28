@@ -30,7 +30,7 @@ export const WORK_VIEW_PAGES: Readonly<Record<string, readonly string[]>> = {
     'agent-policies',
   ],
   security: ['security-signals', 'audit-trail', 'break-glass', 'data-retention'],
-  platform: ['configuration', 'branding', 'email', 'schedules-tasks', 'service-descriptors', 'secrets', 'client-applications'],
+  platform: ['configuration', 'branding', 'email', 'ai-instructions', 'schedules-tasks', 'service-descriptors', 'secrets', 'client-applications'],
 };
 
 /** The view a page is in. */

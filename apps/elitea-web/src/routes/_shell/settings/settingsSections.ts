@@ -74,11 +74,8 @@ export const MONITORING_READ_PERMISSION = 'models.applications.evaluation.monito
 /** The tabs whose gate is a permission of the selected project: they wait for the permission list. */
 export const PERMISSION_GATED_TABS: readonly string[] = ['agent-workforce', 'security', 'monitoring'];
 
-/** Tabs that exist only in the public project (`publicOnly` in the reference). */
-const PUBLIC_ONLY_TABS = ['prompts', 'environment'] as const;
-
 /** Tabs whose visibility is decided by the public-project answer. */
-const PUBLIC_DEPENDENT_TABS: readonly string[] = ['prompts', 'environment', 'project-params'];
+const PUBLIC_DEPENDENT_TABS: readonly string[] = ['project-params'];
 
 /** The tab's gate is still unknown (the public-project answer has not arrived). */
 export function isTabPending(tab: string | undefined, gates: SettingsSectionGates): boolean {
@@ -88,15 +85,11 @@ export function isTabPending(tab: string | undefined, gates: SettingsSectionGate
 /**
  * Tabs a URL can reach but the drawer may be hiding. `settings-layout.tsx`
  * redirects away from these, because each one renders an EMPTY body rather
- * than an error when its gate is closed — every query on Service Prompts and
- * Environment is disabled unless the project is public.
+ * than an error when its gate is closed.
  */
 export function isTabHidden(tab: string | undefined, gates: SettingsSectionGates): boolean {
   if (tab === undefined) return false;
   if (isTabPending(tab, gates)) return false;
-  if (PUBLIC_ONLY_TABS.includes(tab as (typeof PUBLIC_ONLY_TABS)[number])) {
-    return !gates.isPublicProject;
-  }
   if (tab === 'users') return gates.isPersonalProject;
   if (tab === 'project-params') return gates.isPublicProject;
   if (tab === 'agent-workforce') return !gates.workforceManager;
@@ -133,8 +126,8 @@ function desktopLabel(id: DesktopSettingsTab): string {
  * heading; every row has its own icon (`SettingsDrawer`'s `ICON_COMPONENTS`).
  *
  * - PROJECT groups: Project; Build and connect; Insight and governance. The
- *   public project's two extra rows (Environment, Service prompts) stay at the
- *   end of Project until they move.
+ *   public project's two extra rows (Environment, Service prompts) are in the
+ *   console now.
  * - Personal: what belongs to the person, not the project.
  * - This device (desktop build only): the desktop app's own rows.
  *
@@ -156,12 +149,6 @@ export function buildSettingsSections(gates: SettingsSectionGates): SettingsSect
     ...(isPersonalProject ? [] : [{ id: 'users', label: t('settings.menu.members', 'Members') }]),
     { id: 'model-configuration', label: t('settings.menu.aiProviders', 'AI Providers') },
     ...(isPublicProject || !publicKnown ? [] : [{ id: 'project-params', label: t('settings.menu.projectContext', 'Project context') }]),
-    ...(isPublicProject && publicKnown
-      ? [
-          { id: 'prompts', label: t('settings.menu.servicePrompts', 'Service Prompts') },
-          { id: 'environment', label: t('settings.menu.environment', 'Environment') },
-        ]
-      : []),
   ];
 
   const build = [

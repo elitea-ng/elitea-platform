@@ -2088,7 +2088,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 450: shared/0450_console_assistant_panels.sql, the panel of the console
 	// assistant and the turns it starts (the fifteen minutes count from the
 	// panel's opening). No permission.
-	require.EqualValues(t, 450, Head(shared))
+	//
+	// 452: shared/0452_platform_texts_permissions.sql, platform.texts.view and
+	// platform.texts.manage for super_admin and admin: a write of an AI
+	// instruction (service_prompt) or a display setting (environment_settings)
+	// takes platform.texts.manage. (0451 is reserved by another branch; the
+	// number is renumbered at merge.)
+	require.EqualValues(t, 452, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

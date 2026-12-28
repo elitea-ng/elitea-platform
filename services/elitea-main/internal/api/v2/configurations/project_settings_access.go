@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -47,6 +48,18 @@ func (h *Handler) projectSettingsWriteForbidden(ctx context.Context, projectID s
 func projectSettingsWriteForbidden(
 	ctx context.Context, resolver auth.PermissionResolver, projectID string, typeNames ...string,
 ) bool {
+	// The platform texts (platform_texts.go) take platform.texts.manage, in or
+	// out of a project, before the guarded-type rule looks at the rest.
+	if platformTextWriteForbidden(ctx, resolver, typeNames...) {
+		return true
+	}
+	if onlyPlatformTexts(typeNames) {
+		if admittedCentrally(ctx) {
+			adminaccess.MarkCentralOverride(ctx)
+		}
+		return false
+	}
+	typeNames = withoutPlatformTextTypes(typeNames)
 	// A request the gate admitted through the central override writes the
 	// guarded types and nothing else, whatever the gate read: the decision is
 	// made again on the types the handler is about to write.

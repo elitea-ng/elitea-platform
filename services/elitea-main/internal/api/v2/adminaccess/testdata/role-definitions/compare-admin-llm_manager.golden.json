@@ -4,7 +4,7 @@
     "display_name": "Platform administrator",
     "built_in": true,
     "status": "built_in",
-    "permission_count": 85
+    "permission_count": 87
   },
   "b": {
     "name": "llm_manager",
@@ -211,6 +211,13 @@
       "level_b": ""
     },
     {
+      "id": "ai-instructions",
+      "area": "platform",
+      "label_key": "pages.admin.console.item.ai-instructions",
+      "level_a": "write",
+      "level_b": ""
+    },
+    {
       "id": "email",
       "area": "platform",
       "label_key": "pages.admin.console.item.email",
@@ -316,6 +323,8 @@
       "platform.maintenance.manage",
       "platform.operations.manage",
       "platform.operations.view",
+      "platform.texts.manage",
+      "platform.texts.view",
       "projects.members.manage",
       "projects.projects.project.create",
       "projects.projects.project.delete",

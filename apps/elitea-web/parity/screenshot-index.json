@@ -1406,6 +1406,26 @@
     },
     {
       "file": null,
+      "route": "/console/ai-instructions",
+      "targetComponent": "src/pages/admin/AiInstructions.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "The AI instructions table: what each is called, where it is used, built-in or changed, edit and reset. The stack stores no changed text, so every row reads Built-in.",
+      "surface": "admin",
+      "baseline": null
+    },
+    {
+      "file": null,
+      "route": "/console/ai-instructions",
+      "targetComponent": "src/pages/admin/AiInstructions.tsx",
+      "theme": "light",
+      "wiringStatus": "wired",
+      "notes": "The AI instructions table: what each is called, where it is used, built-in or changed, edit and reset. The stack stores no changed text, so every row reads Built-in.",
+      "surface": "admin",
+      "baseline": null
+    },
+    {
+      "file": null,
       "route": "/console/kill-switch",
       "targetComponent": "src/pages/admin/KillSwitch.tsx",
       "theme": "dark",

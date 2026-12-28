@@ -14,7 +14,8 @@ package api_test
 //     table's selectors, the Configuration sections, the central settings
 //     variants;
 //   - every write of the central override (adminaccess.CentralOverridePairs),
-//     once per (route, guarded configuration type);
+//     once per (route, guarded configuration type), and the writes of the
+//     platform texts once per (route, text type);
 //   - every write block of the separation matrix of the write paths
 //     (testdata/separation_matrix_writes.txt).
 //
@@ -183,8 +184,10 @@ func composedMutations(t *testing.T, driven drivenSurface) []auditMutation {
 		}
 		add(auditMutation{route: entry.Route, variant: variant, source: "the administration surface"})
 	}
-	// 2. The writes of the central override, per guarded configuration type.
-	for _, pair := range adminaccess.CentralOverridePairs() {
+	// 2. The writes of the central override, per guarded configuration type,
+	// and of the platform texts (shared 0452), per text type.
+	overridePairs := append(adminaccess.CentralOverridePairs(), adminaccess.PlatformTextPairs()...)
+	for _, pair := range overridePairs {
 		if pair.Method == http.MethodGet {
 			continue
 		}
