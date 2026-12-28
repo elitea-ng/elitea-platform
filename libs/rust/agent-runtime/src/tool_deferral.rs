@@ -296,13 +296,39 @@ pub fn defer_request(
 /// that the history is written back as the model produced it.
 #[must_use]
 pub fn defer_request_with(
-    mut request: LlmRequest,
+    request: LlmRequest,
     groups: &BTreeMap<String, String>,
     input_limit: Option<u64>,
     settings: &DeferralSettings,
     record: Option<&CallRecord>,
 ) -> Deferred {
-    let Some(plan) = plan_for(&request, groups, input_limit, settings) else {
+    let plan = plan_for(&request, groups, input_limit, settings).map(Arc::new);
+    apply_plan(request, plan, record)
+}
+
+/// The plan [`defer_request_with`] would use for this request: what is direct,
+/// what is deferred and the text of the index. `None`: nothing is deferred.
+#[must_use]
+pub fn plan_request(
+    request: &LlmRequest,
+    groups: &BTreeMap<String, String>,
+    input_limit: Option<u64>,
+    settings: &DeferralSettings,
+) -> Option<Arc<ToolPlan>> {
+    plan_for(request, groups, input_limit, settings).map(Arc::new)
+}
+
+/// The request under a plan that was made earlier (or none): the deferred
+/// tools leave the list and the history is written as the model produced it.
+/// A run whose provider binds earlier messages to the tool list keeps one plan
+/// for as long as its tools stay the same.
+#[must_use]
+pub fn apply_plan(
+    mut request: LlmRequest,
+    plan: Option<Arc<ToolPlan>>,
+    record: Option<&CallRecord>,
+) -> Deferred {
+    let Some(plan) = plan else {
         request.tools.remove(READ_TOOLS);
         request.tools.remove(CALL_TOOL);
         return Deferred {
@@ -317,7 +343,7 @@ pub fn defer_request_with(
     plan.append_error_definitions(&mut request.contents);
     Deferred {
         request,
-        plan: Some(Arc::new(plan)),
+        plan: Some(plan),
     }
 }
 
@@ -646,7 +672,12 @@ impl ToolPlan {
                 // A call this run read is written back exactly as the model
                 // produced it: `call_tool` with its own arguments, or the
                 // direct call untouched. Only a call the run did not read (a
-                // history from before a restart) is rebuilt from the plan.
+                // history from before a restart) is rebuilt from the plan, in
+                // the plain form `{"name", "arguments"}`: the record is not
+                // stored, so after a restart the arguments may differ in
+                // spelling from what the model wrote, and a provider that
+                // bound a thinking block to them refuses it once, which the
+                // one retry without thinking covers.
                 match id
                     .as_deref()
                     .and_then(|id| record.and_then(|r| r.get(id, name)))

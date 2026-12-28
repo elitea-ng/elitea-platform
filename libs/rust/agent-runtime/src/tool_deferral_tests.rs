@@ -1685,3 +1685,73 @@ fn two_requests_in_a_row_carry_byte_equal_earlier_messages() {
         "once for the tool"
     );
 }
+
+/// After a restart the record of the run is gone: the call is rebuilt in the
+/// plain form, with its arguments as a value, not as the model wrote them.
+/// Nothing extra is stored, and the one retry without thinking covers a
+/// provider that bound a thinking block to the old spelling.
+#[test]
+fn after_a_restart_the_original_arguments_are_rebuilt_in_the_plain_form() {
+    let written = json!({"name": "tool_02", "arguments": "{\"path\": \"x\"}", "note": 1});
+    let history = |record: Option<&CallRecord>| {
+        let mut request = big_request();
+        request.contents.push(Content {
+            role: "model".to_owned(),
+            parts: vec![call("tool_02", json!({"path": "x"}), "id-1")],
+        });
+        let deferred = defer_request_with(
+            request,
+            &big_groups(),
+            Some(WINDOW),
+            &DeferralSettings::default(),
+            record,
+        );
+        match deferred.request.contents.last().map(|c| &c.parts[0]) {
+            Some(Part::FunctionCall { name, args, .. }) => (name.clone(), args.clone()),
+            other => panic!("a call, got {other:?}"),
+        }
+    };
+    let record = CallRecord::default();
+    record.note("id-1", "tool_02", Original::Replaced(written.clone()));
+    assert_eq!(history(Some(&record)), (CALL_TOOL.to_owned(), written));
+    assert_eq!(
+        history(Some(&CallRecord::default())),
+        (
+            CALL_TOOL.to_owned(),
+            json!({"name": "tool_02", "arguments": {"path": "x"}})
+        ),
+        "a run that has lost its record writes the plain form"
+    );
+}
+
+/// A run whose surface is fixed keeps the plan of its first request for the
+/// same tools, and makes a new one when the tools really change.
+#[test]
+fn a_fixed_surface_keeps_its_plan_until_the_tools_change() {
+    let control = crate::tool_deferral_tools::ToolSurfaceControl::new(
+        big_groups(),
+        DeferralSettings::default(),
+    );
+    let request = big_request();
+    let make = |request: &LlmRequest| {
+        plan_request(
+            request,
+            &big_groups(),
+            Some(WINDOW),
+            &DeferralSettings::default(),
+        )
+    };
+    let first = control.frozen_plan(1, || make(&request));
+    let again = control.frozen_plan(1, || panic!("nothing is made for the same tools"));
+    assert_eq!(
+        first.as_ref().map(|plan| plan.index().to_owned()),
+        again.as_ref().map(|plan| plan.index().to_owned())
+    );
+    let mut fewer = request.clone();
+    fewer.tools.remove("tool_00");
+    let changed = control.frozen_plan(2, || make(&fewer));
+    assert!(
+        changed.is_some(),
+        "a changed tool list gets a plan of its own"
+    );
+}

@@ -54,6 +54,9 @@ pub struct ToolSurfaceControl {
     calls: Arc<CallRecord>,
     settings: DeferralSettings,
     plan: Mutex<Option<Arc<ToolPlan>>>,
+    /// The plan of a run whose surface stays as it is, with the tool list it
+    /// was made for ([`Self::frozen_plan`]).
+    frozen: Mutex<Option<(u64, Option<Arc<ToolPlan>>)>>,
     reads: FreeReads,
     refused: RefusedCalls,
 }
@@ -124,6 +127,7 @@ impl ToolSurfaceControl {
             calls: Arc::new(CallRecord::default()),
             settings,
             plan: Mutex::new(None),
+            frozen: Mutex::new(None),
             reads: FreeReads::default(),
             refused: RefusedCalls::default(),
         })
@@ -342,6 +346,26 @@ impl ToolSurfaceControl {
         let mut settings = self.settings.clone();
         settings.send_all |= operator_send_all();
         settings
+    }
+
+    /// The plan of the first request of the run, again for every later request
+    /// whose tool list is the same (`key` stands for the list, the groups and
+    /// the limits). A tool list that really changed gets a new plan, which then
+    /// is the one kept. `make` runs only when there is nothing to keep.
+    pub fn frozen_plan(
+        &self,
+        key: u64,
+        make: impl FnOnce() -> Option<Arc<ToolPlan>>,
+    ) -> Option<Arc<ToolPlan>> {
+        let mut frozen = self.frozen.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((kept, plan)) = frozen.as_ref()
+            && *kept == key
+        {
+            return plan.clone();
+        }
+        let plan = make();
+        *frozen = Some((key, plan.clone()));
+        plan
     }
 
     /// The plan of the model request just sent (`None`: nothing deferred).

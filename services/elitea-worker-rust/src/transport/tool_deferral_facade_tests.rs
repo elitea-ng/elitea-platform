@@ -1273,11 +1273,12 @@ async fn one_correction_of_a_written_call_changes_nothing() {
     assert!(!control.fell_back());
 }
 
-/// The tools list changes in the middle of a run that has a signed thinking
-/// block in its loop: the provider may refuse the old block, and the retry
-/// sends the same request without thinking, with the whole list.
+/// A refused call on the Anthropic route keeps the surface as it is: the
+/// provider binds a thinking block to the system text, the tool list and every
+/// earlier message. A mismatch that still comes is met by the one retry
+/// without thinking, with the same list.
 #[tokio::test(flavor = "current_thread")]
-async fn the_change_to_every_definition_survives_a_thinking_block_that_no_longer_matches() {
+async fn a_refused_call_keeps_the_surface_on_the_anthropic_route() {
     let control = control();
     refuse_once(&control);
     let run =
@@ -1295,14 +1296,15 @@ async fn the_change_to_every_definition_survives_a_thinking_block_that_no_longer
                     .collect()
             })
             .unwrap_or_default();
-        assert_eq!(names.len(), 20, "{names:?}");
+        assert_eq!(names, [CALL_TOOL, READ_TOOLS], "the same two tools");
+        assert!(body["system"].to_string().contains("<tool_index>"));
     }
     assert!(
         !body_of(&run.captured, 1)
             .to_string()
             .contains("\"type\":\"thinking\"")
     );
-    assert!(control.fell_back());
+    assert!(!control.fell_back());
 }
 
 // ── a call written as text ───────────────────────────────────────────────────
@@ -1685,4 +1687,268 @@ async fn a_guessed_argument_name_of_an_unread_tool_is_not_forwarded() {
     let calls = calls_of(&run.responses.expect("an answer"));
     assert_eq!(calls[0].0, CALL_TOOL, "not replaced: {calls:?}");
     assert_eq!(calls[0].2, "call_7");
+}
+
+/// One Anthropic answer: signed thinking, then one `tool_use` for each call
+/// (id, name, input text).
+fn anthropic_calls_sse(calls: &[(&str, &str, &str)]) -> String {
+    let mut out = String::new();
+    let mut send = |name: &str, data: Value| {
+        let _ = write!(out, "event: {name}\ndata: {data}\n\n");
+    };
+    send(
+        "message_start",
+        json!({"type":"message_start","message":{"id":"msg_1","content":[],"model":MODEL,
+            "role":"assistant","type":"message","usage":{"input_tokens":5,"output_tokens":0}}}),
+    );
+    let thinking_start = json!({"type":"thinking","thinking":"","signature":""});
+    send(
+        "content_block_start",
+        json!({"type":"content_block_start","index":0,"content_block":thinking_start}),
+    );
+    for delta in [
+        json!({"type":"thinking_delta","thinking":"check"}),
+        json!({"type":"signature_delta","signature":"opaque"}),
+    ] {
+        send(
+            "content_block_delta",
+            json!({"type":"content_block_delta","index":0,"delta":delta}),
+        );
+    }
+    send(
+        "content_block_stop",
+        json!({"type":"content_block_stop","index":0}),
+    );
+    for (offset, (id, name, input)) in calls.iter().enumerate() {
+        let index = offset + 1;
+        send(
+            "content_block_start",
+            json!({"type":"content_block_start","index":index,
+                "content_block":{"type":"tool_use","id":id,"name":name,"input":{}}}),
+        );
+        send(
+            "content_block_delta",
+            json!({"type":"content_block_delta","index":index,
+                "delta":{"type":"input_json_delta","partial_json":input}}),
+        );
+        send(
+            "content_block_stop",
+            json!({"type":"content_block_stop","index":index}),
+        );
+    }
+    send(
+        "message_delta",
+        json!({"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null},
+            "usage":{"output_tokens":2}}),
+    );
+    send("message_stop", json!({"type":"message_stop"}));
+    out
+}
+
+/// The model's content of one answer, as the runtime stores it.
+fn model_content(responses: &[LlmResponse]) -> Content {
+    Content {
+        role: "model".to_owned(),
+        parts: responses
+            .iter()
+            .filter_map(|response| response.content.as_ref())
+            .flat_map(|content| content.parts.clone())
+            .collect(),
+    }
+}
+
+fn answer_of(name: &str, id: &str, answer: Value) -> Part {
+    Part::FunctionResponse {
+        function_response: adk_rust::FunctionResponseData::new(name, answer),
+        id: Some(id.to_owned()),
+        annotations: None,
+    }
+}
+
+/// One run of seven requests on the Anthropic route with thinking in every
+/// answer: a deferred call, a read, a refused call, an unread tool that
+/// errors, two calls in one answer. Each request begins with the system text,
+/// the tool list and all messages of the one before, byte for byte: that is
+/// what the provider checks a thinking block against.
+#[tokio::test(flavor = "current_thread")]
+async fn every_request_of_an_anthropic_run_begins_as_the_one_before_it() {
+    let control = control();
+    let plan_of = |control: &Arc<ToolSurfaceControl>| control.current().expect("a plan");
+    let steps: [Vec<(&str, &str, &str)>; 6] = [
+        vec![(
+            "t1",
+            CALL_TOOL,
+            "{\"name\":\"tool_03\",\"arguments\":{\"path\":\"a\"}}",
+        )],
+        vec![("t2", READ_TOOLS, "{\"names\":[\"tool_05\"]}")],
+        vec![("t3", CALL_TOOL, "{\"name\":\"ghost_0\",\"arguments\":{}}")],
+        vec![("t4", "tool_08", "{\"path\":\"x\"}")],
+        vec![
+            (
+                "t5a",
+                CALL_TOOL,
+                "{\"name\":\"tool_03\",\"arguments\":{\"path\":\"b\"}}",
+            ),
+            (
+                "t5b",
+                CALL_TOOL,
+                "{\"name\":\"tool_04\",\"arguments\":{\"path\":\"c\"}}",
+            ),
+        ],
+        vec![],
+    ];
+    let mut history = vec![user("hi")];
+    let mut earlier: Option<Value> = None;
+    for (step, calls) in steps.iter().enumerate() {
+        let sse = if calls.is_empty() {
+            anthropic_text_sse(&["done"])
+        } else {
+            anthropic_calls_sse(calls)
+        };
+        let run = run_anthropic_with(sse, request(MODEL, history.clone()), &control).await;
+        let responses = run.responses.expect("an answer");
+        let body = body_of(&run.captured, 0);
+        if let Some(earlier) = &earlier {
+            assert_eq!(body["system"], earlier["system"], "system, request {step}");
+            assert_eq!(body["tools"], earlier["tools"], "tools, request {step}");
+            let (now, before) = (
+                body["messages"].as_array().expect("messages"),
+                earlier["messages"].as_array().expect("messages"),
+            );
+            assert!(now.len() > before.len(), "request {step} adds messages");
+            assert_eq!(
+                &now[..before.len()],
+                &before[..],
+                "the messages of request {step} begin as those of the one before"
+            );
+        }
+        earlier = Some(body);
+        if calls.is_empty() {
+            break;
+        }
+        let model = model_content(&responses);
+        let mut answers = Vec::new();
+        for part in &model.parts {
+            let Part::FunctionCall { name, args, id, .. } = part else {
+                continue;
+            };
+            let id = id.clone().unwrap_or_default();
+            let answer = match name.as_str() {
+                READ_TOOLS => plan_of(&control).read(args),
+                "tool_08" => json!({"status": "error", "message": "no such file"}),
+                _ => json!({"ok": true}),
+            };
+            answers.push(answer_of(name, &id, answer));
+        }
+        if step == 2 {
+            // The run refused the call of an unknown tool: the answer says so.
+            let first = model
+                .parts
+                .iter()
+                .find_map(|part| match part {
+                    Part::FunctionCall { id, .. } => id.clone(),
+                    _ => None,
+                })
+                .expect("the refused call");
+            answers = vec![answer_of(
+                CALL_TOOL,
+                &first,
+                json!({"error": "no tool named ghost_0", "hint": "read_tools lists the tools"}),
+            )];
+        }
+        history.push(model);
+        history.push(Content {
+            role: "function".to_owned(),
+            parts: answers,
+        });
+    }
+    assert!(!control.fell_back(), "the surface stayed as it was");
+    let last = earlier.expect("requests were made");
+    assert!(
+        last["messages"]
+            .to_string()
+            .contains("\"type\":\"thinking\""),
+        "the thinking blocks of the run are in the last request"
+    );
+}
+
+/// What the operator's `full` sends is what a run without the deferral sends:
+/// the same system text, the same definitions in the same order, and the
+/// history untouched. The second request is made with no control on the
+/// invocation and the two tools of the deferral not bound, which is the
+/// request of a worker before the deferral existed. The bodies are compared
+/// byte for byte on both routes. What is not compared: a request recorded by
+/// the 9.0.1 tag itself, which cannot be built in this tree; the encoders have
+/// changed since that tag in the counting of tools, not in the body.
+#[tokio::test(flavor = "current_thread")]
+async fn full_sends_the_request_of_a_worker_without_the_deferral() {
+    let everything = control_with(DeferralSettings {
+        send_all: true,
+        ..DeferralSettings::default()
+    });
+    let history = vec![
+        user("hi"),
+        Content {
+            role: "model".to_owned(),
+            parts: vec![Part::FunctionCall {
+                name: "tool_08".to_owned(),
+                args: json!({"path": "a"}),
+                id: Some("t1".to_owned()),
+                thought_signature: None,
+            }],
+        },
+        Content {
+            role: "function".to_owned(),
+            parts: vec![answer_of("tool_08", "t1", json!({"ok": true}))],
+        },
+    ];
+    let plain = |route: &str| {
+        let mut sent = request(MODEL, history.clone());
+        sent.tools.remove(CALL_TOOL);
+        sent.tools.remove(READ_TOOLS);
+        let mut invocation = invocation(MODEL, &everything);
+        invocation.tool_surface = None;
+        (route.to_owned(), sent, invocation)
+    };
+    for route in ["openai", "anthropic"] {
+        let (_, sent, invocation) = plain(route);
+        let (client, captured) = test_model_gateway_client(
+            vec![TestModelGatewayOutcome::Response(
+                test_model_gateway_response(Body::new(Full::new(Bytes::from(
+                    if route == "openai" {
+                        chat_sse(&[])
+                    } else {
+                        anthropic_text_sse(&["ok"])
+                    },
+                )))),
+            )],
+            test_model_gateway_config(),
+        )
+        .expect("a client");
+        let scope = ClaimScopedEliteaContext::fixture(17, TOKEN);
+        let project = ProjectId::from_test_number(17);
+        let bound = if route == "openai" {
+            client.bind_ordinary(&scope, project, invocation)
+        } else {
+            client.bind_anthropic_ordinary(&scope, project, invocation)
+        }
+        .expect("a bound model");
+        drain(bound.generate_for_test(sent).await.expect("a stream"))
+            .await
+            .expect("an answer");
+        let expected = captured.lock().expect("captured")[0].body.clone();
+        let run = if route == "openai" {
+            run_chat(chat_sse(&[]), request(MODEL, history.clone()), &everything).await
+        } else {
+            run_anthropic_with(
+                anthropic_text_sse(&["ok"]),
+                request(MODEL, history.clone()),
+                &everything,
+            )
+            .await
+        };
+        run.responses.expect("an answer");
+        let sent_body = run.captured.lock().expect("captured")[0].body.clone();
+        assert_eq!(sent_body, expected, "the request of `full`, route {route}");
+    }
 }

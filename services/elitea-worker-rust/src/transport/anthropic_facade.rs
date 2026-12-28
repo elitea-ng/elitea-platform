@@ -291,7 +291,7 @@ impl crate::agents::context_budget::ModelRequestBudget for EliteaAnthropicModel 
         let budget =
             native_context_budget(&self.invocation)?.ok_or_else(invalid_anthropic_request)?;
         // ADR-0073: the size that is measured is the size that is sent.
-        let prepared = super::tool_surface::prepare(request, &self.invocation);
+        let prepared = super::tool_surface::prepare_fixed(request, &self.invocation);
         let encoded = encode_anthropic_body(&prepared.request, true, &prepared.invocation)?;
         budget.measure_provider_request(&encoded, self.config.max_request_bytes)
     }
@@ -332,7 +332,7 @@ impl Llm for EliteaAnthropicModel {
                 ))
             })?;
         self.invocation.charge_run_cap_turn()?;
-        let mut prepared = super::tool_surface::prepare(&request, &self.invocation);
+        let mut prepared = super::tool_surface::prepare_fixed(&request, &self.invocation);
         prepared.admitted = prepared
             .admitted
             .clone()

@@ -261,6 +261,56 @@ pub(crate) fn prepare<'a>(
     request: &'a LlmRequest,
     invocation: &'a ModelFacadeInvocation,
 ) -> Prepared<'a> {
+    prepare_with(request, invocation, Surface::Switching)
+}
+
+/// [`prepare`] for a route whose provider binds a thinking block to the system
+/// instruction, the tool list and every earlier message: the split of the run
+/// stays as the first request made it.
+pub(crate) fn prepare_fixed<'a>(
+    request: &'a LlmRequest,
+    invocation: &'a ModelFacadeInvocation,
+) -> Prepared<'a> {
+    prepare_with(request, invocation, Surface::Fixed)
+}
+
+/// Whether the tool surface of a run may change after its first request.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Surface {
+    /// The run sends every definition from the first refused `call_tool` call.
+    Switching,
+    /// It does not: a changed tool list would end the thinking blocks of the
+    /// run. The one place that decides it is [`Surface::may_switch`].
+    Fixed,
+}
+
+impl Surface {
+    /// A refused call on a fixed surface gets its definition with the refusal
+    /// and nothing else changes.
+    fn may_switch(self) -> bool {
+        self == Self::Switching
+    }
+}
+
+/// The key of a tool list for [`ToolSurfaceControl::frozen_plan`]: the
+/// definitions and the settings. The same tools give the same key in every
+/// request of a run.
+fn surface_key(request: &LlmRequest, settings: &tool_deferral::DeferralSettings) -> u64 {
+    use std::hash::{Hash as _, Hasher as _};
+    let tools: std::collections::BTreeMap<&String, &Value> = request.tools.iter().collect();
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    serde_json::to_string(&tools)
+        .unwrap_or_default()
+        .hash(&mut hasher);
+    format!("{settings:?}").hash(&mut hasher);
+    hasher.finish()
+}
+
+fn prepare_with<'a>(
+    request: &'a LlmRequest,
+    invocation: &'a ModelFacadeInvocation,
+    surface: Surface,
+) -> Prepared<'a> {
     let bound = request.tools.len();
     let Some(control) = &invocation.tool_surface else {
         // No control: nothing can be deferred, so the two tools of the
@@ -279,7 +329,8 @@ pub(crate) fn prepare<'a>(
         .map(|budget| u64::from(budget.input_limit));
     // A run whose first call of `call_tool` was refused sends every
     // definition from then on, when they all fit half of the input.
-    if let Some(reason) = control.fallback_reason()
+    if surface.may_switch()
+        && let Some(reason) = control.fallback_reason()
         && tool_deferral::full_surface_fits(request, input_limit)
         && control.fall_back()
     {
@@ -301,7 +352,7 @@ pub(crate) fn prepare<'a>(
         full.request.tools.remove(tool_deferral::READ_TOOLS);
         full.request.tools.remove(tool_deferral::CALL_TOOL);
         full
-    } else {
+    } else if surface.may_switch() {
         tool_deferral::defer_request_with(
             request.clone(),
             &control.groups(),
@@ -309,6 +360,13 @@ pub(crate) fn prepare<'a>(
             &control.settings(),
             Some(control.calls()),
         )
+    } else {
+        let (groups, settings) = (control.groups(), control.settings());
+        let key = surface_key(request, &settings);
+        let plan = control.frozen_plan(key, || {
+            tool_deferral::plan_request(request, &groups, input_limit, &settings)
+        });
+        tool_deferral::apply_plan(request.clone(), plan, Some(control.calls()))
     };
     let mut names: HashSet<String> = request.tools.keys().cloned().collect();
     if deferred.plan.is_none() {
