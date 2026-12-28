@@ -11585,8 +11585,6 @@
   "projectBackup.page.empty": "Ainda não há nenhum backup. Escolha Fazer backup para criar um.",
   "projectBackup.page.loadFailed": "Não foi possível carregar os backups.",
   "projectBackup.page.noProject": "Escolha um projeto primeiro",
-  "projectBackup.page.noRights.body": "Fazer backup e restaurar um projeto é uma tarefa para administradores do projeto. Peça a um deles ou escolha outro projeto.",
-  "projectBackup.page.noRights.title": "Você não pode fazer backup deste projeto",
   "projectBackup.page.restore": "Restaurar de um arquivo",
   "projectBackup.page.restoreRunning": "Restauração em andamento",
   "projectBackup.page.retention": "O servidor guarda no máximo {{kept}} backups, por {{days}} dias cada. Uma restauração nunca substitui nada: ela só adiciona objetos.",
@@ -11887,5 +11885,6 @@
   "projectBackup.partial.todo": "Não inicie esta restauração de novo. Adicione manualmente as partes que faltam ou restaure o mesmo arquivo neste projeto escolhendo apenas essas categorias.",
   "projectBackup.restore.busyRetry": "Tentar novamente",
   "projectBackup.state.partial": "Concluído, com falhas",
-  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChats com seus anexos e a sua memória pessoal. Um chat restaurado é um histórico encerrado: suas mensagens não podem ser executadas de novo."
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChats com seus anexos e a sua memória pessoal. Um chat restaurado é um histórico encerrado: suas mensagens não podem ser executadas de novo.",
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tCriado em {{date}}."
 }

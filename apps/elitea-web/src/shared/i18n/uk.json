@@ -11585,8 +11585,6 @@
   "projectBackup.page.empty": "Резервних копій ще немає. Натисніть «Створити копію», щоб зробити першу.",
   "projectBackup.page.loadFailed": "Не вдалося завантажити резервні копії.",
   "projectBackup.page.noProject": "Спершу виберіть проєкт",
-  "projectBackup.page.noRights.body": "Резервне копіювання та відновлення проєкту доступні адміністраторам проєкту. Зверніться до одного з них або виберіть інший проєкт.",
-  "projectBackup.page.noRights.title": "Ви не можете створити резервну копію цього проєкту",
   "projectBackup.page.restore": "Відновити з файлу",
   "projectBackup.page.restoreRunning": "Триває відновлення",
   "projectBackup.page.retention": "Сервер зберігає щонайбільше {{kept}} резервних копій, кожну {{days}} дн. Відновлення нічого не замінює: воно лише додає об’єкти.",
@@ -11887,5 +11885,6 @@
   "projectBackup.partial.todo": "Не запускайте це відновлення повторно. Додайте відсутні частини вручну або відновіть той самий файл у цей проєкт, обравши лише ці категорії.",
   "projectBackup.restore.busyRetry": "Повторити",
   "projectBackup.state.partial": "Готово, зі збоями",
-  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tЧати разом з їхніми вкладеннями, а також ваша особиста пам’ять. Відновлений чат — це закрита історія: його повідомлення не можна запустити знову."
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tЧати разом з їхніми вкладеннями, а також ваша особиста пам’ять. Відновлений чат — це закрита історія: його повідомлення не можна запустити знову.",
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tСтворено {{date}}."
 }

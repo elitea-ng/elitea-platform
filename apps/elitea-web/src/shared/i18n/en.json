@@ -11602,8 +11602,6 @@
   "projectBackup.page.empty": "There is no backup yet. Choose Back up to make one.",
   "projectBackup.page.loadFailed": "The backups could not be loaded.",
   "projectBackup.page.noProject": "Choose a project first",
-  "projectBackup.page.noRights.body": "Backing up and restoring a project is for project administrators. Ask one of them, or choose another project.",
-  "projectBackup.page.noRights.title": "You cannot back up this project",
   "projectBackup.page.restore": "Restore from file",
   "projectBackup.page.restoreRunning": "Restore in progress",
   "projectBackup.page.retention": "The server keeps at most {{kept}} backups for {{days}} days each. A restore never replaces anything: it only adds objects.",
@@ -11887,5 +11885,6 @@
   "projectBackup.partial.todo": "Do not start this restore again. Add the missing parts by hand, or restore the same file into this project with only those categories chosen.",
   "projectBackup.restore.busyRetry": "Try again",
   "projectBackup.state.partial": "Done, with failures",
-  "projectBackup.categoryHelp.chatsShort": "Chats with their attachments, and your personal memory. A restored chat is closed history: its messages cannot run again."
+  "projectBackup.categoryHelp.chatsShort": "Chats with their attachments, and your personal memory. A restored chat is closed history: its messages cannot run again.",
+  "projectBackup.details.summaryNoSize": "Made {{date}}."
 }

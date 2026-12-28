@@ -11585,8 +11585,6 @@
   "projectBackup.page.empty": "Nie ma jeszcze kopii zapasowej. Wybierz Utwórz kopię zapasową, aby ją utworzyć.",
   "projectBackup.page.loadFailed": "Nie udało się wczytać kopii zapasowych.",
   "projectBackup.page.noProject": "Najpierw wybierz projekt",
-  "projectBackup.page.noRights.body": "Tworzenie kopii zapasowych i przywracanie projektu jest dla administratorów projektu. Poproś o to jednego z nich albo wybierz inny projekt.",
-  "projectBackup.page.noRights.title": "Nie możesz utworzyć kopii zapasowej tego projektu",
   "projectBackup.page.restore": "Przywróć z pliku",
   "projectBackup.page.restoreRunning": "Przywracanie w toku",
   "projectBackup.page.retention": "Serwer przechowuje najwyżej tyle kopii zapasowych: {{kept}}, każdą przez tyle dni: {{days}}. Przywracanie niczego nie zastępuje: tylko dodaje obiekty.",
@@ -11887,5 +11885,6 @@
   "projectBackup.partial.todo": "Nie uruchamiaj tego przywracania ponownie. Dodaj brakujące części ręcznie lub przywróć ten sam plik do tego projektu, wybierając tylko te kategorie.",
   "projectBackup.restore.busyRetry": "Spróbuj ponownie",
   "projectBackup.state.partial": "Ukończono, z błędami",
-  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tCzaty wraz z załącznikami oraz Twoja pamięć osobista. Przywrócony czat to zamknięta historia: jego wiadomości nie mogą zostać uruchomione ponownie."
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tCzaty wraz z załącznikami oraz Twoja pamięć osobista. Przywrócony czat to zamknięta historia: jego wiadomości nie mogą zostać uruchomione ponownie.",
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tUtworzono {{date}}."
 }

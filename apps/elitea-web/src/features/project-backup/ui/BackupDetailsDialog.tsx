@@ -42,7 +42,9 @@ function DetailsBody({ backup }: { readonly backup: ProjectBackupOutput }): Reac
   return (
     <Box sx={columnSx}>
       <Typography variant="bodySmall" sx={mutedSx}>
-        {t('projectBackup.details.summary', 'Made {{date}}. {{size}}.', { date: formatDateTime(backup.created_at), size: formatBytes(backup.size_bytes) })}
+        {backup.size_bytes === undefined || backup.size_bytes === null
+          ? t('projectBackup.details.summaryNoSize', 'Made {{date}}.', { date: formatDateTime(backup.created_at) })
+          : t('projectBackup.details.summary', 'Made {{date}}. {{size}}.', { date: formatDateTime(backup.created_at), size: formatBytes(backup.size_bytes) })}
       </Typography>
       <Section title={t('projectBackup.details.categories', 'Held in the file')} testId="backup-details-categories">
         <Box component="ul" sx={linesSx}>

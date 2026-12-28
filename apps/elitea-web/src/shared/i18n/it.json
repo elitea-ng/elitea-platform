@@ -11585,8 +11585,6 @@
   "projectBackup.page.empty": "Non c’è ancora nessun backup. Scegli Esegui backup per crearne uno.",
   "projectBackup.page.loadFailed": "Non è stato possibile caricare i backup.",
   "projectBackup.page.noProject": "Scegli prima un progetto",
-  "projectBackup.page.noRights.body": "Il backup e il ripristino di un progetto sono riservati agli amministratori del progetto. Chiedi a uno di loro oppure scegli un altro progetto.",
-  "projectBackup.page.noRights.title": "Non puoi eseguire il backup di questo progetto",
   "projectBackup.page.restore": "Ripristina da file",
   "projectBackup.page.restoreRunning": "Ripristino in corso",
   "projectBackup.page.retention": "Il server conserva al massimo {{kept}} backup, ciascuno per {{days}} giorni. Un ripristino non sostituisce mai nulla: aggiunge soltanto oggetti.",
@@ -11887,5 +11885,6 @@
   "projectBackup.partial.todo": "Non avviare di nuovo questo ripristino. Aggiungi a mano le parti mancanti, oppure ripristina lo stesso file in questo progetto scegliendo solo quelle categorie.",
   "projectBackup.restore.busyRetry": "Riprova",
   "projectBackup.state.partial": "Completato, con errori",
-  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChat con i relativi allegati e la tua memoria personale. Una chat ripristinata è una cronologia chiusa: i suoi messaggi non possono essere eseguiti di nuovo."
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChat con i relativi allegati e la tua memoria personale. Una chat ripristinata è una cronologia chiusa: i suoi messaggi non possono essere eseguiti di nuovo.",
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tCreato il {{date}}."
 }

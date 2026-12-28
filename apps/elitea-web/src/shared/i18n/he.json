@@ -11585,8 +11585,6 @@
   "projectBackup.page.empty": "עדיין אין גיבוי. לחצו על \"יצירת גיבוי\" כדי ליצור אחד.",
   "projectBackup.page.loadFailed": "לא ניתן היה לטעון את הגיבויים.",
   "projectBackup.page.noProject": "בחרו פרויקט תחילה",
-  "projectBackup.page.noRights.body": "גיבוי ושחזור של פרויקט מיועדים למנהלי הפרויקט. פנו לאחד מהם או בחרו פרויקט אחר.",
-  "projectBackup.page.noRights.title": "אי אפשר לגבות את הפרויקט הזה",
   "projectBackup.page.restore": "שחזור מקובץ",
   "projectBackup.page.restoreRunning": "שחזור מתבצע",
   "projectBackup.page.retention": "השרת שומר לכל היותר {{kept}} גיבויים, כל אחד למשך {{days}} ימים. שחזור אינו מחליף דבר: הוא רק מוסיף אובייקטים.",
@@ -11887,5 +11885,6 @@
   "projectBackup.partial.todo": "אל תתחילו את השחזור הזה שוב. הוסיפו את החלקים החסרים ידנית, או שחזרו את אותו קובץ לפרויקט הזה כשהקטגוריות הללו בלבד מסומנות.",
   "projectBackup.restore.busyRetry": "ניסיון חוזר",
   "projectBackup.state.partial": "הושלם, עם כשלים",
-  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tצ'אטים עם הקבצים המצורפים שלהם, והזיכרון האישי שלך. צ'אט ששוחזר הוא היסטוריה סגורה: אי אפשר להריץ שוב את ההודעות שלו."
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tצ'אטים עם הקבצים המצורפים שלהם, והזיכרון האישי שלך. צ'אט ששוחזר הוא היסטוריה סגורה: אי אפשר להריץ שוב את ההודעות שלו.",
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tנוצר {{date}}."
 }

@@ -11585,8 +11585,6 @@
   "projectBackup.page.empty": "Il n’y a pas encore de sauvegarde. Choisissez « Créer une sauvegarde » pour en créer une.",
   "projectBackup.page.loadFailed": "Les sauvegardes n’ont pas pu être chargées.",
   "projectBackup.page.noProject": "Choisissez d’abord un projet",
-  "projectBackup.page.noRights.body": "La sauvegarde et la restauration d’un projet sont réservées aux administrateurs du projet. Demandez à l’un d’eux ou choisissez un autre projet.",
-  "projectBackup.page.noRights.title": "Vous ne pouvez pas sauvegarder ce projet",
   "projectBackup.page.restore": "Restaurer depuis un fichier",
   "projectBackup.page.restoreRunning": "Restauration en cours",
   "projectBackup.page.retention": "Le serveur conserve au plus {{kept}} sauvegardes pendant {{days}} jours chacune. Une restauration ne remplace jamais rien : elle ajoute seulement des objets.",
@@ -11887,5 +11885,6 @@
   "projectBackup.partial.todo": "Ne relancez pas cette restauration. Ajoutez les parties manquantes à la main, ou restaurez le même fichier dans ce projet en ne choisissant que ces catégories.",
   "projectBackup.restore.busyRetry": "Réessayer",
   "projectBackup.state.partial": "Terminé, avec des échecs",
-  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tConversations avec leurs pièces jointes, ainsi que votre mémoire personnelle. Une conversation restaurée est un historique clos : ses messages ne peuvent plus être exécutés."
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tConversations avec leurs pièces jointes, ainsi que votre mémoire personnelle. Une conversation restaurée est un historique clos : ses messages ne peuvent plus être exécutés.",
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tCréée le {{date}}."
 }

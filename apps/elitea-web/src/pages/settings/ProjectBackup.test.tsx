@@ -122,12 +122,12 @@ describe('Settings › Backup and restore — the list', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
-  it('tells a person without project.backup.create so, and asks for nothing', async () => {
+  it('shows nothing to a person without project.backup.create and asks for nothing', async () => {
     serve({ permissions: [] });
     const asked: string[] = [];
     server.events.on('request:start', ({ request }) => asked.push(new URL(request.url).pathname));
     mount();
-    expect(await screen.findByTestId('backup-no-rights')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId('backup-loading')).toBeNull());
     expect(screen.queryByTestId('backup-create-button')).toBeNull();
     expect(asked.some((path) => path.includes('/backups') || path.includes('/backup_options'))).toBe(false);
     server.events.removeAllListeners();

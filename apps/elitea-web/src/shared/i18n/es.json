@@ -11585,8 +11585,6 @@
   "projectBackup.page.empty": "Aún no hay ninguna copia de seguridad. Elige «Crear copia de seguridad» para crear una.",
   "projectBackup.page.loadFailed": "No se pudieron cargar las copias de seguridad.",
   "projectBackup.page.noProject": "Elige primero un proyecto",
-  "projectBackup.page.noRights.body": "Hacer copias de seguridad y restaurar un proyecto es cosa de los administradores del proyecto. Pídeselo a uno de ellos o elige otro proyecto.",
-  "projectBackup.page.noRights.title": "No puedes hacer una copia de seguridad de este proyecto",
   "projectBackup.page.restore": "Restaurar desde archivo",
   "projectBackup.page.restoreRunning": "Restauración en curso",
   "projectBackup.page.retention": "El servidor conserva como máximo {{kept}} copias de seguridad durante {{days}} días cada una. Una restauración nunca reemplaza nada: solo añade objetos.",
@@ -11887,5 +11885,6 @@
   "projectBackup.partial.todo": "No vuelvas a iniciar esta restauración. Añade las partes que faltan a mano, o restaura el mismo archivo en este proyecto eligiendo solo esas categorías.",
   "projectBackup.restore.busyRetry": "Reintentar",
   "projectBackup.state.partial": "Listo, con errores",
-  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChats con sus archivos adjuntos, y tu memoria personal. Un chat restaurado es un historial cerrado: sus mensajes no se pueden volver a ejecutar."
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChats con sus archivos adjuntos, y tu memoria personal. Un chat restaurado es un historial cerrado: sus mensajes no se pueden volver a ejecutar.",
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tCreada el {{date}}."
 }

@@ -11585,8 +11585,6 @@
   "projectBackup.page.empty": "還沒有備份。選擇「建立備份」來建立一個。",
   "projectBackup.page.loadFailed": "無法載入備份。",
   "projectBackup.page.noProject": "請先選擇專案",
-  "projectBackup.page.noRights.body": "備份和還原專案是專案管理員的權限。請聯絡其中一位，或選擇其他專案。",
-  "projectBackup.page.noRights.title": "您無法備份此專案",
   "projectBackup.page.restore": "從檔案還原",
   "projectBackup.page.restoreRunning": "正在還原",
   "projectBackup.page.retention": "伺服器最多保留 {{kept}} 份備份，每份保留 {{days}} 天。還原絕不會取代任何內容：它只會新增物件。",
@@ -11887,5 +11885,6 @@
   "projectBackup.partial.todo": "請勿再次啟動此還原。請手動補上缺少的部分，或僅選擇這些類別，將同一檔案還原到此專案中。",
   "projectBackup.restore.busyRetry": "重試",
   "projectBackup.state.partial": "已完成，但有失敗項目",
-  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\t聊天（含附件），以及你的個人記憶。已還原的聊天是已關閉的歷史記錄：其中的訊息無法再次執行。"
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\t聊天（含附件），以及你的個人記憶。已還原的聊天是已關閉的歷史記錄：其中的訊息無法再次執行。",
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\t建立於 {{date}}。"
 }

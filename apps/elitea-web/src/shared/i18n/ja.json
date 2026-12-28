@@ -11585,8 +11585,6 @@
   "projectBackup.page.empty": "バックアップはまだありません。「バックアップを作成」を選ぶと作成できます。",
   "projectBackup.page.loadFailed": "バックアップを読み込めませんでした。",
   "projectBackup.page.noProject": "先にプロジェクトを選択してください",
-  "projectBackup.page.noRights.body": "プロジェクトのバックアップと復元は、プロジェクト管理者向けの操作です。管理者に依頼するか、別のプロジェクトを選択してください。",
-  "projectBackup.page.noRights.title": "このプロジェクトはバックアップできません",
   "projectBackup.page.restore": "ファイルから復元",
   "projectBackup.page.restoreRunning": "復元の実行中",
   "projectBackup.page.retention": "サーバーは最大 {{kept}} 件のバックアップを、それぞれ {{days}} 日間保持します。復元は何も置き換えず、オブジェクトを追加するだけです。",
@@ -11887,5 +11885,6 @@
   "projectBackup.partial.todo": "この復元を再度開始しないでください。不足している部分は手動で追加するか、同じファイルを、それらのカテゴリだけを選んでこのプロジェクトに復元してください。",
   "projectBackup.restore.busyRetry": "もう一度試す",
   "projectBackup.state.partial": "完了(一部失敗)",
-  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tチャット(添付ファイルを含む)と、個人用メモリです。復元されたチャットは閉じた履歴であり、そのメッセージを再び実行することはできません。"
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tチャット(添付ファイルを含む)と、個人用メモリです。復元されたチャットは閉じた履歴であり、そのメッセージを再び実行することはできません。",
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\t作成日時: {{date}}。"
 }

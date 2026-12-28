@@ -11585,8 +11585,6 @@
   "projectBackup.page.empty": "Er is nog geen back-up. Kies Back-up maken om er een te maken.",
   "projectBackup.page.loadFailed": "De back-ups konden niet worden geladen.",
   "projectBackup.page.noProject": "Kies eerst een project",
-  "projectBackup.page.noRights.body": "Een back-up maken van een project en het herstellen ervan is voor projectbeheerders. Vraag het aan een van hen of kies een ander project.",
-  "projectBackup.page.noRights.title": "Je kunt van dit project geen back-up maken",
   "projectBackup.page.restore": "Herstellen uit bestand",
   "projectBackup.page.restoreRunning": "Herstel bezig",
   "projectBackup.page.retention": "De server bewaart maximaal {{kept}} back-ups, elk {{days}} dagen. Een herstel vervangt nooit iets: het voegt alleen objecten toe.",
@@ -11887,5 +11885,6 @@
   "projectBackup.partial.todo": "Start dit herstel niet opnieuw. Voeg de ontbrekende onderdelen handmatig toe, of herstel hetzelfde bestand in dit project met alleen die categorieën geselecteerd.",
   "projectBackup.restore.busyRetry": "Opnieuw proberen",
   "projectBackup.state.partial": "Klaar, met fouten",
-  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChats met hun bijlagen, en je persoonlijke geheugen. Een herstelde chat is afgesloten geschiedenis: de berichten kunnen niet opnieuw worden uitgevoerd."
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChats met hun bijlagen, en je persoonlijke geheugen. Een herstelde chat is afgesloten geschiedenis: de berichten kunnen niet opnieuw worden uitgevoerd.",
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tGemaakt op {{date}}."
 }

@@ -11585,8 +11585,6 @@
   "projectBackup.page.empty": "Es gibt noch keine Sicherung. Wählen Sie „Sicherung erstellen“, um eine zu erstellen.",
   "projectBackup.page.loadFailed": "Die Sicherungen konnten nicht geladen werden.",
   "projectBackup.page.noProject": "Wählen Sie zuerst ein Projekt",
-  "projectBackup.page.noRights.body": "Das Sichern und Wiederherstellen eines Projekts ist Projektadministratoren vorbehalten. Wenden Sie sich an einen von ihnen oder wählen Sie ein anderes Projekt.",
-  "projectBackup.page.noRights.title": "Sie können dieses Projekt nicht sichern",
   "projectBackup.page.restore": "Aus Datei wiederherstellen",
   "projectBackup.page.restoreRunning": "Wiederherstellung läuft",
   "projectBackup.page.retention": "Der Server speichert höchstens {{kept}} Sicherungen, jeweils {{days}} Tage lang. Eine Wiederherstellung ersetzt nie etwas: Sie fügt nur Objekte hinzu.",
@@ -11887,5 +11885,6 @@
   "projectBackup.partial.todo": "Starten Sie diese Wiederherstellung nicht erneut. Ergänzen Sie die fehlenden Teile manuell oder stellen Sie dieselbe Datei in diesem Projekt noch einmal her, wobei Sie nur diese Kategorien auswählen.",
   "projectBackup.restore.busyRetry": "Erneut versuchen",
   "projectBackup.state.partial": "Fertig, mit Fehlern",
-  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChats samt Anhängen sowie Ihr persönliches Gedächtnis. Ein wiederhergestellter Chat ist ein abgeschlossener Verlauf: Seine Nachrichten können nicht erneut ausgeführt werden."
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChats samt Anhängen sowie Ihr persönliches Gedächtnis. Ein wiederhergestellter Chat ist ein abgeschlossener Verlauf: Seine Nachrichten können nicht erneut ausgeführt werden.",
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tErstellt {{date}}."
 }

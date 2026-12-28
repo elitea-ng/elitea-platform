@@ -5,8 +5,9 @@
  * The page is the project administrator's. The rows of the list and the
  * buttons follow the three permissions (`project.backup.create`,
  * `project.backup.download`, `project.restore.apply`); the server checks each
- * one again on every call. A person without `project.backup.create` is told
- * so instead of being shown a table the server would refuse.
+ * one again on every call. A person without `project.backup.create` has no tab
+ * for this page (the settings layout leads the address away), and the page asks
+ * for nothing.
  */
 import { memo, useCallback, useMemo, useState, type ReactNode } from 'react';
 
@@ -44,19 +45,6 @@ import { SettingsPageTemplate } from '@/widgets/page-templates';
 function usePeople(projectId: string | undefined, enabled: boolean): ReadonlyMap<string, string> {
   const query = useUserListQuery(projectId ?? '', { limit: 200 }, { query: { skip: !enabled || projectId === undefined } });
   return useMemo(() => new Map(extractUserPage(query.data).rows.map((row) => [row.id, row.name])), [query.data]);
-}
-
-function NoRights(): ReactNode {
-  return (
-    <EmptyState
-      title={t('projectBackup.page.noRights.title', 'You cannot back up this project')}
-      description={t(
-        'projectBackup.page.noRights.body',
-        'Backing up and restoring a project is for project administrators. Ask one of them, or choose another project.',
-      )}
-      data-testid="backup-no-rights"
-    />
-  );
 }
 
 interface HeaderButtonsProps {
@@ -113,7 +101,8 @@ interface BodyProps {
 function Body({ projectId, settled, canCreate, canDownload, canRestore, backups, restores, onOpenRestore, names, actions }: BodyProps): ReactNode {
   if (projectId === undefined) return <EmptyState title={t('projectBackup.page.noProject', 'Choose a project first')} />;
   if (!settled) return <EmptyState title={t('projectBackup.loading', 'Loading')} data-testid="backup-loading" />;
-  if (!canCreate) return <NoRights />;
+  // Without project.backup.create the drawer hides the tab and the layout leads the address back to General; nothing is asked or shown here.
+  if (!canCreate) return null;
   return (
     <>
       <BackupList

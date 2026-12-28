@@ -11585,8 +11585,6 @@
   "projectBackup.page.empty": "لا توجد نسخة احتياطية بعد. اختر «إنشاء نسخة احتياطية» لإنشاء واحدة.",
   "projectBackup.page.loadFailed": "تعذّر تحميل النسخ الاحتياطية.",
   "projectBackup.page.noProject": "اختر مشروعًا أولًا",
-  "projectBackup.page.noRights.body": "النسخ الاحتياطي لمشروع واستعادته من صلاحيات مسؤولي المشروع. اطلب ذلك من أحدهم أو اختر مشروعًا آخر.",
-  "projectBackup.page.noRights.title": "لا يمكنك نسخ هذا المشروع احتياطيًا",
   "projectBackup.page.restore": "استعادة من ملف",
   "projectBackup.page.restoreRunning": "الاستعادة قيد التنفيذ",
   "projectBackup.page.retention": "يحتفظ الخادم بما لا يزيد على {{kept}} نسخة احتياطية، لمدة {{days}} يومًا لكل منها. لا تستبدل الاستعادة أي شيء أبدًا: هي تضيف كائنات فقط.",
@@ -11887,5 +11885,6 @@
   "projectBackup.partial.todo": "لا تبدأ هذه الاستعادة مرة أخرى. أضف الأجزاء الناقصة يدويًا، أو استعد الملف نفسه في هذا المشروع مع اختيار هذه الفئات فقط.",
   "projectBackup.restore.busyRetry": "حاول مرة أخرى",
   "projectBackup.state.partial": "اكتملت مع وجود إخفاقات",
-  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tالمحادثات مع مرفقاتها، وذاكرتك الشخصية. المحادثة المستعادة سجل مغلق: لا يمكن تشغيل رسائلها مرة أخرى."
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tالمحادثات مع مرفقاتها، وذاكرتك الشخصية. المحادثة المستعادة سجل مغلق: لا يمكن تشغيل رسائلها مرة أخرى.",
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tأُنشئت {{date}}."
 }

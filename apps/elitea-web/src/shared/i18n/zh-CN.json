@@ -11585,8 +11585,6 @@
   "projectBackup.page.empty": "还没有备份。选择“创建备份”来创建一个。",
   "projectBackup.page.loadFailed": "无法加载备份。",
   "projectBackup.page.noProject": "请先选择项目",
-  "projectBackup.page.noRights.body": "备份和还原项目是项目管理员的权限。请联系其中一位，或选择其他项目。",
-  "projectBackup.page.noRights.title": "您无法备份此项目",
   "projectBackup.page.restore": "从文件还原",
   "projectBackup.page.restoreRunning": "正在还原",
   "projectBackup.page.retention": "服务器最多保留 {{kept}} 份备份，每份保留 {{days}} 天。还原绝不会替换任何内容：它只会添加对象。",
@@ -11887,5 +11885,6 @@
   "projectBackup.partial.todo": "请勿再次启动此恢复。请手动补充缺失的部分，或仅选择这些类别，将同一文件恢复到此项目中。",
   "projectBackup.restore.busyRetry": "重试",
   "projectBackup.state.partial": "已完成，但有失败项",
-  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\t聊天（含附件），以及你的个人记忆。已还原的聊天是已关闭的历史记录：其中的消息无法再次运行。"
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\t聊天（含附件），以及你的个人记忆。已还原的聊天是已关闭的历史记录：其中的消息无法再次运行。",
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\t创建于 {{date}}。"
 }

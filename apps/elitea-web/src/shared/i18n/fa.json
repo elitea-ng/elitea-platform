@@ -11585,8 +11585,6 @@
   "projectBackup.page.empty": "هنوز پشتیبانی وجود ندارد. برای ساخت یکی «ایجاد پشتیبان» را انتخاب کنید.",
   "projectBackup.page.loadFailed": "پشتیبان‌ها بارگذاری نشدند.",
   "projectBackup.page.noProject": "ابتدا یک پروژه انتخاب کنید",
-  "projectBackup.page.noRights.body": "پشتیبان‌گیری و بازیابی پروژه مخصوص مدیران پروژه است. از یکی از آن‌ها بخواهید یا پروژه دیگری انتخاب کنید.",
-  "projectBackup.page.noRights.title": "نمی‌توانید از این پروژه پشتیبان بگیرید",
   "projectBackup.page.restore": "بازیابی از فایل",
   "projectBackup.page.restoreRunning": "بازیابی در حال انجام",
   "projectBackup.page.retention": "سرور حداکثر {{kept}} پشتیبان نگه می‌دارد و هر کدام را {{days}} روز. بازیابی هرگز چیزی را جایگزین نمی‌کند: فقط شیء اضافه می‌کند.",
@@ -11887,5 +11885,6 @@
   "projectBackup.partial.todo": "این بازیابی را دوباره شروع نکنید. بخش‌های جاافتاده را دستی اضافه کنید، یا همین فایل را فقط با انتخاب همان دسته‌ها در این پروژه بازیابی کنید.",
   "projectBackup.restore.busyRetry": "تلاش دوباره",
   "projectBackup.state.partial": "انجام شد، با خطا",
-  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tچت‌ها همراه با پیوست‌هایشان، و حافظهٔ شخصی شما. چت بازیابی‌شده تاریخچه‌ای بسته است: پیام‌های آن دیگر اجرا نمی‌شوند."
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tچت‌ها همراه با پیوست‌هایشان، و حافظهٔ شخصی شما. چت بازیابی‌شده تاریخچه‌ای بسته است: پیام‌های آن دیگر اجرا نمی‌شوند.",
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tساخته‌شده در {{date}}."
 }

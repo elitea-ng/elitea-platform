@@ -11585,8 +11585,6 @@
   "projectBackup.page.empty": "ابھی کوئی بیک اپ نہیں ہے۔ بنانے کے لیے «بیک اپ لیں» منتخب کریں۔",
   "projectBackup.page.loadFailed": "بیک اپس لوڈ نہیں ہو سکے۔",
   "projectBackup.page.noProject": "پہلے پروجیکٹ منتخب کریں",
-  "projectBackup.page.noRights.body": "پروجیکٹ کا بیک اپ لینا اور بحال کرنا پروجیکٹ کے منتظمین کے لیے ہے۔ ان میں سے کسی سے کہیں، یا دوسرا پروجیکٹ منتخب کریں۔",
-  "projectBackup.page.noRights.title": "آپ اس پروجیکٹ کا بیک اپ نہیں لے سکتے",
   "projectBackup.page.restore": "فائل سے بحال کریں",
   "projectBackup.page.restoreRunning": "بحالی جاری ہے",
   "projectBackup.page.retention": "سرور زیادہ سے زیادہ {{kept}} بیک اپ رکھتا ہے، ہر ایک {{days}} دن تک۔ بحالی کبھی کچھ تبدیل نہیں کرتی: یہ صرف آبجیکٹس شامل کرتی ہے۔",
@@ -11887,5 +11885,6 @@
   "projectBackup.partial.todo": "اس بحالی کو دوبارہ شروع نہ کریں۔ غائب حصے خود شامل کریں، یا اسی فائل کو اس پروجیکٹ میں صرف انہی زمروں کے انتخاب کے ساتھ بحال کریں۔",
   "projectBackup.restore.busyRetry": "دوبارہ کوشش",
   "projectBackup.state.partial": "مکمل، مگر کچھ ناکامیوں کے ساتھ",
-  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tچیٹس ان کے منسلکات سمیت، اور آپ کی ذاتی یادداشت۔ بحال کی گئی چیٹ بند تاریخ ہے: اس کے پیغامات دوبارہ نہیں چلائے جا سکتے۔"
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tچیٹس ان کے منسلکات سمیت، اور آپ کی ذاتی یادداشت۔ بحال کی گئی چیٹ بند تاریخ ہے: اس کے پیغامات دوبارہ نہیں چلائے جا سکتے۔",
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tبنایا گیا {{date}}۔"
 }
