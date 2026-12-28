@@ -828,6 +828,86 @@ def _call_tool_calls_for(markers: list[tuple[str, str]], prompt: str) -> list[di
     ]
 
 
+# `[[mock:tools_on_demand <tool> {json arguments}]]` (ADR-0073, tools on demand).
+#
+# When the request offers `call_tool` the model reads the definition first
+# (`read_tools`), then runs the tool through `call_tool`, then answers with the
+# tool's result. When the request does not offer it (every definition is sent)
+# the tool is called by its own name, so one journey runs in both modes. The
+# turn is told apart by the calls its own assistant messages already carry,
+# because the marker sits in the user message and is replayed.
+TOOLS_ON_DEMAND_PREFIX = "[[mock:tools_on_demand "
+TOOLS_ON_DEMAND_SENTINEL = "MOCKONDEMANDEND"
+
+
+def _tools_on_demand_marker(prompt: str) -> tuple[str, dict] | None:
+    """The (tool, arguments) the marker names, or None for none or a malformed one."""
+    start = prompt.find(TOOLS_ON_DEMAND_PREFIX)
+    if start < 0:
+        return None
+    end = prompt.find("]]", start)
+    if end < 0:
+        return None
+    body = prompt[start + len(TOOLS_ON_DEMAND_PREFIX):end].strip()
+    tool, _, raw = body.partition(" ")
+    if not tool:
+        return None
+    raw = raw.strip()
+    if not raw:
+        return tool, {}
+    try:
+        decoded = json.loads(raw)
+    except ValueError:
+        return None
+    return (tool, decoded) if isinstance(decoded, dict) else None
+
+
+def _current_turn_call_names(messages: list[dict]) -> list[str]:
+    """The names of the calls the assistant made since the last user message."""
+    names: list[str] = []
+    for message in reversed(messages or []):
+        if message.get("role") == "user":
+            break
+        if message.get("role") != "assistant":
+            continue
+        for tool_call in message.get("tool_calls") or []:
+            function = tool_call.get("function") if isinstance(tool_call, dict) else None
+            if isinstance(function, dict) and isinstance(function.get("name"), str):
+                names.append(function["name"])
+    return names
+
+
+def _tools_on_demand_script(messages: list[dict], prompt: str, offered: list[str]) -> _ChatScript | None:
+    marker = _tools_on_demand_marker(prompt)
+    if marker is None:
+        return None
+    tool, arguments = marker
+    through_call_tool = "call_tool" in offered
+    made = _current_turn_call_names(messages)
+    final = tool if not through_call_tool else "call_tool"
+    if final in made:
+        answered = _tool_result_text_this_turn(messages)
+        return _ChatScript(
+            f"{PREFIX} tool {tool} said {answered} {TOOLS_ON_DEMAND_SENTINEL}".strip(),
+            None,
+            CHUNK_DELAY_SECONDS,
+            "tools_on_demand_resumed",
+        )
+    if through_call_tool and "read_tools" not in made:
+        name, call_arguments = "read_tools", {"names": [tool]}
+    elif through_call_tool:
+        name, call_arguments = "call_tool", {"name": tool, "arguments": arguments}
+    else:
+        name, call_arguments = tool, arguments
+    call = {
+        "index": 0,
+        "id": _call_tool_call_id(name, prompt, len(made)),
+        "type": "function",
+        "function": {"name": name, "arguments": json.dumps(call_arguments)},
+    }
+    return _ChatScript("", [call], CHUNK_DELAY_SECONDS, "tools_on_demand")
+
+
 def _offered_tool_names(request: dict) -> list[str]:
     """The function names this request OFFERED the model, in order.
 
@@ -956,7 +1036,7 @@ def _vision_reply(images: list[dict]) -> str:
     return f"{PREFIX} looked at {len(images)} image(s): {described}".strip()
 
 
-def _script_for(messages: list[dict]) -> _ChatScript:
+def _script_for(messages: list[dict], offered: list[str] | None = None) -> _ChatScript:
     """Choose this request's behaviour from the prompt it carries.
 
     Default first and unchanged: with no marker the answer is the echo at the
@@ -1020,6 +1100,10 @@ def _script_for(messages: list[dict]) -> _ChatScript:
             CHUNK_DELAY_SECONDS,
             "ask_user_resumed",
         )
+
+    on_demand = _tools_on_demand_script(messages, prompt, offered or [])
+    if on_demand is not None:
+        return on_demand
 
     markers = _call_tool_markers(prompt)
     if markers:
@@ -1432,7 +1516,7 @@ class Handler(BaseHTTPRequestHandler):
         script = (
             None
             if path == "/v1/embeddings"
-            else _script_for(request.get("messages") or [])
+            else _script_for(request.get("messages") or [], _offered_tool_names(request))
         )
         _record({
             "path": path,
