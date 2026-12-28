@@ -208,7 +208,7 @@ pub fn gateway_model_with_usage(
 /// tests fail until it is: one while the prompts asset differs from
 /// [`PROMPTS_SHA256`], one while a fixed sample extraction differs from
 /// [`EXTRACTION_SHA256`]. Update the version and the digest together.
-pub const PROMPT_VERSION: &str = "2";
+pub const PROMPT_VERSION: &str = "3";
 
 /// The SHA-256 of the prompts asset ([`assets::ASSET`]) that
 /// [`PROMPT_VERSION`] was set for.
@@ -220,7 +220,7 @@ pub const PROMPTS_SHA256: &str = "72cf48ae618ef4d6fe1a3073fa1ed7c04dc037f2ee0871
 /// relation prompt. It moves with the chunking and the conversion of an
 /// answer, which the prompts asset's digest does not see.
 pub const EXTRACTION_SHA256: &str =
-    "edde75e3fe933f0834581134532eb8a60590e96e52b41707e09b12b197295106";
+    "90e37775171b4033e54b4995668cc56702493a957b651f0b4ea0e1e3ddf98551";
 
 /// How the extractors retry a failed call (a refusal, a transport error,
 /// an answer that is not JSON) and how much runs at once.
