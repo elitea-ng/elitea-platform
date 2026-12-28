@@ -2,7 +2,7 @@
  * The drift gate between the admin ROUTER and the visual-coverage index
  * (issue #229).
  *
- * `parity/screenshot-index.json` carried no `/admin/app/*` row at all, and
+ * `parity/screenshot-index.json` carried no `/console/*` row at all, and
  * `scripts/check-visual-coverage.mjs` enforces only the routes that index knows
  * about — so the visual gate could not fail for an admin screen. Not "did not":
  * *could not*, for any change, ever. #225 added persistent navigation to all ten
@@ -27,7 +27,7 @@ import screenshotIndex from '../../../parity/screenshot-index.json';
 import { createAdminRouter } from './router';
 
 /** Matches `router.tsx`'s `ADMIN_BASE_PATH` and `vite.config.ts`'s admin `base`. */
-const ADMIN_BASE_PATH = '/admin/app';
+const ADMIN_BASE_PATH = '/console';
 
 interface IndexShot {
   readonly route: string;
@@ -41,7 +41,7 @@ const shots = screenshotIndex.shots as readonly IndexShot[];
  *
  * `__root__` is TanStack Router's synthetic root (it renders `AdminLayout`, not
  * a page). The index `/` is Home under the six areas (ADR-0059 R3.3a, issue
- * 2533), a page of its own, so it is indexed as `/admin/app/`.
+ * 2533), a page of its own, so it is indexed as `/console/`.
  */
 function routerAdminRoutes(): string[] {
   return Object.keys(createAdminRouter().routesById)

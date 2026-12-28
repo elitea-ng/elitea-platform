@@ -136,7 +136,7 @@ func TestMaintenanceAllowlistEscapesTheWindow(t *testing.T) {
 	for _, path := range []string{
 		"/api/v2/auth/login",
 		"/api/v2/scim/v2/Users",
-		"/api/v2/admin/plugin_config_values/administration/maintenance",
+		"/api/v2/console/plugin_config_values/console/maintenance",
 		"/api/v2/elitea_core/platform_settings/prompt_lib",
 	} {
 		status, reached := serve(gate, path, nil)
@@ -152,12 +152,12 @@ func TestMaintenanceAllowlistEscapesTheWindow(t *testing.T) {
 // prefix must not escape the window.
 func TestMaintenanceAllowlistMatchesOnSegmentBoundaries(t *testing.T) {
 	if maintenanceExempt("/api/v2/administration_of_secrets") {
-		t.Error(`"/api/v2/administration_of_secrets" escaped the window on a "/api/v2/admin" prefix`)
+		t.Error(`"/api/v2/administration_of_secrets" escaped the window on a "/api/v2/console" prefix`)
 	}
 	if maintenanceExempt("/api/v2/authors") {
 		t.Error(`"/api/v2/authors" escaped the window on a "/api/v2/auth" prefix`)
 	}
-	if !maintenanceExempt("/api/v2/admin") {
+	if !maintenanceExempt("/api/v2/console") {
 		t.Error("the bare allowlist prefix itself was not exempt")
 	}
 }

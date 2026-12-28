@@ -1,7 +1,7 @@
 /**
  * The access posture list for the Access page (ADR-0059 decision 8,
  * "Posture"; decision 6, "The console"; R2.14c, issue 2608): the checks of
- * `GET /admin/access/posture`, grouped by severity, with the count of
+ * `GET /console/access/posture`, grouped by severity, with the count of
  * failures, the finding of each check and its facts.
  *
  * Built from the contract example so it can merge before the page that

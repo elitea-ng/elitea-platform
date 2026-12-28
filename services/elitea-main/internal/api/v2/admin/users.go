@@ -2,7 +2,7 @@ package admin
 
 // The admin Users surface: one read and two writes.
 //
-// Until unit A14 this package registered `GET /admin/auth_users/{mode}` and
+// Until unit A14 this package registered `GET /console/auth_users/{mode}` and
 // nothing else, so three of the four actions the admin Users page offers had no
 // server at all. Rather than ship controls that no-op (the #130 / #180 defect —
 // a handler that answers 200 and writes nothing is worse than a 404, because
@@ -29,6 +29,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/assistantgrant"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -87,7 +88,7 @@ var sortableUserColumns = map[string]string{
 
 /* ── read ──────────────────────────────────────────────────────────────── */
 
-// AuthUsers serves `GET /admin/auth_users/{mode}`.
+// AuthUsers serves `GET /console/auth_users/{mode}`.
 //
 // Response body: {rows, total, counts:{platform,system}} — `counts` is computed
 // over ALL users, unfiltered, because it labels the page's two tabs.
@@ -274,7 +275,7 @@ type authUsersActionRequest struct {
 	DirectRoleNames []string `json:"direct_role_names"`
 }
 
-// AuthUsersAction serves `POST /admin/auth_users/{mode}` — the single endpoint
+// AuthUsersAction serves `POST /console/auth_users/{mode}` — the single endpoint
 // admin_ui's `usersApi.js` posts every user mutation to, discriminated by the
 // `action` field of the body.
 func (h *Handler) AuthUsersAction(w http.ResponseWriter, r *http.Request) {
@@ -499,6 +500,12 @@ func (h *Handler) deleteUsers(w http.ResponseWriter, r *http.Request, body authU
 	// the accounts either).
 	if _, err := approvals.EraseUsers(ctx, tx, deadLetterIDs); err != nil {
 		slog.ErrorContext(ctx, "could not erase the deleted users' plan approvals", "err", err)
+		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
+		return
+	}
+	// And the grants of their assistant turns (no foreign key either).
+	if _, err := assistantgrant.EraseUsers(ctx, tx, deadLetterIDs); err != nil {
+		slog.ErrorContext(ctx, "could not erase the deleted users' assistant grants", "err", err)
 		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
 		return
 	}
@@ -938,7 +945,7 @@ ORDER BY 1`, mode, roles)
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
-// UserSuspend serves `PUT /admin/user_suspend/{mode}/{userID}`.
+// UserSuspend serves `PUT /console/user_suspend/{mode}/{userID}`.
 //
 // This handler already existed in this package before unit A14 but was never
 // mounted on any route — dead code with no caller, the pattern #126/#129/#134
@@ -1056,7 +1063,7 @@ func (h *Handler) UserSuspend(w http.ResponseWriter, r *http.Request) {
 
 	// Domain meaning for the audit row the middleware is already going to write
 	// for this request (internal/api/middleware/audit.go, DECISION 1). Without
-	// it the trail records "PUT /api/v2/admin/user_suspend/{mode}/{userID}",
+	// it the trail records "PUT /api/v2/console/user_suspend/{mode}/{userID}",
 	// which says a suspension happened but not to whom — and "which account was
 	// suspended, and when" is the question this row exists to answer.
 	//

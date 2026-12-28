@@ -776,7 +776,7 @@ describe('ChatPage add participant', () => {
       http.get(`${BASE}/auth/permissions/prompt_lib/${PROJECT}`, () =>
         HttpResponse.json([{ name: 'configuration.users.users.view', enabled: true }]),
       ),
-      http.get(`${BASE}/admin/users/default/${PROJECT}`, () =>
+      http.get(`${BASE}/console/users/default/${PROJECT}`, () =>
         HttpResponse.json({
           rows: [
             { id: '42', name: 'autotest_teammate', email: 'autotest_teammate@example.test' },

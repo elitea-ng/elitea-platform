@@ -35,7 +35,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 )
 
-const codingPath = "/admin/plugin_config_values/administration/coding_clients"
+const codingPath = "/console/plugin_config_values/console/coding_clients"
 
 func codingEnvironment(t *testing.T, boot codingclients.Boot, permissions ...string) (*pgxpool.Pool, chi.Router) {
 	t.Helper()

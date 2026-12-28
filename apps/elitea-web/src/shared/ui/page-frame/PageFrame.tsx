@@ -1,6 +1,6 @@
 /**
  * The frame and header of a page that draws its own title (ADR-0062 decision 4,
- * the page frame and header family). The admin console's pages wrote this frame
+ * the page frame and header family). The console's pages wrote this frame
  * by hand on every page: `DrawerPage` with `padding: '1rem 1.5rem'` and
  * `gap: '0.75rem'`, an `h1` in `headingLarge`, and on list pages a row that
  * puts the actions on the right.

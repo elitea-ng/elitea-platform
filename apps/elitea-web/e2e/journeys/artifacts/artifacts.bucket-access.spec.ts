@@ -102,7 +102,7 @@ async function seedAclBucket(request: APIRequestContext, projectId: string, buck
 
 /** Any project member's own database id, from the project member listing. */
 async function resolveUserId(request: APIRequestContext, projectId: string, email: string): Promise<string> {
-  const response = await request.get(`/api/v2/admin/users/default/${projectId}?limit=100&offset=0`);
+  const response = await request.get(`/api/v2/console/users/default/${projectId}?limit=100&offset=0`);
   expect(response.status(), await response.text()).toBe(200);
   const body = (await response.json()) as { rows: Array<{ id: string; email: string }> };
   const user = body.rows.find((row) => row.email === email);

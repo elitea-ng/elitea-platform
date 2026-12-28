@@ -10,6 +10,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"net/http"
 	"slices"
 	"strings"
@@ -103,7 +104,7 @@ func permissionsOfDecls() []string {
 func TestTheRouteCallerRefusesARouteNoToolDeclares(t *testing.T) {
 	e := newWritesE2E(t, permissionsOfDecls()...)
 	_, err := e.caller.Call(context.Background(), adminmcp.RouteCall{
-		User: e.agent, Method: http.MethodDelete, Route: "/api/v2/admin/gateway/providers/{configID}", Path: map[string]string{"configID": "x"},
+		User: e.agent, Method: http.MethodDelete, Route: "/api/v2/console/gateway/providers/{configID}", Path: map[string]string{"configID": "x"},
 	})
 	if err == nil {
 		t.Fatal("an undeclared route was served")
@@ -113,7 +114,7 @@ func TestTheRouteCallerRefusesARouteNoToolDeclares(t *testing.T) {
 // Onboarding: the project, then its members, by the console's own routes.
 func TestOnboardRoutesCreateAProjectAndAddMembersAsThePerson(t *testing.T) {
 	e := newWritesE2E(t, permissionsOfDecls()...)
-	status, body := e.call(http.MethodPost, createProjectRoute(), map[string]string{"mode": "administration"}, map[string]string{"name": "e2e team"})
+	status, body := e.call(http.MethodPost, createProjectRoute(), map[string]string{"mode": consolemode.URLModeAdministration}, map[string]string{"name": "e2e team"})
 	if status != http.StatusCreated && status != http.StatusOK {
 		t.Fatalf("create: %d %s", status, body)
 	}
@@ -134,7 +135,7 @@ func TestOnboardRoutesCreateAProjectAndAddMembersAsThePerson(t *testing.T) {
 	for _, role := range roleRows {
 		roles = append(roles, role.Name)
 	}
-	status, body = e.call(http.MethodPost, "/api/v2/admin/users/administration/{projectID}", map[string]string{"projectID": id.String()},
+	status, body = e.call(http.MethodPost, "/api/v2/console/users/console/{projectID}", map[string]string{"projectID": id.String()},
 		map[string]any{"emails": []string{"new.member@example.org"}, "roles": []string{roles[0]}})
 	if status/100 != 2 {
 		t.Fatalf("members: %d %s", status, body)
@@ -155,7 +156,7 @@ func createProjectRoute() string { return "/api/v2/projects/project/{mode}" }
 func TestToolkitAccessRoutesWriteTheRowsThePlanReads(t *testing.T) {
 	e := newWritesE2E(t, permissionsOfDecls()...)
 	facts := newPlanFacts(e.pool)
-	status, body := e.call(http.MethodPut, "/api/v2/admin/toolkit_types/administration/{type}", map[string]string{"type": "jira"},
+	status, body := e.call(http.MethodPut, "/api/v2/console/toolkit_types/console/{type}", map[string]string{"type": "jira"},
 		map[string]string{"availability": "restricted", "reason": "pilot"})
 	if status/100 != 2 {
 		t.Fatalf("type: %d %s", status, body)
@@ -163,7 +164,7 @@ func TestToolkitAccessRoutesWriteTheRowsThePlanReads(t *testing.T) {
 	if got, _ := facts.ToolkitPolicy(t.Context(), "jira"); got != "restricted" {
 		t.Fatalf("policy %q", got)
 	}
-	status, body = e.call(http.MethodPut, "/api/v2/admin/mcp_prebuilt_servers/administration/{key}", map[string]string{"key": "docs"},
+	status, body = e.call(http.MethodPut, "/api/v2/console/mcp_prebuilt_servers/console/{key}", map[string]string{"key": "docs"},
 		map[string]any{"display_name": "Docs", "url": "https://docs.example.org/mcp", "enabled": true, "transport": "http"})
 	if status/100 != 2 {
 		t.Fatalf("server: %d %s", status, body)
@@ -185,7 +186,7 @@ func TestAProviderIsCreatedWithAKeyByAPersonWithoutTheVaultPermission(t *testing
 	// The critical route of the provider is the console person's, with the recent
 	// sign-in the step runner admitted (an mcp person has it only with the approval
 	// of a plan: see the approval tests); the vault rule is the route's either way.
-	status, body := e.consoleCall(e.person, http.MethodPost, "/api/v2/admin/gateway/providers", map[string]any{
+	status, body := e.consoleCall(e.person, http.MethodPost, "/api/v2/console/gateway/providers", map[string]any{
 		"elitea_title": "e2e vllm", "type": "vllm", "data": map[string]any{"api_base": "https://llm.example.org/v1", "api_key": e2eSecretKey},
 	})
 	if status/100 != 2 {
@@ -207,7 +208,7 @@ func TestAProviderIsCreatedWithAKeyByAPersonWithoutTheVaultPermission(t *testing
 		t.Fatalf("the key is stored in the clear: %s", stored)
 	}
 	// The model, its price and the default, by their routes; the facts read them.
-	status, body = e.call(http.MethodPost, "/api/v2/admin/gateway/platform_models", nil, map[string]any{
+	status, body = e.call(http.MethodPost, "/api/v2/console/gateway/platform_models", nil, map[string]any{
 		"elitea_title": "e2e-chat", "type": "llm_model",
 		"data": map[string]any{"name": "qwen-27b", "ai_credentials": map[string]string{"elitea_title": "e2e vllm"}, "context_window": 32768},
 	})
@@ -217,7 +218,7 @@ func TestAProviderIsCreatedWithAKeyByAPersonWithoutTheVaultPermission(t *testing
 	if _, taken, err := facts.ModelOf(t.Context(), "e2e-chat"); err != nil || !taken {
 		t.Fatalf("the facts do not see the model: %v %v", taken, err)
 	}
-	status, body = e.call(http.MethodPut, "/api/v2/admin/gateway/models", nil, map[string]any{
+	status, body = e.call(http.MethodPut, "/api/v2/console/gateway/models", nil, map[string]any{
 		"provider": "vllm", "model_name": "qwen-27b", "input_cost_per_1m_tokens": 0.5, "output_cost_per_1m_tokens": 1.5,
 	})
 	if status/100 != 2 {
@@ -228,7 +229,7 @@ func TestAProviderIsCreatedWithAKeyByAPersonWithoutTheVaultPermission(t *testing
 		t.Fatalf("the facts do not see the price: %+v %v", price, err)
 	}
 	// A person without the permission is refused by the route's own gate.
-	if status, _ := e.consoleCall(e.user("nobody@autotest.local"), http.MethodPost, "/api/v2/admin/gateway/providers", map[string]any{
+	if status, _ := e.consoleCall(e.user("nobody@autotest.local"), http.MethodPost, "/api/v2/console/gateway/providers", map[string]any{
 		"elitea_title": "e2e refused", "type": "vllm", "data": map[string]any{"api_base": "https://llm.example.org/v1"},
 	}); status != http.StatusForbidden {
 		t.Fatalf("a person without the permission got %d", status)
@@ -267,7 +268,7 @@ func TestAConsolePersonsProviderStepNeedsTheRecentSignIn(t *testing.T) {
 		}
 		call := func(recent bool, title string) int {
 			reply, err := e.caller.Call(t.Context(), adminmcp.RouteCall{
-				User: person, Method: http.MethodPost, Route: "/api/v2/admin/gateway/providers", Reason: e.reason, SignedInRecently: recent,
+				User: person, Method: http.MethodPost, Route: "/api/v2/console/gateway/providers", Reason: e.reason, SignedInRecently: recent,
 				Body: []byte(`{"elitea_title":"` + title + `","type":"vllm","data":{"api_base":"https://llm.example.org/v1"}}`),
 			})
 			if err != nil {
@@ -288,7 +289,7 @@ func TestAConsolePersonsProviderStepNeedsTheRecentSignIn(t *testing.T) {
 	// A token credential gets nothing from the decision: it is not a console person.
 	// The route is critical, and an mcp person has the approval of a plan or nothing:
 	// the route's own gate refuses a call without it (see the approval tests).
-	if status, body := e.call(http.MethodPost, "/api/v2/admin/gateway/providers", nil, map[string]any{
+	if status, body := e.call(http.MethodPost, "/api/v2/console/gateway/providers", nil, map[string]any{
 		"elitea_title": "mcp person", "type": "vllm", "data": map[string]any{"api_base": "https://llm.example.org/v1"},
 	}); status != http.StatusForbidden || !strings.Contains(body, adminaccess.CodeTokenCriticalAction) {
 		t.Errorf("an mcp person without the approval of a plan: %d %s", status, body)

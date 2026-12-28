@@ -2148,13 +2148,13 @@ export type administrationPermissionListResponse =
   | administrationPermissionListResponseError;
 
 export const getAdministrationPermissionListUrl = () => {
-  return `/auth/permissions/administration`;
+  return `/auth/permissions/console`;
 };
 
 /**
  * NOTE(W2): internal/api/v2/auth/handler.go (AdministrationPermissionList).
  * PLAIN ARRAY of {name, enabled}: the caller's OWN administration-mode
- * permissions, the set the admin console's boot gate reads. The account
+ * permissions, the set the console's boot gate reads. The account
  * menu shows its "Admin portal" link when the array is not empty.
  * Presentation only: every admin route resolves its permission again.
  * An empty array when the caller holds no administration role or the
@@ -2174,7 +2174,7 @@ export const administrationPermissionList = async (
 };
 
 export const getAdministrationPermissionListQueryKey = () => {
-  return [`/auth/permissions/administration`] as const;
+  return [`/auth/permissions/console`] as const;
 };
 
 export const getAdministrationPermissionListQueryOptions = <

@@ -38,12 +38,12 @@ import (
 
 const (
 	adminMCPOrigin       = "https://elitea.example.test"
-	adminMCPPath         = "/mcp/admin"
+	adminMCPPath         = "/mcp/console"
 	adminMCPResource     = adminMCPOrigin + adminMCPPath
 	adminMCPClientID     = "test.agent.client"
 	adminMCPAppClientID  = "dev.elitea.app"
 	adminMCPHostedOrigin = "https://agent.example.test"
-	adminMCPResourceMeta = "/.well-known/oauth-protected-resource/mcp/admin"
+	adminMCPResourceMeta = "/.well-known/oauth-protected-resource/mcp/console"
 	adminMCPServerMeta   = "/.well-known/oauth-authorization-server"
 )
 
@@ -357,7 +357,9 @@ func TestAdminMCPRefusesEveryRequestThatIsNotTheAgentOfALivePerson(t *testing.T)
 			http.StatusUnauthorized, "admin_mcp.token_not_accepted", "token_not_accepted"},
 		{"the audience of the model gateway", tokenOf(func(s *adminMCPSession) { s.resource = adminMCPOrigin + "/llm" }),
 			http.StatusUnauthorized, "admin_mcp.token_not_accepted", "token_not_accepted"},
-		{"the audience of another deployment", tokenOf(func(s *adminMCPSession) { s.resource = "https://other.example.test/mcp/admin" }),
+		{"the audience of another deployment", tokenOf(func(s *adminMCPSession) { s.resource = "https://other.example.test/mcp/console" }),
+			http.StatusUnauthorized, "admin_mcp.token_not_accepted", "token_not_accepted"},
+		{"the address the endpoint had before", tokenOf(func(s *adminMCPSession) { s.resource = adminMCPOrigin + "/mcp/admin" }), // Until 9.x: the old address
 			http.StatusUnauthorized, "admin_mcp.token_not_accepted", "token_not_accepted"},
 		{"the audience with a trailing slash", tokenOf(func(s *adminMCPSession) { s.resource = adminMCPResource + "/" }),
 			http.StatusUnauthorized, "admin_mcp.token_not_accepted", "token_not_accepted"},
@@ -573,8 +575,8 @@ func TestAnAdminMCPTokenIsRefusedOnEveryOtherRoute(t *testing.T) {
 	for _, target := range []struct{ method, path string }{
 		{http.MethodGet, "/api/v2/social/author"},
 		{http.MethodGet, "/api/v2/auth/native/devices"},
-		{http.MethodGet, "/api/v2/admin/console"},
-		{http.MethodGet, "/api/v2/admin/native_clients/administration"},
+		{http.MethodGet, "/api/v2/console/capabilities"},
+		{http.MethodGet, "/api/v2/console/native_clients/console"},
 		{http.MethodGet, "/api/v2/projects/project/default"},
 		{http.MethodPost, "/app/00000000-0000-0000-0000-000000000001/mcp"},
 	} {

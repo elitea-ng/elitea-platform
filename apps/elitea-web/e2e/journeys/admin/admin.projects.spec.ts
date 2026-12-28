@@ -4,12 +4,12 @@
  *
  * ## Why this journey needs to exist at all
  *
- * Before unit A14, `GET /admin/projects/{mode}` already answered 200 with a
+ * Before unit A14, `GET /console/projects/{mode}` already answered 200 with a
  * `rows` array — it simply ignored `search`, `sort_by`, `sort_order` and
  * `project_type`, sent `owner_id` where the page reads `owner_name`, and
  * carried no `admin_names`, no `status` and no `counts`. So a journey asserting
  * "the page loads" or "a table is present" passes against that. And
- * `PUT /admin/project_suspend/...` had no route at all: its handler existed and
+ * `PUT /console/project_suspend/...` had no route at all: its handler existed and
  * nothing could reach it.
  *
  * Every assertion below is therefore against SEEDED ROWS —
@@ -52,7 +52,7 @@ const PROJECT_ADMIN_EMAIL = 'e2e-member@autotest.local';
 const PROJECT_ADMIN_NAME = 'E2E Member';
 
 adminTest('J31: the projects table lists seeded projects with owner, admins and status', async ({ page }) => {
-  const response = await page.goto(BASE_URL + '/admin/app/projects', { waitUntil: 'domcontentloaded' });
+  const response = await page.goto(BASE_URL + '/console/projects', { waitUntil: 'domcontentloaded' });
   expect(response?.status(), 'the admin SPA must serve the projects route, not 404').toBeLessThan(400);
 
   // From the DATABASE. The listing is gated server-side on
@@ -90,7 +90,7 @@ adminTest('J31: the projects table lists seeded projects with owner, admins and 
 });
 
 adminTest('J31b: the two tabs are answered by the server and return different sets', async ({ page }) => {
-  await page.goto(BASE_URL + '/admin/app/projects', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/projects', { waitUntil: 'domcontentloaded' });
   await expect(page.getByText(SEEDED_TEAM_ACTIVE)).toBeVisible({ timeout: 20_000 });
 
   // The personal project must NOT be on the team tab.
@@ -99,7 +99,7 @@ adminTest('J31b: the two tabs are answered by the server and return different se
   const [personalListing] = await Promise.all([
     page.waitForResponse(
       (r) =>
-        r.url().includes('/admin/projects/administration') &&
+        r.url().includes('/console/projects/console') &&
         r.url().includes('project_type=personal') &&
         r.request().method() === 'GET',
     ),
@@ -114,13 +114,13 @@ adminTest('J31b: the two tabs are answered by the server and return different se
 });
 
 adminTest('J31c: search is applied by the server, not the browser', async ({ page }) => {
-  await page.goto(BASE_URL + '/admin/app/projects', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/projects', { waitUntil: 'domcontentloaded' });
   await expect(page.getByText(SEEDED_TEAM_ACTIVE)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(SEEDED_TEAM_SUSPENDED)).toBeVisible();
 
   const [searchListing] = await Promise.all([
     page.waitForResponse(
-      (r) => r.url().includes('/admin/projects/administration') && r.url().includes('search='),
+      (r) => r.url().includes('/console/projects/console') && r.url().includes('search='),
     ),
     page.getByTestId('admin-projects-search').fill('suspended'),
   ]);
@@ -131,7 +131,7 @@ adminTest('J31c: search is applied by the server, not the browser', async ({ pag
 });
 
 adminTest('J31d: suspending a project reaches the server and survives a full reload', async ({ page }) => {
-  await page.goto(BASE_URL + '/admin/app/projects', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/projects', { waitUntil: 'domcontentloaded' });
   await expect(page.getByText(SEEDED_TEAM_ACTIVE)).toBeVisible({ timeout: 20_000 });
 
   const row = page.getByRole('row').filter({ hasText: SEEDED_TEAM_ACTIVE });
@@ -143,7 +143,7 @@ adminTest('J31d: suspending a project reaches the server and survives a full rel
   const leftSuspended = row.getByRole('button', { name: 'Unsuspend project' });
   if (await leftSuspended.isVisible()) {
     await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/admin/project_suspend/administration/') && r.request().method() === 'PUT'),
+      page.waitForResponse((r) => r.url().includes('/console/project_suspend/console/') && r.request().method() === 'PUT'),
       leftSuspended.click(),
     ]);
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -162,7 +162,7 @@ adminTest('J31d: suspending a project reaches the server and survives a full rel
   const [suspendResponse] = await Promise.all([
     page.waitForResponse(
       (r) =>
-        r.url().includes('/admin/project_suspend/administration/') && r.request().method() === 'PUT',
+        r.url().includes('/console/project_suspend/console/') && r.request().method() === 'PUT',
     ),
     suspend.click(),
   ]);
@@ -179,7 +179,7 @@ adminTest('J31d: suspending a project reaches the server and survives a full rel
   const [unsuspendResponse] = await Promise.all([
     page.waitForResponse(
       (r) =>
-        r.url().includes('/admin/project_suspend/administration/') && r.request().method() === 'PUT',
+        r.url().includes('/console/project_suspend/console/') && r.request().method() === 'PUT',
     ),
     afterReload.getByRole('button', { name: 'Unsuspend project' }).click(),
   ]);
@@ -207,7 +207,7 @@ async function checkRow(row: Locator) {
 }
 
 adminTest('J31e: delete cannot fire without the typed confirmation', async ({ page }) => {
-  await page.goto(BASE_URL + '/admin/app/projects', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/projects', { waitUntil: 'domcontentloaded' });
   await expect(page.getByText(SEEDED_TEAM_ACTIVE)).toBeVisible({ timeout: 20_000 });
 
   // Both provisioning controls are now REAL — this persona's administration
@@ -245,7 +245,7 @@ adminTest('J31e: delete cannot fire without the typed confirmation', async ({ pa
 });
 
 adminTest('J31f: the activity drawer reads the audit trail scoped to one project', async ({ page }) => {
-  await page.goto(BASE_URL + '/admin/app/projects', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/projects', { waitUntil: 'domcontentloaded' });
   await expect(page.getByText(SEEDED_TEAM_ACTIVE)).toBeVisible({ timeout: 20_000 });
 
   const row = page.getByRole('row').filter({ hasText: SEEDED_TEAM_ACTIVE });
@@ -259,12 +259,12 @@ adminTest('J31f: the activity drawer reads the audit trail scoped to one project
   // after the first response arrives has already missed the second.
   const traceListing = page.waitForResponse(
     (r) =>
-      r.url().includes('/elitea_core/audit_traces/administration') && r.request().method() === 'GET',
+      r.url().includes('/elitea_core/audit_traces/console') && r.request().method() === 'GET',
   );
   // `project_user_activity` was an empty-array stub with no route before this
   // unit; it is what feeds the per-member strip.
   const activity = page.waitForResponse((r) =>
-    r.url().includes('/elitea_core/project_user_activity/administration'),
+    r.url().includes('/elitea_core/project_user_activity/console'),
   );
   // The member list the strip is drawn from. It is the project's members
   // PLUS every holder of the central `super_admin` role (usersPageQuery in
@@ -272,7 +272,7 @@ adminTest('J31f: the activity drawer reads the audit trail scoped to one project
   // read rather than written down: the seed's global-admin persona is one of
   // those holders and a constant would count it or not by accident.
   const members = page.waitForResponse(
-    (r) => r.url().includes(`/admin/users/administration/${TEAM_ACTIVE_ID}`) && r.request().method() === 'GET',
+    (r) => r.url().includes(`/console/users/console/${TEAM_ACTIVE_ID}`) && r.request().method() === 'GET',
   );
   await row.getByRole('button', { name: 'Project activity' }).click();
 
@@ -340,7 +340,7 @@ adminTest('J31g: creating a project puts it in the list, and deleting it takes i
   adminTest.setTimeout(240_000);
   const name = `e2e-provisioned-${testInfo.project.name}-${Date.now()}`;
 
-  await page.goto(BASE_URL + '/admin/app/projects', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/projects', { waitUntil: 'domcontentloaded' });
   await expect(page.getByText(SEEDED_TEAM_ACTIVE)).toBeVisible({ timeout: 20_000 });
   // Nothing of this name exists yet, so the assertion after the create cannot
   // be satisfied by a row that was already on screen.
@@ -359,7 +359,7 @@ adminTest('J31g: creating a project puts it in the list, and deleting it takes i
 
   const [created] = await Promise.all([
     page.waitForResponse(
-      (r) => r.url().includes('/projects/project/administration') && r.request().method() === 'POST',
+      (r) => r.url().includes('/projects/project/console') && r.request().method() === 'POST',
       { timeout: 180_000 },
     ),
     page.getByRole('button', { name: 'Create', exact: true }).click(),
@@ -400,7 +400,7 @@ adminTest('J31g: creating a project puts it in the list, and deleting it takes i
   const [deleted] = await Promise.all([
     page.waitForResponse(
       (r) =>
-        r.url().includes('/projects/project/administration/') && r.request().method() === 'DELETE',
+        r.url().includes('/projects/project/console/') && r.request().method() === 'DELETE',
       { timeout: 180_000 },
     ),
     // The one dangerous-action dialog (ADR-0059 R3.8b): a reason and the
@@ -439,7 +439,7 @@ adminTest('J31g: creating a project puts it in the list, and deleting it takes i
  *    irreversible control cannot fire on a click alone — and it does so against
  *    a SEEDED row, which J31g must not touch.
  *  - the member dialog's WRITES. They reach real handlers
- *    (`POST`/`PUT /admin/users/administration/{projectID}`) and are covered by
+ *    (`POST`/`PUT /console/users/console/{projectID}`) and are covered by
  *    `TestUsersWriteVerbsPersistProjectMembership` in
  *    services/elitea-main/internal/api/v2/eliteacore, which re-reads through the
  *    product's own GET, and by `src/pages/admin/Projects.test.tsx`, which

@@ -104,7 +104,7 @@ func TestAProjectEditorCannotPromoteItselfToProjectAdmin(t *testing.T) {
 	prepareEscalationFixture(t, pool)
 	router, memberID := escalationRouter(t, pool, "e2e-member@autotest.local")
 
-	recorder := usersWriteDo(t, router, http.MethodPut, fmt.Sprintf("/admin/users/default/%s", usersWriteProjectID),
+	recorder := usersWriteDo(t, router, http.MethodPut, fmt.Sprintf("/console/users/default/%s", usersWriteProjectID),
 		map[string]any{"userId": fmt.Sprint(memberID), "roles": []string{"admin"}})
 	if recorder.Code != http.StatusForbidden || refusalCode(t, recorder.Body.Bytes()) != adminaccess.CodePermissionNotHeld {
 		t.Fatalf("status = %d body %s, want 403 %s", recorder.Code, recorder.Body.String(), adminaccess.CodePermissionNotHeld)
@@ -121,7 +121,7 @@ func TestAProjectEditorCannotRemoveAProjectAdmin(t *testing.T) {
 	_, adminID := escalationRouter(t, pool, "e2e-admin@autotest.local")
 
 	recorder := usersWriteDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/admin/users/default/%s?id=%s", usersWriteProjectID, adminID), nil)
+		fmt.Sprintf("/console/users/default/%s?id=%s", usersWriteProjectID, adminID), nil)
 	if recorder.Code != http.StatusForbidden {
 		t.Fatalf("status = %d body %s, want 403", recorder.Code, recorder.Body.String())
 	}
@@ -137,7 +137,7 @@ func TestAProjectAdminStillChangesRoles(t *testing.T) {
 	_, memberID := escalationRouter(t, pool, "e2e-member@autotest.local")
 
 	recorder := usersWriteDo(t, router, http.MethodPut,
-		fmt.Sprintf("/admin/users/default/%s", usersWriteProjectID),
+		fmt.Sprintf("/console/users/default/%s", usersWriteProjectID),
 		map[string]any{"userId": fmt.Sprint(memberID), "roles": []string{"admin"}})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d body %s, want 200", recorder.Code, recorder.Body.String())
@@ -153,7 +153,7 @@ func TestAnOperatorCannotGiveItsOwnAccountAProjectRole(t *testing.T) {
 	// The member reaches the ADMINISTRATION route: its gate is central, and
 	// the caller is an operator acting on a project.
 	router, memberID := escalationRouter(t, pool, "e2e-member@autotest.local")
-	path := fmt.Sprintf("/admin/users/administration/%s", usersWriteProjectID)
+	path := fmt.Sprintf("/console/users/console/%s", usersWriteProjectID)
 	var email string
 	if err := pool.QueryRow(context.Background(),
 		`SELECT email FROM public.auth_core__user WHERE id = $1`, memberID).Scan(&email); err != nil {

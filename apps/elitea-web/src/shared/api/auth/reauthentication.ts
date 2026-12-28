@@ -5,7 +5,7 @@
  * The server asks for a sign-in younger than `max_age` seconds and names the
  * sign-in that renews this session (`X-Elitea-Reauthentication-Method`).
  * `shared/api/reauth-policy.ts` folds both headers into the failure body, and
- * this module turns them into the login start of `admin/authentication`
+ * this module turns them into the login start of `console/authentication`
  * "Starting a sign-in with a limit":
  *
  *   OIDC  /auth/oidc/login?max_age=<limit>&target_to=<path>

@@ -91,14 +91,14 @@ func webProviderRouter(
 	)
 	router := chi.NewRouter()
 	router.Use(withTestUser)
-	router.Mount("/api/v2/admin/web-providers", configurations.WebProviderRoutes(openCatalogueGatesExternal))
+	router.Mount("/api/v2/console/web-providers", configurations.WebProviderRoutes(openCatalogueGatesExternal))
 	return router, runtime
 }
 
 func webProviderDo(t *testing.T, router chi.Router, method, target, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	recorder := httptest.NewRecorder()
-	router.ServeHTTP(recorder, httptest.NewRequest(method, "/api/v2/admin/web-providers"+target, strings.NewReader(body)))
+	router.ServeHTTP(recorder, httptest.NewRequest(method, "/api/v2/console/web-providers"+target, strings.NewReader(body)))
 	return recorder
 }
 

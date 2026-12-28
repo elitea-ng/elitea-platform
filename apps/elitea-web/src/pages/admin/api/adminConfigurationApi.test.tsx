@@ -35,7 +35,7 @@ function mount(): Mounted {
 beforeEach(() => {
   vi.useRealTimers();
   configureGeneratedClient({ baseUrl: 'https://elitea.example' });
-  server.use(http.put('*/admin/plugin_config_values/administration/:section', () => HttpResponse.json({})));
+  server.use(http.put('*/console/plugin_config_values/console/:section', () => HttpResponse.json({})));
 });
 
 afterEach(() => {

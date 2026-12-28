@@ -192,7 +192,7 @@ func TestServeSPA_TheResolverSeesABrowserSession(t *testing.T) {
 func TestServeSPA_ALegacyCookieOfAPreviousKeyNamesTheOperatorInsideItsWindow(t *testing.T) {
 	t.Parallel()
 	cookie := validCookie(t) // signed with testSecret
-	request := httptest.NewRequest(http.MethodGet, "/admin/app", nil)
+	request := httptest.NewRequest(http.MethodGet, "/console", nil)
 	rotated := NewHandler(Config{SecretKey: "the-key-after-the-rotation", PreviousSecretKeys: []string{testSecret}})
 	if userID, _, _, _ := rotated.sessionIdentity(request, cookie); userID != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("user = %s, want the previous key's cookie to name 42", userID)

@@ -96,11 +96,11 @@ func (s *stubSCIMClientStore) AccessTokenTTL() time.Duration { return time.Hour 
 
 func scimClientRouter(handler *Handler) http.Handler {
 	router := chi.NewRouter()
-	router.Get("/scim_clients/administration", handler.SCIMClientList)
-	router.Post("/scim_clients/administration", handler.SCIMClientCreate)
-	router.Post("/scim_clients/administration/{id}/rotate", handler.SCIMClientRotate)
-	router.Post("/scim_clients/administration/{id}/revoke", handler.SCIMClientRevoke)
-	router.Delete("/scim_clients/administration/{id}", handler.SCIMClientDelete)
+	router.Get("/scim_clients/console", handler.SCIMClientList)
+	router.Post("/scim_clients/console", handler.SCIMClientCreate)
+	router.Post("/scim_clients/console/{id}/rotate", handler.SCIMClientRotate)
+	router.Post("/scim_clients/console/{id}/revoke", handler.SCIMClientRevoke)
+	router.Delete("/scim_clients/console/{id}", handler.SCIMClientDelete)
 	return router
 }
 
@@ -118,7 +118,7 @@ func TestSCIMClientSecretIsReturnedOnceAndNeverListed(t *testing.T) {
 	store := &stubSCIMClientStore{}
 	router := scimClientRouter(NewHandler(nil, WithSCIMClients(store), superAdmin))
 
-	response := callSCIMClients(router, http.MethodPost, "/scim_clients/administration",
+	response := callSCIMClients(router, http.MethodPost, "/scim_clients/console",
 		`{"name":"Entra ID","auth_method":"client_credentials"}`)
 	require.Equal(t, http.StatusCreated, response.Code, response.Body.String())
 	require.Equal(t, "no-store", response.Header().Get("Cache-Control"))
@@ -138,7 +138,7 @@ func TestSCIMClientSecretIsReturnedOnceAndNeverListed(t *testing.T) {
 	require.NotContains(t, created.Client, "secret")
 	require.Equal(t, objectids.UserIDFromTestNumber(42), *store.createdBy, "the creator is the signed-in administrator")
 
-	list := callSCIMClients(router, http.MethodGet, "/scim_clients/administration", "")
+	list := callSCIMClients(router, http.MethodGet, "/scim_clients/console", "")
 	require.Equal(t, http.StatusOK, list.Code)
 	require.NotContains(t, list.Body.String(), created.Secret, "a read must never return a secret")
 	var listed struct {
@@ -156,14 +156,14 @@ func TestSCIMClientSecretIsReturnedOnceAndNeverListed(t *testing.T) {
 func TestSCIMClientRotateReturnsANewSecretAndRevokeAndDeleteWork(t *testing.T) {
 	store := &stubSCIMClientStore{}
 	router := scimClientRouter(NewHandler(nil, WithSCIMClients(store), superAdmin))
-	created := callSCIMClients(router, http.MethodPost, "/scim_clients/administration", `{"name":"okta","auth_method":"bearer"}`)
+	created := callSCIMClients(router, http.MethodPost, "/scim_clients/console", `{"name":"okta","auth_method":"bearer"}`)
 	require.Equal(t, http.StatusCreated, created.Code)
 	var first struct {
 		Secret string `json:"secret"`
 	}
 	require.NoError(t, json.Unmarshal(created.Body.Bytes(), &first))
 
-	rotated := callSCIMClients(router, http.MethodPost, "/scim_clients/administration/00000000-0000-0000-0000-000000000001/rotate", "")
+	rotated := callSCIMClients(router, http.MethodPost, "/scim_clients/console/00000000-0000-0000-0000-000000000001/rotate", "")
 	require.Equal(t, http.StatusOK, rotated.Code)
 	require.Equal(t, "no-store", rotated.Header().Get("Cache-Control"))
 	var second struct {
@@ -173,14 +173,14 @@ func TestSCIMClientRotateReturnsANewSecretAndRevokeAndDeleteWork(t *testing.T) {
 	require.NotEmpty(t, second.Secret)
 	require.NotEqual(t, first.Secret, second.Secret)
 
-	revoked := callSCIMClients(router, http.MethodPost, "/scim_clients/administration/00000000-0000-0000-0000-000000000001/revoke", "")
+	revoked := callSCIMClients(router, http.MethodPost, "/scim_clients/console/00000000-0000-0000-0000-000000000001/revoke", "")
 	require.Equal(t, http.StatusOK, revoked.Code)
 	require.Contains(t, revoked.Body.String(), `"status":"revoked"`)
 	require.NotContains(t, revoked.Body.String(), `"secret":`)
 
-	require.Equal(t, http.StatusNoContent, callSCIMClients(router, http.MethodDelete, "/scim_clients/administration/00000000-0000-0000-0000-000000000001", "").Code)
-	require.Equal(t, http.StatusNotFound, callSCIMClients(router, http.MethodDelete, "/scim_clients/administration/00000000-0000-0000-0000-000000000001", "").Code)
-	require.Equal(t, http.StatusNotFound, callSCIMClients(router, http.MethodPost, "/scim_clients/administration/x/rotate", "").Code)
+	require.Equal(t, http.StatusNoContent, callSCIMClients(router, http.MethodDelete, "/scim_clients/console/00000000-0000-0000-0000-000000000001", "").Code)
+	require.Equal(t, http.StatusNotFound, callSCIMClients(router, http.MethodDelete, "/scim_clients/console/00000000-0000-0000-0000-000000000001", "").Code)
+	require.Equal(t, http.StatusNotFound, callSCIMClients(router, http.MethodPost, "/scim_clients/console/x/rotate", "").Code)
 }
 
 func TestSCIMClientRefusalsAreTyped(t *testing.T) {
@@ -200,7 +200,7 @@ func TestSCIMClientRefusalsAreTyped(t *testing.T) {
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			router := scimClientRouter(NewHandler(nil, WithSCIMClients(&stubSCIMClientStore{err: testCase.err}), superAdmin))
-			response := callSCIMClients(router, http.MethodPost, "/scim_clients/administration", testCase.body)
+			response := callSCIMClients(router, http.MethodPost, "/scim_clients/console", testCase.body)
 			require.Equal(t, testCase.status, response.Code)
 			require.NotContains(t, response.Body.String(), "dial tcp")
 		})
@@ -209,13 +209,13 @@ func TestSCIMClientRefusalsAreTyped(t *testing.T) {
 	// Without a store every route answers 503, never an empty list.
 	router := scimClientRouter(NewHandler(nil))
 	require.Equal(t, http.StatusServiceUnavailable,
-		callSCIMClients(router, http.MethodGet, "/scim_clients/administration", "").Code)
+		callSCIMClients(router, http.MethodGet, "/scim_clients/console", "").Code)
 }
 
 func TestSCIMClientCreatePassesTheExpiry(t *testing.T) {
 	store := &stubSCIMClientStore{}
 	router := scimClientRouter(NewHandler(nil, WithSCIMClients(store), superAdmin))
-	response := callSCIMClients(router, http.MethodPost, "/scim_clients/administration",
+	response := callSCIMClients(router, http.MethodPost, "/scim_clients/console",
 		`{"name":"x","auth_method":"bearer","expires_at":"2031-05-01T00:00:00Z"}`)
 	require.Equal(t, http.StatusCreated, response.Code, response.Body.String())
 	require.NotNil(t, store.expiresAt)

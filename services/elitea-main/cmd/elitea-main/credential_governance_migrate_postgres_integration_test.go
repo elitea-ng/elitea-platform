@@ -433,7 +433,7 @@ WHERE state = 'committed' AND backend = 'vault' AND locator_path = $1`, path).Sc
 		t.Fatalf("a foreign value: exit %d, vault %v", code, vault.values[path])
 	}
 	// The stop message points at the rotation route (#1505).
-	if !strings.Contains(out, ":rotate") || !strings.Contains(out, "/api/v2/admin/credential_references/") {
+	if !strings.Contains(out, ":rotate") || !strings.Contains(out, "/api/v2/console/credential_references/") {
 		t.Fatalf("the stop message does not name the rotation route: %s", out)
 	}
 	if n := countRefs(t, pool, "backend = 'vault' AND generation > 0"); n != 0 {

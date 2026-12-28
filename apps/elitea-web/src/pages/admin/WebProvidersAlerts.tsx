@@ -13,7 +13,6 @@ import { configFailureReason } from './api/adminConfigurationApi';
 import type { WebSearchPolicy } from './useWebSearchPolicy';
 
 export interface WebProvidersAlertsProps {
-  readonly loadError: unknown;
   readonly removeError: unknown;
   readonly policy: Pick<WebSearchPolicy, 'saveError' | 'loading' | 'writable' | 'visible'>;
 }
@@ -35,14 +34,9 @@ function PolicyAccessNote({ policy }: Pick<WebProvidersAlertsProps, 'policy'>): 
   );
 }
 
-export function WebProvidersAlerts({ loadError, removeError, policy }: WebProvidersAlertsProps): ReactNode {
+export function WebProvidersAlerts({ removeError, policy }: WebProvidersAlertsProps): ReactNode {
   return (
     <>
-      {loadError == null ? null : (
-        <Alert severity="warning" data-testid="web-providers-load-error">
-          {configFailureReason(loadError) ?? t('pages.admin.webProviders.loadError', 'Failed to load the web providers.')}
-        </Alert>
-      )}
       {removeError == null ? null : (
         <Alert severity="error" data-testid="web-providers-remove-error">
           {configFailureReason(removeError) ?? t('pages.admin.webProviders.removeError', 'Failed to remove the key.')}

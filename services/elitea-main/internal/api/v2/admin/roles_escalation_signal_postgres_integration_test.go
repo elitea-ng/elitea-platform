@@ -72,7 +72,7 @@ ON CONFLICT DO NOTHING`, reidentifyPermission); err != nil {
 		!slices.Contains(r.Permissions, reidentifyPermission) {
 		t.Fatalf("refusal = %+v", r)
 	}
-	if r.Route != "/m/admin/permissions/{scope}/{mode}" {
+	if r.Route != "/m/console/permissions/{scope}/{mode}" {
 		t.Fatalf("route = %q, want the template", r.Route)
 	}
 }

@@ -1,7 +1,7 @@
 /**
  * The admin bundle's composition root (smoke finding: a non-admin who opened
- * `/admin/app` saw the whole console shell rendered around an empty sidebar —
- * `router.tsx` mounted the route tree unconditionally, so `/admin/app/` and
+ * `/console` saw the whole console shell rendered around an empty sidebar —
+ * `router.tsx` mounted the route tree unconditionally, so `/console/` and
  * every one of its eleven pages rendered for anyone the Go handler served the
  * SPA to, which is anyone at all: `adminui.Handler.ServeSPA` sits on the root
  * mux with no auth middleware in front of it — see `services/elitea-main/
@@ -34,6 +34,8 @@ import { AdminRefusalLazy } from '@/pages/admin/AdminRefusalLazy';
 import { adminUiAccess, adminUiUserId } from '@/pages/admin/adminUiConfig';
 import { createAdminRouter } from '@/pages/admin/router';
 
+import { useConsoleTitle } from './useConsoleTitle';
+
 /**
  * The console has no theme control of its own: it follows the user's stored
  * preference, as the app does (`app/App.tsx`). The local copy (`el-mode`) is
@@ -53,6 +55,7 @@ function resolveGate(): 'router' | 'denied' | 'unauthenticated' | 'unavailable' 
 }
 
 export function AdminApp() {
+  useConsoleTitle();
   const [gate] = useState(resolveGate);
   const [router] = useState(() => (gate === 'router' ? createAdminRouter() : null));
   const [userId] = useState(adminUiUserId);

@@ -20,9 +20,9 @@ export const SEEDED_SIGNAL_TYPE = 'access.authz_denied';
 
 /** The administration reads the member persona is refused. */
 const REFUSED_READS = [
-  '/api/v2/admin/security_signals',
-  '/api/v2/admin/security_signals/aggregates',
-  '/api/v2/admin/security_signals/posture',
+  '/api/v2/console/security_signals',
+  '/api/v2/console/security_signals/aggregates',
+  '/api/v2/console/security_signals/posture',
 ] as const;
 
 /**
@@ -53,7 +53,7 @@ export async function seededSignalId(request: APIRequestContext): Promise<string
   await expect
     .poll(
       async () => {
-        const answer = await request.get(`${BASE_URL}/api/v2/admin/security_signals`, {
+        const answer = await request.get(`${BASE_URL}/api/v2/console/security_signals`, {
           params: { type: SEEDED_SIGNAL_TYPE, limit: 1 },
         });
         if (answer.status() !== 200) return '';

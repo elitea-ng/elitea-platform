@@ -1,6 +1,6 @@
 /**
  * `nestCatalogue` changes the catalogue's shape, never what a key says: the
- * built app and admin console look every key up in the nested tree, while
+ * built app and console look every key up in the nested tree, while
  * unit tests (vitest has its own plugin list) still read the flat file.
  */
 import i18next from 'i18next';

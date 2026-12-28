@@ -14,7 +14,7 @@ afterEach(() => {
 
 describe('AdminSignInRedirect', () => {
   it('sends the browser to /auth/login with the deep link as target_to, immediately', () => {
-    window.history.replaceState(null, '', '/admin/app/users?page=2');
+    window.history.replaceState(null, '', '/console/users?page=2');
     const redirect = vi.fn();
     renderWithTheme(<AdminSignInRedirect redirect={redirect} />);
 
@@ -22,7 +22,7 @@ describe('AdminSignInRedirect', () => {
     const url = new URL(String(redirect.mock.calls[0]?.[0]), 'https://host.example');
     expect(url.pathname).toBe('/auth/login');
     const target = url.searchParams.get('target_to') ?? '';
-    expect(target.startsWith('/admin/app/users?')).toBe(true);
+    expect(target.startsWith('/console/users?')).toBe(true);
     expect(new URLSearchParams(target.split('?')[1]).get('page')).toBe('2');
     expect(screen.queryByText('Nice Try, Hacker!')).toBeNull();
   });
@@ -36,7 +36,7 @@ describe('AdminSignInRedirect', () => {
   });
 
   it('does not redirect twice: a page that already retried offers a manual sign-in link', () => {
-    window.history.replaceState(null, '', '/admin/app/?auth_retry=1');
+    window.history.replaceState(null, '', '/console/?auth_retry=1');
     const redirect = vi.fn();
     renderWithTheme(<AdminSignInRedirect redirect={redirect} />);
 

@@ -1,4 +1,4 @@
-/** Admin › Agent registry › Mandates (ADR-0039, issue 4133). */
+/** Console › Agent registry › Mandates (ADR-0039, issue 4133). */
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -23,7 +23,7 @@ import {
 import { renderAdminRoute } from './__tests__/testRouter';
 import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
 
-const LIST = '*/admin/mandates';
+const LIST = '*/console/mandates';
 const row = (): Promise<HTMLElement> => screen.findByTestId(`agent-mandates-row-${MANDATE_ID}`);
 const button = (action: string): HTMLElement => screen.getByTestId(`agent-mandates-${action}-${MANDATE_ID}`);
 
@@ -65,7 +65,7 @@ describe('AdminAgentMandates', () => {
     ['expired', 'revoke', 'Revoke', 'This is final.'],
   ])('changes a mandate that is %s with %s after a confirmation', async (state, action, name, text) => {
     serveList(LIST, [{ ...MANDATE, state }]);
-    const writes = recordWrites('*/admin/mandates/*');
+    const writes = recordWrites('*/console/mandates/*');
     renderAdminRoute(<AdminAgentMandates />);
     await row();
     await userEvent.click(button(action));
@@ -74,7 +74,7 @@ describe('AdminAgentMandates', () => {
     expect(writes).toEqual([]);
     await userEvent.click(within(dialog).getByRole('button', { name }));
     await waitFor(() => expect(writes).toHaveLength(1));
-    expect(writes[0]?.path).toBe(`/api/v2/admin/mandates/${MANDATE_ID}:${action}`);
+    expect(writes[0]?.path).toBe(`/api/v2/console/mandates/${MANDATE_ID}:${action}`);
   });
 
   it('offers only Revoke on an expired mandate', async () => {
@@ -85,7 +85,7 @@ describe('AdminAgentMandates', () => {
 
   it('does not offer Approve to the person who created the mandate, and shows a refused approval', async () => {
     serveList(LIST, [MANDATE, { ...MANDATE, id: `${MANDATE_ID}-2`, issued_by: '99' }]);
-    recordWrites('*/admin/mandates/*', { error: 'the agent identity binding is not active' }, 409);
+    recordWrites('*/console/mandates/*', { error: 'the agent identity binding is not active' }, 409);
     renderAdminRoute(<AdminAgentMandates />);
     await row();
     expect(screen.getByTestId(`agent-mandates-approve-${MANDATE_ID}-2`)).toBeDisabled();
@@ -96,8 +96,8 @@ describe('AdminAgentMandates', () => {
 
   it('issues a mandate for a user, and holds the button until the form is valid', async () => {
     serveList(LIST, []);
-    const identities = serveList('*/admin/agent_identities', [BINDING]);
-    serveChoices('*/admin/agent_identities/choices', [{ id: PROJECT, name: 'Alpha' }]);
+    const identities = serveList('*/console/agent_identities', [BINDING]);
+    serveChoices('*/console/agent_identities/choices', [{ id: PROJECT, name: 'Alpha' }]);
     const writes = recordWrites(LIST, MANDATE as never, 201);
     renderAdminRoute(<AdminAgentMandates />);
     await screen.findByTestId('agent-mandates-empty');

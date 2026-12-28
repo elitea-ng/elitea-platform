@@ -29,8 +29,8 @@ const POLICY_SECTION = {
 beforeEach(() => {
   setUpAccess();
   server.use(
-    http.get('*/admin/plugin_config_schemas/administration', () => HttpResponse.json({ sections: [POLICY_SECTION] })),
-    http.get('*/admin/plugin_config_values/administration/:section', () =>
+    http.get('*/console/plugin_config_schemas/console', () => HttpResponse.json({ sections: [POLICY_SECTION] })),
+    http.get('*/console/plugin_config_values/console/:section', () =>
       HttpResponse.json({ values: { break_glass_approval_required: true } }),
     ),
   );
@@ -55,7 +55,7 @@ describe('Break-glass › account, sealed credentials and policy', () => {
   it('says the account does not exist yet when no credential is unbound', async () => {
     setActions(['access_read', 'break_glass_manage']);
     const bound = getListSealedCredentialsResponseMock().rows.filter((row) => !row.unbound);
-    server.use(http.get('*/admin/access/sealed_credentials', () => HttpResponse.json({ total: bound.length, rows: bound })));
+    server.use(http.get('*/console/access/sealed_credentials', () => HttpResponse.json({ total: bound.length, rows: bound })));
     await mountAdmin('/security/break-glass');
     expect(await screen.findByTestId('admin-access-break-glass-no-account')).toBeInTheDocument();
   }, T);
@@ -72,7 +72,7 @@ describe('Break-glass › account, sealed credentials and policy', () => {
   it('reads the list once on opening: not again on focus or a refetch', async () => {
     let reads = 0;
     server.use(
-      http.get('*/admin/access/sealed_credentials', () => {
+      http.get('*/console/access/sealed_credentials', () => {
         reads += 1;
         return HttpResponse.json(getListSealedCredentialsResponseMock());
       }),
@@ -88,7 +88,7 @@ describe('Break-glass › account, sealed credentials and policy', () => {
   it('shows nothing of it, and never reads the sealed list, without access.breakglass.manage', async () => {
     let reads = 0;
     server.use(
-      http.get('*/admin/access/sealed_credentials', () => {
+      http.get('*/console/access/sealed_credentials', () => {
         reads += 1;
         return HttpResponse.json({ total: 0, rows: [] });
       }),

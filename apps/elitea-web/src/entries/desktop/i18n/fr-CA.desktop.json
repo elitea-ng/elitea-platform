@@ -1264,7 +1264,7 @@
   "desktop.computerUse.openSettings": "Ouvrir les Réglages Système",
   "desktop.computerUse.pageTitle": "Utilisation de l’ordinateur",
   "desktop.computerUse.permissions": "Autorisations",
-  "desktop.computerUse.policyOff": "Votre organisation n’autorise pas l’utilisation de l’ordinateur. Un administrateur l’active dans Admin › Configuration › Politique des clients natifs.",
+  "desktop.computerUse.policyOff": "Votre organisation n’autorise pas l’utilisation de l’ordinateur. Un administrateur l’active dans Console › Plateforme › Applications clientes › Paramètres.",
   "desktop.computerUse.readOnly": "Dans cette session, l’agent peut voir vos applications mais pas les utiliser : {{product}} ne peut pas surveiller votre clavier et votre pointeur ici, il ne pourrait donc pas se mettre en pause quand vous utilisez l’ordinateur. Connectez-vous à une session X11 pour lui permettre d’agir.",
   "desktop.computerUse.rememberedEmpty": "Aucune application n’est toujours autorisée. L’agent demande à chaque fois.",
   "desktop.computerUse.rememberedTitle": "Applications toujours autorisées",

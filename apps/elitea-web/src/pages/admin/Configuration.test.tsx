@@ -10,7 +10,7 @@
  *  - that a section with no backend states a REASON instead of rendering a form;
  *  - that the reason shown is the SERVER's, not one the page invented.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
@@ -39,8 +39,8 @@ const WITHHELD_REASON =
 
 const SECTIONS = [
   {
-    id: 'guardrails',
-    title: 'Guardrails',
+    id: 'voice_features',
+    title: 'Voice Features',
     unavailable_reason: WITHHELD_REASON,
     fields: [{ key: 'blocked_toolkits', type: 'array', title: 'Blocked Toolkits' }],
   },
@@ -76,10 +76,10 @@ const SECTIONS = [
     // than left saying "not available here" forever. `runtime` followed
     // `advanced` out the door for the same reason — see config_schemas.go's
     // "Observability, Runtime and Admin Panel are GONE too" note — so this
-    // fixture now stands in with `llm_proxy`, a section that genuinely stays
+    // fixture now stands in with `support_assistant`, a section that genuinely stays
     // withheld (its data is three unrelated shapes a flat form cannot express).
-    id: 'llm_proxy',
-    title: 'LLM Proxy',
+    id: 'support_assistant',
+    title: 'Support Assistant',
     unavailable_reason: 'these settings have no equivalent on this platform',
     fields: [],
   },
@@ -95,11 +95,11 @@ let saveResponse: () => Response = () => HttpResponse.json({ saved: true, values
 
 function useConfigHandlers(): void {
   server.use(
-    http.get('*/admin/plugin_config_schemas/administration', ({ request }) => {
+    http.get('*/console/plugin_config_schemas/console', ({ request }) => {
       recorded.push({ method: 'GET-schemas', url: request.url, body: null });
       return HttpResponse.json({ sections: SECTIONS });
     }),
-    http.get('*/admin/plugin_config_values/administration/:section', ({ request, params }) => {
+    http.get('*/console/plugin_config_values/console/:section', ({ request, params }) => {
       recorded.push({ method: 'GET-values', url: request.url, body: null });
       // Mirrors the server: an unavailable section answers 501 with its reason,
       // never 200 with defaults.
@@ -109,7 +109,7 @@ function useConfigHandlers(): void {
       }
       return HttpResponse.json({ values: STORED_VALUES });
     }),
-    http.put('*/admin/plugin_config_values/administration/:section', async ({ request }) => {
+    http.put('*/console/plugin_config_values/console/:section', async ({ request }) => {
       recorded.push({ method: 'PUT', url: request.url, body: await request.json() });
       return saveResponse();
     }),
@@ -132,6 +132,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   resetGeneratedClient();
 });
 
@@ -140,7 +141,7 @@ describe('AdminConfiguration — which section opens', () => {
     renderAdminRoute(<AdminConfiguration />);
     await waitForResources();
 
-    // `guardrails` is first in the list and unavailable. Opening on it would
+    // `voice_features` is first in the list and unavailable. Opening on it would
     // show a refusal notice as the page's front door.
     expect(screen.queryByTestId('admin-configuration-unavailable')).not.toBeInTheDocument();
     expect(screen.getByText('Configure resource cards displayed on the Help Center.')).toBeInTheDocument();
@@ -149,13 +150,13 @@ describe('AdminConfiguration — which section opens', () => {
   it('never fetches values for a section the server declared unavailable', async () => {
     renderAdminRoute(<AdminConfiguration />);
     await waitForResources();
-    await userEvent.click(screen.getByRole('button', { name: /Guardrails/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Voice Features/ }));
 
     await screen.findByTestId('admin-configuration-unavailable');
     // Asking for values it has already been told it cannot have would put a
     // load error on top of an explanation.
     const guardrailReads = recorded.filter(
-      (entry) => entry.method === 'GET-values' && entry.url.includes('/guardrails'),
+      (entry) => entry.method === 'GET-values' && entry.url.includes('/voice_features'),
     );
     expect(guardrailReads).toHaveLength(0);
   });
@@ -171,24 +172,24 @@ describe('AdminConfiguration — the unavailable sections', () => {
   it("shows the SERVER's reason rather than a form or an empty pane", async () => {
     renderAdminRoute(<AdminConfiguration />);
     await waitForResources();
-    await userEvent.click(screen.getByRole('button', { name: /Guardrails/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Voice Features/ }));
 
     const notice = await screen.findByTestId('admin-configuration-unavailable');
     expect(notice).toHaveTextContent('no equivalent on this platform');
     // No control from that section is drawn — a disabled field would still read
     // as "this is configurable, just not right now".
     expect(screen.queryByRole('textbox', { name: 'Blocked Toolkits' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Save/ })).not.toBeInTheDocument();
   });
 
   it('offers no save control at all on an unavailable section', async () => {
     renderAdminRoute(<AdminConfiguration />);
     await waitForResources();
-    await userEvent.click(screen.getByRole('button', { name: /LLM Proxy/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Support Assistant/ }));
 
     await screen.findByTestId('admin-configuration-unavailable');
-    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Discard' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Save/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Discard/ })).not.toBeInTheDocument();
   });
 });
 
@@ -196,7 +197,7 @@ describe('AdminConfiguration — the server notice', () => {
   it("shows the section's notice above the form, as the server states it", async () => {
     const notice = 'Storage encryption at rest: attested by operator.';
     server.use(
-      http.get('*/admin/plugin_config_schemas/administration', () =>
+      http.get('*/console/plugin_config_schemas/console', () =>
         HttpResponse.json({
           sections: SECTIONS.map((section) => (section.id === 'resources' ? { ...section, notice } : section)),
         }),
@@ -222,7 +223,7 @@ describe('AdminConfiguration — the save', () => {
     const title = screen.getByRole('textbox', { name: 'Documentation Card Title' });
     await userEvent.clear(title);
     await userEvent.type(title, 'Platform Handbook');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
 
     await waitFor(() => {
       expect(writes()).toHaveLength(1);
@@ -232,25 +233,25 @@ describe('AdminConfiguration — the save', () => {
     // Re-asserting untouched fields is how a save of one card makes an unrelated
     // stored value the server would now refuse fail the whole request.
     expect(Object.keys(body.values)).toHaveLength(1);
-    expect(writes()[0]?.url).toContain('/administration/resources');
+    expect(writes()[0]?.url).toContain('/console/resources');
   });
 
-  it('is disabled until something changes, and again after a successful save', async () => {
+  it('shows no Save until something changes, and none again after a successful save', async () => {
     renderAdminRoute(<AdminConfiguration />);
     await waitForResources();
 
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull();
 
     await userEvent.type(
       screen.getByRole('textbox', { name: 'Documentation Card Title' }),
       '!',
     );
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /^Save/ })).toBeEnabled();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
     await screen.findByTestId('admin-configuration-saved');
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+      expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull();
     });
   });
 
@@ -259,7 +260,7 @@ describe('AdminConfiguration — the save', () => {
     await waitForResources();
 
     await userEvent.click(screen.getByRole('button', { name: /Add link/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
 
     await waitFor(() => {
       expect(writes()).toHaveLength(1);
@@ -285,7 +286,7 @@ describe('AdminConfiguration — the save', () => {
     renderAdminRoute(<AdminConfiguration />);
     await waitForResources();
     await userEvent.type(screen.getByRole('textbox', { name: 'Documentation Card Title' }), '!');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
 
     const alert = await screen.findByTestId('admin-configuration-error');
     // Every refusal from this endpoint names an input the operator can act on.
@@ -295,11 +296,13 @@ describe('AdminConfiguration — the save', () => {
   });
 
   it('discards edits when the operator switches section, rather than carrying them across', async () => {
+    // The person agrees to lose the edits (declining keeps them: ConfigurationUnsaved.test.tsx).
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderAdminRoute(<AdminConfiguration />);
     await waitForResources();
 
     await userEvent.type(screen.getByRole('textbox', { name: 'Documentation Card Title' }), 'XYZ');
-    await userEvent.click(screen.getByRole('button', { name: /Guardrails/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Voice Features/ }));
     await screen.findByTestId('admin-configuration-unavailable');
     await userEvent.click(screen.getByRole('button', { name: /Resources/ }));
     await waitForResources();
@@ -307,7 +310,7 @@ describe('AdminConfiguration — the save', () => {
     // Carrying them would post another section's keys, which the server refuses
     // as unknown — an accurate refusal for a request nobody meant to make.
     expect(screen.getByRole('textbox', { name: 'Documentation Card Title' })).toHaveValue('Handbook');
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull();
   });
 
   it('restores the server value on Discard', async () => {
@@ -316,7 +319,7 @@ describe('AdminConfiguration — the save', () => {
 
     await userEvent.clear(screen.getByRole('textbox', { name: 'Documentation Card Title' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Documentation Card Title' }), 'Draft');
-    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Discard/ }));
 
     expect(screen.getByRole('textbox', { name: 'Documentation Card Title' })).toHaveValue('Handbook');
     expect(writes()).toHaveLength(0);
@@ -450,7 +453,7 @@ describe('AdminConfiguration — view only', () => {
     await waitFor(() =>
       expect(screen.getByRole('textbox', { name: 'Documentation Card Title' })).toBeDisabled(),
     );
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull();
     expect(enabledWriteControls()).toEqual([]);
     expect(writes()).toEqual([]);
   });
@@ -488,69 +491,44 @@ const AREA_SECTIONS = [
 ];
 
 function serveSections(sections: readonly Record<string, unknown>[]): void {
-  server.use(http.get('*/admin/plugin_config_schemas/administration', () => HttpResponse.json({ sections })));
+  server.use(http.get('*/console/plugin_config_schemas/console', () => HttpResponse.json({ sections })));
 }
 
 function sectionNav(): HTMLElement {
   return screen.getByRole('navigation', { name: 'Configuration sections' });
 }
 
-/** The area groups of the section list, each with the titles of its rows. */
-function renderedGroups(): Record<string, string[]> {
-  const out: Record<string, string[]> = {};
-  for (const group of within(sectionNav()).queryAllByTestId(/^admin-configuration-area-/)) {
-    const id = group.getAttribute('data-testid')!.replace('admin-configuration-area-', '');
-    out[id] = within(group)
-      .queryAllByRole('button')
-      .map((row) => within(row).getAllByText(/./)[0]!.textContent ?? '');
-  }
-  return out;
-}
-
-describe('AdminConfiguration — sections by area (R3.7)', () => {
-  it('groups the listed sections under their areas, in console order, an unknown area last', async () => {
-    serveSections(AREA_SECTIONS);
-    renderAdminRoute(<AdminConfiguration />);
-    await screen.findByRole('button', { name: /Future section/ });
-    expect(Object.keys(renderedGroups())).toEqual(['models_spend', 'agents_governance', 'platform', 'other']);
-    expect(renderedGroups()).toEqual({
-      models_spend: ['Guardrails'],
-      agents_governance: ['Delegation'],
-      platform: ['Resources'],
-      other: ['Future section'],
-    });
-    const models = within(sectionNav()).getByTestId('admin-configuration-area-models_spend');
-    expect(within(models).getByRole('heading', { name: 'Models and spend' })).toBeInTheDocument();
-  });
-
-  it('shows the LLM manager exactly the sections the server lists for it, and nothing for the rest', async () => {
-    // What the schema list answers a holder of the llm_manager set: the
-    // sections its llm.catalogue.view and llm.policy.* names open (R0.5;
-    // `TestTheSchemaListNamesExactlyTheReadableSections` proves the server's
-    // half). No placeholder stands for a section it cannot read.
+describe('AdminConfiguration — the list of names (#4788)', () => {
+  it('lists only the sections that stay on Configuration, as one plain list with no groups', async () => {
     serveSections([
-      { id: 'guardrails', title: 'Guardrails', access: { area: 'models_spend' }, level: 'read', fields: [] },
-      {
-        id: 'llm_proxy',
-        title: 'LLM Proxy',
-        access: { area: 'models_spend' },
-        level: 'read',
-        unavailable_reason: 'these settings have no equivalent on this platform',
-        fields: [],
-      },
-      {
-        id: 'governance',
-        title: 'Model limits and rules',
-        access: { area: 'models_spend' },
-        level: 'write',
-        unavailable_reason: 'authored on its own page',
-        fields: [],
-      },
+      ...AREA_SECTIONS,
+      { id: 'maintenance', title: 'Maintenance', access: { area: 'platform' }, level: 'write', fields: [] },
     ]);
     renderAdminRoute(<AdminConfiguration />);
-    await screen.findByRole('button', { name: /Model limits and rules/ });
-    expect(renderedGroups()).toEqual({ models_spend: ['Guardrails', 'LLM Proxy', 'Model limits and rules'] });
-    expect(within(sectionNav()).queryByText(/Resources|Maintenance|Banner/)).not.toBeInTheDocument();
+    await screen.findByRole('button', { name: /Maintenance/ });
+    // Guardrails and Delegation are Agent rules, so they are not listed here.
+    expect(within(sectionNav()).getAllByRole('button').map((row) => row.textContent)).toEqual([
+      'Resources',
+      'Future section',
+      'Maintenance',
+    ]);
+    expect(screen.queryByRole('heading', { name: 'Models and spend' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('admin-configuration-search')).not.toBeInTheDocument();
+  });
+
+  it('has no row that opens another page, and no line that links to one', async () => {
+    serveSections([
+      { id: 'email', title: 'E-mail', access: { area: 'platform' }, level: 'write', managed_surface: 'email', fields: [] },
+      { id: 'branding', title: 'Branding', access: { area: 'platform' }, level: 'write', fields: [] },
+      { id: 'auth', title: 'Authentication', access: { area: 'people_access' }, level: 'write', managed_surface: 'identity_providers', fields: [] },
+      { id: 'break_glass', title: 'Break-glass', access: { area: 'security' }, level: 'write', fields: [] },
+      AREA_SECTIONS[1]!,
+    ]);
+    renderAdminRoute(<AdminConfiguration />);
+    await waitForResources();
+    expect(within(sectionNav()).getAllByRole('button')).toHaveLength(1);
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    expect(screen.queryByTestId('admin-configuration-agent-rules-note')).not.toBeInTheDocument();
   });
 
   it('gives a section at read no enabled save, on a page the caller may write', async () => {
@@ -568,7 +546,7 @@ describe('AdminConfiguration — sections by area (R3.7)', () => {
     await waitForResources();
     expect(await screen.findByTestId('admin-configuration-section-view-only')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Documentation Card Title' })).toBeDisabled());
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull();
     expect(screen.queryByTestId('admin-view-only')).not.toBeInTheDocument();
     expect(writes()).toEqual([]);
   });
@@ -579,35 +557,8 @@ describe('AdminConfiguration — sections by area (R3.7)', () => {
     renderAdminRoute(<AdminConfiguration />);
     await waitForResources();
     await userEvent.type(screen.getByRole('textbox', { name: 'Documentation Card Title' }), ' v2');
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /^Save/ })).toBeEnabled();
     expect(screen.queryByTestId('admin-configuration-section-view-only')).not.toBeInTheDocument();
-  });
-
-  it('filters the list by section title and by field label, and says when nothing matches', async () => {
-    serveSections(AREA_SECTIONS);
-    renderAdminRoute(<AdminConfiguration />);
-    await screen.findByRole('button', { name: /Future section/ });
-    const search = screen.getByRole('textbox', { name: 'Search configuration' });
-
-    // By title, ignoring case.
-    await userEvent.type(search, 'deleg');
-    await waitFor(() => expect(renderedGroups()).toEqual({ agents_governance: ['Delegation'] }));
-
-    // By a field label only: no section is titled so.
-    await userEvent.clear(search);
-    await userEvent.type(search, 'blocked toolkits');
-    await waitFor(() => expect(renderedGroups()).toEqual({ models_spend: ['Guardrails'] }));
-
-    await userEvent.clear(search);
-    await userEvent.type(search, 'nothing like this');
-    expect(await screen.findByTestId('admin-configuration-search-empty')).toHaveTextContent(
-      'No section or field matches “nothing like this”.',
-    );
-    expect(renderedGroups()).toEqual({});
-
-    await userEvent.clear(search);
-    await waitFor(() => expect(Object.keys(renderedGroups())).toHaveLength(4));
-    expect(screen.queryByTestId('admin-configuration-search-empty')).not.toBeInTheDocument();
   });
 });
 
@@ -633,7 +584,7 @@ describe('AdminConfiguration — turning maintenance on', () => {
     serveConsoleLevel('write', 'configuration');
     serveSections([MAINTENANCE]);
     server.use(
-      http.get('*/admin/plugin_config_values/administration/maintenance', () =>
+      http.get('*/console/plugin_config_values/console/maintenance', () =>
         HttpResponse.json({ values: { maintenance_enabled: false, maintenance_title: 'Back soon' } }),
       ),
     );
@@ -645,7 +596,7 @@ describe('AdminConfiguration — turning maintenance on', () => {
     const toggle = await screen.findByLabelText('Maintenance Mode');
     await waitFor(() => expect(toggle).toBeEnabled());
     await user.click(toggle);
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     expect(writes()).toEqual([]);
     await confirmDangerousAction(user, 'maintenance', { code: 'maintenance', text: 'upgrade window' });
     await waitFor(() => expect(writes()).toHaveLength(1));
@@ -662,7 +613,7 @@ describe('AdminConfiguration — turning maintenance on', () => {
     const title = await screen.findByRole('textbox', { name: 'Splash Title' });
     await waitFor(() => expect(title).toBeEnabled());
     await user.type(title, '!');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(screen.queryByTestId('admin-dangerous-dialog')).not.toBeInTheDocument();
     expect(writes()[0]!.body).toEqual({ values: { maintenance_title: 'Back soon!' } });
@@ -674,7 +625,7 @@ describe('AdminConfiguration — turning maintenance on', () => {
     renderAdminRoute(<AdminConfiguration />);
     await waitForResources();
     await user.type(screen.getByRole('textbox', { name: 'Documentation Card Title' }), '!');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(screen.queryByTestId('admin-dangerous-dialog')).not.toBeInTheDocument();
     expect(writes()[0]!.body).not.toHaveProperty('reason_code');
@@ -704,7 +655,7 @@ describe('AdminConfiguration — widening agentic administration', () => {
     serveConsoleLevel('write', 'configuration');
     serveSections([AGENTIC]);
     server.use(
-      http.get('*/admin/plugin_config_values/administration/agentic_administration', () =>
+      http.get('*/console/plugin_config_values/console/agentic_administration', () =>
         HttpResponse.json({
           values: { enabled: true, writes_enabled: false, rate_limit_reads_per_hour: 600 },
         }),
@@ -718,7 +669,7 @@ describe('AdminConfiguration — widening agentic administration', () => {
     const toggle = await screen.findByLabelText('Allow plans (writes)');
     await waitFor(() => expect(toggle).toBeEnabled());
     await user.click(toggle);
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     expect(writes()).toEqual([]);
     await confirmDangerousAction(user, 'agentic_administration', { code: 'request', text: 'pilot' });
     await waitFor(() => expect(writes()).toHaveLength(1));
@@ -736,7 +687,7 @@ describe('AdminConfiguration — widening agentic administration', () => {
     await waitFor(() => expect(reads).toBeEnabled());
     await user.clear(reads);
     await user.type(reads, '900');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     expect(await screen.findByRole('heading', { name: 'Widen agentic administration' })).toBeInTheDocument();
     expect(writes()).toEqual([]);
   });
@@ -747,7 +698,7 @@ describe('AdminConfiguration — widening agentic administration', () => {
     const toggle = await screen.findByLabelText('Enable agentic administration');
     await waitFor(() => expect(toggle).toBeEnabled());
     await user.click(toggle);
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(screen.queryByTestId('admin-dangerous-dialog')).not.toBeInTheDocument();
     expect(writes()[0]!.body).toEqual({ values: { enabled: false } });
@@ -760,7 +711,7 @@ describe('AdminConfiguration — widening agentic administration', () => {
     await waitFor(() => expect(reads).toBeEnabled());
     await user.clear(reads);
     await user.type(reads, '100');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]!.body).not.toHaveProperty('reason_code');
   });
@@ -791,7 +742,7 @@ describe('AdminConfiguration — widening coding clients', () => {
     serveConsoleLevel('write', 'configuration');
     serveSections([CODING]);
     server.use(
-      http.get('*/admin/plugin_config_values/administration/coding_clients', () =>
+      http.get('*/console/plugin_config_values/console/coding_clients', () =>
         HttpResponse.json({
           values: { project_mcp_enabled: false, llm_enabled: true, dynamic_registration: false, llm_session_days: 30 },
         }),
@@ -805,7 +756,7 @@ describe('AdminConfiguration — widening coding clients', () => {
     const toggle = await screen.findByLabelText('Project MCP server sign-in');
     await waitFor(() => expect(toggle).toBeEnabled());
     await user.click(toggle);
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     expect(writes()).toEqual([]);
     expect(await screen.findByRole('heading', { name: 'Widen coding clients' })).toBeInTheDocument();
     await confirmDangerousAction(user, 'coding_clients', { code: 'request', text: 'pilot' });
@@ -824,7 +775,7 @@ describe('AdminConfiguration — widening coding clients', () => {
     await waitFor(() => expect(days).toBeEnabled());
     await user.clear(days);
     await user.type(days, '60');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     expect(await screen.findByRole('heading', { name: 'Widen coding clients' })).toBeInTheDocument();
     expect(writes()).toEqual([]);
   });
@@ -835,7 +786,7 @@ describe('AdminConfiguration — widening coding clients', () => {
     const toggle = await screen.findByLabelText('Model endpoint sign-in');
     await waitFor(() => expect(toggle).toBeEnabled());
     await user.click(toggle);
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(screen.queryByTestId('admin-dangerous-dialog')).not.toBeInTheDocument();
     expect(writes()[0]!.body).toEqual({ values: { llm_enabled: false } });
@@ -848,7 +799,7 @@ describe('AdminConfiguration — widening coding clients', () => {
     await waitFor(() => expect(days).toBeEnabled());
     await user.clear(days);
     await user.type(days, '7');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]!.body).not.toHaveProperty('reason_code');
   });

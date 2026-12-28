@@ -71,7 +71,7 @@ func (j *journey) assertNotAppliedFromTheClient(planID string) {
 		// The answer is the console link, an error of the protocol.
 		raw := j.do(adminMCPRequest{token: j.token, headers: map[string]string{"MCP-Protocol-Version": "2025-11-25"},
 			body: `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"apply_plan","arguments":{"plan_id":"` + planID + `"}}}`})
-		if !strings.Contains(raw.Body.String(), "-32042") || !strings.Contains(raw.Body.String(), "/admin/app/plans/"+planID) {
+		if !strings.Contains(raw.Body.String(), "-32042") || !strings.Contains(raw.Body.String(), "/console/plans/"+planID) {
 			j.t.Fatalf("critical_in_client %s: the client was not sent to the console: %d %s", setting, raw.Code, raw.Body.String())
 		}
 		if state := j.text(`SELECT state FROM elitea_auth.admin_plans WHERE id = $1`, planID); state == "applied" || state == "applying" ||
@@ -85,7 +85,7 @@ func (j *journey) assertNotAppliedFromTheClient(planID string) {
 func (j *journey) consoleApply(planID, typed string) map[string]any {
 	j.t.Helper()
 	digest := j.digestOf(planID)
-	status, page := j.console(http.MethodPost, "/api/v2/admin/plans/"+planID+"/apply", map[string]string{"digest": digest, "typed_name": typed}, true)
+	status, page := j.console(http.MethodPost, "/api/v2/console/plans/"+planID+"/apply", map[string]string{"digest": digest, "typed_name": typed}, true)
 	if status/100 != 2 || page["state"] != "applied" {
 		j.t.Fatalf("the console apply: %d %v %v", status, page["outcome_code"], j.receipts(planID))
 	}
@@ -115,7 +115,7 @@ func TestJourneySingleSignOnIsSetUpInTheConsoleOnlyAndTheSecretStaysInTheVault(t
 
 	// The person enters the secret on the page of the slot and applies in the
 	// console. The value is sealed by the route, as for a click.
-	if status, page := j.console(http.MethodPut, "/api/v2/admin/plans/"+planID+"/slots/0", map[string]string{"secret": e2eSecretKey}, true); status/100 != 2 {
+	if status, page := j.console(http.MethodPut, "/api/v2/console/plans/"+planID+"/slots/0", map[string]string{"secret": e2eSecretKey}, true); status/100 != 2 {
 		t.Fatalf("the slot: %d %v", status, page)
 	}
 	j.consoleApply(planID, "single sign-on")
@@ -221,7 +221,7 @@ func (j *journey) restAs(kind auth.CredentialKind, recent bool, method, path str
 // token rule of the same entries is pinned at the gate by the parity test.)
 func TestTheRouteOfTheIdentityProviderSaveAnswersWhatTheDeclaredEntriesSay(t *testing.T) {
 	j := newJourney(t)
-	const path = "/api/v2/admin/identity_providers/administration/parity_sso"
+	const path = "/api/v2/console/identity_providers/console/parity_sso"
 	oidc := func(issuer string) map[string]any {
 		return map[string]any{"issuer": issuer, "client_id": "parity-client", "redirect_uri": "https://app.example.org/callback"}
 	}
@@ -239,7 +239,7 @@ func TestTheRouteOfTheIdentityProviderSaveAnswersWhatTheDeclaredEntriesSay(t *te
 		{"settings", adminaccess.OutcomeSettings, map[string]any{"kind": "oidc", "display_name": "Parity renamed", "enabled": true, "oidc": oidc("https://login.example.org")}},
 	}
 	for _, c := range cases {
-		entry, ok := adminaccess.ActionTable().Lookup(http.MethodPut, "/api/v2/admin/identity_providers/administration/{key}", c.entry)
+		entry, ok := adminaccess.ActionTable().Lookup(http.MethodPut, "/api/v2/console/identity_providers/console/{key}", c.entry)
 		if !ok {
 			t.Fatalf("%s: no declared entry", c.name)
 		}

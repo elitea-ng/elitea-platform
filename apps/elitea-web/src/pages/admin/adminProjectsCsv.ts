@@ -1,5 +1,5 @@
 /**
- * Row shaping for the Admin › Projects export — the Users export's twin, on
+ * Row shaping for the Console › Projects export — the Users export's twin, on
  * the same `./adminCsv` primitives (quoting, formula guard, BOM, paged walk).
  *
  * The columns are the reference page's `EXPORT_COLUMNS`

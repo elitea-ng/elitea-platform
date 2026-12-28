@@ -97,7 +97,7 @@ func centralRouter(pool *pgxpool.Pool, id objectids.UserID, central []string) (c
 	return auditedRouter(handler, auth.User{ID: fmt.Sprint(id), UserID: fmt.Sprint(id)})
 }
 
-var centralMembersPath = fmt.Sprintf("/admin/users/administration/%s", usersWriteProjectID)
+var centralMembersPath = fmt.Sprintf("/console/users/console/%s", usersWriteProjectID)
 
 // A holder of the project administrator set adds another person to a project
 // it is not a member of, and the audit record says it was a central override.

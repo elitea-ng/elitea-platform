@@ -115,7 +115,7 @@ async function seedBucket(request: APIRequestContext, projectId: string, bucket:
 }
 
 async function memberUserId(request: APIRequestContext, projectId: string): Promise<string> {
-  const response = await request.get(`/api/v2/admin/users/default/${projectId}?limit=100&offset=0`);
+  const response = await request.get(`/api/v2/console/users/default/${projectId}?limit=100&offset=0`);
   expect(response.status(), await response.text()).toBe(200);
   const body = (await response.json()) as { rows: Array<{ id: string; email: string }> };
   const member = body.rows.find((row) => row.email === MEMBER_EMAIL);

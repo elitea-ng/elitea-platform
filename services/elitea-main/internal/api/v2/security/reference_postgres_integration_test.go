@@ -56,7 +56,7 @@ func refusal(n int, userID objectids.UserID) securitysignal.Input {
 func referenceRouter(pool *pgxpool.Pool) chi.Router {
 	h := security.NewHandler(security.NewPostgresStore(pool))
 	r := chi.NewRouter()
-	r.Get("/admin"+security.AdminReferencePath, h.AdminReference)
+	r.Get("/console"+security.AdminReferencePath, h.AdminReference)
 	r.Get("/elitea_core"+security.ProjectReferencePath, h.ProjectReference)
 	return r
 }
@@ -112,7 +112,7 @@ func TestTheFiftiethRefusalOfAWindowResolvesToItsSummary(t *testing.T) {
 	r := referenceRouter(pool)
 
 	// Before the sweep: the window is open, and the reference resolves to it.
-	open := serve(t, r, "/admin/security_signals/references/"+fiftieth)
+	open := serve(t, r, "/console/security_signals/references/"+fiftieth)
 	if open.Code != http.StatusOK {
 		t.Fatalf("the open window's reference: %d %s", open.Code, open.Body.String())
 	}
@@ -139,7 +139,7 @@ SELECT s.event_id::text FROM elitea_runtime.security_signal_windows w
 	}
 
 	for _, path := range []string{
-		"/admin/security_signals/references/" + fiftieth,
+		"/console/security_signals/references/" + fiftieth,
 		"/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007/references/" + fiftieth,
 	} {
 		rec := serve(t, r, path)
@@ -156,7 +156,7 @@ SELECT s.event_id::text FROM elitea_runtime.security_signal_windows w
 	}
 
 	// The first refusal's reference resolves to its own ledger row.
-	first := decode[security.ReferenceResolution](t, serve(t, r, "/admin/security_signals/references/"+inputs[0].NoticeReference))
+	first := decode[security.ReferenceResolution](t, serve(t, r, "/console/security_signals/references/"+inputs[0].NoticeReference))
 	if first.ResolvedTo != security.ResolvedSignal || first.Signal == nil || first.Signal.SignalID != firstRow.EventID || first.Window != nil {
 		t.Fatalf("the first refusal resolved to %+v", first)
 	}
@@ -164,7 +164,7 @@ SELECT s.event_id::text FROM elitea_runtime.security_signal_windows w
 	// Another project's view, and an unknown reference: the same 404 body.
 	otherProject := serve(t, r, "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000008/references/"+fiftieth)
 	unknown := serve(t, r, "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007/references/"+securitysignal.NewReference())
-	unknownCentral := serve(t, r, "/admin/security_signals/references/"+securitysignal.NewReference())
+	unknownCentral := serve(t, r, "/console/security_signals/references/"+securitysignal.NewReference())
 	for name, rec := range map[string]*httptest.ResponseRecorder{"other project": otherProject, "unknown": unknown, "unknown central": unknownCentral} {
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("%s: %d, want 404", name, rec.Code)
@@ -179,13 +179,13 @@ SELECT s.event_id::text FROM elitea_runtime.security_signal_windows w
 	if _, err := pool.Exec(ctx, `DELETE FROM elitea_runtime.security_signal_windows WHERE id = $1`, windowID); err != nil {
 		t.Fatalf("expire the window: %v", err)
 	}
-	expired := serve(t, r, "/admin/security_signals/references/"+fiftieth)
+	expired := serve(t, r, "/console/security_signals/references/"+fiftieth)
 	if expired.Code != http.StatusNotFound || expired.Body.String() != otherProject.Body.String() {
 		t.Fatalf("an expired reference: %d %q", expired.Code, expired.Body.String())
 	}
 
 	// An event id where a reference is expected: 400, before any lookup.
-	if rec := serve(t, r, "/admin/security_signals/references/"+firstRow.EventID); rec.Code != http.StatusBadRequest {
+	if rec := serve(t, r, "/console/security_signals/references/"+firstRow.EventID); rec.Code != http.StatusBadRequest {
 		t.Fatalf("an event id as a reference: %d, want 400", rec.Code)
 	}
 }

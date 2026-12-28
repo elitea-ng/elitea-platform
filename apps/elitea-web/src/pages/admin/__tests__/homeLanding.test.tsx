@@ -31,7 +31,7 @@ function golden(role: string): Record<string, unknown> {
 }
 
 function mountAdmin(path: string): ReturnType<typeof createAdminRouter> {
-  window.history.replaceState(null, '', `/admin/app${path}`);
+  window.history.replaceState(null, '', `/console${path}`);
   const router = createAdminRouter();
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
@@ -49,7 +49,7 @@ function mountAdmin(path: string): ReturnType<typeof createAdminRouter> {
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: 'https://elitea.example' });
   // Whatever page the index lands on reads its own rows; none are needed here.
-  server.use(http.get('*/admin/*', () => HttpResponse.json({ rows: [], total: 0, items: [] })));
+  server.use(http.get('*/console/*', () => HttpResponse.json({ rows: [], total: 0, items: [] })));
 });
 
 afterEach(() => {
@@ -60,7 +60,7 @@ afterEach(() => {
 describe('the index route', () => {
   it('lands a caller with one area on its first item, not on Home', async () => {
     // identity_settings opens People and access only: Identity providers and SCIM.
-    server.use(http.get('*/admin/console', () => HttpResponse.json(golden('identity_settings'))));
+    server.use(http.get('*/console/capabilities', () => HttpResponse.json(golden('identity_settings'))));
     const router = mountAdmin('/');
     await vi.waitFor(() => expect(router.state.location.pathname).toBe('/identity-providers'), {
       timeout: 10_000,
@@ -72,7 +72,7 @@ describe('the index route', () => {
   }, testTimeout(30_000));
 
   it('stays on Home for a caller with more than one area', async () => {
-    server.use(http.get('*/admin/console', () => HttpResponse.json(golden('security_auditor'))));
+    server.use(http.get('*/console/capabilities', () => HttpResponse.json(golden('security_auditor'))));
     const router = mountAdmin('/');
     expect(await screen.findByTestId('admin-home', undefined, { timeout: 10_000 })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/');
@@ -83,7 +83,7 @@ describe('the index route', () => {
 
   it('renders Home and the work views for a document that still carries the removed switch off', async () => {
     server.use(
-      http.get('*/admin/console', () => HttpResponse.json({ ...golden('security_auditor'), admin_console_areas: false })),
+      http.get('*/console/capabilities', () => HttpResponse.json({ ...golden('security_auditor'), admin_console_areas: false })),
     );
     mountAdmin('/');
     expect(await screen.findByTestId('admin-home', undefined, { timeout: 10_000 })).toBeInTheDocument();

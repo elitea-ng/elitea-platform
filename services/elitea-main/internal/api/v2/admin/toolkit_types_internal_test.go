@@ -158,7 +158,7 @@ func TestToolkitTypeRoutesRefuseWhenUnwired(t *testing.T) {
 		"bulk":   handler.ToolkitTypeBulk,
 	} {
 		recorder := httptest.NewRecorder()
-		call(recorder, toolkitTypeRequest(http.MethodPut, "/toolkit_types/administration/github",
+		call(recorder, toolkitTypeRequest(http.MethodPut, "/toolkit_types/console/github",
 			`{"availability":"disabled","reason":"x"}`,
 			map[string]string{"type": "github", "projectID": objectids.ProjectIDFromTestNumber(1).String()}))
 		require.Equal(t, http.StatusServiceUnavailable, recorder.Code, "route %s", name)
@@ -172,7 +172,7 @@ func TestToolkitTypeRoutesRefuseWhenUnwired(t *testing.T) {
 func TestWithToolkitTypePolicyIgnoresNil(t *testing.T) {
 	handler := NewHandler(nil, WithToolkitTypePolicy(nil))
 	recorder := httptest.NewRecorder()
-	handler.ToolkitTypeList(recorder, toolkitTypeRequest(http.MethodGet, "/toolkit_types/administration", "", nil))
+	handler.ToolkitTypeList(recorder, toolkitTypeRequest(http.MethodGet, "/toolkit_types/console", "", nil))
 	require.Equal(t, http.StatusServiceUnavailable, recorder.Code)
 }
 
@@ -196,7 +196,7 @@ func TestToolkitTypeListJoinsRegistryPolicyAndCapability(t *testing.T) {
 
 	recorder := httptest.NewRecorder()
 	handler.ToolkitTypeList(recorder,
-		toolkitTypeRequest(http.MethodGet, "/toolkit_types/administration", "", nil))
+		toolkitTypeRequest(http.MethodGet, "/toolkit_types/console", "", nil))
 	require.Equal(t, http.StatusOK, recorder.Code)
 
 	body := decodeBody(t, recorder)
@@ -254,7 +254,7 @@ func TestToolkitTypeListKeepsDecisionsForUnregisteredTypes(t *testing.T) {
 
 	recorder := httptest.NewRecorder()
 	handler.ToolkitTypeList(recorder,
-		toolkitTypeRequest(http.MethodGet, "/toolkit_types/administration", "", nil))
+		toolkitTypeRequest(http.MethodGet, "/toolkit_types/console", "", nil))
 	require.Equal(t, http.StatusOK, recorder.Code)
 
 	body := decodeBody(t, recorder)
@@ -276,7 +276,7 @@ func TestToolkitTypeListReportsAnUnwiredRegistry(t *testing.T) {
 	handler := NewHandler(nil, WithToolkitTypePolicy(&recordingPolicyStore{}))
 	recorder := httptest.NewRecorder()
 	handler.ToolkitTypeList(recorder,
-		toolkitTypeRequest(http.MethodGet, "/toolkit_types/administration", "", nil))
+		toolkitTypeRequest(http.MethodGet, "/toolkit_types/console", "", nil))
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Equal(t, false, decodeBody(t, recorder)["registry_available"])
 }
@@ -286,7 +286,7 @@ func TestToolkitTypeListReportsAReadFailure(t *testing.T) {
 		WithToolkitTypePolicy(&recordingPolicyStore{listErr: errors.New("pool is closed")}))
 	recorder := httptest.NewRecorder()
 	handler.ToolkitTypeList(recorder,
-		toolkitTypeRequest(http.MethodGet, "/toolkit_types/administration", "", nil))
+		toolkitTypeRequest(http.MethodGet, "/toolkit_types/console", "", nil))
 	require.Equal(t, http.StatusServiceUnavailable, recorder.Code)
 	// The database's own words must not cross the boundary.
 	require.NotContains(t, recorder.Body.String(), "pool is closed")
@@ -300,7 +300,7 @@ func TestToolkitTypeSaveRecordsTheDecisionAndTheDecider(t *testing.T) {
 
 	recorder := httptest.NewRecorder()
 	handler.ToolkitTypeSave(recorder, toolkitTypeRequest(
-		http.MethodPut, "/toolkit_types/administration/sql",
+		http.MethodPut, "/toolkit_types/console/sql",
 		`{"availability":"restricted","reason":"offered per contract"}`,
 		map[string]string{"type": "sql"}))
 
@@ -320,7 +320,7 @@ func TestToolkitTypeSaveDefaultReverts(t *testing.T) {
 
 	recorder := httptest.NewRecorder()
 	handler.ToolkitTypeSave(recorder, toolkitTypeRequest(
-		http.MethodPut, "/toolkit_types/administration/sql",
+		http.MethodPut, "/toolkit_types/console/sql",
 		`{"availability":"default"}`, map[string]string{"type": "sql"}))
 
 	require.Equal(t, http.StatusOK, recorder.Code)
@@ -345,7 +345,7 @@ func TestToolkitTypeSaveRefusalsStoreNothing(t *testing.T) {
 			handler := NewHandler(nil, WithToolkitTypePolicy(store))
 			recorder := httptest.NewRecorder()
 			handler.ToolkitTypeSave(recorder, toolkitTypeRequest(
-				http.MethodPut, "/toolkit_types/administration/sql", testCase.body,
+				http.MethodPut, "/toolkit_types/console/sql", testCase.body,
 				map[string]string{"type": "sql"}))
 			require.Equal(t, testCase.wantStatus, recorder.Code)
 			require.Empty(t, store.savedPolicies, "a refused write stored a decision")
@@ -359,7 +359,7 @@ func TestToolkitTypeSaveReportsAWriteFailureAsUnavailable(t *testing.T) {
 		WithToolkitTypePolicy(&recordingPolicyStore{writeErr: errors.New("relation does not exist")}))
 	recorder := httptest.NewRecorder()
 	handler.ToolkitTypeSave(recorder, toolkitTypeRequest(
-		http.MethodPut, "/toolkit_types/administration/sql",
+		http.MethodPut, "/toolkit_types/console/sql",
 		`{"availability":"disabled","reason":"x"}`, map[string]string{"type": "sql"}))
 	require.Equal(t, http.StatusServiceUnavailable, recorder.Code)
 	require.NotContains(t, recorder.Body.String(), "relation does not exist")
@@ -373,7 +373,7 @@ func TestToolkitTypeGrantAndRevoke(t *testing.T) {
 
 	recorder := httptest.NewRecorder()
 	handler.ToolkitTypeGrantSave(recorder, toolkitTypeRequest(
-		http.MethodPut, "/toolkit_types/administration/sql/projects/7",
+		http.MethodPut, "/toolkit_types/console/sql/projects/7",
 		`{"availability":"enabled","reason":"contract 4471"}`,
 		map[string]string{"type": "sql", "projectID": objectids.ProjectIDFromTestNumber(7).String()}))
 	require.Equal(t, http.StatusOK, recorder.Code)
@@ -382,7 +382,7 @@ func TestToolkitTypeGrantAndRevoke(t *testing.T) {
 
 	recorder = httptest.NewRecorder()
 	handler.ToolkitTypeGrantDelete(recorder, toolkitTypeRequest(
-		http.MethodDelete, "/toolkit_types/administration/sql/projects/7", "",
+		http.MethodDelete, "/toolkit_types/console/sql/projects/7", "",
 		map[string]string{"type": "sql", "projectID": objectids.ProjectIDFromTestNumber(7).String()}))
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Equal(t, []string{"sql"}, store.deletedGrants)
@@ -394,7 +394,7 @@ func TestGrantWithNoDecisionAnswersConflict(t *testing.T) {
 	handler := NewHandler(nil, WithToolkitTypePolicy(&recordingPolicyStore{grantMissingPolicy: true}))
 	recorder := httptest.NewRecorder()
 	handler.ToolkitTypeGrantSave(recorder, toolkitTypeRequest(
-		http.MethodPut, "/toolkit_types/administration/sql/projects/7",
+		http.MethodPut, "/toolkit_types/console/sql/projects/7",
 		`{"availability":"enabled","reason":"x"}`,
 		map[string]string{"type": "sql", "projectID": objectids.ProjectIDFromTestNumber(7).String()}))
 	require.Equal(t, http.StatusConflict, recorder.Code)
@@ -409,7 +409,7 @@ func TestGrantAnswersNotFoundForABadProjectID(t *testing.T) {
 	for _, projectID := range []string{"", "0", "-3", "seven", "7", "00000000-0000-4000-8000-00000000ABCD", "00000000-0000-0000-0000-000000000000"} {
 		recorder := httptest.NewRecorder()
 		handler.ToolkitTypeGrantSave(recorder, toolkitTypeRequest(
-			http.MethodPut, "/toolkit_types/administration/sql/projects/x",
+			http.MethodPut, "/toolkit_types/console/sql/projects/x",
 			`{"availability":"enabled","reason":"x"}`,
 			map[string]string{"type": "sql", "projectID": projectID}))
 		require.Equal(t, http.StatusNotFound, recorder.Code, "project id %q", projectID)
@@ -421,7 +421,7 @@ func TestRevokingAGrantThatIsNotThereAnswersNotFound(t *testing.T) {
 	handler := NewHandler(nil, WithToolkitTypePolicy(&recordingPolicyStore{}))
 	recorder := httptest.NewRecorder()
 	handler.ToolkitTypeGrantDelete(recorder, toolkitTypeRequest(
-		http.MethodDelete, "/toolkit_types/administration/sql/projects/4242", "",
+		http.MethodDelete, "/toolkit_types/console/sql/projects/4242", "",
 		map[string]string{"type": "sql", "projectID": objectids.ProjectIDFromTestNumber(4242).String()}))
 	require.Equal(t, http.StatusNotFound, recorder.Code)
 }
@@ -434,7 +434,7 @@ func TestToolkitTypeBulkAppliesEveryTypeAndReportsPartialResults(t *testing.T) {
 
 	recorder := httptest.NewRecorder()
 	handler.ToolkitTypeBulk(recorder, toolkitTypeRequest(
-		http.MethodPost, "/toolkit_types/administration/bulk",
+		http.MethodPost, "/toolkit_types/console/bulk",
 		`{"types":["pptx","carrier","   "],"availability":"disabled","reason":"the worker image does not carry these"}`,
 		nil))
 
@@ -468,7 +468,7 @@ func TestToolkitTypeBulkRefusesAnEmptyOrOversizedRequest(t *testing.T) {
 	} {
 		recorder := httptest.NewRecorder()
 		handler.ToolkitTypeBulk(recorder, toolkitTypeRequest(
-			http.MethodPost, "/toolkit_types/administration/bulk", body, nil))
+			http.MethodPost, "/toolkit_types/console/bulk", body, nil))
 		require.Equal(t, http.StatusBadRequest, recorder.Code, "case %s", name)
 	}
 	require.Empty(t, store.savedPolicies)
@@ -480,7 +480,7 @@ func TestToolkitTypeBulkAnswersBadRequestWhenNothingLanded(t *testing.T) {
 	handler := NewHandler(nil, WithToolkitTypePolicy(&recordingPolicyStore{}))
 	recorder := httptest.NewRecorder()
 	handler.ToolkitTypeBulk(recorder, toolkitTypeRequest(
-		http.MethodPost, "/toolkit_types/administration/bulk",
+		http.MethodPost, "/toolkit_types/console/bulk",
 		`{"types":["pptx"],"availability":"disabled","reason":"  "}`, nil))
 	require.Equal(t, http.StatusBadRequest, recorder.Code)
 	require.Len(t, decodeBody(t, recorder)["failed"], 1)
@@ -491,7 +491,7 @@ func TestToolkitTypeBulkCanRevert(t *testing.T) {
 	handler := NewHandler(nil, WithToolkitTypePolicy(store))
 	recorder := httptest.NewRecorder()
 	handler.ToolkitTypeBulk(recorder, toolkitTypeRequest(
-		http.MethodPost, "/toolkit_types/administration/bulk",
+		http.MethodPost, "/toolkit_types/console/bulk",
 		`{"types":["pptx","carrier"],"availability":"default"}`, nil))
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Equal(t, []string{"pptx", "carrier"}, store.deletedPolicies)

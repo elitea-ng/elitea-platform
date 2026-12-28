@@ -1,5 +1,5 @@
 /**
- * Admin › Home (ADR-0059 decision 6; R3.3a, issue 2533) through the REAL
+ * Console › Home (ADR-0059 decision 6; R3.3a, issue 2533) through the REAL
  * admin router, from each built-in role's capability document: the golden
  * files the server's own tests write
  * (`services/elitea-main/internal/api/v2/adminaccess/testdata/console`).
@@ -55,7 +55,7 @@ function emptyDocument(): ReturnType<typeof golden> {
 }
 
 function serveDocument(document: ConsoleDocument): void {
-  server.use(http.get('*/admin/console', () => HttpResponse.json(document)));
+  server.use(http.get('*/console/capabilities', () => HttpResponse.json(document)));
 }
 
 /**
@@ -67,7 +67,7 @@ function serveDocument(document: ConsoleDocument): void {
 let mounted: ReturnType<typeof createAdminRouter> | undefined;
 
 function mountAdmin(path: string): ReturnType<typeof createAdminRouter> {
-  window.history.replaceState(null, '', `/admin/app${path}`);
+  window.history.replaceState(null, '', `/console${path}`);
   const router = createAdminRouter();
   mounted = router;
   const queryClient = new QueryClient({
@@ -86,10 +86,10 @@ function mountAdmin(path: string): ReturnType<typeof createAdminRouter> {
 /** The queue reads, each with a total of its own so a mixed-up count shows. */
 function serveQueues(): void {
   server.use(
-    http.get('*/admin/moderation_statuses/administration', () => HttpResponse.json({ rows: [], total: 5 })),
-    http.get('*/admin/connector_requests', () => HttpResponse.json({ rows: [], total: 2 })),
-    http.get('*/admin/security_signals/aggregates', () => HttpResponse.json({ open_high_severity: 6 })),
-    http.get('*/admin/delegation_review', () =>
+    http.get('*/console/moderation_statuses/console', () => HttpResponse.json({ rows: [], total: 5 })),
+    http.get('*/console/connector_requests', () => HttpResponse.json({ rows: [], total: 2 })),
+    http.get('*/console/security_signals/aggregates', () => HttpResponse.json({ open_high_severity: 6 })),
+    http.get('*/console/delegation_review', () =>
       HttpResponse.json({
         pending: 3,
         legacy: 0,
@@ -182,7 +182,7 @@ afterEach(async () => {
   }
 });
 
-describe('Admin › Home', () => {
+describe('Console › Home', () => {
   for (const [role, queues] of Object.entries(QUEUES_AT_WRITE)) {
     it(
       `shows the ${role} persona a card per work view of its document, and the queues it decides`,
@@ -212,16 +212,18 @@ describe('Admin › Home', () => {
     expect(screen.queryByTestId('admin-home-item-credential-inventory')).not.toBeInTheDocument();
   }, testTimeout(30_000));
 
-  it('shows an LLM manager two views, each with its line and its page count', async () => {
+  it('shows an LLM manager three views, each with its line and its page count', async () => {
     serveDocument(golden('llm_manager'));
     mountAdmin('/');
     await screen.findByTestId('admin-home', undefined, { timeout: 10_000 });
-    expect(renderedCards()).toEqual({ people_projects: 1, models_spend: 7 });
+    expect(renderedCards()).toEqual({ people_projects: 1, agents: 1, models_spend: 7 });
     const models = screen.getByTestId('admin-home-view-models_spend');
     expect(within(models).getByRole('heading', { name: 'Models and spend' })).toBeInTheDocument();
     expect(models).toHaveTextContent('Providers, prices, usage, logs and budgets.');
     expect(models).toHaveTextContent('7 pages');
     expect(screen.getByTestId('admin-home-view-people_projects')).toHaveTextContent('1 page');
+    // Agent rules is the one page of Agents the role opens (the circuit breaker is a table on it).
+    expect(screen.getByTestId('admin-home-view-agents')).toHaveTextContent('1 page');
     // No view the document opens nothing in.
     expect(screen.queryByTestId('admin-home-view-security')).not.toBeInTheDocument();
   }, testTimeout(30_000));
@@ -230,12 +232,12 @@ describe('Admin › Home', () => {
     serveDocument(golden('llm_manager'));
     mountAdmin('/');
     await screen.findByTestId('admin-home', undefined, { timeout: 10_000 });
-    expect(screen.getByTestId('admin-home-view-link-models_spend')).toHaveAttribute('href', '/admin/app/models/providers');
+    expect(screen.getByTestId('admin-home-view-link-models_spend')).toHaveAttribute('href', '/console/models/providers');
     cleanup();
     rememberPageOfWorkView('models_spend', 'budgets-alerts');
     mountAdmin('/');
     await screen.findByTestId('admin-home', undefined, { timeout: 10_000 });
-    expect(screen.getByTestId('admin-home-view-link-models_spend')).toHaveAttribute('href', '/admin/app/budgets');
+    expect(screen.getByTestId('admin-home-view-link-models_spend')).toHaveAttribute('href', '/console/budgets');
     window.sessionStorage.clear();
   }, testTimeout(30_000));
 
@@ -266,7 +268,7 @@ describe('Admin › Home', () => {
   }, testTimeout(30_000));
 
   it('says a count could not be read rather than showing zero', async () => {
-    server.use(http.get('*/admin/connector_requests', () => HttpResponse.json({ error: 'boom' }, { status: 500 })));
+    server.use(http.get('*/console/connector_requests', () => HttpResponse.json({ error: 'boom' }, { status: 500 })));
     serveDocument(golden('super_admin'));
     mountAdmin('/');
     expect(await screen.findByText('Could not be read', undefined, { timeout: 10_000 })).toBeInTheDocument();
@@ -310,9 +312,9 @@ describe('Admin › Home', () => {
     serveDocument(golden('llm_manager'));
     mountAdmin('/');
     const line = await screen.findByTestId('admin-home-missing', undefined, { timeout: 10_000 });
-    // 31 pages in the table, 8 open: the document lists 8 items, all of them pages.
-    expect(line).toHaveAttribute('data-count', '23');
-    expect(within(line).getByRole('heading', { name: 'Some pages need another role (23)' })).toBeInTheDocument();
+    // 31 pages in the table, 9 open: the document lists 9 items, all of them pages.
+    expect(line).toHaveAttribute('data-count', '22');
+    expect(within(line).getByRole('heading', { name: 'Some pages need another role (22)' })).toBeInTheDocument();
     expect(within(line).getByTestId('admin-home-missing-agents')).toHaveTextContent('Kill switch');
     // Grouped by work view: the views an LLM manager holds pages in still list what is closed there.
     expect(within(line).getByTestId('admin-home-missing-security')).toHaveTextContent('Audit');
@@ -387,7 +389,7 @@ describe('Admin › Home', () => {
     expect(screen.queryByTestId('admin-nav')).not.toBeInTheDocument();
     expect(screen.queryByTestId('admin-home')).not.toBeInTheDocument();
     // No administrator: the page reads no listing that names one.
-    expect(requests.filter((path) => path.includes('/admin/access/'))).toEqual([]);
+    expect(requests.filter((path) => path.includes('/console/access/'))).toEqual([]);
     server.events.removeAllListeners();
   }, testTimeout(30_000));
 

@@ -25,11 +25,11 @@ func TestAuditRoutesAnswerInvalidDateRange(t *testing.T) {
 
 	const reversed = "date_from=2026-09-26T19:10:00.000Z&date_to=2026-09-24T19:07:00.000Z"
 	for _, target := range []string{
-		"/elitea_core/audit/administration?" + reversed,
-		"/elitea_core/audit_traces/administration?" + reversed,
-		"/elitea_core/audit_heatmap/administration?" + reversed,
-		"/elitea_core/audit_trace_heatmap/administration?" + reversed,
-		"/elitea_core/project_user_activity/administration?project_id=3&" + reversed,
+		"/elitea_core/audit/console?" + reversed,
+		"/elitea_core/audit_traces/console?" + reversed,
+		"/elitea_core/audit_heatmap/console?" + reversed,
+		"/elitea_core/audit_trace_heatmap/console?" + reversed,
+		"/elitea_core/project_user_activity/console?project_id=3&" + reversed,
 	} {
 		t.Run(target, func(t *testing.T) {
 			recorder := httptest.NewRecorder()

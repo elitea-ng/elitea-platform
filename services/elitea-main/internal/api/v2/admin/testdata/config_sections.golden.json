@@ -1,0 +1,705 @@
+{
+  "sections": [
+    {
+      "id": "guardrails",
+      "area": "models_spend",
+      "read_permission": "llm.policy.view",
+      "write_permission": "llm.guardrails.manage"
+    },
+    {
+      "id": "agent_monitoring",
+      "area": "agents_governance",
+      "read_permission": "agents.governance.view",
+      "write_permission": "agents.governance.manage",
+      "page": "agent_policies"
+    },
+    {
+      "id": "default_secrets",
+      "area": "platform",
+      "read_permission": "platform.config.view",
+      "write_permission": "platform.config.manage"
+    },
+    {
+      "id": "mcp_configuration",
+      "area": "agents_governance",
+      "read_permission": "platform.config.view",
+      "write_permission": "platform.config.manage"
+    },
+    {
+      "id": "agent_publishing",
+      "area": "agents_governance",
+      "read_permission": "platform.config.view",
+      "write_permission": "platform.config.manage"
+    },
+    {
+      "id": "skill_publishing",
+      "area": "agents_governance",
+      "read_permission": "platform.config.view",
+      "write_permission": "platform.config.manage"
+    },
+    {
+      "id": "mcp_servers",
+      "area": "agents_governance",
+      "read_permission": "mcp.catalogue.manage",
+      "write_permission": "mcp.catalogue.manage"
+    },
+    {
+      "id": "llm_proxy",
+      "area": "models_spend",
+      "read_permission": "llm.catalogue.view",
+      "write_permission": "platform.config.manage"
+    },
+    {
+      "id": "governance",
+      "area": "models_spend",
+      "read_permission": "llm.policy.view",
+      "write_permission": "llm.policy.manage"
+    },
+    {
+      "id": "auth",
+      "area": "people_access",
+      "read_permission": "identity.sso.view",
+      "write_permission": "identity.sso.settings.manage"
+    },
+    {
+      "id": "native_clients",
+      "area": "platform",
+      "read_permission": "configuration.native_clients",
+      "write_permission": "configuration.native_clients"
+    },
+    {
+      "id": "native_client_policy",
+      "area": "platform",
+      "read_permission": "configuration.native_clients",
+      "write_permission": "configuration.native_clients"
+    },
+    {
+      "id": "client_telemetry",
+      "area": "platform",
+      "read_permission": "platform.config.view",
+      "write_permission": "platform.config.manage"
+    },
+    {
+      "id": "cloud_executor",
+      "area": "platform",
+      "read_permission": "configuration.native_clients",
+      "write_permission": "configuration.native_clients"
+    },
+    {
+      "id": "worker_egress",
+      "area": "agents_governance",
+      "read_permission": "agents.governance.view",
+      "write_permission": "agents.governance.manage",
+      "page": "agent_policies"
+    },
+    {
+      "id": "code_packages",
+      "area": "agents_governance",
+      "read_permission": "agents.governance.view",
+      "write_permission": "agents.governance.manage",
+      "page": "agent_policies"
+    },
+    {
+      "id": "browser",
+      "area": "agents_governance",
+      "read_permission": "agents.governance.view",
+      "write_permission": "agents.governance.manage",
+      "page": "agent_policies"
+    },
+    {
+      "id": "remote_agents",
+      "area": "agents_governance",
+      "read_permission": "agents.governance.view",
+      "write_permission": "agents.governance.manage",
+      "page": "agent_policies"
+    },
+    {
+      "id": "catalogue",
+      "area": "agents_governance",
+      "read_permission": "agents.governance.view",
+      "write_permission": "agents.governance.manage",
+      "page": "agent_policies"
+    },
+    {
+      "id": "entitlement_export",
+      "area": "security",
+      "read_permission": "entitlements.export",
+      "write_permission": "entitlements.export.manage"
+    },
+    {
+      "id": "run_caps",
+      "area": "agents_governance",
+      "read_permission": "agents.governance.view",
+      "write_permission": "agents.governance.manage",
+      "page": "agent_policies"
+    },
+    {
+      "id": "delegation",
+      "area": "agents_governance",
+      "read_permission": "agents.governance.view",
+      "write_permission": "agents.governance.manage",
+      "page": "agent_policies"
+    },
+    {
+      "id": "agents",
+      "area": "agents_governance",
+      "read_permission": "agents.governance.view",
+      "write_permission": "agents.governance.manage",
+      "page": "agent_policies"
+    },
+    {
+      "id": "proactivity",
+      "area": "agents_governance",
+      "read_permission": "agents.governance.view",
+      "write_permission": "agents.governance.manage",
+      "page": "agent_policies"
+    },
+    {
+      "id": "approvals",
+      "area": "agents_governance",
+      "read_permission": "agents.governance.view",
+      "write_permission": "agents.governance.manage",
+      "page": "agent_policies"
+    },
+    {
+      "id": "notifications",
+      "area": "agents_governance",
+      "read_permission": "agents.governance.view",
+      "write_permission": "agents.governance.manage",
+      "page": "agent_policies"
+    },
+    {
+      "id": "approval_policy",
+      "area": "agents_governance",
+      "read_permission": "agents.governance.view",
+      "write_permission": "agents.governance.manage",
+      "page": "agent_policies"
+    },
+    {
+      "id": "ai_disclosure",
+      "area": "agents_governance",
+      "read_permission": "agents.governance.view",
+      "write_permission": "agents.governance.manage",
+      "page": "agent_policies"
+    },
+    {
+      "id": "platform_preamble",
+      "area": "agents_governance",
+      "read_permission": "agents.governance.view",
+      "write_permission": "agents.governance.manage",
+      "page": "agent_policies"
+    },
+    {
+      "id": "dedicated_banner",
+      "area": "platform",
+      "read_permission": "platform.config.view",
+      "write_permission": "platform.config.manage"
+    },
+    {
+      "id": "circuit_breaker",
+      "area": "models_spend",
+      "read_permission": "llm.policy.view",
+      "write_permission": "llm.policy.manage"
+    },
+    {
+      "id": "session_policy",
+      "area": "people_access",
+      "read_permission": "identity.sso.view",
+      "write_permission": "identity.sso.settings.manage"
+    },
+    {
+      "id": "agent_lifecycle",
+      "area": "agents_governance",
+      "read_permission": "agents.governance.view",
+      "write_permission": "agents.governance.manage",
+      "page": "agent_policies"
+    },
+    {
+      "id": "credential_review",
+      "area": "agents_governance",
+      "read_permission": "agents.governance.view",
+      "write_permission": "agents.governance.manage",
+      "page": "agent_policies"
+    },
+    {
+      "id": "break_glass",
+      "area": "security",
+      "read_permission": "access.breakglass.manage",
+      "write_permission": "access.breakglass.manage"
+    },
+    {
+      "id": "security_signals",
+      "area": "security",
+      "read_permission": "platform.config.view",
+      "write_permission": "platform.config.manage"
+    },
+    {
+      "id": "web_search",
+      "area": "agents_governance",
+      "read_permission": "platform.config.view",
+      "write_permission": "platform.config.manage"
+    },
+    {
+      "id": "maintenance",
+      "area": "platform",
+      "read_permission": "platform.maintenance.manage",
+      "write_permission": "platform.maintenance.manage"
+    },
+    {
+      "id": "resources",
+      "area": "platform",
+      "read_permission": "platform.config.view",
+      "write_permission": "platform.config.manage"
+    },
+    {
+      "id": "branding",
+      "area": "platform",
+      "read_permission": "configuration.branding",
+      "write_permission": "configuration.branding"
+    },
+    {
+      "id": "support_assistant",
+      "area": "platform",
+      "read_permission": "platform.config.view",
+      "write_permission": "platform.config.manage"
+    },
+    {
+      "id": "voice_features",
+      "area": "platform",
+      "read_permission": "platform.config.view",
+      "write_permission": "platform.config.manage"
+    },
+    {
+      "id": "service_descriptors",
+      "area": "platform",
+      "read_permission": "runtime.airun.serviceproviders",
+      "write_permission": "configuration.service_descriptors"
+    },
+    {
+      "id": "analytics",
+      "area": "platform",
+      "read_permission": "platform.config.view",
+      "write_permission": "platform.config.manage"
+    },
+    {
+      "id": "share_links",
+      "area": "platform",
+      "read_permission": "platform.config.view",
+      "write_permission": "platform.config.manage"
+    },
+    {
+      "id": "markdown_images",
+      "area": "platform",
+      "read_permission": "platform.config.view",
+      "write_permission": "platform.config.manage"
+    },
+    {
+      "id": "email",
+      "area": "platform",
+      "read_permission": "platform.email.manage",
+      "write_permission": "platform.email.manage"
+    },
+    {
+      "id": "microsoft_apps",
+      "area": "platform",
+      "read_permission": "configuration.microsoft_apps",
+      "write_permission": "configuration.microsoft_apps"
+    },
+    {
+      "id": "agentic_administration",
+      "area": "platform",
+      "read_permission": "admin.auth.users.super_admin",
+      "write_permission": "admin.auth.users.super_admin"
+    },
+    {
+      "id": "coding_clients",
+      "area": "platform",
+      "read_permission": "admin.auth.users.super_admin",
+      "write_permission": "admin.auth.users.super_admin"
+    }
+  ],
+  "roles": [
+    {
+      "name": "admin",
+      "sections": {
+        "agent_lifecycle": "write",
+        "agent_monitoring": "write",
+        "agent_publishing": "write",
+        "agents": "write",
+        "ai_disclosure": "write",
+        "analytics": "write",
+        "approval_policy": "write",
+        "approvals": "write",
+        "auth": "write",
+        "branding": "write",
+        "break_glass": "write",
+        "browser": "write",
+        "catalogue": "write",
+        "circuit_breaker": "write",
+        "client_telemetry": "write",
+        "cloud_executor": "write",
+        "code_packages": "write",
+        "credential_review": "write",
+        "dedicated_banner": "write",
+        "default_secrets": "write",
+        "delegation": "write",
+        "email": "write",
+        "entitlement_export": "write",
+        "governance": "write",
+        "guardrails": "write",
+        "llm_proxy": "write",
+        "maintenance": "write",
+        "markdown_images": "write",
+        "mcp_configuration": "write",
+        "mcp_servers": "write",
+        "microsoft_apps": "write",
+        "native_client_policy": "write",
+        "native_clients": "write",
+        "notifications": "write",
+        "platform_preamble": "write",
+        "proactivity": "write",
+        "remote_agents": "write",
+        "resources": "write",
+        "run_caps": "write",
+        "security_signals": "write",
+        "service_descriptors": "read",
+        "session_policy": "write",
+        "share_links": "write",
+        "skill_publishing": "write",
+        "support_assistant": "write",
+        "voice_features": "write",
+        "web_search": "write",
+        "worker_egress": "write"
+      },
+      "items": {
+        "access": "write",
+        "access-history": "write",
+        "agent-policies": "write",
+        "agent-registry": "write",
+        "app-requests": "write",
+        "audit-trail": "read",
+        "branding": "write",
+        "break-glass": "write",
+        "budgets-alerts": "write",
+        "client-applications": "write",
+        "configuration": "write",
+        "connector-requests": "write",
+        "credential-inventory": "write",
+        "data-retention": "write",
+        "delegation-review": "write",
+        "email": "write",
+        "identity-providers": "write",
+        "kill-switch": "write",
+        "llm-governance": "write",
+        "logs": "read",
+        "models-pricing": "write",
+        "permission-trimming": "write",
+        "projects": "write",
+        "providers-models": "write",
+        "schedules-tasks": "write",
+        "scim": "write",
+        "secrets": "write",
+        "security-signals": "read",
+        "service-descriptors": "write",
+        "tool-prices": "write",
+        "toolkits": "write",
+        "usage": "read",
+        "users": "write"
+      }
+    },
+    {
+      "name": "emergency_access",
+      "sections": {},
+      "items": {
+        "break-glass": "write"
+      }
+    },
+    {
+      "name": "llm_manager",
+      "sections": {
+        "circuit_breaker": "write",
+        "governance": "write",
+        "guardrails": "read",
+        "llm_proxy": "read"
+      },
+      "items": {
+        "agent-policies": "write",
+        "budgets-alerts": "write",
+        "llm-governance": "write",
+        "logs": "read",
+        "models-pricing": "write",
+        "projects": "read",
+        "providers-models": "write",
+        "tool-prices": "write",
+        "usage": "read"
+      }
+    },
+    {
+      "name": "only access.breakglass.manage",
+      "sections": {
+        "break_glass": "write"
+      },
+      "items": {
+        "break-glass": "write"
+      }
+    },
+    {
+      "name": "only agents.governance.view",
+      "sections": {
+        "agent_lifecycle": "read",
+        "agent_monitoring": "read",
+        "agents": "read",
+        "ai_disclosure": "read",
+        "approval_policy": "read",
+        "approvals": "read",
+        "browser": "read",
+        "catalogue": "read",
+        "code_packages": "read",
+        "credential_review": "read",
+        "delegation": "read",
+        "notifications": "read",
+        "platform_preamble": "read",
+        "proactivity": "read",
+        "remote_agents": "read",
+        "run_caps": "read",
+        "worker_egress": "read"
+      },
+      "items": {
+        "agent-policies": "read",
+        "agent-registry": "read",
+        "delegation-review": "read"
+      }
+    },
+    {
+      "name": "only configuration.native_clients",
+      "sections": {
+        "cloud_executor": "write",
+        "native_client_policy": "write",
+        "native_clients": "write"
+      },
+      "items": {
+        "client-applications": "write"
+      }
+    },
+    {
+      "name": "only entitlements.export",
+      "sections": {
+        "entitlement_export": "read"
+      },
+      "items": {
+        "access": "read"
+      }
+    },
+    {
+      "name": "only entitlements.export.manage",
+      "sections": {
+        "entitlement_export": "write"
+      },
+      "items": {
+        "access": "write"
+      }
+    },
+    {
+      "name": "only identity.sso.settings.manage",
+      "sections": {
+        "auth": "write",
+        "session_policy": "write"
+      },
+      "items": {
+        "identity-providers": "write",
+        "scim": "write"
+      }
+    },
+    {
+      "name": "only identity.sso.view",
+      "sections": {
+        "auth": "read",
+        "session_policy": "read"
+      },
+      "items": {
+        "identity-providers": "read",
+        "scim": "read"
+      }
+    },
+    {
+      "name": "only llm.guardrails.manage",
+      "sections": {
+        "guardrails": "write"
+      },
+      "items": {
+        "llm-governance": "write"
+      }
+    },
+    {
+      "name": "only llm.policy.view",
+      "sections": {
+        "circuit_breaker": "read",
+        "governance": "read",
+        "guardrails": "read"
+      },
+      "items": {
+        "agent-policies": "read",
+        "llm-governance": "read"
+      }
+    },
+    {
+      "name": "only mcp.catalogue.manage",
+      "sections": {
+        "mcp_servers": "write"
+      },
+      "items": {
+        "toolkits": "write"
+      }
+    },
+    {
+      "name": "only platform.config.view",
+      "sections": {
+        "agent_publishing": "read",
+        "analytics": "read",
+        "client_telemetry": "read",
+        "dedicated_banner": "read",
+        "default_secrets": "read",
+        "markdown_images": "read",
+        "mcp_configuration": "read",
+        "resources": "read",
+        "security_signals": "read",
+        "share_links": "read",
+        "skill_publishing": "read",
+        "support_assistant": "read",
+        "voice_features": "read",
+        "web_search": "read"
+      },
+      "items": {
+        "configuration": "read"
+      }
+    },
+    {
+      "name": "only platform.maintenance.manage",
+      "sections": {
+        "maintenance": "write"
+      },
+      "items": {
+        "configuration": "write"
+      }
+    },
+    {
+      "name": "only security.signals.view",
+      "sections": {},
+      "items": {
+        "security-signals": "read"
+      }
+    },
+    {
+      "name": "project_administrator",
+      "sections": {},
+      "items": {
+        "app-requests": "write",
+        "budgets-alerts": "read",
+        "projects": "write",
+        "scim": "read"
+      }
+    },
+    {
+      "name": "security_auditor",
+      "sections": {},
+      "items": {
+        "access": "read",
+        "access-history": "read",
+        "audit-trail": "read",
+        "break-glass": "write",
+        "security-signals": "read"
+      }
+    },
+    {
+      "name": "super_admin",
+      "sections": {
+        "agent_lifecycle": "write",
+        "agent_monitoring": "write",
+        "agent_publishing": "write",
+        "agentic_administration": "write",
+        "agents": "write",
+        "ai_disclosure": "write",
+        "analytics": "write",
+        "approval_policy": "write",
+        "approvals": "write",
+        "auth": "write",
+        "branding": "write",
+        "break_glass": "write",
+        "browser": "write",
+        "catalogue": "write",
+        "circuit_breaker": "write",
+        "client_telemetry": "write",
+        "cloud_executor": "write",
+        "code_packages": "write",
+        "coding_clients": "write",
+        "credential_review": "write",
+        "dedicated_banner": "write",
+        "default_secrets": "write",
+        "delegation": "write",
+        "email": "write",
+        "entitlement_export": "write",
+        "governance": "write",
+        "guardrails": "write",
+        "llm_proxy": "write",
+        "maintenance": "write",
+        "markdown_images": "write",
+        "mcp_configuration": "write",
+        "mcp_servers": "write",
+        "microsoft_apps": "write",
+        "native_client_policy": "write",
+        "native_clients": "write",
+        "notifications": "write",
+        "platform_preamble": "write",
+        "proactivity": "write",
+        "remote_agents": "write",
+        "resources": "write",
+        "run_caps": "write",
+        "security_signals": "write",
+        "service_descriptors": "read",
+        "session_policy": "write",
+        "share_links": "write",
+        "skill_publishing": "write",
+        "support_assistant": "write",
+        "voice_features": "write",
+        "web_search": "write",
+        "worker_egress": "write"
+      },
+      "items": {
+        "access": "write",
+        "access-history": "write",
+        "agent-policies": "write",
+        "agent-registry": "write",
+        "app-requests": "write",
+        "audit-trail": "read",
+        "branding": "write",
+        "break-glass": "write",
+        "budgets-alerts": "write",
+        "client-applications": "write",
+        "configuration": "write",
+        "connector-requests": "write",
+        "credential-inventory": "write",
+        "data-retention": "write",
+        "delegation-review": "write",
+        "email": "write",
+        "identity-providers": "write",
+        "identity-trust": "write",
+        "kill-switch": "write",
+        "llm-governance": "write",
+        "logs": "read",
+        "models-pricing": "write",
+        "permission-trimming": "write",
+        "projects": "write",
+        "providers-models": "write",
+        "schedules-tasks": "write",
+        "scim": "write",
+        "secrets": "write",
+        "security-signals": "read",
+        "service-descriptors": "write",
+        "tool-prices": "write",
+        "toolkits": "write",
+        "usage": "read",
+        "users": "write"
+      }
+    }
+  ]
+}

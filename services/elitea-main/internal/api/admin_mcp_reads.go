@@ -63,7 +63,7 @@ func (g routerGetter) Get(
 		return adminmcp.Reply{}, errRouteNotInCatalogue
 	}
 	address := url.URL{Path: target, RawPath: escaped, RawQuery: query.Encode()}
-	// The context of the call holds the route context of POST /mcp/admin. A
+	// The context of the call holds the route context of POST /mcp/console. A
 	// router that finds one serves the request with it, so the GET would be
 	// matched as a POST: it starts a route context of its own.
 	ctx = context.WithValue(ctx, chi.RouteCtxKey, (*chi.Context)(nil))

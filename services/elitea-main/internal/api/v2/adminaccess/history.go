@@ -4,7 +4,7 @@ package adminaccess
 // decision 8, "Grant history" and "Reading it"; stories R0.10b and R3.17,
 // issues 2588 and 2621):
 //
-//	GET /api/v2/admin/access/history
+//	GET /api/v2/console/access/history
 //
 // One list, newest first, of four kinds of entry: a role assigned or removed
 // (elitea_auth.admin_role_grants), an elevation (the ledger), a central
@@ -50,7 +50,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// AccessHistoryPath is the route, relative to the /api/v2/admin group.
+// AccessHistoryPath is the route, relative to the /api/v2/console group.
 const AccessHistoryPath = "/access/history"
 
 // The kinds of entry (v2.yaml AdministrationAccessHistoryEntry).
@@ -142,7 +142,7 @@ func NewHistoryHandler(sources []HistorySource, holds StandingPermissionReader) 
 	return &HistoryHandler{sources: sources, holds: holds}
 }
 
-// Register mounts the route on the /api/v2/admin router behind the gate of the
+// Register mounts the route on the /api/v2/console router behind the gate of the
 // Access reads.
 func (h *HistoryHandler) Register(r chi.Router, gate func(http.Handler) http.Handler) {
 	r.With(gate).Get(AccessHistoryPath, h.History)

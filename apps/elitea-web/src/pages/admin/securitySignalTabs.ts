@@ -31,6 +31,8 @@ export interface SecuritySignalTab {
   readonly alsoOn?: readonly string[];
   /** Whether the strip shows the tab; shown when absent. Presentation only: the routes keep their gates. */
   readonly visible?: (adminConsole: AdminConsole) => boolean;
+  /** The settings tab belongs to the setting, not to the signals item: it is shown for a caller who may read one. */
+  readonly settings?: boolean;
 }
 
 export const SECURITY_SIGNAL_TABS: readonly SecuritySignalTab[] = [
@@ -69,5 +71,12 @@ export const SECURITY_SIGNAL_TABS: readonly SecuritySignalTab[] = [
     to: '/security/signals/export',
     label: () => t('pages.admin.securitySignals.tab.export', 'Export'),
     visible: exportTabVisible,
+  },
+  {
+    key: 'settings',
+    routeId: '/security/signals/settings',
+    to: '/security/signals/settings',
+    label: () => t('pages.admin.securitySignals.tab.settings', 'Settings'),
+    settings: true,
   },
 ];

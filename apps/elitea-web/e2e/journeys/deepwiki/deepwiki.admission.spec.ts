@@ -24,7 +24,7 @@ import { SEEDED } from './helpers';
  */
 adminTest.use({ storageState: STORAGE_STATE.admin });
 
-const DESCRIPTORS_ENDPOINT = '/api/v2/elitea_core/admin/administration';
+const DESCRIPTORS_ENDPOINT = '/api/v2/elitea_core/console/console';
 
 /** The register/revoke route: POST and DELETE on the same path (router.go). */
 const REGISTER_ENDPOINT = (projectId: string) => `/api/v2/elitea_core/register_descriptor/${projectId}`;
@@ -78,7 +78,7 @@ interface DescriptorRow {
 }
 
 adminTest('DWIKI-013: the facade registered the provider at boot, and the admin sees it healthy', async ({ page }) => {
-  await page.goto(BASE_URL + '/admin/app/service-descriptors', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/service-descriptors', { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Service Descriptors' })).toBeVisible({ timeout: 20_000 });
 
   // The facade probes on an interval; the first probe runs at its boot, so
@@ -106,10 +106,10 @@ adminTest('DWIKI-013: the facade registered the provider at boot, and the admin 
 
   // The page renders the registered row — with no "unavailable" notice.
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('grid', { name: 'Registered service descriptors' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('table', { name: 'Registered service descriptors' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('admin-service-descriptors-unavailable')).toHaveCount(0);
-  await expect(page.getByRole('grid', { name: 'Registered service descriptors' }).getByText('wikis', { exact: true })).toBeVisible();
-  await expect(page.getByRole('grid', { name: 'Registered service descriptors' }).getByText('grpcs://elitea-deepwiki:9443', { exact: false })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Registered service descriptors' }).getByText('wikis', { exact: true })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Registered service descriptors' }).getByText('grpcs://elitea-deepwiki:9443', { exact: false })).toBeVisible();
 });
 
 /**
@@ -156,7 +156,7 @@ adminTest('DWIKI-013b: revoking the provider refuses invokes, and re-registering
     return answer.body.rows ?? [];
   };
 
-  await page.goto(BASE_URL + '/admin/app/service-descriptors', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/service-descriptors', { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Service Descriptors' })).toBeVisible({ timeout: 20_000 });
 
   // The registration is filed under the PUBLIC project, not the caller's, so
@@ -299,7 +299,7 @@ adminTest('DWIKI-013c: the admin activates the provider through the page, and de
   const wikisRow = async (): Promise<DescriptorRow | undefined> =>
     (await listing()).find((row) => row.provider_name === 'wikis');
 
-  await page.goto(BASE_URL + '/admin/app/service-descriptors', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/service-descriptors', { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Service Descriptors' })).toBeVisible({ timeout: 20_000 });
 
   let before: DescriptorRow | undefined;
@@ -315,7 +315,7 @@ adminTest('DWIKI-013c: the admin activates the provider through the page, and de
   const reviewedDigest = before?.published_manifest_digest;
   expect(reviewedDigest, 'the row names the manifest the operator is reviewing').toMatch(/^[0-9a-f]{64}$/);
 
-  const grid = page.getByRole('grid', { name: 'Registered service descriptors' });
+  const grid = page.getByRole('table', { name: 'Registered service descriptors' });
   await expect(grid).toBeVisible({ timeout: 20_000 });
   // THE `wikis` ROW, not the grid: since #728 the standalone stack registers
   // two providers (`wikis` and `inventory`), each with its own controls. A
@@ -328,7 +328,7 @@ adminTest('DWIKI-013c: the admin activates the provider through the page, and de
     // `exact`, because a role-name match is a substring by default and
     // "Deactivate" contains "activate" — the count below would otherwise be 1
     // on a row that offers exactly the right verb.
-    await wikisGridRow.getByRole('button', { name: 'Activate', exact: true }).click();
+    await wikisGridRow.getByRole('button', { name: 'Activate: wikis', exact: true }).click();
     // THE REASON IS REQUIRED, and the button is what says so: an activation is
     // a decision, and the revision row records the operator's sentence.
     const confirm = page.getByRole('button', { name: 'Activate', exact: true }).last();
@@ -350,12 +350,12 @@ adminTest('DWIKI-013c: the admin activates the provider through the page, and de
     // verb that undoes it rather than the one that repeats it.
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(wikisGridRow.getByText('Active', { exact: true })).toBeVisible({ timeout: 20_000 });
-    await expect(wikisGridRow.getByRole('button', { name: 'Deactivate', exact: true })).toBeVisible();
-    await expect(wikisGridRow.getByRole('button', { name: 'Activate', exact: true })).toHaveCount(0);
+    await expect(wikisGridRow.getByRole('button', { name: 'Deactivate: wikis', exact: true })).toBeVisible();
+    await expect(wikisGridRow.getByRole('button', { name: 'Activate: wikis', exact: true })).toHaveCount(0);
   } finally {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(grid).toBeVisible({ timeout: 20_000 });
-    const deactivate = wikisGridRow.getByRole('button', { name: 'Deactivate', exact: true });
+    const deactivate = wikisGridRow.getByRole('button', { name: 'Deactivate: wikis', exact: true });
     if ((await deactivate.count()) > 0) {
       await deactivate.click();
       await page.getByLabel('Reason').fill('DWIKI-013c: restoring the recorded state');
@@ -398,7 +398,7 @@ adminTest('DWIKI-013c-enforce: under ELITEA_PROVIDER_ADMISSION=enforce an inacti
   );
   adminTest.setTimeout(180_000);
 
-  await page.goto(BASE_URL + '/admin/app/service-descriptors', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/service-descriptors', { waitUntil: 'domcontentloaded' });
   // The page must SAY it is enforcing. Under this posture `inactive` means
   // refused, and an operator who cannot see the posture cannot read the status
   // column correctly.

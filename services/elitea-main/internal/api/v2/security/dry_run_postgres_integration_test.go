@@ -141,7 +141,7 @@ SELECT (SELECT count(*) FROM elitea_runtime.security_signal_counters),
 
 func dryRun(t *testing.T, h http.Handler, body string) security.DryRunView {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodPost, "/admin/security_signal_rules/"+dryRunRule+":dry_run", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/console/security_signal_rules/"+dryRunRule+":dry_run", strings.NewReader(body))
 	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}))
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -156,7 +156,7 @@ func TestTheDryRunCountsTheStoredHistoryAndWritesNothing(t *testing.T) {
 	appendRuns(t, pool)
 	r := chi.NewRouter()
 	pass := func(next http.Handler) http.Handler { return next }
-	r.Route("/admin", func(r chi.Router) {
+	r.Route("/console", func(r chi.Router) {
 		security.NewRulesHandler(dryRunManager(t, pool)).MountAdmin(r, pass, pass)
 	})
 	rangeOf := fmt.Sprintf(`"since":%q,"until":%q`, base.Add(-time.Hour).Format(time.RFC3339), base.Add(time.Hour).Format(time.RFC3339))

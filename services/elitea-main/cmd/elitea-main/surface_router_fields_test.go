@@ -57,6 +57,9 @@ var surfaceRouterUnsetFields = map[string]string{
 	"SealedSignIn": "the sealed break-glass sign-in page (ADR-0059 R2.7b): a public page under /auth, outside " +
 		"the authentication middleware, that makes no administration decision",
 	"MCPInternalOBO": reasonMCP,
+	"AdminAssistant": "the slot the console assistant's tool executor is put in once the admin MCP tools are built " +
+		"(ADR-0064 section 4, issue 3830): it is read by the internal gRPC service only, never by a route, and the " +
+		"assistant refuses every tool that writes",
 	"ProjectImageModels": "the image model a project holds, read by the runtime capabilities answer after its default-mode " +
 		"project gate admitted the caller (issue 4233); a read of the catalogue, no administration decision",
 	"AllowProjectOwnLLMs": "the deployment's project-own-LLM policy, a value the runtime capabilities answer states " +

@@ -1264,7 +1264,7 @@
   "desktop.computerUse.openSettings": "打开系统设置",
   "desktop.computerUse.pageTitle": "电脑使用",
   "desktop.computerUse.permissions": "权限",
-  "desktop.computerUse.policyOff": "您的组织不允许使用电脑功能。管理员可在“管理 › 配置 › 原生客户端策略”中开启。",
+  "desktop.computerUse.policyOff": "您的组织不允许使用电脑功能。管理员可在“控制台 › 平台 › 客户端应用 › 设置”中开启。",
   "desktop.computerUse.readOnly": "在此会话中，智能体可以看到您的应用，但无法使用它们：{{product}} 在此无法监视您的键盘和指针，因此在您使用电脑时无法暂停。请登录 X11 会话以允许其操作。",
   "desktop.computerUse.rememberedEmpty": "没有始终允许的应用。智能体每次都会询问。",
   "desktop.computerUse.rememberedTitle": "始终允许的应用",

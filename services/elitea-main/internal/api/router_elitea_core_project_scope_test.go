@@ -366,8 +366,8 @@ var eliteaCoreProjectScopedRoutes = []eliteaCoreProjectScopedRoute{
 	// Their ADMINISTRATION-mode twins are static registrations resolved
 	// centrally, so this project-scoped table cannot express them.
 	// TestAdminProjectListingsAreGatedInBothModes below covers those.
-	{http.MethodGet, "/api/v2/admin/users/default/00000000-0000-0000-0000-000000000007", "/api/v2/admin/users/default/00000000-0000-0000-0000-000000000008", "configuration.users.users.view"},
-	{http.MethodGet, "/api/v2/admin/roles/default/00000000-0000-0000-0000-000000000007", "/api/v2/admin/roles/default/00000000-0000-0000-0000-000000000008", "configuration.roles.roles.view"},
+	{http.MethodGet, "/api/v2/console/users/default/00000000-0000-0000-0000-000000000007", "/api/v2/console/users/default/00000000-0000-0000-0000-000000000008", "configuration.users.users.view"},
+	{http.MethodGet, "/api/v2/console/roles/default/00000000-0000-0000-0000-000000000007", "/api/v2/console/roles/default/00000000-0000-0000-0000-000000000008", "configuration.roles.roles.view"},
 }
 
 // allEliteaCorePermissions is every permission named in the table above.

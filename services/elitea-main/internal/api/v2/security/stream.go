@@ -2,7 +2,7 @@ package security
 
 // The live feed of the signal list (ADR-0058 section 4, E5.12, issue 2414):
 //
-//	GET /api/v2/admin/security_signals/stream    text/event-stream
+//	GET /api/v2/console/security_signals/stream    text/event-stream
 //
 // A central viewer (security.signals.view in the administration mode) gets
 // a frame for every new signal: every project and the platform partition. A
@@ -42,7 +42,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/ssewriter"
 )
 
-// StreamPath is the live feed route, relative to /api/v2/admin.
+// StreamPath is the live feed route, relative to /api/v2/console.
 const StreamPath = "/security_signals/stream"
 
 // DegradedEventType is the SSE event name of the degraded frame (issue

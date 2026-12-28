@@ -106,6 +106,10 @@ func NarrowRoles() []BuiltInRole {
 // candidate when it is a multiplexed route whose recorded action picks no
 // entry, and none when the route has no entry.
 func ResolveRecordedAction(method, route, action string) []string {
+	// A row written before the console had its name records the route it had
+	// then. The audit is read for 90 days, so such a row names a route that no
+	// longer exists; it resolves as the route it became (recorded_routes.go).
+	route = CurrentRecordedRoute(route)
 	entries := ActionTable().Route(strings.ToUpper(method), route)
 	if action != "" {
 		for _, entry := range entries {

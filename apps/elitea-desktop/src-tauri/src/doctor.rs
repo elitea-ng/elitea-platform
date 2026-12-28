@@ -1617,7 +1617,7 @@ fn local_work_check(signed_in: bool, policy: Option<&Value>) -> Check {
             ID,
             TITLE,
             Status::Warn,
-            "Local work is turned off by your organisation's policy. An administrator turns it on in Admin › Configuration › Native client policy (Local work allowed); this computer picks it up at the next sign-in or session refresh.".into(),
+            "Local work is turned off by your organisation's policy. An administrator turns it on in Console › Platform › Client applications › Settings (Local work allowed); this computer picks it up at the next sign-in or session refresh.".into(),
         )
     }
 }
@@ -2421,7 +2421,7 @@ mod tests {
         let off = serde_json::json!({"local_work": {"allowed": false}});
         let c = local_work_check(true, Some(&off));
         assert_eq!(c.status, Status::Warn);
-        assert!(c.message.contains("Native client policy"));
+        assert!(c.message.contains("Client applications"));
         let on = serde_json::json!({"local_work": {"allowed": true}});
         assert_eq!(local_work_check(true, Some(&on)).status, Status::Ok);
         assert_eq!(local_work_check(false, None).status, Status::Ok);

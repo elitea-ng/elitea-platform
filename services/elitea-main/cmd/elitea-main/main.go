@@ -40,6 +40,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/gateway"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/health"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminmcp"
 	agentexecutionapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentexecution"
 	v2analytics "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/analytics"
 	applicationskillsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/applicationskills"
@@ -3744,7 +3745,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 	var deletionReconcilerErr error
 	startDeletionReconciler := func(provisioner *projectprovisioning.Provisioner) {
+		if !backgroundWorkMayStart() {
+			return
+		}
 		deletionReconcilerErr = startProjectDeletionReconciler(ctx, deletionReconciler, provisioner, logger)
+		// The admin assistant's hidden project (ADR-0064 section 4), made once
+		// per deployment by the same pipeline; it must not hold up the start.
+		go ensureAdminAssistantProject(ctx, pool, provisioner, logger)
 	}
 	// The toolkit-deletion reconciler (#1244) drains the toolkit cleanup
 	// journal the toolkit handler enqueues into, over the same journal, from
@@ -3755,6 +3762,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 	var toolkitReconcilerErr error
 	startToolkitReconciler := func(journal *toolkitcleanup.Journal) {
+		if !backgroundWorkMayStart() {
+			return
+		}
 		toolkitReconcilerErr = startToolkitDeletionReconciler(ctx, toolkitReconciler, journal, logger)
 	}
 
@@ -3853,7 +3863,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			projectImageModels = models
 		}
 	}
+	adminAssistant := adminmcp.NewAssistantSlot()
 	r := api.NewRouter(api.RouterConfig{
+		// The router fills it with the admin assistant's tools; the platform
+		// listener below serves them (ADR-0064 section 4).
+		AdminAssistant: adminAssistant,
 		// Nil in the service: the router reads the window from the database.
 		MaintenanceState: selfCheckMaintenanceState(),
 		// The security signal read API (ADR-0058 E5.2a): the ledger reader.
@@ -4233,7 +4247,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if runTokens.Validator != nil {
 			governedProviders = governedProviderHandler(governedToolkits, governedDeepwiki, governedInventory)
 		}
-		services, err := platformServicesWithInternalHandlers(r, internalOrchestratorAdmit, internalSkillFileRead, governedProviders, grpcOBO, platformClientLists, logger)
+		services, err := platformServicesWithInternalHandlers(r, internalOrchestratorAdmit, internalSkillFileRead, governedProviders, grpcOBO, adminAssistant, platformClientLists, logger)
 		if err != nil {
 			return nil, err
 		}

@@ -39,9 +39,9 @@ import (
 const (
 	databaseURLEnv  = "ELITEA_TEST_DATABASE_URL"
 	bootstrapSchema = "../../infra/db/migrations/001_initial.sql"
-	budgetRoute     = "/api/v2/admin/gateway/budget-alerts"
-	removeRoute     = "/api/v2/admin/gateway/platform_models/{configID}"
-	providerRoute   = "/api/v2/admin/gateway/providers"
+	budgetRoute     = "/api/v2/console/gateway/budget-alerts"
+	removeRoute     = "/api/v2/console/gateway/platform_models/{configID}"
+	providerRoute   = "/api/v2/console/gateway/providers"
 	stepKind        = "test_effect"
 	targetName      = "Team Blue"
 	testTool        = "plan_test_tool"
@@ -280,7 +280,7 @@ func (h *harness) serviceKeyed(pool *pgxpool.Pool, key []byte) *plans.Service {
 		Pool: pool, Resolver: legacyrbac.NewPostgresResolver(pool), Grants: plans.PostgresGrants{Pool: pool},
 		Runner: runner, Kinds: kinds, Settings: h.state, Signal: h.signals.emit,
 		Log:        slog.New(slog.NewTextHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
-		ConsoleURL: func(id string) string { return "https://console.test/admin/plans/" + id },
+		ConsoleURL: func(id string) string { return "https://console.test/console/plans/" + id },
 		LeaseTTL:   2 * time.Second, FingerprintKey: key, Slots: h.slots,
 	})
 	if err != nil {
@@ -447,7 +447,7 @@ func (h *harness) sessionFor(id objectids.UserID, email, client string) person {
 	if err := h.pool.QueryRow(context.Background(), `
 		INSERT INTO elitea_auth.native_sessions
 		    (user_id, token_id, client_id, device_name, platform, idle_timeout_seconds, expires_at, resource, scopes)
-		VALUES ($1, $2, $3, 'Agent', 'macos', 28800, now() + interval '1 day', 'https://platform.test/mcp/admin', $4) RETURNING id::text`,
+		VALUES ($1, $2, $3, 'Agent', 'macos', 28800, now() + interval '1 day', 'https://platform.test/mcp/console', $4) RETURNING id::text`,
 		id, anchor, client, scopes).Scan(&session); err != nil {
 		h.t.Fatal(err)
 	}

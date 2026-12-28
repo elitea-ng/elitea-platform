@@ -31,7 +31,7 @@ func TestAnEscalationRefusalFloodNeverWaitsForTheSignalBuffer(t *testing.T) {
 	sink, stalled := signaltest.StalledRefusalSink(t)
 	signaltest.RequireRefusalsNeverWait(t, stalled, 1000, 2*time.Second, func(ctx context.Context, _ int) int {
 		ctx = auth.ContextWithUser(accesssignal.WithSink(ctx, sink), auth.User{ID: objectids.UserIDFromTestNumber(5).String(), UserID: objectids.UserIDFromTestNumber(5).String()})
-		request := httptest.NewRequestWithContext(ctx, http.MethodPut, "/api/v2/admin/permissions/administration/administration", nil)
+		request := httptest.NewRequestWithContext(ctx, http.MethodPut, "/api/v2/console/permissions/console/console", nil)
 		recorder := httptest.NewRecorder()
 		adminaccess.Write(recorder, request, refusal())
 		return recorder.Code

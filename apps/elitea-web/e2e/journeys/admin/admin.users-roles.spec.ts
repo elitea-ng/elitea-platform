@@ -18,7 +18,7 @@ import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
 
-const USERS_URL = `${API_BASE}/admin/auth_users/administration`;
+const USERS_URL = `${API_BASE}/console/auth_users/console`;
 
 function subjectFor(projectName: string): string {
   return projectName === 'chromium' ? 'e2e-roles-chromium@autotest.local' : 'e2e-roles-webkit@autotest.local';
@@ -53,7 +53,7 @@ adminTest('a global administrator gives a person two roles, and both survive a r
   await setRoles(request, id, []);
 
   try {
-    await page.goto(BASE_URL + '/admin/app/users', { waitUntil: 'domcontentloaded' });
+    await page.goto(BASE_URL + '/console/users', { waitUntil: 'domcontentloaded' });
     await page.getByTestId('admin-users-search').fill(subject);
     // Wait for the search to narrow the table to the subject before touching
     // the picker: the unfiltered first page can hold the same row, and the
@@ -71,7 +71,7 @@ adminTest('a global administrator gives a person two roles, and both survive a r
     // Closing the menu asks for a reason (R3.8b, issue 2614), and confirming
     // saves the set: one request with both names.
     const saved = page.waitForRequest(
-      (sent) => sent.url().includes('/admin/auth_users/administration') && sent.method() === 'POST',
+      (sent) => sent.url().includes('/console/auth_users/console') && sent.method() === 'POST',
     );
     await page.keyboard.press('Escape');
     await confirmDangerousAction(page, subject);

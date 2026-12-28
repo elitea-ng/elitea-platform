@@ -65,24 +65,24 @@ var (
 
 // identityGateRoutes are the routes of R0.4c, in the order of the golden file.
 var identityGateRoutes = []identityGateRoute{
-	{http.MethodGet, "/api/v2/admin/identity_providers/administration", "", identityProviderRead, false},
-	{http.MethodPut, "/api/v2/admin/identity_providers/administration/fixture", identityOIDCBody, identityProviderWrite, false},
-	{http.MethodDelete, "/api/v2/admin/identity_providers/administration/fixture", "", identityProviderWrite, true},
-	{http.MethodPost, "/api/v2/admin/identity_providers/administration/fixture/rebind",
+	{http.MethodGet, "/api/v2/console/identity_providers/console", "", identityProviderRead, false},
+	{http.MethodPut, "/api/v2/console/identity_providers/console/fixture", identityOIDCBody, identityProviderWrite, false},
+	{http.MethodDelete, "/api/v2/console/identity_providers/console/fixture", "", identityProviderWrite, true},
+	{http.MethodPost, "/api/v2/console/identity_providers/console/fixture/rebind",
 		`{"from_issuer":"https://old.example.com"}`, identityProviderWrite, true},
-	{http.MethodGet, "/api/v2/admin/scim_clients/administration", "", identitySCIMClientRead, false},
-	{http.MethodPost, "/api/v2/admin/scim_clients/administration", `{"name":"entra","auth_method":"bearer"}`,
+	{http.MethodGet, "/api/v2/console/scim_clients/console", "", identitySCIMClientRead, false},
+	{http.MethodPost, "/api/v2/console/scim_clients/console", `{"name":"entra","auth_method":"bearer"}`,
 		identitySCIMClientEdit, true},
-	{http.MethodPost, "/api/v2/admin/scim_clients/administration/00000000-0000-0000-0000-000000000001/rotate", "", identitySCIMClientEdit, true},
-	{http.MethodPost, "/api/v2/admin/scim_clients/administration/00000000-0000-0000-0000-000000000001/revoke", "", identitySCIMClientEdit, false},
-	{http.MethodDelete, "/api/v2/admin/scim_clients/administration/00000000-0000-0000-0000-000000000001", "", identitySCIMClientEdit, true},
-	{http.MethodGet, "/api/v2/admin/scim_group_bindings/administration", "", identityBindingRead, false},
-	{http.MethodGet, "/api/v2/admin/scim_group_bindings/administration/project_roles/00000000-0000-0000-0000-000000000001", "", identityBindingRead, false},
-	{http.MethodPost, "/api/v2/admin/scim_group_bindings/administration",
+	{http.MethodPost, "/api/v2/console/scim_clients/console/00000000-0000-0000-0000-000000000001/rotate", "", identitySCIMClientEdit, true},
+	{http.MethodPost, "/api/v2/console/scim_clients/console/00000000-0000-0000-0000-000000000001/revoke", "", identitySCIMClientEdit, false},
+	{http.MethodDelete, "/api/v2/console/scim_clients/console/00000000-0000-0000-0000-000000000001", "", identitySCIMClientEdit, true},
+	{http.MethodGet, "/api/v2/console/scim_group_bindings/console", "", identityBindingRead, false},
+	{http.MethodGet, "/api/v2/console/scim_group_bindings/console/project_roles/00000000-0000-0000-0000-000000000001", "", identityBindingRead, false},
+	{http.MethodPost, "/api/v2/console/scim_group_bindings/console",
 		`{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"viewer"}`, identityBindingEdit, false},
-	{http.MethodPut, "/api/v2/admin/scim_group_bindings/administration/00000000-0000-0000-0000-000000000001",
+	{http.MethodPut, "/api/v2/console/scim_group_bindings/console/00000000-0000-0000-0000-000000000001",
 		`{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"viewer"}`, identityBindingEdit, false},
-	{http.MethodDelete, "/api/v2/admin/scim_group_bindings/administration/00000000-0000-0000-0000-000000000001", "", identityBindingEdit, false},
+	{http.MethodDelete, "/api/v2/console/scim_group_bindings/console/00000000-0000-0000-0000-000000000001", "", identityBindingEdit, false},
 }
 
 // identityLegacyNames are the names the routes accepted before R0.4c that

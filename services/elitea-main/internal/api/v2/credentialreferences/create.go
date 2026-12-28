@@ -1,6 +1,6 @@
 package credentialreferences
 
-// POST /api/v2/admin/credential_references (#1482): create a credential
+// POST /api/v2/console/credential_references (#1482): create a credential
 // reference from scratch, for a governed integration with no toolkit
 // configuration for migrate-references to start from.
 //
@@ -68,7 +68,7 @@ type Providers interface {
 
 var _ Providers = (*credentialadapters.Registry)(nil)
 
-// WithCreate enables POST /admin/credential_references. Without it the
+// WithCreate enables POST /console/credential_references. Without it the
 // route answers 503.
 func (h *Handler) WithCreate(locators Locators, providers Providers) *Handler {
 	if h != nil {
@@ -87,7 +87,7 @@ type createBody struct {
 	Generation     int64               `json:"generation"`
 }
 
-// Create serves POST /admin/credential_references.
+// Create serves POST /console/credential_references.
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	who, ok := actor(w, r)
 	if !ok {

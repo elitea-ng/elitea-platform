@@ -1,5 +1,5 @@
 /**
- * Admin › Agent registry (ADR-0040 decision 1, #1497): every agent of every
+ * Console › Agent registry (ADR-0040 decision 1, #1497): every agent of every
  * project with its owners, risk tier and certification, filtered by tier,
  * certification state, owner and project, with CSV and JSON export for a GRC
  * tool or an auditor. Read-only: the record is edited from the agent's own
@@ -9,12 +9,6 @@
 import { useState, type ReactNode } from 'react';
 
 import Alert from '@mui/material/Alert';
-import LinearProgress from '@mui/material/LinearProgress';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
@@ -22,8 +16,10 @@ import type { AgentRegistryRecord } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 import { ShortIds } from '@/shared/ui/IdText';
+import { formatDate, type GridTableColumn } from '@/shared/ui/grid-table';
 
-import { AdminPager } from './AdminPager';
+import { AdminTable } from './AdminTable';
+import { useItemTabs } from './AdminItemTabs';
 import { AGENT_CERTIFICATION_STATES, AGENT_RISK_TIERS, AgentRegistryFiltersBar } from './AgentRegistryFiltersBar';
 import {
   EMPTY_REGISTRY_FILTERS,
@@ -38,14 +34,73 @@ const DEFAULT_PAGE_SIZE = 100;
 const FILTER_VALUES = { tier: ['', ...AGENT_RISK_TIERS], state: ['', ...AGENT_CERTIFICATION_STATES] } as const;
 
 function when(value: string | null): string {
-  return value === null ? '—' : new Date(value).toLocaleDateString();
+  return value === null ? '—' : formatDate(value);
 }
 
 function owner(id: string | null): string {
   return id === null ? '—' : String(id);
 }
 
+function registryColumns(): GridTableColumn<AgentRegistryRecord>[] {
+  return [
+    {
+      field: 'project',
+      label: t('pages.admin.agentRegistry.column.project', 'Project'),
+      width: 'minmax(8rem, 1fr)',
+      hideBelow: 760,
+      render: (row) => <ShortIds text={row.project_id} />,
+    },
+    {
+      field: 'agent',
+      label: t('pages.admin.agentRegistry.column.agent', 'Agent'),
+      width: 'minmax(10rem, 1.4fr)',
+      render: (row) => (
+        <>
+          {row.application_name}{' '}
+          <Typography variant="bodySmall" component="span" sx={{ color: 'role.textMuted' }}>
+            #{row.application_id}
+          </Typography>
+        </>
+      ),
+    },
+    {
+      field: 'tier',
+      label: t('pages.admin.agentRegistry.column.tier', 'Risk tier'),
+      width: '7rem',
+      render: (row) => row.risk_tier,
+    },
+    {
+      field: 'state',
+      label: t('pages.admin.agentRegistry.column.state', 'Certification'),
+      width: 'minmax(7rem, 1fr)',
+      render: (row) => row.certification_state,
+    },
+    {
+      field: 'recertifyBy',
+      label: t('pages.admin.agentRegistry.column.recertifyBy', 'Recertify by'),
+      width: '9rem',
+      hideBelow: 900,
+      render: (row) => when(row.recertify_by),
+    },
+    {
+      field: 'owners',
+      label: t('pages.admin.agentRegistry.column.owners', 'Business / technical owner'),
+      width: 'minmax(9rem, 1fr)',
+      hideBelow: 1000,
+      render: (row) => `${owner(row.business_owner_id)} / ${owner(row.technical_owner_id)}`,
+    },
+    {
+      field: 'dataClasses',
+      label: t('pages.admin.agentRegistry.column.dataClasses', 'Data classes'),
+      width: 'minmax(8rem, 1fr)',
+      hideBelow: 1100,
+      render: (row) => (row.data_classes.length === 0 ? '—' : row.data_classes.join(', ')),
+    },
+  ];
+}
+
 export function AdminAgentRegistry(): ReactNode {
+  const itemTabs = useItemTabs();
   const { filters, setFilters, offset, setOffset, pageSize, setPageSize } = useAdminListUrlState(
     EMPTY_REGISTRY_FILTERS,
     DEFAULT_PAGE_SIZE,
@@ -78,91 +133,68 @@ export function AdminAgentRegistry(): ReactNode {
         )}
       </Typography>
 
-      <AgentRegistryFiltersBar
-        filters={filters}
-        onChange={setFilters}
-        exporting={exporting}
-        onExportCsv={() => runExport(() => downloadRegistryCsv(filters))}
-        onExportJson={() =>
-          runExport(async () => {
-            const { truncated } = await downloadRegistryJson(filters);
-            if (truncated) {
-              setExportError(
-                t('pages.admin.agentRegistry.truncated', 'The JSON export stopped at its row limit. Narrow the filters.'),
-              );
-            }
-          })
-        }
-      />
+      {itemTabs}
 
-      {list.isFetching && <LinearProgress data-testid="agent-registry-loading" />}
-      {list.isError && (
-        <Alert severity="error">{t('pages.admin.agentRegistry.loadError', 'Could not read the agent registry.')}</Alert>
-      )}
       {exportError !== undefined && (
-        <Alert severity="error" onClose={() => setExportError(undefined)}>{exportError}</Alert>
+        <Alert severity="error" onClose={() => setExportError(undefined)}>
+          {exportError}
+        </Alert>
       )}
 
-      <Table size="small" sx={tableSx} data-testid="agent-registry-table">
-        <TableHead>
-          <TableRow>
-            <TableCell>{t('pages.admin.agentRegistry.column.project', 'Project')}</TableCell>
-            <TableCell>{t('pages.admin.agentRegistry.column.agent', 'Agent')}</TableCell>
-            <TableCell>{t('pages.admin.agentRegistry.column.tier', 'Risk tier')}</TableCell>
-            <TableCell>{t('pages.admin.agentRegistry.column.state', 'Certification')}</TableCell>
-            <TableCell>{t('pages.admin.agentRegistry.column.recertifyBy', 'Recertify by')}</TableCell>
-            <TableCell>{t('pages.admin.agentRegistry.column.owners', 'Business / technical owner')}</TableCell>
-            <TableCell>{t('pages.admin.agentRegistry.column.dataClasses', 'Data classes')}</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {rows.length === 0 && !list.isLoading && (
-            <TableRow>
-              <TableCell colSpan={7}>
-                {t('pages.admin.agentRegistry.empty', 'No agent matches these filters.')}
-              </TableCell>
-            </TableRow>
-          )}
-          {rows.map((row) => (
-            <RegistryRow key={`${row.project_id}:${row.application_id}`} row={row} />
-          ))}
-        </TableBody>
-      </Table>
-
-      <AdminPager
-        offset={offset}
-        pageSize={pageSize}
-        shown={rows.length}
-        total={total}
-        onOffset={setOffset}
-        onPageSize={setPageSize}
-        testId="agent-registry-pager"
+      <AdminTable
+        label={t('pages.admin.agentRegistry.tableLabel', 'Agent registry')}
+        columns={registryColumns()}
+        rows={rows}
+        getRowKey={(row) => `${row.project_id}:${row.application_id}`}
+        getRowTestId={(row) => `agent-registry-row-${row.project_id}-${row.application_id}`}
+        isLoading={list.isLoading}
+        isFetching={list.isFetching}
+        error={
+          list.isError
+            ? {
+                message: t('pages.admin.agentRegistry.loadError', 'Could not read the agent registry.'),
+                onRetry: () => void list.refetch(),
+              }
+            : undefined
+        }
+        emptyMessage={t('pages.admin.agentRegistry.empty', 'No agent matches these filters.')}
+        data-testid="agent-registry-table"
+        bar={{
+          filters: (
+            <AgentRegistryFiltersBar
+              filters={filters}
+              onChange={setFilters}
+              exporting={exporting}
+              onExportCsv={() => runExport(() => downloadRegistryCsv(filters))}
+              onExportJson={() =>
+                runExport(async () => {
+                  const { truncated } = await downloadRegistryJson(filters);
+                  if (truncated) {
+                    setExportError(
+                      t(
+                        'pages.admin.agentRegistry.truncated',
+                        'The JSON export stopped at its row limit. Narrow the filters.',
+                      ),
+                    );
+                  }
+                })
+              }
+            />
+          ),
+        }}
+        pager={{
+          offset,
+          pageSize,
+          shown: rows.length,
+          total,
+          onOffset: setOffset,
+          onPageSize: setPageSize,
+          testId: 'agent-registry-pager',
+        }}
       />
     </DrawerPage>
   );
 }
 
-function RegistryRow({ row }: { readonly row: AgentRegistryRecord }): ReactNode {
-  return (
-    <TableRow data-testid={`agent-registry-row-${row.project_id}-${row.application_id}`}>
-      <TableCell><ShortIds text={row.project_id} /></TableCell>
-      <TableCell>
-        {row.application_name}{' '}
-        <Typography variant="bodySmall" component="span" color="text.secondary">
-          #{row.application_id}
-        </Typography>
-      </TableCell>
-      <TableCell>{row.risk_tier}</TableCell>
-      <TableCell>{row.certification_state}</TableCell>
-      <TableCell>{when(row.recertify_by)}</TableCell>
-      <TableCell>
-        {owner(row.business_owner_id)} / {owner(row.technical_owner_id)}
-      </TableCell>
-      <TableCell>{row.data_classes.length === 0 ? '—' : row.data_classes.join(', ')}</TableCell>
-    </TableRow>
-  );
-}
-
 const titleSx: SxProps<Theme> = { marginBottom: '0.25rem' };
 const subtitleSx: SxProps<Theme> = { marginBottom: '1rem' };
-const tableSx: SxProps<Theme> = { marginBottom: 1 };

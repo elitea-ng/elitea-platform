@@ -73,23 +73,23 @@ func TestAuditPolicySelectsAdministrativeMutationsAndRefusalsOnly(t *testing.T) 
 		status  int
 		audited bool
 	}{
-		{"admin mutation", http.MethodPut, "/api/v2/admin/user_suspend/administration/42", 200, true},
-		{"admin delete", http.MethodDelete, "/api/v2/admin/users/administration/1", 200, true},
-		{"secret write", http.MethodPost, "/api/v2/secrets/secret/administration/x", 200, true},
+		{"admin mutation", http.MethodPut, "/api/v2/console/user_suspend/console/42", 200, true},
+		{"admin delete", http.MethodDelete, "/api/v2/console/users/console/1", 200, true},
+		{"secret write", http.MethodPost, "/api/v2/secrets/secret/console/x", 200, true},
 		{"credential config write", http.MethodPut, "/api/v2/configurations/configuration/1/9", 200, true},
 		{"token issue", http.MethodPost, "/api/v2/auth/token/", 201, true},
 		{"scim provisioning", http.MethodPost, "/api/v2/scim/v2/Users", 201, true},
-		{"project lifecycle", http.MethodPost, "/api/v2/projects/project/administration", 200, true},
-		{"budget change", http.MethodPut, "/api/v2/elitea_core/project_budget/administration/3/budget", 200, true},
+		{"project lifecycle", http.MethodPost, "/api/v2/projects/project/console", 200, true},
+		{"budget change", http.MethodPut, "/api/v2/elitea_core/project_budget/console/3/budget", 200, true},
 		{"agent stop (kill switch)", http.MethodPost, "/api/v2/elitea_core/execution_suspensions/prompt_lib/7", 201, true},
 
 		// Refusals on an audited surface are kept even though they are reads:
 		// "who tried to reach something they could not" is the question.
-		{"refused admin read", http.MethodGet, "/api/v2/admin/auth_users/administration", 403, true},
-		{"unauthorized admin read", http.MethodGet, "/api/v2/admin/auth_users/administration", 401, true},
+		{"refused admin read", http.MethodGet, "/api/v2/console/auth_users/console", 403, true},
+		{"unauthorized admin read", http.MethodGet, "/api/v2/console/auth_users/console", 401, true},
 
 		// Successful reads are not. Highest volume, lowest information.
-		{"successful admin read", http.MethodGet, "/api/v2/admin/auth_users/administration", 200, false},
+		{"successful admin read", http.MethodGet, "/api/v2/console/auth_users/console", 200, false},
 		// Content CRUD is not administrative.
 		{"content mutation", http.MethodPost, "/api/v2/elitea_core/pin/prompt_lib/1/agent/2", 200, false},
 		{"notification write", http.MethodDelete, "/api/v2/notifications/notifications/prompt_lib/1", 200, false},
@@ -125,11 +125,11 @@ func TestAuditPolicySelectsAdministrativeMutationsAndRefusalsOnly(t *testing.T) 
 func TestAuditEventCarriesTheColumnsTheAuditTrailReads(t *testing.T) {
 	recorder := &captureRecorder{}
 	router := auditTestRouter(recorder,
-		"/api/v2/admin/user_suspend/{mode}/{userID}", http.StatusOK, nil)
+		"/api/v2/console/user_suspend/{mode}/{userID}", http.StatusOK, nil)
 
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response,
-		authenticatedRequest(http.MethodPut, "/api/v2/admin/user_suspend/administration/42?project_id="+pid(8).String()))
+		authenticatedRequest(http.MethodPut, "/api/v2/console/user_suspend/console/42?project_id="+pid(8).String()))
 
 	events := recorder.all()
 	if len(events) != 1 {
@@ -143,7 +143,7 @@ func TestAuditEventCarriesTheColumnsTheAuditTrailReads(t *testing.T) {
 		t.Errorf("event_type = %q, want %q", event.EventType, "api")
 	}
 	// The route PATTERN, not the raw target: the raw target carries user id 42.
-	const wantRoute = "/api/v2/admin/user_suspend/{mode}/{userID}"
+	const wantRoute = "/api/v2/console/user_suspend/{mode}/{userID}"
 	if event.HTTPRoute != wantRoute {
 		t.Errorf("http_route = %q, want %q", event.HTTPRoute, wantRoute)
 	}
@@ -189,15 +189,15 @@ func TestAuditEventCarriesTheColumnsTheAuditTrailReads(t *testing.T) {
 func TestAuditEventRecordsAWarnedLegacyToken(t *testing.T) {
 	recorder := &captureRecorder{}
 	router := auditTestRouter(recorder,
-		"/api/v2/admin/user_suspend/{mode}/{userID}", http.StatusOK, nil)
+		"/api/v2/console/user_suspend/{mode}/{userID}", http.StatusOK, nil)
 
-	warned := httptest.NewRequest(http.MethodPut, "/api/v2/admin/user_suspend/administration/42", nil)
+	warned := httptest.NewRequest(http.MethodPut, "/api/v2/console/user_suspend/console/42", nil)
 	warned = warned.WithContext(auth.ContextWithUser(warned.Context(), auth.User{
 		ID: objectids.TokenIDFromTestNumber(77).String(), UserID: objectids.UserIDFromTestNumber(77).String(), AuthType: "token", LegacyFormatWarned: true,
 	}))
 	router.ServeHTTP(httptest.NewRecorder(), warned)
 	router.ServeHTTP(httptest.NewRecorder(),
-		authenticatedRequest(http.MethodPut, "/api/v2/admin/user_suspend/administration/42"))
+		authenticatedRequest(http.MethodPut, "/api/v2/console/user_suspend/console/42"))
 
 	events := recorder.all()
 	if len(events) != 2 {
@@ -240,10 +240,10 @@ func TestAuditEventTakesProjectIDFromTheRouteParameter(t *testing.T) {
 
 func TestAuditEventMarksRefusalsAsErrors(t *testing.T) {
 	recorder := &captureRecorder{}
-	router := auditTestRouter(recorder, "/api/v2/admin/{rest}", http.StatusForbidden, nil)
+	router := auditTestRouter(recorder, "/api/v2/console/{rest}", http.StatusForbidden, nil)
 
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, authenticatedRequest(http.MethodGet, "/api/v2/admin/auth_users"))
+	router.ServeHTTP(response, authenticatedRequest(http.MethodGet, "/api/v2/console/auth_users"))
 
 	events := recorder.all()
 	if len(events) != 1 {
@@ -261,7 +261,7 @@ func TestAuditEventMarksRefusalsAsErrors(t *testing.T) {
 
 func TestAuditAnnotationAddsDomainMeaningToTheRow(t *testing.T) {
 	recorder := &captureRecorder{}
-	router := auditTestRouter(recorder, "/api/v2/admin/user_suspend/{mode}/{userID}",
+	router := auditTestRouter(recorder, "/api/v2/console/user_suspend/{mode}/{userID}",
 		http.StatusOK, func(r *http.Request) {
 			audit.Annotate(r.Context(), audit.Annotation{
 				Action:     "user.suspend",
@@ -273,7 +273,7 @@ func TestAuditAnnotationAddsDomainMeaningToTheRow(t *testing.T) {
 
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response,
-		authenticatedRequest(http.MethodPut, "/api/v2/admin/user_suspend/administration/42"))
+		authenticatedRequest(http.MethodPut, "/api/v2/console/user_suspend/console/42"))
 
 	events := recorder.all()
 	if len(events) != 1 {
@@ -354,7 +354,7 @@ func TestAuditMiddlewareDoesNotMountWithoutARecorder(t *testing.T) {
 				w.WriteHeader(http.StatusOK)
 			}))
 			response := httptest.NewRecorder()
-			handler.ServeHTTP(response, authenticatedRequest(http.MethodPut, "/api/v2/admin/x"))
+			handler.ServeHTTP(response, authenticatedRequest(http.MethodPut, "/api/v2/console/x"))
 			if !served || response.Code != http.StatusOK {
 				t.Fatalf("served = %v, status = %d; a nil recorder must be transparent",
 					served, response.Code)
@@ -369,7 +369,7 @@ func TestAuditMiddlewareDoesNotMountWithoutARecorder(t *testing.T) {
 func TestAuditRecordRunsAfterTheResponseIsWritten(t *testing.T) {
 	router := chi.NewRouter()
 	router.Use(Audit(panickingRecorder{}))
-	router.Put("/api/v2/admin/x", func(w http.ResponseWriter, _ *http.Request) {
+	router.Put("/api/v2/console/x", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
@@ -382,7 +382,7 @@ func TestAuditRecordRunsAfterTheResponseIsWritten(t *testing.T) {
 			t.Errorf("status = %d, want 204 written before the recorder ran", response.Code)
 		}
 	}()
-	router.ServeHTTP(response, authenticatedRequest(http.MethodPut, "/api/v2/admin/x"))
+	router.ServeHTTP(response, authenticatedRequest(http.MethodPut, "/api/v2/console/x"))
 }
 
 // A handler that panics on an audited mutation still writes its row, with
@@ -396,7 +396,7 @@ func TestAuditRecordsAMutationWhoseHandlerPanics(t *testing.T) {
 		recorder := &captureRecorder{}
 		router := chi.NewRouter()
 		router.Use(Audit(recorder))
-		router.MethodFunc(tc.method, "/api/v2/admin/x", func(http.ResponseWriter, *http.Request) {
+		router.MethodFunc(tc.method, "/api/v2/console/x", func(http.ResponseWriter, *http.Request) {
 			panic("handler failed")
 		})
 		func() {
@@ -405,14 +405,14 @@ func TestAuditRecordsAMutationWhoseHandlerPanics(t *testing.T) {
 					t.Errorf("%s: recovered %v, want the handler's panic", tc.method, recovered)
 				}
 			}()
-			router.ServeHTTP(httptest.NewRecorder(), authenticatedRequest(tc.method, "/api/v2/admin/x"))
+			router.ServeHTTP(httptest.NewRecorder(), authenticatedRequest(tc.method, "/api/v2/console/x"))
 		}()
 		events := recorder.all()
 		if len(events) != tc.rows {
 			t.Fatalf("%s: %d rows, want %d", tc.method, len(events), tc.rows)
 		}
 		if tc.rows == 1 && (*events[0].StatusCode != http.StatusInternalServerError || !events[0].IsError ||
-			events[0].Action != "PUT /api/v2/admin/x") {
+			events[0].Action != "PUT /api/v2/console/x") {
 			t.Errorf("row of a panicking PUT = %+v", events[0])
 		}
 	}
@@ -425,7 +425,7 @@ func TestAuditRecordsTheWrittenStatusOfAnAbortedMutation(t *testing.T) {
 	recorder := &captureRecorder{}
 	router := chi.NewRouter()
 	router.Use(Audit(recorder))
-	router.Put("/api/v2/admin/x", func(w http.ResponseWriter, _ *http.Request) {
+	router.Put("/api/v2/console/x", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		panic(http.ErrAbortHandler)
 	})
@@ -435,7 +435,7 @@ func TestAuditRecordsTheWrittenStatusOfAnAbortedMutation(t *testing.T) {
 				t.Errorf("recovered %v, want http.ErrAbortHandler", recovered)
 			}
 		}()
-		router.ServeHTTP(httptest.NewRecorder(), authenticatedRequest(http.MethodPut, "/api/v2/admin/x"))
+		router.ServeHTTP(httptest.NewRecorder(), authenticatedRequest(http.MethodPut, "/api/v2/console/x"))
 	}()
 	events := recorder.all()
 	if len(events) != 1 || *events[0].StatusCode != http.StatusOK || events[0].IsError {
@@ -517,7 +517,7 @@ func TestCredentialKindColumnMapsEveryKindAndNothingElse(t *testing.T) {
 }
 
 func roleUseRequest(kind auth.CredentialKind) *http.Request {
-	request := httptest.NewRequest(http.MethodPost, "/api/v2/admin/modes/administration", nil)
+	request := httptest.NewRequest(http.MethodPost, "/api/v2/console/modes/console", nil)
 	return request.WithContext(auth.ContextWithUser(request.Context(), auth.User{
 		ID: objectids.UserIDFromTestNumber(77).String(), UserID: objectids.UserIDFromTestNumber(77).String(), Email: "admin@test.local", CredentialKind: kind,
 	}))

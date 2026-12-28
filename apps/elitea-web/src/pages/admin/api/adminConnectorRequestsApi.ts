@@ -1,5 +1,5 @@
 /**
- * REST client for `Admin › Connector requests` (ADR-0044 decision 1, #1501):
+ * REST client for `Console › Connector requests` (ADR-0044 decision 1, #1501):
  * the approval queue of every project's connector requests. The operations
  * come from orval (`listAdminConnectorRequests`, `approveConnectorRequest`,
  * `rejectConnectorRequest`); this module holds the envelope peel, the query
@@ -54,7 +54,7 @@ function requestTotal(response: unknown): number {
   throw new Error('connector requests: the server answered with an unrecognised body');
 }
 
-/** How many requests of one state the queue holds: the list's own total (Admin › Home, issue 2533). */
+/** How many requests of one state the queue holds: the list's own total (Console › Home, issue 2533). */
 export function useAdminConnectorRequestCount(state: ConnectorRequestState) {
   return useQuery({
     queryKey: [...KEY, state, 'total'],

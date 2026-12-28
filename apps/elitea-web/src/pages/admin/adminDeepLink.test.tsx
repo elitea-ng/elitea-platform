@@ -14,14 +14,14 @@ afterEach(() => {
 
 describe('the palette deep link', () => {
   it('reads the query and the section of the address', () => {
-    window.history.replaceState(null, '', '/admin/app/users?q=ada#chat_limits');
+    window.history.replaceState(null, '', '/console/users?q=ada#chat_limits');
     expect(readAdminDeepLink()).toEqual({ q: 'ada', hash: 'chat_limits' });
   });
 
   it('reads a value the router quoted because it reads as JSON as the plain text', () => {
-    window.history.replaceState(null, '', '/admin/app/projects?q=%222024%22');
+    window.history.replaceState(null, '', '/console/projects?q=%222024%22');
     expect(readAdminDeepLink().q).toBe('2024');
-    window.history.replaceState(null, '', '/admin/app/projects?q=%22half');
+    window.history.replaceState(null, '', '/console/projects?q=%22half');
     expect(readAdminDeepLink().q).toBe('"half');
   });
 
@@ -30,7 +30,7 @@ describe('the palette deep link', () => {
     render(<Probe apply={apply} />);
     expect(apply).not.toHaveBeenCalled();
 
-    window.history.replaceState(null, '', '/admin/app/users?q=ada');
+    window.history.replaceState(null, '', '/console/users?q=ada');
     render(<Probe apply={apply} />);
     expect(apply).toHaveBeenCalledWith({ q: 'ada', hash: '' });
   });

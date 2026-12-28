@@ -1,5 +1,5 @@
 /**
- * Admin › Agent registry › Overview (ADR-0039 Amendment 2, issue 4133): the
+ * Console › Agent registry › Overview (ADR-0039 Amendment 2, issue 4133): the
  * runtime mode of credential governance (Off, Audit only, Enforce), its
  * policy revision, the history of changes, the would-deny events and the
  * preflight a person reads before they switch.
@@ -19,6 +19,7 @@ import { PageFrame, PageHeader } from '@/shared/ui/page-frame';
 import { BaseModal } from '@/shared/ui/BaseModal/BaseModal';
 
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
+import { ItemTabsHere } from './AdminItemTabs';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ITEM } from './adminItemIds';
 import { governanceFailure } from './api/adminAgentGovernanceApi';
@@ -93,11 +94,11 @@ type Step =
 function decideAction(decision: PendingDecision) {
   switch (decision) {
     case 'confirm':
-      return 'POST /api/v2/admin/credential_governance/changes/{id}:confirm' as const;
+      return 'POST /api/v2/console/credential_governance/changes/{id}:confirm' as const;
     case 'decline':
-      return 'POST /api/v2/admin/credential_governance/changes/{id}:decline' as const;
+      return 'POST /api/v2/console/credential_governance/changes/{id}:decline' as const;
     case 'cancel':
-      return 'POST /api/v2/admin/credential_governance/changes/{id}:cancel' as const;
+      return 'POST /api/v2/console/credential_governance/changes/{id}:cancel' as const;
   }
 }
 
@@ -152,7 +153,7 @@ function ReasonStep({ step, pending, propose, decide, onClose: close }: ReasonSt
     return (
       <AdminDangerousActionDialog
         open
-        action="POST /api/v2/admin/credential_governance/changes"
+        action="POST /api/v2/console/credential_governance/changes"
         title={t('pages.admin.credentialGovernance.propose.title', 'Propose the change to {{mode}}?', {
           mode: modeLabel(draft.target),
         })}
@@ -265,6 +266,7 @@ function OverviewPage(): ReactNode {
           'The runtime mode of credential governance: Off, Audit only or Enforce. Audit only records what Enforce would refuse, and refuses nothing.',
         )}
       />
+      <ItemTabsHere />
       <ReaderNotice access={access} />
       {state.isLoading ? (
         <LinearProgress aria-label={t('pages.admin.credentialGovernance.loading', 'Loading the mode')} />

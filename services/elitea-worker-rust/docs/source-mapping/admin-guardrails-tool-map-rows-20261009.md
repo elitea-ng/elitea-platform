@@ -4,10 +4,10 @@ Status: `complete` for the Web defect. No Main, Worker or contract change.
 
 ## Defect and business behaviour
 
-On `/admin/app/configuration` → Guardrails, a global admin clicking
+On `/console/configuration` → Guardrails, a global admin clicking
 **Add toolkit — Sensitive Action Tools** or **Add toolkit — Blocked Tools** got
 no row, so neither policy could be extended from the page. The backend was
-correct: `PUT /api/v2/admin/plugin_config_values/administration/guardrails`
+correct: `PUT /api/v2/console/plugin_config_values/console/guardrails`
 stored and returned `sensitive_tools = {mcp: ["echo"]}`.
 
 Behaviour kept from the current platform (the legacy runtime's `admin_ui` Guardrails form): an
@@ -103,7 +103,7 @@ serialised, and only changed keys are sent.
 
 | Component × phase | Class | Note |
 | --- | --- | --- |
-| Web/browser × admin configuration edit (before Save) | L (pre-existing, by design) | Unsaved form edits are browser state and are lost on reload, as everywhere in the admin console. Not new. Code `apps/elitea-web/src/pages/admin/ConfigurationToolMapEditor.tsx:116-136`; test `apps/elitea-web/src/pages/admin/ConfigurationGuardrailsToolMap.test.tsx:115`. |
+| Web/browser × admin configuration edit (before Save) | L (pre-existing, by design) | Unsaved form edits are browser state and are lost on reload, as everywhere in the console. Not new. Code `apps/elitea-web/src/pages/admin/ConfigurationToolMapEditor.tsx:116-136`; test `apps/elitea-web/src/pages/admin/ConfigurationGuardrailsToolMap.test.tsx:115`. |
 | Web/browser × Save | I | One PUT of the changed keys; re-sending the same map is idempotent. Unchanged by this PR. Code `apps/elitea-web/src/pages/admin/useAdminConfigurationPage.ts:183-196`; test `apps/elitea-web/src/pages/admin/ConfigurationGuardrailsToolMap.test.tsx:67`. |
 
 ## Real-browser evidence

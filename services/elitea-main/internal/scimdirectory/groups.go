@@ -43,6 +43,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/assistantproject"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -509,7 +510,7 @@ func (s *Store) DeleteBindingChecked(ctx context.Context, id objectids.ScimGroup
 //
 // It exists because the admin screen must offer the roles of the project the
 // operator chose, and the general role listing
-// (`/admin/roles/{mode}/{projectID}`, internal/api/v2/eliteacore/handler.go)
+// (`/console/roles/{mode}/{projectID}`, internal/api/v2/eliteacore/handler.go)
 // answers a HARDCODED admin/editor/viewer when a project carries no role rows.
 // That fallback is fine where it came from and wrong here: a picker fed by it
 // offers roles the project does not have, and the save is then refused by a
@@ -523,7 +524,7 @@ func (s *Store) ProjectRoleNames(ctx context.Context, projectID objectids.Projec
 	}
 	var exists bool
 	if err := s.pool.QueryRow(ctx,
-		`SELECT true FROM centry.project WHERE id = $1`, projectID).Scan(&exists); err != nil {
+		`SELECT true FROM centry.project WHERE id = $1 AND `+assistantproject.NotHidden("id"), projectID).Scan(&exists); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, UnknownProjectError{ProjectID: projectID}
 		}
@@ -1051,7 +1052,7 @@ type queryRower interface {
 func (s *Store) verifyProjectRole(ctx context.Context, db queryRower, projectID objectids.ProjectID, roleName string) error {
 	var exists bool
 	if err := db.QueryRow(ctx,
-		`SELECT true FROM centry.project WHERE id = $1`, projectID).Scan(&exists); err != nil {
+		`SELECT true FROM centry.project WHERE id = $1 AND `+assistantproject.NotHidden("id"), projectID).Scan(&exists); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return UnknownProjectError{ProjectID: projectID}
 		}

@@ -1,6 +1,6 @@
 package gateway
 
-// llm_proxy_status.go — `GET /api/v2/admin/gateway/status`, the admin-side
+// llm_proxy_status.go — `GET /api/v2/console/gateway/status`, the admin-side
 // read of what the LLM gateway is actually enforcing.
 //
 // ## Why this route exists

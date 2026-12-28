@@ -3,11 +3,11 @@
  * 9 and decision 7; E5.5b issue 2670, E5.4b issue 2669). Every call goes
  * through the GENERATED fetchers; this module peels the transport envelope.
  *
- *   PUT  /admin/security_signals/{signal_id}/review             security.signals.review
- *   POST /admin/security_signals/{signal_id}/actions/{action}   security.signals.review
+ *   PUT  /console/security_signals/{signal_id}/review             security.signals.review
+ *   POST /console/security_signals/{signal_id}/actions/{action}   security.signals.review
  *        (suspend_agent also needs safety.suspend)
- *   POST /admin/evidence_references/administration/resolve      runs.evidence.read, central
- *   POST /admin/security_signals/administration/reidentify      security.signals.reidentify
+ *   POST /console/evidence_references/console/resolve      runs.evidence.read, central
+ *   POST /console/security_signals/console/reidentify      security.signals.reidentify
  *   POST /elitea_core/evidence_references/prompt_lib/{id}/resolve  runs.evidence.read in the project
  *   GET  /elitea_core/run_steps/prompt_lib/{id}/{run_id}        runs.evidence.read in the project
  *
@@ -58,7 +58,7 @@ export type ReviewReason = (typeof REVIEW_REASONS)[number];
 export type DrawerAction = 'suspend_agent' | 'open_user' | 'false_positive';
 
 /** The prefixes of every read a triage changes: the list and its pages, the detail, the overview. */
-const SIGNAL_READS = ['/admin/security_signals', '/elitea_core/security_signals/'] as const;
+const SIGNAL_READS = ['/console/security_signals', '/elitea_core/security_signals/'] as const;
 
 function refreshSignals(queryClient: ReturnType<typeof useQueryClient>): Promise<void> {
   return queryClient.invalidateQueries({
@@ -140,7 +140,7 @@ export function useThrottleUser(signalId: string): UseMutationResult<SecuritySig
     onSuccess: () => {
       void refreshSignals(queryClient);
       // The Responses tab lists the throttle this starts.
-      void queryClient.invalidateQueries({ queryKey: ['/admin/security_signal_responses'] });
+      void queryClient.invalidateQueries({ queryKey: ['/console/security_signal_responses'] });
     },
   });
 }
@@ -203,7 +203,7 @@ export interface ReidentifyInput {
 }
 
 /**
- * `POST .../administration/reidentify`: the person behind one pseudonym of
+ * `POST .../console/reidentify`: the person behind one pseudonym of
  * the signal, with a stated reason. The answer is the caller's only: a
  * mutation result, never put in the query cache, and dropped from the
  * mutation cache as soon as no component observes it (`gcTime: 0`).

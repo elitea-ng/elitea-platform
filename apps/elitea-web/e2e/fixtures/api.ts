@@ -3218,7 +3218,7 @@ export interface ToolkitGuardrailValues {
   readonly sensitive_action_message_template: string;
 }
 
-const GUARDRAILS_PATH = '/api/v2/admin/plugin_config_values/administration/guardrails';
+const GUARDRAILS_PATH = '/api/v2/console/plugin_config_values/console/guardrails';
 
 /**
  * Write the platform-wide `toolkit_security` policy, as the ADMIN persona.

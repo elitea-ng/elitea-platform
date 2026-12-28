@@ -566,7 +566,7 @@ export type listGlobalSecretsResponse =
   listGlobalSecretsResponseSuccess | listGlobalSecretsResponseError;
 
 export const getListGlobalSecretsUrl = () => {
-  return `/secrets/secrets/administration`;
+  return `/secrets/secrets/console`;
 };
 
 /**
@@ -583,7 +583,7 @@ export const listGlobalSecrets = async (
 };
 
 export const getListGlobalSecretsQueryKey = () => {
-  return [`/secrets/secrets/administration`] as const;
+  return [`/secrets/secrets/console`] as const;
 };
 
 export const getListGlobalSecretsQueryOptions = <
@@ -1426,7 +1426,7 @@ export type showGlobalSecretResponse =
   showGlobalSecretResponseSuccess | showGlobalSecretResponseError;
 
 export const getShowGlobalSecretUrl = (name: string) => {
-  return `/secrets/secret/administration/${name}`;
+  return `/secrets/secret/console/${name}`;
 };
 
 /**
@@ -1444,7 +1444,7 @@ export const showGlobalSecret = async (
 };
 
 export const getShowGlobalSecretQueryKey = (name: string) => {
-  return [`/secrets/secret/administration/${name}`] as const;
+  return [`/secrets/secret/console/${name}`] as const;
 };
 
 export const getShowGlobalSecretQueryOptions = <
@@ -1637,7 +1637,7 @@ export type createGlobalSecretResponse =
   createGlobalSecretResponseSuccess | createGlobalSecretResponseError;
 
 export const getCreateGlobalSecretUrl = (name: string) => {
-  return `/secrets/secret/administration/${name}`;
+  return `/secrets/secret/console/${name}`;
 };
 
 /**
@@ -1690,7 +1690,7 @@ export const getCreateGlobalSecretQueryKey = (
 ) => {
   return [
     "POST",
-    `/secrets/secret/administration/${name}`,
+    `/secrets/secret/console/${name}`,
     adminSecretCreateRequest,
   ] as const;
 };
@@ -1906,7 +1906,7 @@ export type updateGlobalSecretResponse =
   updateGlobalSecretResponseSuccess | updateGlobalSecretResponseError;
 
 export const getUpdateGlobalSecretUrl = (name: string) => {
-  return `/secrets/secret/administration/${name}`;
+  return `/secrets/secret/console/${name}`;
 };
 
 /**
@@ -1959,7 +1959,7 @@ export const getUpdateGlobalSecretQueryKey = (
 ) => {
   return [
     "PUT",
-    `/secrets/secret/administration/${name}`,
+    `/secrets/secret/console/${name}`,
     adminSecretUpdateRequest,
   ] as const;
 };
@@ -2163,7 +2163,7 @@ export type deleteGlobalSecretResponse =
   deleteGlobalSecretResponseSuccess | deleteGlobalSecretResponseError;
 
 export const getDeleteGlobalSecretUrl = (name: string) => {
-  return `/secrets/secret/administration/${name}`;
+  return `/secrets/secret/console/${name}`;
 };
 
 /**
@@ -2184,7 +2184,7 @@ export const deleteGlobalSecret = async (
 };
 
 export const getDeleteGlobalSecretQueryKey = (name: string) => {
-  return ["DELETE", `/secrets/secret/administration/${name}`] as const;
+  return ["DELETE", `/secrets/secret/console/${name}`] as const;
 };
 
 export const getDeleteGlobalSecretQueryOptions = <

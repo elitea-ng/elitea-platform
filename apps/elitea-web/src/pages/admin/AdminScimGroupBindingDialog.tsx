@@ -1,5 +1,5 @@
 /**
- * Admin › Configuration › Authentication — the group-binding dialog.
+ * Console › Configuration › Authentication — the group-binding dialog.
  *
  * It collects the three values a SCIM group cannot carry: which group, which
  * project, and which role its members receive.

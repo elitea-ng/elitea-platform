@@ -995,7 +995,7 @@ const (
 	// conflictProviderNotBound: the subject is linked, but not to this
 	// provider and issuer (issue 2558). The usual cause is an edit of the
 	// provider's issuer or entity id. A super_admin re-binds the links
-	// (POST /api/v2/admin/identity_providers/administration/{key}/rebind).
+	// (POST /api/v2/console/identity_providers/console/{key}/rebind).
 	conflictProviderNotBound
 )
 

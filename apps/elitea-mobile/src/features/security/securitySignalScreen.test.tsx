@@ -31,7 +31,7 @@ const ID = EXAMPLE.signal_id as string;
 const CENTRAL = `/security_signals/${ID}`;
 const PROJECT = `/elitea_core/security_signals/prompt_lib/${gid(7)}/${ID}`;
 
-function install(contract = '2.1'): FakeServer {
+function install(contract = '2.2'): FakeServer {
   const server = fakeServer();
   globalThis.fetch = ((input: RequestInfo, init?: RequestInit) => server.fetch(new Request(input, init))) as typeof fetch;
   setWorkspaceInfo({ origin: FAKE_ORIGIN, discovery: DiscoveryDocumentSchema.parse(discoveryDocument13({ client_contract: contract })) });

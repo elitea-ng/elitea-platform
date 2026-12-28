@@ -5,10 +5,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
 import { OVERRIDES, classify, plan, rename, shape, specPaths, surfaceRoutes } from "../console-rename/api-paths.mjs";
-import { applyText, buildRules, releasedNotes, rewriteDocLinks, run } from "../console-rename/apply.mjs";
+import { USAGE, applyDocPaths, applyGoMounts, applyModeSegment, applyPrefix, applyText, buildRules, parseOptions, releasedNotes, rewriteDocLinks, run } from "../console-rename/apply.mjs";
 
 const SPEC = `openapi: 3.0.3
 paths:
@@ -167,6 +169,9 @@ test("run rewrites files, moves the docs section, and leaves history and the inv
     "docs/console-rename-inventory.md": old,
     "apps/elitea-docs/src/content/docs/admin/roles.mdx": old,
     "apps/elitea-docs/src/content/docs/menus/a.mdx": old,
+    "apps/elitea-docs/src/content/whats-new/2026-01-01-a.md": old,
+    "scripts/ci/upgrade-from-guid-x.mjs": old,
+    "docs/UPGRADING.md": old,
     "legacy/old.py": old,
     "apps/x/logo.png": old,
   };
@@ -182,7 +187,8 @@ test("run rewrites files, moves the docs section, and leaves history and the inv
   assert.equal(read("apps/elitea-docs/src/content/docs/console/roles.mdx"), "GET /api/v2/console/users and [roles](/console/roles/)\n");
   assert.equal(read("apps/elitea-docs/src/content/docs/menus/a.mdx"), "GET /api/v2/console/users and [roles](/console/roles/)\n");
   assert.equal(fs.existsSync(path.join(root, "apps/elitea-docs/src/content/docs/admin/roles.mdx")), false);
-  for (const untouched of ["docs/upgrading/9.0.md", "docs/console-rename-inventory.md", "legacy/old.py", "apps/x/logo.png"]) {
+  assert.equal(read("apps/elitea-docs/src/content/whats-new/2026-01-01-a.md"), "GET /api/v2/admin/users and [roles](/console/roles/)\n", "an entry of a release: the link target only");
+  for (const untouched of ["scripts/ci/upgrade-from-guid-x.mjs", "docs/UPGRADING.md", "docs/upgrading/9.0.md", "docs/console-rename-inventory.md", "legacy/old.py", "apps/x/logo.png"]) {
     assert.equal(read(untouched), old, untouched);
   }
   assert.deepEqual(result.moved, [["apps/elitea-docs/src/content/docs/admin/roles.mdx", "apps/elitea-docs/src/content/docs/console/roles.mdx"]]);
@@ -194,4 +200,105 @@ test("run rewrites files, moves the docs section, and leaves history and the inv
 test("run refuses a table that fails", (t) => {
   const root = tree(t, { [spec]: "paths:\n  /admin/x:\n    get: {}\n  /administration/x:\n    get: {}\n", [surface]: "" });
   assert.throws(() => run({ root, files: [], log() {} }), /the table fails/);
+});
+
+test("the options are read, and one that is not listed is an error", () => {
+  assert.deepEqual(parseOptions(["--dry-run", "--root", "/x", "--routes", "r.txt", "--released-ref", "v9.0.1", "--table-ref", "abc", "--only", "a/,b/"]).options, { root: "/x", dryRun: true, routes: "r.txt", releasedRef: "v9.0.1", tableRef: "abc", only: ["a/", "b/"] });
+  assert.match(parseOptions(["--dryrun"]).error, /unknown option --dryrun/);
+  assert.match(parseOptions(["--dry-run", "--released"]).error, /unknown option --released/);
+  assert.match(parseOptions(["--root"]).error, /needs a value/);
+  assert.match(parseOptions(["--root", "--dry-run"]).error, /needs a value/);
+  assert.ok(parseOptions(["--help"]).help);
+});
+
+test("the script prints its usage for --help and changes nothing for an unknown option", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "apply-opt-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, "a.txt"), "/admin/app\n");
+  const script = fileURLToPath(new URL("../console-rename/apply.mjs", import.meta.url));
+  const help = spawnSync("node", [script, "--help"], { encoding: "utf8", cwd: root });
+  assert.equal(help.status, 0);
+  assert.equal(help.stdout.trim(), USAGE);
+  const bad = spawnSync("node", [script, "--dryrun", "--root", root], { encoding: "utf8", cwd: root });
+  assert.equal(bad.status, 2);
+  assert.match(bad.stderr, /unknown option --dryrun/);
+  assert.equal(fs.readFileSync(path.join(root, "a.txt"), "utf8"), "/admin/app\n", "nothing was rewritten");
+});
+
+test("a route with parameters is renamed in its filled-in forms too, and the mode value follows only a mode parameter", () => {
+  const rows = [
+    { old: "/admin/roles/{mode}/{projectID}", next: "/console/roles/{mode}/{projectID}" },
+    { old: "/admin/users/{id}", next: "/console/users/{id}" },
+    { old: "/elitea_core/audit/{mode}", next: "/elitea_core/audit/{mode}" },
+  ];
+  const rules = buildRules(rows);
+  const text = 'GET /api/v2/admin/roles/administration/12 "/admin/roles/{mode}/{projectID}" /api/v2/admin/roles/default/7 /api/v2/admin/users/administration /api/v2/elitea_core/audit/administration?x=1 /api/v2/elitea_core/audit/default';
+  const out = applyText(text, rules);
+  assert.equal(
+    out,
+    'GET /api/v2/console/roles/console/12 "/console/roles/{mode}/{projectID}" /api/v2/console/roles/default/7 /api/v2/console/users/administration /api/v2/elitea_core/audit/console?x=1 /api/v2/elitea_core/audit/default',
+    "`administration` is a value after a {mode}, and stays a name after an {id}",
+  );
+  assert.equal(applyText(out, rules), out, "a second run changes nothing");
+});
+
+test("a handler mounted under the group by its first segment follows, and a path that merely starts with it does not", () => {
+  const text = 'r.Get("/admin"+AdminPath, h)\nrouter.Route("/api/v2", func(r chi.Router) { r.Mount("/admin", admin) })\nr.Route("/admin", func(r chi.Router) {\nx := "/administrator"\ny := "/admin"\n';
+  assert.equal(applyGoMounts(text), 'r.Get("/console"+AdminPath, h)\nrouter.Route("/api/v2", func(r chi.Router) { r.Mount("/console", admin) })\nr.Route("/console", func(r chi.Router) {\nx := "/administrator"\ny := "/admin"\n');
+});
+
+test("a text that names a host and the old address is rewritten, and a table read from a commit makes the difference of a rewritten tree", () => {
+  const rules = buildRules([]);
+  assert.equal(applyText('"https://ai.acme.example/admin/app/security/signals" and https://x.test:8443/mcp/admin', rules), '"https://ai.acme.example/console/security/signals" and https://x.test:8443/mcp/console');
+  assert.equal(applyText("/foo/admin/app", rules), "/foo/admin/app", "a path of another tree is not the console");
+});
+
+test("a path into the moved docs folder follows, and the old folder name stays elsewhere", () => {
+  assert.equal(applyDocPaths('"../apps/elitea-docs/src/content/docs/admin/break-glass.mdx" "/docs/admin/authentication" /docs/administration/x'), '"../apps/elitea-docs/src/content/docs/console/break-glass.mdx" "/docs/console/authentication" /docs/administration/x');
+});
+
+test("the prefix of the API follows as a whole segment, not as a folder or a longer word", () => {
+  assert.equal(applyPrefix('"/api/v2/admin" "/api/v2/admin/gated" internal/api/v2/admin/roles.go /api/v2/adminaccess/x /api/v2/admin-x'), '"/api/v2/console" "/api/v2/console/gated" internal/api/v2/admin/roles.go /api/v2/adminaccess/x /api/v2/admin-x');
+});
+
+test("the mode as a literal segment of a pattern follows, and a docs folder of the same name does not", () => {
+  assert.equal(
+    applyModeSegment('admin("/native_devices/administration/{deviceID}") r.Get("/status/administration", h) "/elitea_core/"+path+"/administration?x" Page: "how-tos/administration/set-up/" mode := "administration"'),
+    'admin("/native_devices/console/{deviceID}") r.Get("/status/console", h) "/elitea_core/"+path+"/console?x" Page: "how-tos/administration/set-up/" mode := "administration"',
+  );
+});
+
+test("the words gate finds an old address and an old word, and leaves a comment, a released file and a Microsoft term alone", async () => {
+  const { findings } = await import("./check-console-words.mjs");
+  const files = {
+    "a.md": "Open the admin console at /admin/app/users.\n",
+    "b.go": '// the admin console is mentioned in a comment\nconst x = "/api/v2/admin/users"\nconst y = "admin ui"\n',
+    "c.mdx": "Admin consent URL for the app.\n",
+    "docs/upgrading/old.md": "the admin console\n",
+    "services/elitea-main/migrations/0001.sql": "-- /api/v2/admin\n",
+    "d.go": "// see /admin/app in a comment\n",
+  };
+  const found = findings(Object.keys(files), (f) => files[f]);
+  assert.deepEqual(
+    found.map((f) => `${f.file}:${f.line}`).sort(),
+    ["a.md:1", "a.md:1", "b.go:2", "b.go:3", "d.go:1"].sort(),
+  );
+});
+
+test("the words gate names the files it could not read", async () => {
+  const { findings } = await import("./check-console-words.mjs");
+  const unread = [];
+  const read = (f) => {
+    if (f === "gone.go") throw new Error("ENOENT");
+    return "nothing\n";
+  };
+  assert.deepEqual(findings(["here.go", "gone.go"], read, [], unread), []);
+  assert.deepEqual(unread, ["gone.go"]);
+});
+
+test("the words gate finds an old address in the pattern of a client's test, and only there", async () => {
+  const { findings } = await import("./check-console-words.mjs");
+  const text = "page.route('**/admin/gateway/x')\nexpect(uri).toContain('/admin')\nimport './admin/x'\nread('e2e/admin/x')\n";
+  const found = findings(["apps/elitea-web/e2e/a.spec.ts", "services/x/a.go"], () => text, []);
+  assert.deepEqual(found.map((f) => `${f.file}:${f.line}`), ["apps/elitea-web/e2e/a.spec.ts:1", "apps/elitea-web/e2e/a.spec.ts:2"]);
 });

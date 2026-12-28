@@ -45,7 +45,7 @@ interface Call {
 function serveReidentify(answer: () => Response): Call[] {
   const calls: Call[] = [];
   server.use(
-    http.post('*/admin/security_signals/administration/reidentify', async ({ request }) => {
+    http.post('*/console/security_signals/console/reidentify', async ({ request }) => {
       calls.push({ body: JSON.parse(await request.text()) });
       return answer();
     }),
@@ -148,7 +148,7 @@ describe('Resolve', () => {
 
   it('does not ask for the hold list without the right to read it', async () => {
     let listed = 0;
-    server.use(http.get('*/admin/legal_holds', () => { listed += 1; return HttpResponse.json({ holds: [] }); }));
+    server.use(http.get('*/console/legal_holds', () => { listed += 1; return HttpResponse.json({ holds: [] }); }));
     render();
     await openDialog();
     fireEvent.change(screen.getByTestId('security-signal-reidentify-dialog-reason'), { target: { value: 'legal_hold' } });
@@ -179,7 +179,7 @@ describe('Resolve', () => {
     setActions([SIGNAL_ACTION.reidentify, ADMIN_ACTION.legalHoldManage]);
     const hold = { scope: 'user', project_id: null, agent_id: null, user_id: '00000042-0000-4000-8001-000000000000', reason: 'matter', created_by: '00000001-0000-4000-8001-000000000000', created_at: '2026-12-01T00:00:00Z', released_by: null, released_at: null, release_reason: null, active: true };
     server.use(
-      http.get('*/admin/legal_holds', () => HttpResponse.json({ holds: [{ ...hold, id: '00000005-0000-4000-8001-000000000000' }, { ...hold, id: '00000006-0000-4000-8001-000000000000', scope: 'project', user_id: null, project_id: '00000003-0000-4000-8001-000000000000' }] })),
+      http.get('*/console/legal_holds', () => HttpResponse.json({ holds: [{ ...hold, id: '00000005-0000-4000-8001-000000000000' }, { ...hold, id: '00000006-0000-4000-8001-000000000000', scope: 'project', user_id: null, project_id: '00000003-0000-4000-8001-000000000000' }] })),
     );
     render();
     await openDialog();

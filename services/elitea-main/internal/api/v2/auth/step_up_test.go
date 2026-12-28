@@ -102,21 +102,21 @@ func TestALimitedOIDCSignInBindsTheSessionThatStartedIt(t *testing.T) {
 		t.Fatal("no state cookie")
 		return oidcLoginState{}
 	}
-	if login := state("max_age=900&target_to=%2Fadmin", cookie); login.sessionRef != session.Ref ||
-		!login.limited || login.limit != 15*time.Minute || login.targetTo != "/admin" {
+	if login := state("max_age=900&target_to=%2Fconsole", cookie); login.sessionRef != session.Ref ||
+		!login.limited || login.limit != 15*time.Minute || login.targetTo != "/console" {
 		t.Fatalf("a limited sign-in from a session: %+v, want ref %d and the 15m limit", login, session.Ref)
 	}
-	if login := state("max_age=900&target_to=%2Fadmin"); login.sessionRef != 0 {
+	if login := state("max_age=900&target_to=%2Fconsole"); login.sessionRef != 0 {
 		t.Fatalf("a limited sign-in with no session bound ref %d", login.sessionRef)
 	}
-	if login := state("target_to=%2Fadmin", cookie); login.sessionRef != 0 || login.limited {
+	if login := state("target_to=%2Fconsole", cookie); login.sessionRef != 0 || login.limited {
 		t.Fatalf("an ordinary sign-in bound %+v", login)
 	}
 	revoked := &http.Cookie{Name: browsersession.CookieName, Value: cookie.Value}
 	if err := manager.Revoke(t.Context(), cookie.Value); err != nil {
 		t.Fatal(err)
 	}
-	if login := state("max_age=900&target_to=%2Fadmin", revoked); login.sessionRef != 0 {
+	if login := state("max_age=900&target_to=%2Fconsole", revoked); login.sessionRef != 0 {
 		t.Fatalf("a revoked session was bound: ref %d", login.sessionRef)
 	}
 }
@@ -187,7 +187,7 @@ func TestALimitedSAMLSignInBindsTheSessionThatStartedIt(t *testing.T) {
 	handler := samlCookieHandler(t, true)
 	handler.sessions = manager
 	cookie, session := signedInCookie(t, manager, objectids.UserIDFromTestNumber(7))
-	request := httptest.NewRequest(http.MethodGet, "/auth/saml/login?max_age=900&target_to=%2Fadmin", nil)
+	request := httptest.NewRequest(http.MethodGet, "/auth/saml/login?max_age=900&target_to=%2Fconsole", nil)
 	request.AddCookie(cookie)
 	recorder := httptest.NewRecorder()
 	handler.Login(recorder, request)

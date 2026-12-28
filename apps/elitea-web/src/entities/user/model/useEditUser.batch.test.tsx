@@ -28,11 +28,11 @@ beforeEach(() => {
   ];
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('/api/v2/admin/users/default/:projectId', ({ request }) => {
+    http.get('/api/v2/console/users/default/:projectId', ({ request }) => {
       const offset = Number(new URL(request.url).searchParams.get('offset') ?? 0);
       return HttpResponse.json({ rows: members.slice(offset, offset + 1000), total: members.length });
     }),
-    http.put('/api/v2/admin/users/default/:projectId', async ({ request }) => {
+    http.put('/api/v2/console/users/default/:projectId', async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>;
       puts.push(body);
       if (failFor !== undefined && body['userId'] === failFor) return HttpResponse.json({ error: 'refused' }, { status: 500 });

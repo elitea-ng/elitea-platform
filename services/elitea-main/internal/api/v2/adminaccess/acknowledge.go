@@ -2,7 +2,7 @@ package adminaccess
 
 // The acknowledgement of an elevation nobody independent could review
 // (ADR-0059 decision 5, "Review after use", "Notes"; story R2.9c, issue
-// 2604): POST /api/v2/admin/access/elevations/{elevationID}/acknowledge.
+// 2604): POST /api/v2/console/access/elevations/{elevationID}/acknowledge.
 //
 // A standing global administrator (admin.auth.users.super_admin; the action
 // row is `elevation: deny`, so an elevation never supplies it, and
@@ -27,7 +27,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
-// ElevationAcknowledgePath is the route, relative to the /api/v2/admin group.
+// ElevationAcknowledgePath is the route, relative to the /api/v2/console group.
 const ElevationAcknowledgePath = "/access/elevations/{elevationID}/acknowledge"
 
 // The stable codes of the acknowledgement refusals (v2.yaml ElevationRefusal).

@@ -23,7 +23,7 @@ func TestAccessRefusalsLandInTheirPlanesPartition(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	ing := newTestIngester()
 	router := chi.NewRouter()
-	router.Get("/api/v2/admin/auth_users/{mode}", func(http.ResponseWriter, *http.Request) {})
+	router.Get("/api/v2/console/auth_users/{mode}", func(http.ResponseWriter, *http.Request) {})
 	router.Get("/api/v2/projects/{projectID}/apps", func(http.ResponseWriter, *http.Request) {})
 	table, err := NewRouteTable(router)
 	if err != nil {
@@ -39,7 +39,7 @@ func TestAccessRefusalsLandInTheirPlanesPartition(t *testing.T) {
 		severity  Severity
 	}{
 		{"central gate", accesssignal.Refusal{Kind: accesssignal.KindAuthzDenied, UserGUID: userID,
-			Route: "/api/v2/admin/auth_users/{mode}", Mode: "administration",
+			Route: "/api/v2/console/auth_users/{mode}", Mode: "administration",
 			Permissions: []string{"admin.auth.users.view"}, Code: "permission_not_held"}, PlatformPartition, SeverityLow},
 		{"project route", accesssignal.Refusal{Kind: accesssignal.KindAuthzDenied, UserGUID: userID, ProjectID: objectids.ProjectIDFromTestNumber(uint64(77)),
 			Route: "/api/v2/projects/{projectID}/apps", Mode: "default",

@@ -1,17 +1,17 @@
 /**
- * Data layer for Admin > Data retention (ADR-0042 decision 4, issue 1495).
+ * Data layer for Console > Data retention (ADR-0042 decision 4, issue 1495).
  *
  * Every call goes through the GENERATED fetchers; this module adds the write
  * hooks and peels the transport envelope (`eliteaFetch` resolves the
  * envelope, not the body).
  *
- *   GET    /admin/retention/policies
- *   PUT    /admin/retention/policies/{data_class}
- *   PUT    /admin/retention/policies/{data_class}/projects/{project_id}
- *   DELETE /admin/retention/policies/{data_class}/projects/{project_id}
- *   GET    /admin/legal_holds?active=
- *   POST   /admin/legal_holds
- *   POST   /admin/legal_holds/{id}/release
+ *   GET    /console/retention/policies
+ *   PUT    /console/retention/policies/{data_class}
+ *   PUT    /console/retention/policies/{data_class}/projects/{project_id}
+ *   DELETE /console/retention/policies/{data_class}/projects/{project_id}
+ *   GET    /console/legal_holds?active=
+ *   POST   /console/legal_holds
+ *   POST   /console/legal_holds/{id}/release
  *
  * The policy routes need `retention.manage`, the hold routes
  * `legal_hold.manage` (shared migration 0195). Every write is audited.
@@ -57,7 +57,7 @@ export function retentionFailureReason(error: unknown): string | undefined {
   return typeof reason === 'string' && reason !== '' ? reason : undefined;
 }
 
-/** `GET /admin/retention/policies`: platform rows first, then overrides. */
+/** `GET /console/retention/policies`: platform rows first, then overrides. */
 export function useRetentionPolicies(): UseQueryResult<readonly RetentionPolicy[], Error> {
   return useQuery({
     queryKey: retentionKeys.policies(),
@@ -70,7 +70,7 @@ export function useRetentionPolicies(): UseQueryResult<readonly RetentionPolicy[
   });
 }
 
-/** `GET /admin/legal_holds`, newest first. */
+/** `GET /console/legal_holds`, newest first. */
 export function useLegalHolds(activeOnly: boolean, enabled = true): UseQueryResult<readonly LegalHold[], Error> {
   return useQuery({
     queryKey: retentionKeys.holds(activeOnly),
@@ -99,7 +99,7 @@ export interface PlatformPolicyDraft {
   readonly allowProjectOverride: boolean;
 }
 
-/** `PUT /admin/retention/policies/{data_class}`. */
+/** `PUT /console/retention/policies/{data_class}`. */
 export function useSetPlatformPolicy(): UseMutationResult<
   void,
   Error,
@@ -114,7 +114,7 @@ export function useSetPlatformPolicy(): UseMutationResult<
         min_age_days: draft.minAgeDays,
         max_age_days: draft.maxAgeDays,
         allow_project_override: draft.allowProjectOverride,
-        ...reasonFields('PUT /api/v2/admin/retention/policies/{dataClass} shorten', reason),
+        ...reasonFields('PUT /api/v2/console/retention/policies/{dataClass} shorten', reason),
       });
     },
     onSuccess: invalidate,
@@ -128,7 +128,7 @@ export interface OverrideDraft {
   readonly maxAgeDays: number | null;
 }
 
-/** `PUT /admin/retention/policies/{data_class}/projects/{project_id}`. */
+/** `PUT /console/retention/policies/{data_class}/projects/{project_id}`. */
 export function useSetProjectOverride(): UseMutationResult<
   void,
   Error,
@@ -139,14 +139,14 @@ export function useSetProjectOverride(): UseMutationResult<
     mutationFn: async ({ draft, reason }) => {
       await setProjectRetentionOverride(encodeURIComponent(draft.dataClass), draft.projectId, {
         max_age_days: draft.maxAgeDays,
-        ...reasonFields('PUT /api/v2/admin/retention/policies/{dataClass}/projects/{projectID} shorten', reason),
+        ...reasonFields('PUT /api/v2/console/retention/policies/{dataClass}/projects/{projectID} shorten', reason),
       });
     },
     onSuccess: invalidate,
   });
 }
 
-/** `DELETE /admin/retention/policies/{data_class}/projects/{project_id}`. */
+/** `DELETE /console/retention/policies/{data_class}/projects/{project_id}`. */
 export function useDeleteProjectOverride(): UseMutationResult<
   void,
   Error,
@@ -159,14 +159,14 @@ export function useDeleteProjectOverride(): UseMutationResult<
       await deleteProjectRetentionOverride(
         encodeURIComponent(dataClass),
         projectId,
-        reasonHeaders('DELETE /api/v2/admin/retention/policies/{dataClass}/projects/{projectID} shorten', reason),
+        reasonHeaders('DELETE /api/v2/console/retention/policies/{dataClass}/projects/{projectID} shorten', reason),
       );
     },
     onSuccess: invalidate,
   });
 }
 
-/** `POST /admin/legal_holds`. */
+/** `POST /console/legal_holds`. */
 export function useCreateLegalHold(): UseMutationResult<void, Error, LegalHoldCreate> {
   const invalidate = useInvalidateRetention();
   return useMutation({
@@ -177,7 +177,7 @@ export function useCreateLegalHold(): UseMutationResult<void, Error, LegalHoldCr
   });
 }
 
-/** `POST /admin/legal_holds/{id}/release`. */
+/** `POST /console/legal_holds/{id}/release`. */
 export function useReleaseLegalHold(): UseMutationResult<
   void,
   Error,
@@ -187,7 +187,7 @@ export function useReleaseLegalHold(): UseMutationResult<
   return useMutation({
     mutationFn: async ({ id, reason }) => {
       // The route keeps its own `reason` (the release reason the hold records).
-      await releaseLegalHold(id, reasonFields('POST /api/v2/admin/legal_holds/{id}/release', reason));
+      await releaseLegalHold(id, reasonFields('POST /api/v2/console/legal_holds/{id}/release', reason));
     },
     onSuccess: invalidate,
   });

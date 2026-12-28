@@ -138,11 +138,11 @@ func routeHasCriticalOutcome(entry adminaccess.Action) bool {
 }
 
 // The same route with a harmless and a critical action: only the critical one
-// asks (POST /admin/auth_users/{mode}, delete against set_admin_role).
+// asks (POST /console/auth_users/{mode}, delete against set_admin_role).
 func TestOnlyTheCriticalActionOfARouteAsks(t *testing.T) {
 	router := newElevationRouter(t)
 	old := time.Now().Add(-time.Hour)
-	const path = "/api/v2/admin/auth_users/administration"
+	const path = "/api/v2/console/auth_users/console"
 	if answer := sendSignedIn(t, router, standingSuperAdmin(t), old, http.MethodPost, path,
 		`{"action":"delete","users":[{"id":2}]}`); answer.asked() {
 		t.Error("a user delete asked for a recent sign-in")

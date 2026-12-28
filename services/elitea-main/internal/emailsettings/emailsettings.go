@@ -9,7 +9,7 @@
 // feature nobody could turn on:
 //
 //   - an operator with no access to the deployment's environment could not
-//     configure e-mail at all, so `POST /admin/user_invite/administration`
+//     configure e-mail at all, so `POST /console/user_invite/console`
 //     answered `invitation_delivered: false` on every install that did not
 //     set the variables before the pods started; and
 //   - a correction to a relay host needed a restart, because a value read at

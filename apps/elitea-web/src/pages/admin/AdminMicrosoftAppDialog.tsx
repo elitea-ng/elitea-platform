@@ -1,5 +1,5 @@
 /**
- * Register or edit one Microsoft app (Admin › Configuration › Microsoft apps).
+ * Register or edit one Microsoft app (Console › Configuration › Microsoft apps).
  *
  * The rules are the SERVER's: the dialog shows what the server refused beside the
  * field it names (`field` in the 400), and stays open holding what was typed. The

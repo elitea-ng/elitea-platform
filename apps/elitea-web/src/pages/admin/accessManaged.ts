@@ -2,7 +2,7 @@
  * Administration roles a SCIM group gives (ADR-0059 R4.4b, issue 2622), on
  * the Administrators tab of Access.
  *
- * `GET /admin/access/roles` names, for each role, the SCIM group bindings
+ * `GET /console/access/roles` names, for each role, the SCIM group bindings
  * that give it (`managed_by`) and whether it also has a direct grant
  * (`also_direct`). A role a group gives is removed by nobody on this page:
  * the server refuses it (409 `role_managed_by_group`), so the assignment

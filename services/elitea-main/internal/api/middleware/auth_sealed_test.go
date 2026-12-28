@@ -47,13 +47,13 @@ const (
 // Routes of each kind. The surface ones are read from the embedded list, so
 // the test follows it.
 const (
-	surfaceRoute  = "/api/v2/auth/permissions/administration"
+	surfaceRoute  = "/api/v2/auth/permissions/console"
 	modeRoute     = "/api/v2/elitea_core/audit/{mode}"
 	offSurface    = "/api/v2/elitea_core/applications/prompt_lib/{projectID}"
 	sealedUserRef = int64(77)
 	// The elevation routes. The end is the one the sealed cookie is read on
 	// although it is off the surface; the others are never read.
-	elevationRoutePrefix = "/api/v2/admin/access/elevations/"
+	elevationRoutePrefix = "/api/v2/console/access/elevations/"
 	elevationID          = "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a"
 )
 
@@ -65,11 +65,11 @@ var elevationRoutes = []struct{ method, pattern string }{
 	{http.MethodPost, elevationRoutePrefix + "{elevationID}/acknowledge"},
 	{http.MethodGet, elevationRoutePrefix + "{elevationID}/review"},
 	{http.MethodPost, elevationRoutePrefix + "{elevationID}/review"},
-	{http.MethodPost, "/api/v2/admin/access/elevations"},
-	{http.MethodGet, "/api/v2/admin/access/elevations"},
-	{http.MethodGet, "/api/v2/admin/access/elevations/mine"},
-	{http.MethodGet, "/api/v2/admin/access/elevations/pending"},
-	{http.MethodGet, "/api/v2/admin/access/reverts"},
+	{http.MethodPost, "/api/v2/console/access/elevations"},
+	{http.MethodGet, "/api/v2/console/access/elevations"},
+	{http.MethodGet, "/api/v2/console/access/elevations/mine"},
+	{http.MethodGet, "/api/v2/console/access/elevations/pending"},
+	{http.MethodGet, "/api/v2/console/access/reverts"},
 }
 
 func init() {
@@ -152,7 +152,7 @@ func serveSealed(t *testing.T, store *sealedStore, req sealedRequest) (*httptest
 func TestSealedSessionAuthenticatesOnTheSurface(t *testing.T) {
 	for name, path := range map[string]string{
 		"an administration route":        surfaceRoute,
-		"a {mode} route, administration": "/api/v2/elitea_core/audit/administration",
+		"a {mode} route, administration": "/api/v2/elitea_core/audit/console",
 	} {
 		t.Run(name, func(t *testing.T) {
 			store := sealedStoreFixture()
@@ -203,7 +203,7 @@ func TestSealedSessionIsRefusedOffTheSurface(t *testing.T) {
 	for name, path := range map[string]string{
 		"a user route":                 "/api/v2/elitea_core/applications/prompt_lib/1",
 		"a {mode} route, default mode": "/api/v2/elitea_core/audit/prompt_lib",
-		"a route nobody mounts":        "/api/v2/admin/not_mounted",
+		"a route nobody mounts":        "/api/v2/console/not_mounted",
 	} {
 		t.Run(name, func(t *testing.T) {
 			store := sealedStoreFixture()
@@ -220,7 +220,7 @@ func TestSealedSessionIsRefusedOffTheSurface(t *testing.T) {
 
 			store = sealedStoreFixture()
 			_, user = serveSealed(t, store, sealedRequest{path: path, sealed: true, ordinary: true})
-			if path != "/api/v2/admin/not_mounted" && (user == nil || user.CredentialKind != auth.CredentialKindSession) {
+			if path != "/api/v2/console/not_mounted" && (user == nil || user.CredentialKind != auth.CredentialKindSession) {
 				t.Errorf("principal %v; want the ordinary session to decide off the surface", user)
 			}
 			if store.sealedCalls != 0 {

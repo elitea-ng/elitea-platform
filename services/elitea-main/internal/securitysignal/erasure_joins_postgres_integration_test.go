@@ -34,7 +34,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
-const erasurePage = "../../../../apps/elitea-docs/src/content/docs/admin/enterprise-controls/erasure-and-standing-exceptions.mdx"
+const erasurePage = "../../../../apps/elitea-docs/src/content/docs/console/enterprise-controls/erasure-and-standing-exceptions.mdx"
 
 // signalJoin is one way from a signal row ($1, its id) back to a user id.
 type signalJoin struct {

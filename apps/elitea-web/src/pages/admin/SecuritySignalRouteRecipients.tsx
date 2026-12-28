@@ -2,7 +2,7 @@
  * Who a notification route reaches (E5.6d, issue 2673): the holders of a
  * permission (the default route), administration roles, or named people.
  * Named people are stored as user ids; the picker shows their names through
- * the Users lookup (`GET /admin/auth_users/administration`) and never sends
+ * the Users lookup (`GET /console/auth_users/console`) and never sends
  * or keeps a name. A stored id the lookup does not return is shown by id.
  *
  * Every recipient is told only about the signals they may see (the

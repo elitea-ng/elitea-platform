@@ -120,7 +120,7 @@ function serve(fixtures: Fixtures = {}): Served {
     http.get('*/auth/permissions/prompt_lib/:projectId', () =>
       HttpResponse.json((fixtures.permissions ?? []).map((name) => ({ name, enabled: true }))),
     ),
-    http.get('*/admin/users/default/:projectId', () =>
+    http.get('*/console/users/default/:projectId', () =>
       HttpResponse.json({
         rows: [
           { id: ME, email: 'me@example.test', name: 'Mia Owner', roles: [] },

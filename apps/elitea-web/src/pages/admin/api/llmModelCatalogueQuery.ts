@@ -1,5 +1,5 @@
 /**
- * The query string of a catalogue read (`GET /admin/gateway/models`): the usage
+ * The query string of a catalogue read (`GET /console/gateway/models`): the usage
  * window, the search, the filters and the page. Pure, so the page and the
  * command palette build the same request.
  */

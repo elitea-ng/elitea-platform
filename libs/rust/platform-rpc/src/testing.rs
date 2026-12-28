@@ -730,6 +730,9 @@ struct ToolState {
     >,
     skill_search: Option<pb::SearchSkillsResponseV1>,
     skill_search_requests: Vec<pb::SearchSkillsRequestV1>,
+    admin_list: Option<Bytes>,
+    admin_result: Option<Bytes>,
+    admin_calls: Vec<RecordedAdminCall>,
     refusal: Option<(u16, Bytes)>,
     provider_listing: Option<pb::ProviderToolListResponseV1>,
     provider_result: Option<pb::ProviderToolResultV1>,
@@ -745,6 +748,20 @@ impl Drop for ReleaseGuard {
     fn drop(&mut self) {
         self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }
+}
+
+/// One call of the admin assistant's tools the fake received.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordedAdminCall {
+    /// The `authorization` bearer of the call.
+    pub bearer: String,
+    /// The grant credential in `x-elitea-admin-grant`, `None` when absent.
+    pub grant: Option<String>,
+    /// The `eio1.` token in `x-elitea-internal-obo`, `None` when absent.
+    pub obo: Option<String>,
+    /// The tool called; empty for the listing.
+    pub name: String,
+    pub arguments: Bytes,
 }
 
 /// A programmable `InternalToolService`: one accepted bearer, one listing,
@@ -835,6 +852,49 @@ impl FakeInternalTools {
     #[must_use]
     pub fn skill_search_requests(&self) -> Vec<pb::SearchSkillsRequestV1> {
         self.state().skill_search_requests.clone()
+    }
+
+    /// `ListAdminTools` answers this `{"tools": [...]}` JSON.
+    #[must_use]
+    pub fn with_admin_tools(self, result_json: &str) -> Self {
+        self.state().admin_list = Some(Bytes::from(result_json.to_owned()));
+        self
+    }
+
+    /// Every `CallAdminTool` answers this MCP result JSON.
+    #[must_use]
+    pub fn with_admin_result(self, result_json: &str) -> Self {
+        self.state().admin_result = Some(Bytes::from(result_json.to_owned()));
+        self
+    }
+
+    /// The admin assistant's calls received, oldest first.
+    #[must_use]
+    pub fn admin_calls(&self) -> Vec<RecordedAdminCall> {
+        self.state().admin_calls.clone()
+    }
+
+    fn record_admin(
+        &self,
+        metadata: &MetadataMap,
+        name: &str,
+        arguments: Bytes,
+    ) -> Result<(), Status> {
+        let bearer = self.admit(metadata)?;
+        let text = |key: &str| {
+            metadata
+                .get(key)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_owned)
+        };
+        self.state().admin_calls.push(RecordedAdminCall {
+            bearer,
+            grant: text(crate::ADMIN_GRANT_METADATA_KEY),
+            obo: text(crate::INTERNAL_OBO_METADATA_HEADER),
+            name: name.to_owned(),
+            arguments,
+        });
+        Ok(())
     }
 
     /// `tools/list` answers this JSON-RPC error.
@@ -1185,6 +1245,30 @@ impl InternalToolService for FakeInternalTools {
             .clone()
             .map(Response::new)
             .ok_or_else(|| Status::unimplemented("SearchSkills"))
+    }
+
+    async fn list_admin_tools(
+        &self,
+        request: Request<pb::AdminToolListRequestV1>,
+    ) -> Result<Response<pb::AdminToolListResponseV1>, Status> {
+        self.record_admin(request.metadata(), "", Bytes::new())?;
+        let result = self.state().admin_list.clone();
+        Ok(Response::new(pb::AdminToolListResponseV1 {
+            result_json: result.unwrap_or_default(),
+        }))
+    }
+
+    async fn call_admin_tool(
+        &self,
+        request: Request<pb::AdminToolCallRequestV1>,
+    ) -> Result<Response<pb::AdminToolCallResponseV1>, Status> {
+        let metadata = request.metadata().clone();
+        let message = request.into_inner();
+        self.record_admin(&metadata, &message.name, message.arguments_json)?;
+        let result = self.state().admin_result.clone().unwrap_or_default();
+        Ok(Response::new(pb::AdminToolCallResponseV1 {
+            result_json: result,
+        }))
     }
 
     async fn list_provider_tools(

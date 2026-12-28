@@ -578,7 +578,7 @@ func TestMigrationCorpusBuildsUsageLedgerAndAlertConfig(t *testing.T) {
 	t.Run("soft-alert thresholds accept NULL", func(t *testing.T) {
 		// Under 0067 both columns are NOT NULL DEFAULT 80, so "this scope
 		// authored no threshold" cannot be stored and the platform default
-		// documented on PUT /admin/gateway/budget-alerts can never apply.
+		// documented on PUT /console/gateway/budget-alerts can never apply.
 		if _, err := pool.Exec(ctx, `
 INSERT INTO gateway.project_budget (project_id, hard_limit_usd, is_unlimited, enabled, soft_alert_pct)
 VALUES ($1, 10.00, false, true, NULL)`, projectID); err != nil {

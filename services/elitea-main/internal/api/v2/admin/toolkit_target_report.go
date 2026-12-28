@@ -46,7 +46,7 @@ type toolkitTargetReportBody struct {
 	toolkittargetreport.Report
 }
 
-// ToolkitTargetReport answers GET /admin/toolkit_target_report.
+// ToolkitTargetReport answers GET /console/toolkit_target_report.
 func (h *Handler) ToolkitTargetReport(w http.ResponseWriter, r *http.Request) {
 	if h.targetReportGate == nil || h.targetReportSource == nil {
 		writeJSON(w, http.StatusServiceUnavailable,

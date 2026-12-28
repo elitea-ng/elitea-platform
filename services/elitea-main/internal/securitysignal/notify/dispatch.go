@@ -25,7 +25,7 @@ package notify
 //     passes overlapped anyway.
 //   - The cadence is the web push dispatcher's (PollInterval, 5 seconds).
 //     RunOnce is one pass, for tests and for the operator's run-now
-//     (POST /api/v2/admin/background_jobs/administration/
+//     (POST /api/v2/console/background_jobs/console/
 //     security_signal_notifications:run), the same code as the loop.
 //
 // The bell (bell.go), the immediate e-mail (email.go, E5.6c) and the daily

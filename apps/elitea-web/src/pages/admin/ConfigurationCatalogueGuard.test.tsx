@@ -12,7 +12,8 @@ import { HttpResponse, http } from 'msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
-import { AdminConfiguration } from './Configuration';
+import { AdminConfigurationOf } from './Configuration';
+import { ALL_HOMES } from './configurationPlacement';
 import { renderAdminRoute } from './__tests__/testRouter';
 
 const SECTION = 'catalogue';
@@ -35,13 +36,13 @@ beforeEach(() => {
   unapproved = 2;
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/plugin_config_schemas/administration', () => HttpResponse.json({ sections: [CATALOGUE_SECTION] })),
-    http.get('*/admin/plugin_config_values/administration/:section', () => HttpResponse.json({ values: { mode: 'open' } })),
-    http.put('*/admin/plugin_config_values/administration/:section', async ({ request }) => {
+    http.get('*/console/plugin_config_schemas/console', () => HttpResponse.json({ sections: [CATALOGUE_SECTION] })),
+    http.get('*/console/plugin_config_values/console/:section', () => HttpResponse.json({ values: { mode: 'open' } })),
+    http.put('*/console/plugin_config_values/console/:section', async ({ request }) => {
       writes.push(await request.json());
       return HttpResponse.json({ saved: true, values: { mode: 'approved_only' } });
     }),
-    http.get('*/admin/connector_inventory', () =>
+    http.get('*/console/connector_inventory', () =>
       HttpResponse.json({ in_use: 3, without_approval: unapproved, connectors: [] }),
     ),
   );
@@ -51,17 +52,17 @@ afterEach(() => resetGeneratedClient());
 
 async function chooseApprovedOnly(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   await user.click(await screen.findByRole('combobox', { name: /Mode/ }));
-  await user.click(within(screen.getByRole('listbox')).getByText('approved_only'));
+  await user.click(within(screen.getByRole('listbox')).getByText('Approved only'));
 }
 
 describe('AdminConfiguration — catalogue mode guard', () => {
   it('warns with the count and asks before saving approved_only', async () => {
     const user = userEvent.setup();
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
     await chooseApprovedOnly(user);
 
     expect(await screen.findByTestId('catalogue-guard-warning')).toHaveTextContent('2 connector(s) in use have no approved request');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     expect(writes).toHaveLength(0);
     await user.click(await screen.findByTestId('catalogue-guard-confirm'));
     await waitFor(() => expect(writes).toHaveLength(1));
@@ -71,9 +72,9 @@ describe('AdminConfiguration — catalogue mode guard', () => {
   it('saves at once when every connector in use is approved', async () => {
     unapproved = 0;
     const user = userEvent.setup();
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
     await chooseApprovedOnly(user);
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(screen.queryByTestId('catalogue-guard-warning')).not.toBeInTheDocument();
   });

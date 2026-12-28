@@ -4,12 +4,12 @@ package adminaccess
 // decision 6, the failure states, decision 7, the credentials table; story
 // R2.2b, issue 2596):
 //
-//	POST /api/v2/admin/access/elevations                       request
-//	POST /api/v2/admin/access/elevations/{elevationID}/approve approve
-//	POST /api/v2/admin/access/elevations/{elevationID}/deny    deny
-//	GET  /api/v2/admin/access/elevations/mine                  the caller's own request (Home)
-//	GET  /api/v2/admin/access/elevations/pending               the approval queue
-//	GET  /api/v2/admin/access/elevations                       the history
+//	POST /api/v2/console/access/elevations                       request
+//	POST /api/v2/console/access/elevations/{elevationID}/approve approve
+//	POST /api/v2/console/access/elevations/{elevationID}/deny    deny
+//	GET  /api/v2/console/access/elevations/mine                  the caller's own request (Home)
+//	GET  /api/v2/console/access/elevations/pending               the approval queue
+//	GET  /api/v2/console/access/elevations                       the history
 //
 // The start and the end are R2.2c (issue 2597, start.go). The rules of the ledger (registry.RequestElevation,
 // registry.AnswerElevationRequest) are checked in the transaction; this file
@@ -61,7 +61,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The routes, relative to the /api/v2/admin group.
+// The routes, relative to the /api/v2/console group.
 const (
 	ElevationsPath        = "/access/elevations"
 	ElevationsMinePath    = "/access/elevations/mine"
@@ -267,7 +267,7 @@ type ElevationGates struct {
 	End func(http.Handler) http.Handler
 }
 
-// Register mounts the routes on the /api/v2/admin router. The credential
+// Register mounts the routes on the /api/v2/console router. The credential
 // check runs BEFORE each gate, so a token never has its permissions read on
 // an elevation route.
 func (h *ElevationsHandler) Register(r chi.Router, gates ElevationGates) {

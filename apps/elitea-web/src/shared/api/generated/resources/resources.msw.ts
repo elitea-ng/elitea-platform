@@ -58,7 +58,7 @@ export const getGetResourcesConfigValuesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/admin/plugin_config_values/prompt_lib/resources",
+    "*/console/plugin_config_values/prompt_lib/resources",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 

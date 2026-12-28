@@ -19,9 +19,8 @@
  *    providers and SCIM pages, never a page: Identity providers `standsFor`
  *    it, and the two pages read its level to lock the trust controls.
  *
- * Access (R3.6, R3.9) opens the role definitions; the permission matrix of
- * `/roles` is its tab for a holder of the matrix permission, so Access is
- * active on `/roles` too.
+ * Access (R3.6, R3.9) opens the role definitions; its tabs include the matrix
+ * of `/roles`, so Access is active on `/roles` too.
  */
 import AccountBalanceWalletOutlinedIcon from '@mui/icons-material/AccountBalanceWalletOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
@@ -134,11 +133,16 @@ function item(
 }
 
 /** Every item of the table, in console order, available or not. */
+const SIGNAL_TABS: readonly string[] = ['', '/list', '/rules', '/responses', '/export'].map((tab) => `${SECURITY_SIGNALS_CONSOLE.path}${tab === '' ? '/' : tab}`);
+const SIGNAL_SETTINGS = `${SECURITY_SIGNALS_CONSOLE.path}/settings`;
+
 export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
   return [
     item('users', 'people_access', '/users', t('pages.admin.nav.users', 'Users'), PeopleOutlineIcon),
     item('access', 'people_access', '/access', t('pages.admin.nav.access', 'Access'), SecurityOutlinedIcon, {
       alsoOn: ['/roles'],
+      // The session policy and the entitlement export are settings of Access (issue 4788).
+      standsFor: ['home:access'],
     }),
     item(
       'identity-providers',
@@ -160,7 +164,15 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       t('pages.admin.console.item.providers-models', 'Providers and models'),
       CloudOutlinedIcon,
       // The second tab is the web search provider keys (issue 4199).
-      { alsoOn: ['/models/web-providers'] },
+      {
+        alsoOn: ['/models/web-providers'],
+        // The web search policy is a setting of this page (issue 4788).
+        standsFor: ['home:providers-web'],
+        tabItems: {
+          '/models/providers': 'providers-models',
+          '/models/web-providers': 'any:providers-models+home:providers-web',
+        },
+      },
     ),
     item(
       'models-pricing',
@@ -202,7 +214,12 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       t('pages.admin.nav.delegationReview', 'Delegations awaiting review'),
       AccountTreeOutlinedIcon,
     ),
-    item('toolkits', 'agents_governance', '/toolkits', t('pages.admin.nav.toolkitTypes', 'Toolkits'), BuildOutlinedIcon),
+    item('toolkits', 'agents_governance', '/toolkits', t('pages.admin.nav.toolkitTypes', 'Toolkits'), BuildOutlinedIcon, {
+      alsoOn: ['/toolkits/settings'],
+      // The MCP settings are settings of Toolkits (issue 4788).
+      standsFor: ['home:toolkits'],
+      tabItems: { '/toolkits': 'toolkits', '/toolkits/settings': 'home:toolkits' },
+    }),
     // Credential inventory and Permission trimming are two tabs of one item
     // (issue 4200, `./AdminItemTabs.tsx`). Each keeps its own document item, and
     // so its own gate: a tab shows, and its route opens, for that item alone.
@@ -226,6 +243,8 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       '/agent-policies',
       t('pages.admin.nav.agentPolicies', 'Agent rules'),
       RuleOutlinedIcon,
+      // Guardrails and the publishing rules are agent rules; their own permissions open them (issue 4788).
+      { standsFor: ['home:agent-rules'] },
     ),
     // Security, the auditor's home (R3.12, issue 2543). The Overview, Signals,
     // Rules, Responses and Export pages of ADR-0058 are tabs of the one signals item: its
@@ -243,14 +262,13 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       // routed page lacks an item.
       {
         available: SECURITY_SIGNALS_CONSOLE.available,
-        alsoOn: [
-          `${SECURITY_SIGNALS_CONSOLE.path}/`,
-          `${SECURITY_SIGNALS_CONSOLE.path}/list`,
-          `${SECURITY_SIGNALS_CONSOLE.path}/rules`,
-          `${SECURITY_SIGNALS_CONSOLE.path}/responses`,
-          `${SECURITY_SIGNALS_CONSOLE.path}/export`,
-          `${SECURITY_SIGNALS_CONSOLE.path}/$signalId`,
-        ],
+        alsoOn: [...SIGNAL_TABS, `${SECURITY_SIGNALS_CONSOLE.path}/$signalId`, SIGNAL_SETTINGS],
+        // The settings of the signals are a tab of their own (issue 4788).
+        standsFor: ['home:security-signals'],
+        tabItems: {
+          ...Object.fromEntries(SIGNAL_TABS.map((route) => [route, 'security-signals'])),
+          [SIGNAL_SETTINGS]: 'home:security-signals',
+        },
       },
     ),
     // Audit trail and Access history are two tabs of one item (issue 4200); the
@@ -292,13 +310,16 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       t('pages.admin.nav.serviceDescriptors', 'Service Descriptors'),
       HubOutlinedIcon,
     ),
-    item('secrets', 'platform', '/secrets', t('pages.admin.nav.platformSecrets', 'Platform secrets'), VpnKeyOutlinedIcon),
+    item('secrets', 'platform', '/secrets', t('pages.admin.nav.platformSecrets', 'Platform secrets'), VpnKeyOutlinedIcon, {
+      standsFor: ['home:secrets'],
+    }),
     item(
       'client-applications',
       'platform',
       '/client-applications',
       t('pages.admin.nav.clientApplications', 'Client applications'),
       DevicesOutlinedIcon,
+      { standsFor: ['home:client-applications'] },
     ),
   ];
 }

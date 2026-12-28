@@ -35,7 +35,7 @@ function mount(platform: 'web' | 'desktop' = 'desktop', collapsed = false) {
 }
 
 function administration(names: string[]) {
-  server.use(http.get('*/auth/permissions/administration', () => HttpResponse.json(names.map((name) => ({ name, enabled: true })))));
+  server.use(http.get('*/auth/permissions/console', () => HttpResponse.json(names.map((name) => ({ name, enabled: true })))));
 }
 
 beforeEach(() => {
@@ -204,27 +204,27 @@ describe('AccountMenu', () => {
     expect(row).not.toHaveTextContent('Server');
   });
 
-  it('offers no admin portal to a person without an administration permission', async () => {
+  it('offers no console to a person without an administration permission', async () => {
     const user = userEvent.setup();
     mount('web');
     await user.click(screen.getByTestId('shell-account'));
     const menu = await screen.findByRole('menu', { name: 'Account menu' });
     await within(menu).findByRole('menuitem', { name: 'Settings' });
-    expect(within(menu).queryByRole('menuitem', { name: /Admin portal/ })).not.toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitem', { name: /Console/ })).not.toBeInTheDocument();
     expect(screen.queryByTestId('shell-account-admin-portal')).not.toBeInTheDocument();
   });
 
-  it('links an administrator to the admin portal on this origin (web)', async () => {
+  it('links an administrator to the console on this origin (web)', async () => {
     administration(['admin.users.view']);
     const user = userEvent.setup();
     mount('web');
     await user.click(screen.getByTestId('shell-account'));
     const portal = await screen.findByTestId('shell-account-admin-portal');
-    expect(portal).toHaveAttribute('href', '/admin/app/');
-    expect(portal).toHaveTextContent('Admin portal');
+    expect(portal).toHaveAttribute('href', '/console/');
+    expect(portal).toHaveTextContent('Console');
   });
 
-  it('opens the admin portal in the browser on the desktop', async () => {
+  it('opens the console in the browser on the desktop', async () => {
     administration(['admin.users.view']);
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     const user = userEvent.setup();
@@ -233,7 +233,7 @@ describe('AccountMenu', () => {
     const portal = await screen.findByTestId('shell-account-admin-portal');
     expect(portal).not.toHaveAttribute('href');
     await user.click(portal);
-    expect(open).toHaveBeenCalledWith('/admin/app/', '_blank', 'noopener');
+    expect(open).toHaveBeenCalledWith('/console/', '_blank', 'noopener');
   });
 
   describe('IT support line (ADR-0052 W6.2)', () => {

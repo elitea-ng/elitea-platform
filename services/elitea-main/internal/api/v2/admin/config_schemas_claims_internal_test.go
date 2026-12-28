@@ -13,7 +13,7 @@ package admin
 //  1. `config_schemas.go` said in one place that the gateway reads
 //     gateway.governance_config and enforces it, and 536 lines away that it does
 //     not. The denial was right. The claim also sat in the section
-//     `description`, which GET /admin/plugin_config_schemas/{mode} ships to the
+//     `description`, which GET /console/plugin_config_schemas/{mode} ships to the
 //     page, so an operator authored a rule and believed a limit was in force
 //     that nothing enforced. #466 removed it.
 //  2. #218 then made the claim TRUE: the gateway reads every enabled row and

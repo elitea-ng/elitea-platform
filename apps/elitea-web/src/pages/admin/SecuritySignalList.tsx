@@ -1,6 +1,6 @@
 /**
  * The filterable, paged list of security signals and its detail drawer
- * (ADR-0058 decision 9, E5.4a, issue 2406). The admin console's Signals tab
+ * (ADR-0058 decision 9, E5.4a, issue 2406). The console's Signals tab
  * renders it for every project; the project view (E5.11, issue 2413) renders
  * it with `projectId` set, and then only the project routes are read and the
  * project filter is not shown.
@@ -10,7 +10,7 @@
  *
  * A failed read says so with a retry, never as "no signals". The list pages
  * by cursor: "Load older signals" reads the next page and keeps the rows
- * already read. In the administration console (no `projectId`), new signals
+ * already read. In the console (no `projectId`), new signals
  * arrive on the live feed (E5.12, issue 2414) as a "N new signals" bar
  * (`./SecuritySignalLiveBar`); showing them reads the list again. A project
  * view never opens the feed: it calls the project routes only.

@@ -1,7 +1,7 @@
 package adminaccess_test
 
 // "End now" of a sealed session, through apimw.Auth and the routes as the
-// production router mounts them under /api/v2/admin: the sealed cookie is read
+// production router mounts them under /api/v2/console: the sealed cookie is read
 // on the end route and on no other elevation route, a stale ordinary cookie of
 // the same browser does not decide the request, and the answer signs the
 // session out.
@@ -65,7 +65,7 @@ func TestASealedSessionEndsItsElevationThroughTheAuthenticationChain(t *testing.
 		return apimw.RequireCentralPermissions(d, auth.PermissionModeAdministration, permissions...)
 	}
 	root := chi.NewRouter()
-	root.Route("/api/v2/admin", func(r chi.Router) {
+	root.Route("/api/v2/console", func(r chi.Router) {
 		r.Use(apimw.Auth(apimw.AuthConfig{PrincipalValidator: acceptPrincipals{}, SessionStore: sessions}))
 		console.NewElevationsHandler(&fakeElevations{}, breakGlassSettings, d).
 			WithClock(func() time.Time { return requestClock }).
@@ -78,7 +78,7 @@ func TestASealedSessionEndsItsElevationThroughTheAuthenticationChain(t *testing.
 			})
 	})
 	send := func(method, path string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(method, "/api/v2/admin"+path, nil)
+		req := httptest.NewRequest(method, "/api/v2/console"+path, nil)
 		req.AddCookie(&http.Cookie{Name: browsersession.SealedCookieName, Value: chainSealedCookie})
 		req.AddCookie(&http.Cookie{Name: browsersession.CookieName, Value: chainOrdinaryCookie})
 		rec := httptest.NewRecorder()

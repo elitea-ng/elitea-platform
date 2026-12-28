@@ -16,8 +16,8 @@
  * |---|---|---|
  * | list | `[{name, secret_name, is_default}]` | `[{name, secret: "******"}]` |
  * | read one | `{name, secret_name, value, is_hidden}` | `{secret: "<value>"｜null}` |
- * | create | `POST …/secrets/default/{id}` `{name, value}` | `POST …/secret/administration/{name}` `{secret}` |
- * | update | `PUT …/secret/default/{id}/{name}` `{name, value}` | `PUT …/secret/administration/{name}` `{secret:{old_name, value}}` |
+ * | create | `POST …/secrets/default/{id}` `{name, value}` | `POST …/secret/console/{name}` `{secret}` |
+ * | update | `PUT …/secret/default/{id}/{name}` `{name, value}` | `PUT …/secret/console/{name}` `{secret:{old_name, value}}` |
  *
  * The global vault belongs to no project, so its paths name none.
  *
@@ -43,10 +43,10 @@ import {
 import { EliteaApiError, eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 
-const LIST_URL = '/secrets/secrets/administration';
+const LIST_URL = '/secrets/secrets/console';
 
 function secretUrl(name: string): string {
-  return `/secrets/secret/administration/${encodeURIComponent(name)}`;
+  return `/secrets/secret/console/${encodeURIComponent(name)}`;
 }
 
 /**
@@ -116,7 +116,7 @@ export function adminSecretFailureReason(error: unknown): string | undefined {
   return typeof reason === 'string' && reason !== '' ? reason : undefined;
 }
 
-/** `GET /secrets/secrets/administration` — every global secret NAME, masked. */
+/** `GET /secrets/secrets/console` — every global secret NAME, masked. */
 export function useAdminSecrets(): UseQueryResult<AdminSecret[], Error> {
   return useQuery({
     queryKey: adminSecretsKeys.list(),
@@ -128,7 +128,7 @@ export function useAdminSecrets(): UseQueryResult<AdminSecret[], Error> {
 }
 
 /**
- * `GET /secrets/secret/administration/{name}` — one plaintext value.
+ * `GET /secrets/secret/console/{name}` — one plaintext value.
  *
  * A mutation on purpose; see this module's header. `null` is the server's answer
  * for a name it does not hold, and is passed through rather than coerced to `''`
@@ -153,7 +153,7 @@ export interface AdminSecretWrite {
   readonly value: string;
 }
 
-/** `POST /secrets/secret/administration/{name}` with `{"secret": "<value>"}`. */
+/** `POST /secrets/secret/console/{name}` with `{"secret": "<value>"}`. */
 export function useCreateAdminSecret(): UseMutationResult<void, Error, AdminSecretWrite> {
   const queryClient = useQueryClient();
   return useMutation({
@@ -169,7 +169,7 @@ export function useCreateAdminSecret(): UseMutationResult<void, Error, AdminSecr
 }
 
 /**
- * `PUT /secrets/secret/administration/{name}` with the NESTED
+ * `PUT /secrets/secret/console/{name}` with the NESTED
  * `{"secret":{"old_name","value"}}` body the legacy API defined.
  *
  * `old_name` names the entry being replaced and the URL name is what it becomes,
@@ -192,7 +192,7 @@ export function useUpdateAdminSecret(): UseMutationResult<void, Error, AdminSecr
   });
 }
 
-/** `DELETE /secrets/secret/administration/{name}` — 204, and the name is gone. */
+/** `DELETE /secrets/secret/console/{name}` — 204, and the name is gone. */
 export function useDeleteAdminSecret(): UseMutationResult<void, Error, string> {
   const queryClient = useQueryClient();
   return useMutation({

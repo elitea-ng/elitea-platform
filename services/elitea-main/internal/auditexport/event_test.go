@@ -272,14 +272,14 @@ func adminAuditGoldenRows() map[string]AuditRow {
 		// A row from before shared 0268: no role-use field at all.
 		"admin_audit_before_role_use": chain(AuditRow{
 			ID: 41, Timestamp: at, UserGUID: ptr(objectids.UserIDFromTestNumber(7)), UserEmail: "a@example.com", EventType: "api",
-			Action: "PUT /api/v2/admin/roles", HTTPMethod: "PUT", HTTPRoute: "/api/v2/admin/roles",
+			Action: "PUT /api/v2/console/roles", HTTPMethod: "PUT", HTTPRoute: "/api/v2/console/roles",
 			StatusCode: ptr(int32(200)), DurationMS: ptr(3.5),
 		}),
 		// An administration-mode write under an elevation, every field set.
 		"admin_audit_role_use": chain(AuditRow{
 			ID: 42, Timestamp: at, UserGUID: ptr(objectids.UserIDFromTestNumber(7)), UserEmail: "a@example.com", ProjectGUID: ptr(uuid.MustParse("6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f")),
-			EventType: "api", Action: "PUT /api/v2/admin/projects/{project_id}/members",
-			HTTPMethod: "PUT", HTTPRoute: "/api/v2/admin/projects/{project_id}/members",
+			EventType: "api", Action: "PUT /api/v2/console/projects/{project_id}/members",
+			HTTPMethod: "PUT", HTTPRoute: "/api/v2/console/projects/{project_id}/members",
 			StatusCode: ptr(int32(200)), DurationMS: ptr(12.25),
 			ActingRoles: ptr([]string{"admin", "llm_manager"}), ElevationID: "0192f0c1-7b6e-7c3a-8f00-000000000001",
 			CredentialKind: "session", CentralOverride: ptr(true), ReasonCode: "incident",
@@ -288,8 +288,8 @@ func adminAuditGoldenRows() map[string]AuditRow {
 		// A credential that acts with no administration role: {} is a value,
 		// not an absence.
 		"admin_audit_no_roles": chain(AuditRow{
-			ID: 43, Timestamp: at, EventType: "api", Action: "POST /api/v2/admin/tasks",
-			HTTPMethod: "POST", HTTPRoute: "/api/v2/admin/tasks", StatusCode: ptr(int32(202)),
+			ID: 43, Timestamp: at, EventType: "api", Action: "POST /api/v2/console/tasks",
+			HTTPMethod: "POST", HTTPRoute: "/api/v2/console/tasks", StatusCode: ptr(int32(202)),
 			ActingRoles: ptr([]string{}), CredentialKind: "system", CentralOverride: ptr(false),
 			ElevationFlagged: ptr(false),
 		}),
@@ -297,8 +297,8 @@ func adminAuditGoldenRows() map[string]AuditRow {
 		// F.3): the credential kind mcp and the fields of shared 0399.
 		"admin_audit_agent_step": chain(AuditRow{
 			ID: 44, Timestamp: at, UserGUID: ptr(objectids.UserIDFromTestNumber(7)), EventType: "api",
-			Action: "PUT /api/v2/admin/projects/{project_id}/members", HTTPMethod: "PUT",
-			HTTPRoute: "/api/v2/admin/projects/{project_id}/members", StatusCode: ptr(int32(200)),
+			Action: "PUT /api/v2/console/projects/{project_id}/members", HTTPMethod: "PUT",
+			HTTPRoute: "/api/v2/console/projects/{project_id}/members", StatusCode: ptr(int32(200)),
 			ActingRoles: ptr([]string{"admin"}), CredentialKind: "mcp", CentralOverride: ptr(false),
 			ElevationFlagged: ptr(false), Via: "mcp", MCPClient: "Example Client", Tool: "apply_plan",
 			PlanID: "0192f0c1-7b6e-7c3a-8f00-0000000000a1", ApprovalID: "0192f0c1-7b6e-7c3a-8f00-0000000000a2",
@@ -307,7 +307,7 @@ func adminAuditGoldenRows() map[string]AuditRow {
 		// The assistant: the conversation and turn instead of a client.
 		"admin_audit_assistant_step": chain(AuditRow{
 			ID: 45, Timestamp: at, UserGUID: ptr(objectids.UserIDFromTestNumber(7)), EventType: "api",
-			Action: "GET /api/v2/admin/users", HTTPMethod: "GET", HTTPRoute: "/api/v2/admin/users",
+			Action: "GET /api/v2/console/users", HTTPMethod: "GET", HTTPRoute: "/api/v2/console/users",
 			StatusCode: ptr(int32(200)), ActingRoles: ptr([]string{"admin"}), CredentialKind: "run",
 			Via: "assistant", Tool: "list_users", ConversationID: "c-17", TurnID: "t-3",
 		}),

@@ -56,7 +56,7 @@ func TestSecuritySignalMailGoesOnceToTheContactWithoutContent(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"4711", "0b0c2d4e-6f70-4182-93a4-b5c6d7e8f901", "2026-12-07 09:30:00 UTC", "platform",
-		"https://ai.acme.example/admin/app/security/signals"} {
+		"https://ai.acme.example/console/security/signals"} {
 		if !strings.Contains(m.Text, want) {
 			t.Fatalf("the text lacks %q:\n%s", want, m.Text)
 		}

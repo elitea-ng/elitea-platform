@@ -257,8 +257,8 @@ type annotationKey struct{}
 // internal/api/middleware/audit.go): the middleware alone knows HTTP shape but
 // not what the request MEANT, and explicit call sites know the meaning but are
 // forgotten on new routes. With an annotation, forgetting degrades a row from
-// "PUT /api/v2/admin/user_suspend/{mode}/{userID} on user 42" to
-// "PUT /api/v2/admin/user_suspend/{mode}/{userID}" — it never degrades to no
+// "PUT /api/v2/console/user_suspend/{mode}/{userID} on user 42" to
+// "PUT /api/v2/console/user_suspend/{mode}/{userID}" — it never degrades to no
 // row at all, which is the failure this whole package exists to remove.
 //
 // Only non-zero fields overwrite. A handler that annotates nothing changes

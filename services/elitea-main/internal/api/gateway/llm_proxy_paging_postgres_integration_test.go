@@ -164,6 +164,37 @@ VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', '00000000-000
 	}
 }
 
+// The hidden project of the admin assistant is no project of the deployment
+// (ADR-0064 section 4): its spend is in no row of the projects breakdown and
+// in no count of its pager, so a pager does not walk past the last row.
+func TestUsageProjectsPagerDoesNotCountTheHiddenProject(t *testing.T) {
+	pool := newAlertPool(t)
+	ctx := t.Context()
+	now := time.Now()
+	hidden := objectids.ProjectIDFromTestNumber(900)
+	for _, statement := range []string{
+		`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
+		 SELECT $1, 'hidden-assistant-project', id, '{}', true FROM public.auth_core__user ORDER BY id LIMIT 1`,
+		`INSERT INTO elitea_auth.admin_assistant_project (project_guid, ready_at) VALUES ($1, now())`,
+	} {
+		if _, err := pool.Exec(ctx, statement, hidden); err != nil {
+			t.Fatalf("seed the hidden project: %v", err)
+		}
+	}
+	for i, project := range []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(2), hidden} {
+		if _, err := pool.Exec(ctx, `
+INSERT INTO gateway.llm_usage_events (event_id, project_id, user_id, provider, model, cost_usd, period_start, period_end, occurred_at, api_requests)
+VALUES (gen_random_uuid(), $1, $2, 'p', $3, 1, date_trunc('month', $4::timestamptz), date_trunc('month', $4::timestamptz) + interval '1 month', $4, 1)`,
+			project, objectids.UserIDFromTestNumber(1), fmt.Sprintf("model-%d", i), now); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	body := pagingGet(t, pagingHandler(pool), "/usage?window=7d")
+	if rows := len(body["projects"].([]any)); rows != 2 || body["projects_total"] != float64(2) {
+		t.Fatalf("projects breakdown: %d rows, total %v, want 2 and 2", rows, body["projects_total"])
+	}
+}
+
 // Each usage breakdown pages on its own and carries its own total.
 func TestUsageBreakdownsPageIndependently(t *testing.T) {
 	pool := newAlertPool(t)

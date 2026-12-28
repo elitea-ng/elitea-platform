@@ -149,7 +149,7 @@ func (f *codingRig) credentials() map[string]func(*http.Request) {
 			r.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(f.coding(f.projectResource(codingProjectA), nativeauth.ScopeProjectMCPTools)+":x")))
 		},
 		"mcp admin on another origin": bearer(func() string {
-			t, _ := f.session(adminMCPSession{client: codingClient, resource: "https://other.example.test/mcp/admin", scopes: []string{adminReadScope()}})
+			t, _ := f.session(adminMCPSession{client: codingClient, resource: "https://other.example.test/mcp/console", scopes: []string{adminReadScope()}})
 			return t
 		}()),
 		"mcp model on another origin": bearer(func() string {
@@ -189,14 +189,14 @@ func probes() []probe {
 		{"llm provider models", http.MethodPost, "/llm/v1/list_provider_models", projectHeader(), `{}`},
 		{"llm audio", http.MethodPost, "/llm/v1/audio/speech", projectHeader(), `{"model":"m","input":"x"}`},
 		{"llm metered", http.MethodPost, "/llm/v1/metered/admit", projectHeader(), `{}`},
-		{"admin MCP", http.MethodPost, "/mcp/admin", nil, adminMCPInitialize},
+		{"admin MCP", http.MethodPost, "/mcp/console", nil, adminMCPInitialize},
 		{"api project", http.MethodGet, "/api/v2/projects/project/default", nil, ""},
 		{"api social", http.MethodGet, "/api/v2/social/author", nil, ""},
 		{"api devices", http.MethodGet, "/api/v2/auth/native/devices", nil, ""},
 		{"api billing", http.MethodGet, "/api/v2/billing/summary", nil, ""},
 		{"artifacts", http.MethodGet, "/api/v2/artifacts/s3/bucket?project_id=00000000-0000-0000-0000-000000000007", nil, ""},
 		{"notifications", http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007", nil, ""},
-		{"administration console", http.MethodGet, "/api/v2/admin/access/roles", nil, ""},
+		{"console", http.MethodGet, "/api/v2/console/access/roles", nil, ""},
 	}
 }
 
@@ -215,7 +215,7 @@ func expected(credential string, p probe, open bool) string {
 	isMCP := strings.HasPrefix(group, "project MCP")
 	isLLM := strings.HasPrefix(group, "llm ")
 	isAdminMCP := group == "admin MCP"
-	isAdministration := group == "administration console"
+	isAdministration := group == "console"
 	general := !isMCP && !isLLM && !isAdminMCP
 	if credential == "none" {
 		return outUnauth
@@ -411,7 +411,7 @@ func TestNoTokenOfAnMCPSignInReachesAnAdministrationRoute(t *testing.T) {
 		}
 		// These two answer every signed-in person with their own set, which is
 		// empty for a person with none; they are no administration action.
-		if strings.HasSuffix(path, "/admin/console") || strings.HasSuffix(path, "/auth/permissions/administration") {
+		if strings.HasSuffix(path, "/console/capabilities") || strings.HasSuffix(path, "/auth/permissions/console") {
 			continue
 		}
 		for _, credential := range []string{"app native", "pat none", "pat scoped", "browser session", "run token"} {
@@ -447,7 +447,7 @@ func routeIsPublic(path string) bool {
 func TestEveryRouteOfTheRouterIsClassifiedForTheMCPCredential(t *testing.T) {
 	f := newCodingRig(t, true)
 	credentials := f.credentials()
-	own := map[string]string{"mcp project A": "/app/{projectID}/mcp", "mcp project B": "/app/{projectID}/mcp", "mcp model": "/llm", "mcp admin": "/mcp/admin"}
+	own := map[string]string{"mcp project A": "/app/{projectID}/mcp", "mcp project B": "/app/{projectID}/mcp", "mcp model": "/llm", "mcp admin": "/mcp/console"}
 	var unclassified []string
 	walked := 0
 	err := chi.Walk(f.router.(chi.Routes), func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {

@@ -63,13 +63,13 @@ func usersWriteRouterAs(handler *eliteacore.Handler, principal auth.User) chi.Ro
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), principal)))
 		})
 	})
-	router.Post("/admin/users/administration/{projectID}", handler.AdministrationUsersCreate)
-	router.Put("/admin/users/administration/{projectID}", handler.AdministrationUsersUpdate)
-	router.Delete("/admin/users/administration/{projectID}", handler.AdministrationUsersDelete)
-	router.Get("/admin/users/{mode}/{projectID}", handler.Users)
-	router.Post("/admin/users/{mode}/{projectID}", handler.UsersCreate)
-	router.Put("/admin/users/{mode}/{projectID}", handler.UsersUpdate)
-	router.Delete("/admin/users/{mode}/{projectID}", handler.UsersDelete)
+	router.Post("/console/users/console/{projectID}", handler.AdministrationUsersCreate)
+	router.Put("/console/users/console/{projectID}", handler.AdministrationUsersUpdate)
+	router.Delete("/console/users/console/{projectID}", handler.AdministrationUsersDelete)
+	router.Get("/console/users/{mode}/{projectID}", handler.Users)
+	router.Post("/console/users/{mode}/{projectID}", handler.UsersCreate)
+	router.Put("/console/users/{mode}/{projectID}", handler.UsersUpdate)
+	router.Delete("/console/users/{mode}/{projectID}", handler.UsersDelete)
 	return router
 }
 
@@ -97,7 +97,7 @@ func usersWriteDo(t *testing.T, router chi.Router, method, target string, body a
 func readMembers(t *testing.T, router chi.Router) usersListBody {
 	t.Helper()
 	recorder := usersWriteDo(t, router, http.MethodGet,
-		fmt.Sprintf("/admin/users/default/%s?limit=100&offset=0", usersWriteProjectID), nil)
+		fmt.Sprintf("/console/users/default/%s?limit=100&offset=0", usersWriteProjectID), nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("re-read GET status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -134,7 +134,7 @@ func TestUsersWriteVerbsPersistProjectMembership(t *testing.T) {
 		}
 
 		recorder := usersWriteDo(t, router, http.MethodPost,
-			fmt.Sprintf("/admin/users/default/%s", usersWriteProjectID),
+			fmt.Sprintf("/console/users/default/%s", usersWriteProjectID),
 			map[string]any{"emails": []string{invited}, "roles": []string{"editor"}})
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("POST status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -169,7 +169,7 @@ func TestUsersWriteVerbsPersistProjectMembership(t *testing.T) {
 		before := readMembers(t, router)
 
 		recorder := usersWriteDo(t, router, http.MethodPost,
-			fmt.Sprintf("/admin/users/default/%s", usersWriteProjectID),
+			fmt.Sprintf("/console/users/default/%s", usersWriteProjectID),
 			map[string]any{"emails": []string{existing}, "roles": []string{"viewer"}})
 		if recorder.Code != http.StatusBadRequest {
 			t.Fatalf("POST for an existing member status = %d, want 400 (body %s)",
@@ -190,7 +190,7 @@ func TestUsersWriteVerbsPersistProjectMembership(t *testing.T) {
 		before := readMembers(t, router)
 
 		recorder := usersWriteDo(t, router, http.MethodPost,
-			fmt.Sprintf("/admin/users/default/%s", usersWriteProjectID),
+			fmt.Sprintf("/console/users/default/%s", usersWriteProjectID),
 			map[string]any{"emails": []string{"e2e-nobody@autotest.local"}, "roles": []string{"wizard"}})
 		if recorder.Code != http.StatusBadRequest {
 			t.Fatalf("POST with an unknown role status = %d, want 400", recorder.Code)
@@ -220,7 +220,7 @@ func TestUsersWriteVerbsPersistProjectMembership(t *testing.T) {
 
 		// The exact body the client sends: entities/user/model/useEditUser.ts:30.
 		recorder := usersWriteDo(t, router, http.MethodPut,
-			fmt.Sprintf("/admin/users/default/%s", usersWriteProjectID),
+			fmt.Sprintf("/console/users/default/%s", usersWriteProjectID),
 			map[string]any{"userId": userID, "roles": []string{"admin"}})
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -252,7 +252,7 @@ func TestUsersWriteVerbsPersistProjectMembership(t *testing.T) {
 
 		// useEditUser.ts:61 joins the selected ids with a comma into ONE string.
 		recorder := usersWriteDo(t, router, http.MethodPut,
-			fmt.Sprintf("/admin/users/default/%s", usersWriteProjectID),
+			fmt.Sprintf("/console/users/default/%s", usersWriteProjectID),
 			map[string]any{"userId": ids[0] + "," + ids[1], "roles": []string{"viewer"}})
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("batch PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -285,7 +285,7 @@ func TestUsersWriteVerbsPersistProjectMembership(t *testing.T) {
 		// shared/api/generated/admin/admin.ts's getUserDeleteUrl stringifies the
 		// id array into ONE `id[]` occurrence.
 		recorder := usersWriteDo(t, router, http.MethodDelete,
-			fmt.Sprintf("/admin/users/default/%s?id%%5B%%5D=%s", usersWriteProjectID, userID), nil)
+			fmt.Sprintf("/console/users/default/%s?id%%5B%%5D=%s", usersWriteProjectID, userID), nil)
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("DELETE status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 		}
@@ -310,7 +310,7 @@ func TestUsersWriteVerbsPersistProjectMembership(t *testing.T) {
 	})
 
 	// Administration mode used to answer 501 here, and this case used to assert
-	// it. That was a hole, not a policy: `/admin/users/{mode}/{projectID}`
+	// it. That was a hole, not a policy: `/console/users/{mode}/{projectID}`
 	// carries the project id in its own path, the legacy users.py maps BOTH modes
 	// to the same body, and the admin Projects page's member dialog is exactly
 	// this call — so it reached a Not Implemented (unit A14, #200). It writes
@@ -321,7 +321,7 @@ func TestUsersWriteVerbsPersistProjectMembership(t *testing.T) {
 		const invited = "e2e-admin-mode@autotest.local"
 		before := readMembers(t, router)
 		recorder := usersWriteDo(t, router, http.MethodPost,
-			fmt.Sprintf("/admin/users/administration/%s", usersWriteProjectID),
+			fmt.Sprintf("/console/users/console/%s", usersWriteProjectID),
 			map[string]any{"emails": []string{invited}, "roles": []string{"admin"}})
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("administration-mode POST status = %d, want 200 (body %s)",
@@ -348,7 +348,7 @@ func TestUsersWriteVerbsPersistProjectMembership(t *testing.T) {
 	t.Run("administration mode still requires a real project id", func(t *testing.T) {
 		for _, badID := range []string{"0", "-1", "abc", "1", objectids.ProjectID{}.String()} {
 			recorder := usersWriteDo(t, router, http.MethodPost,
-				"/admin/users/administration/"+badID,
+				"/console/users/console/"+badID,
 				map[string]any{"emails": []string{"e2e-nowhere@autotest.local"}, "roles": []string{"admin"}})
 			// An id that is no project GUID (the nil GUID too) names no project: 404
 			// and nothing written (guide 14.4).
@@ -388,7 +388,7 @@ func TestUsersDeleteRevokesTokenProjectBindingsForThatProjectOnly(t *testing.T) 
 	userID := memberUserID(t, before, leaving)
 
 	recorder := usersWriteDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/admin/users/default/%s?id%%5B%%5D=%s", usersWriteProjectID, userID), nil)
+		fmt.Sprintf("/console/users/default/%s?id%%5B%%5D=%s", usersWriteProjectID, userID), nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("DELETE status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -439,7 +439,7 @@ func TestUsersUpdateRoleChangeKeepsTokenProjectBindings(t *testing.T) {
 	}
 
 	recorder := usersWriteDo(t, router, http.MethodPut,
-		fmt.Sprintf("/admin/users/default/%s", usersWriteProjectID),
+		fmt.Sprintf("/console/users/default/%s", usersWriteProjectID),
 		map[string]any{"userId": userID, "roles": []string{"admin"}})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -494,7 +494,7 @@ func TestUsersDeleteBindingRevocationRollsBackWithTheAssignment(t *testing.T) {
 	userID := memberUserID(t, before, member)
 
 	recorder := usersWriteDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/admin/users/default/%s?id%%5B%%5D=%s", usersWriteProjectID, userID), nil)
+		fmt.Sprintf("/console/users/default/%s?id%%5B%%5D=%s", usersWriteProjectID, userID), nil)
 	if recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("DELETE status = %d with the assignment delete refused, want 500 (body %s)",
 			recorder.Code, recorder.Body.String())
@@ -547,7 +547,7 @@ func TestUsersCreateBulkBatchIsPerAddress(t *testing.T) {
 		before := readMembers(t, router)
 
 		recorder := usersWriteDo(t, router, http.MethodPost,
-			fmt.Sprintf("/admin/users/default/%s", usersWriteProjectID),
+			fmt.Sprintf("/console/users/default/%s", usersWriteProjectID),
 			map[string]any{
 				"emails": []string{fresh, alreadyMember, malformed, alsoFresh},
 				"roles":  []string{"viewer"},
@@ -632,7 +632,7 @@ func TestUsersCreateBulkBatchIsPerAddress(t *testing.T) {
 		before := readMembers(t, router)
 
 		recorder := usersWriteDo(t, router, http.MethodPost,
-			fmt.Sprintf("/admin/users/default/%s", usersWriteProjectID),
+			fmt.Sprintf("/console/users/default/%s", usersWriteProjectID),
 			map[string]any{
 				"emails": []string{"bulk-blocked-a@autotest.local", "bulk-blocked-b@autotest.local"},
 				"roles":  []string{"viewer", "wizard"},

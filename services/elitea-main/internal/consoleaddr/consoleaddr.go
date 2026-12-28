@@ -1,4 +1,4 @@
-// Package consoleaddr names the two addresses of the administration console in
+// Package consoleaddr names the two addresses of the console in
 // one place: where the console is served in the browser, and the prefix of its
 // API. It imports nothing, so that every package that builds or compares one
 // of these addresses can use it without a cycle.
@@ -16,14 +16,14 @@ import "strings"
 const (
 	// UIBase is where elitea-main serves the console build, without a
 	// trailing slash. A deep link is UIBase + "/" + page.
-	UIBase = "/admin/app"
+	UIBase = "/console"
 
 	// APIVersion is the prefix of the whole API.
 	APIVersion = "/api/v2"
 
 	// APIGroup is the first segment of the console's API below APIVersion
 	// (the router mounts one group under it).
-	APIGroup = "/admin"
+	APIGroup = "/console"
 
 	// APIPrefix is the full prefix of the console's API.
 	APIPrefix = APIVersion + APIGroup

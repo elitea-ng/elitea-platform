@@ -104,7 +104,7 @@ func TestStreamRefusesBeforeStreaming(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			tc.stream.Serve(rec, httptest.NewRequest(http.MethodGet, "/api/v2/admin"+StreamPath, nil))
+			tc.stream.Serve(rec, httptest.NewRequest(http.MethodGet, "/api/v2/console"+StreamPath, nil))
 			if rec.Code != tc.want {
 				t.Fatalf("status = %d, want %d", rec.Code, tc.want)
 			}

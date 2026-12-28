@@ -1,7 +1,7 @@
 /**
- * Whether the signed-in person may open the admin portal (`lib/adminPortal.ts`
+ * Whether the signed-in person may open the console (`lib/adminPortal.ts`
  * says what that means). Read once per session and kept: an administration
- * role changes rarely, and the admin console checks again on arrival.
+ * role changes rarely, and the console checks again on arrival.
  *
  * A background request: its 401 must not start a re-sign-in
  * (`shared/api/http.ts`'s `background`), and a failure reads as "no link".

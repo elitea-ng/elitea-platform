@@ -72,6 +72,7 @@ package projectprovisioning
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -83,6 +84,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/assistantproject"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // Step names, as they appear in a Result's status records.
@@ -204,6 +207,15 @@ RETURNING id`,
 	).Scan(&state.projectID); err != nil {
 		return fmt.Errorf("insert project: %w", err)
 	}
+	if state.request.Hidden {
+		// In the transaction of the project row: no other session ever sees
+		// this project without its marker.
+		if _, err := transaction.Exec(ctx,
+			`INSERT INTO `+assistantproject.Table+` (singleton, project_guid) VALUES (true, $1)`,
+			state.projectID); err != nil {
+			return fmt.Errorf("mark the hidden project: %w", err)
+		}
+	}
 
 	// A project id whose delete has not finished cleaning up is not ours to
 	// reuse (explicit ids and restored sequences make it possible): the cleanup
@@ -287,7 +299,39 @@ func removeProjectModel(ctx context.Context, p *Provisioner, state *provisionSta
 	if err := deleteProjectRows(ctx, transaction, state.projectID); err != nil {
 		return err
 	}
+	// The row goes first and the schema after it (see compensate), so a process
+	// that ends between the two, or a drop that fails, would leave a schema that
+	// no row and no journal names. The journal row is written in the SAME
+	// transaction as the row delete: the schema is then always owed to the
+	// cleanup journal, which the deletion reconciler and the next start finish.
+	if err := journalTenantSchema(ctx, transaction, p, state.projectID); err != nil {
+		return err
+	}
 	return transaction.Commit(ctx)
+}
+
+// journalTenantSchema writes the cleanup journal row of a project whose rows are
+// being deleted while its tenant schema exists, inside the caller's transaction.
+// A project that made no schema (the failure came earlier) needs none.
+func journalTenantSchema(ctx context.Context, transaction pgx.Tx, p *Provisioner, projectID objectids.ProjectID) error {
+	schemaName, err := tenantschema.Name(projectID.String())
+	if err != nil {
+		return fmt.Errorf("name the tenant schema: %w", err)
+	}
+	encoded, err := json.Marshal(&deletionCleanup{Done: map[string]bool{}, Apps: p.ApplicationsWired()})
+	if err != nil {
+		return fmt.Errorf("encode cleanup: %w", err)
+	}
+	if _, err := transaction.Exec(ctx, `
+INSERT INTO centry.project_deletions (project_id, cleanup, created_at, next_attempt_at, claimed_until)
+SELECT $1::uuid, $2::jsonb, clock_timestamp(), clock_timestamp(),
+       clock_timestamp() + make_interval(secs => $3::float8)
+WHERE EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $4)
+ON CONFLICT (project_id) DO NOTHING`,
+		projectID, string(encoded), cleanupLease(cleanupTimeout).Seconds(), schemaName); err != nil {
+		return fmt.Errorf("journal the tenant schema: %w", err)
+	}
+	return nil
 }
 
 // deleteProjectRows deletes the project row, its two companion rows and every
@@ -907,6 +951,17 @@ LIMIT 1`,
 		return fmt.Errorf("create system user: %w", err)
 	}
 	state.systemUserID = userID
+	if state.request.Hidden {
+		// The one account that may be a member of the hidden project is named
+		// by its id before it is given a role: the membership trigger of shared
+		// 0448 compares that id, not an address.
+		if _, err := p.pool.Exec(ctx,
+			`UPDATE `+assistantproject.Table+` SET system_user_id = $2 WHERE project_guid = $1`,
+			state.projectID, userID,
+		); err != nil {
+			return fmt.Errorf("name the system user of the hidden project: %w", err)
+		}
+	}
 
 	// The role assignment GetActiveProjectSystemPAT joins through.
 	if _, err := p.pool.Exec(ctx, `
@@ -1242,6 +1297,9 @@ func (p *Provisioner) liveBucketCount(ctx context.Context, projectID objectids.P
 // programmatic caller; it used to grant nobody anything, and the invariant this
 // step now holds is that a provisioned project always has an administrator.
 func createProjectAdmin(ctx context.Context, p *Provisioner, state *provisionState) error {
+	if state.request.Hidden {
+		return nil
+	}
 	if len(state.request.AdminEmails) == 0 {
 		return createOwnerMembership(ctx, p, state)
 	}
@@ -1349,7 +1407,7 @@ SELECT EXISTS (
 }
 
 func removeProjectAdmin(ctx context.Context, p *Provisioner, state *provisionState) error {
-	if state.projectID.IsZero() {
+	if state.projectID.IsZero() || state.request.Hidden {
 		return nil
 	}
 	if len(state.request.AdminEmails) == 0 || len(state.request.AdminRoles) == 0 {

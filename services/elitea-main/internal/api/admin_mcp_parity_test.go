@@ -270,7 +270,7 @@ func parityRESTToken(t *testing.T, router http.Handler, entry adminaccess.Action
 // administration role is refused by its own rule from the body alone.
 func parityRequest(entry adminaccess.Action) (string, string) {
 	path, body := entryRequest(entry)
-	if strings.Contains(entry.Pattern, "/scim_group_bindings/administration") {
+	if strings.Contains(entry.Pattern, "/scim_group_bindings/console") {
 		body = `{"display_name":"Parity group","mode":"administration","role_name":"security_auditor"}`
 		path = strings.ReplaceAll(path, "{id}", "00000000-0000-0000-0000-0000000000a1")
 	}
@@ -330,7 +330,7 @@ func TestAdmissionParityOverEveryDeclaredEntry(t *testing.T) {
 	for _, entry := range declaredEntries(t) {
 		t.Run(entry.Key(), func(t *testing.T) {
 			held := []string{entry.Permission}
-			if strings.Contains(entry.Pattern, "/scim_group_bindings/administration") {
+			if strings.Contains(entry.Pattern, "/scim_group_bindings/console") {
 				// The route's own rule: a binding to an administration role needs the
 				// trust permission as well as the one the table names.
 				held = append(held, adminaccess.IdentitySSOTrustManage)
@@ -399,7 +399,7 @@ func TestAdmissionParityOverEveryDeclaredEntry(t *testing.T) {
 				path: adminaccess.ElevationPathApproved}, reason)
 			switch entry.Elevation {
 			case adminaccess.ElevationDeny:
-				if (entry.Pattern == adminaccess.ConfigurationValuesPattern || entry.Pattern == "/api/v2/admin/email/administration") && !entry.OwnRecord {
+				if (entry.Pattern == adminaccess.ConfigurationValuesPattern || entry.Pattern == "/api/v2/console/email/console") && !entry.OwnRecord {
 					// A deny entry of a section, or the e-mail save, bars the permission an elevation grants, not a
 					// standing holder (adminaccess.DecideElevation): REST admits the
 					// standing holder, as it does for an entry that allows one.

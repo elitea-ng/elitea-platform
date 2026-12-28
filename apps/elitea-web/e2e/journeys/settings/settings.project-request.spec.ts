@@ -3,12 +3,12 @@
  * member ends up with a real, usable project (#871).
  *
  * Before this issue every project was admin-created
- * (`POST /projects/project/administration`) with no member-facing
+ * (`POST /projects/project/console`) with no member-facing
  * counterpart at all. This exercises the whole loop against the real
  * backend:
  *
  *  1. MEMBER opens the project switcher and submits "Request a project" —
- *     `POST /admin/moderation_status/project_request`, the same
+ *     `POST /console/moderation_status/project_request`, the same
  *     `centry.moderation_state` table the App Requests queue already reads,
  *     under a new `issue_type` ("Project Request").
  *  2. ADMIN opens the SAME App Requests page this platform already ships,
@@ -19,7 +19,7 @@
  *     creation pipeline, with the requester as the new project's admin. The
  *     server's response carries `created_project_id`; this journey verifies
  *     the project by that id, not by trusting the response alone.
- *  4. The MEMBER's own "your requests" read (`GET /admin/moderation_status/
+ *  4. The MEMBER's own "your requests" read (`GET /console/moderation_status/
  *     project_requests/mine`) shows the decision, and the project switcher
  *     lists the new project.
  *
@@ -32,7 +32,7 @@
  * row is left decided. What is NOT left behind is the PROVISIONED PROJECT:
  * unlike a model-connection approval (deliberately clerical), this one
  * creates a real tenant schema and vault, so `afterAll` deletes it via the
- * same admin `DELETE /projects/project/administration/{id}` a manually
+ * same admin `DELETE /projects/project/console/{id}` a manually
  * created project would be torn down through.
  */
 import { test, expect, request as apiRequest } from '@playwright/test';
@@ -42,7 +42,7 @@ import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 import { API_BASE, AUTOTEST_PREFIX } from '../../fixtures/api';
 import { API_REASON_HEADERS } from '../../fixtures/dangerousAction';
 
-const MINE_URL = `${API_BASE}/admin/moderation_status/project_requests/mine`;
+const MINE_URL = `${API_BASE}/console/moderation_status/project_requests/mine`;
 
 /** Project ids this run provisioned, so `afterAll` can deprovision them regardless of where the test stopped. */
 const createdProjectIds: string[] = [];
@@ -52,7 +52,7 @@ test.afterAll(async () => {
   const api = await apiRequest.newContext({ baseURL: BASE_URL, storageState: STORAGE_STATE.admin });
   try {
     for (const id of createdProjectIds) {
-      const deleted = await api.delete(`${API_BASE}/projects/project/administration/${id}`, {
+      const deleted = await api.delete(`${API_BASE}/projects/project/console/${id}`, {
         headers: API_REASON_HEADERS,
       });
       if (!deleted.ok()) {
@@ -90,7 +90,7 @@ test('J-PR1: member requests a project, admin approves it from App Requests, mem
     .fill('End-to-end journey J-PR1.', { timeout: 3_000 });
 
   const submitted = page.waitForResponse(
-    (res) => res.request().method() === 'POST' && res.url().includes('/admin/moderation_status/project_request'),
+    (res) => res.request().method() === 'POST' && res.url().includes('/console/moderation_status/project_request'),
     { timeout: 20_000 },
   );
   await dialog.getByTestId('request-project-submit').click({ timeout: 3_000 });
@@ -112,7 +112,7 @@ test('J-PR1: member requests a project, admin approves it from App Requests, mem
   const adminContext = await browser.newContext({ storageState: STORAGE_STATE.admin });
   const adminPage = await adminContext.newPage();
   try {
-    await adminPage.goto(`${BASE_URL}/admin/app/app-requests`);
+    await adminPage.goto(`${BASE_URL}/console/app-requests`);
     await adminPage.getByTestId('admin-app-requests-issue-type-filter').click();
     await adminPage.getByRole('option', { name: 'Project Request' }).click();
 
@@ -120,13 +120,13 @@ test('J-PR1: member requests a project, admin approves it from App Requests, mem
     await expect(row).toHaveCount(1, { timeout: 15_000 });
 
     const decided = adminPage.waitForResponse(
-      (res) => res.request().method() === 'PUT' && res.url().includes('/admin/moderation_status/administration'),
+      (res) => res.request().method() === 'PUT' && res.url().includes('/console/moderation_status/console'),
       { timeout: 30_000 },
     );
     // The button's accessible name is `{action}: {issue_type}` (AppRequestsTable.tsx),
     // not the project name — scoped to `row` (already filtered on the name)
     // so this still addresses exactly one button.
-    await row.getByRole('button', { name: 'Approve request: Project Request' }).click({ timeout: 5_000 });
+    await row.getByRole('button', { name: /^Approve request: Project Request/ }).click({ timeout: 5_000 });
     // Approving creates a project, so this decision asks first and names it.
     const confirmDialog = adminPage.getByRole('dialog', { name: 'Approve project request' });
     await expect(confirmDialog).toContainText(projectName);

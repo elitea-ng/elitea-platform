@@ -103,7 +103,7 @@ func TestAdminUIEmailsWithoutAPoolReportsTheCompositionFailure(t *testing.T) {
 func seedAdminUIUsers(t *testing.T, ctx context.Context, pool *pgxpool.Pool, statement string) {
 	t.Helper()
 	if _, err := pool.Exec(ctx, statement); err != nil {
-		t.Fatalf("seed admin ui users: %v", err)
+		t.Fatalf("seed console users: %v", err)
 	}
 }
 

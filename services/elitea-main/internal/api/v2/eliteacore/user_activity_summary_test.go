@@ -17,7 +17,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 )
 
-const userActivitySummaryPath = "/elitea_core/user_activity_summary/administration"
+const userActivitySummaryPath = "/elitea_core/user_activity_summary/console"
 
 func loadUserActivitySummaryContract(t *testing.T) auditReadContract {
 	t.Helper()

@@ -27,7 +27,7 @@ func (failingAppender) Append(context.Context, pgx.Tx, securityaudit.SecurityEve
 	return errors.New("the security audit outbox is unavailable")
 }
 
-const globalProviderRoute = "PUT /api/v2/admin/gateway/providers/{configID} route"
+const globalProviderRoute = "PUT /api/v2/console/gateway/providers/{configID} route"
 
 // changeEndpoint writes the provider's endpoint as the configuration store
 // does, with the announcement armed as the restriction arms it.

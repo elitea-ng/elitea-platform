@@ -29,7 +29,7 @@ declare module '@mui/material/styles' {
 
   /**
    * The eight variants of the one type scale (`shared/brand/typography.ts`):
-   * four sizes, shared by the app and the admin console. Every MUI stock
+   * four sizes, shared by the app and the console. Every MUI stock
    * variant still exists on `theme.typography` (MUI renders them internally)
    * but is aliased onto one of these; call sites may not name them (see
    * `TypographyPropsVariantOverrides` below and R-T13).

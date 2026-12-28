@@ -1,5 +1,5 @@
 /**
- * REST client for `Admin › Security › Break-glass` (ADR-0059 decision 5,
+ * REST client for `Console › Security › Break-glass` (ADR-0059 decision 5,
  * "Path 1"; R3.10a, issue 2541; R3.10b, issue 2617). The routes are in
  * `v2.yaml` (`createElevationRequest`, `getOwnElevationRequest`,
  * `listPendingElevationRequests`, `approveElevationRequest`,
@@ -237,7 +237,7 @@ export function elevationFailureReason(error: unknown): string {
     if (typeof message === 'string' && message !== '') return message;
   }
   if (error instanceof EliteaApiError && error.failure.kind === 'auth') {
-    // 401: the session is gone or idle. The admin console has no sign-in
+    // 401: the session is gone or idle. The console has no sign-in
     // popup, so the sentence is the person's only sign of it.
     return t(
       'pages.admin.breakGlass.refusal.signedOut',

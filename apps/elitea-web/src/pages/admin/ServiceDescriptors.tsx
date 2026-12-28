@@ -1,5 +1,5 @@
 /**
- * Admin › Service Descriptors — unit A14, issue #200. The last of the ten.
+ * Console › Service Descriptors — unit A14, issue #200. The last of the ten.
  *
  * Reference (read-only): `apps/admin-ui/frontend/src/pages/ServiceDescriptorsPage/`
  * (353 lines across a page, a section and a table) plus `api/serviceDescriptorsApi.js`.

@@ -3,7 +3,7 @@ package api
 // A project's own Send to cloud switch over the real router, the real gates
 // and the real tables (ADR-0034 decision 11, owner decision 2026-10-19):
 //
-//	GET|PUT /api/v2/admin/project_cloud_executor/administration/{projectID}
+//	GET|PUT /api/v2/console/project_cloud_executor/console/{projectID}
 //	GET|PUT /api/v2/elitea_core/project_cloud_executor/prompt_lib/{projectID}
 //
 // The admin pair is gated on the projects surface's central permissions,
@@ -140,7 +140,7 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`, key, value); e
 func TestAdminProjectCloudExecutorSwitch(t *testing.T) {
 	pool := newCredentialJourneyPool(t)
 	seedCloudSwitchCallers(t, pool)
-	path := fmt.Sprintf("/api/v2/admin/project_cloud_executor/administration/%s", projectOf(cloudSwitchProjectID))
+	path := fmt.Sprintf("/api/v2/console/project_cloud_executor/console/%s", projectOf(cloudSwitchProjectID))
 
 	t.Run("refusals", func(t *testing.T) {
 		plain := newCloudSwitchRouter(pool, cloudSwitchPlainID)
@@ -229,7 +229,7 @@ func TestAdminProjectCloudExecutorSwitch(t *testing.T) {
 	})
 	t.Run("bad requests", func(t *testing.T) {
 		if code, _ := cloudSwitchCall(t, admin, http.MethodGet,
-			"/api/v2/admin/project_cloud_executor/administration/00000000-0000-0000-0000-000000000999", nil); code != http.StatusNotFound {
+			"/api/v2/console/project_cloud_executor/console/00000000-0000-0000-0000-000000000999", nil); code != http.StatusNotFound {
 			t.Fatalf("unknown project = %d, want 404", code)
 		}
 		for _, body := range []any{map[string]any{}, map[string]any{"enabled": "yes"},

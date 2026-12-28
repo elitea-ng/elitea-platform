@@ -81,7 +81,7 @@ async function readOtherUsers(
   selfId: string,
   count: number,
 ): Promise<readonly { readonly id: string; readonly name: string }[]> {
-  const response = await request.get(`${API_BASE}/admin/users/default/${DEFAULT_PROJECT_ID}?limit=200&offset=0`);
+  const response = await request.get(`${API_BASE}/console/users/default/${DEFAULT_PROJECT_ID}?limit=200&offset=0`);
   expect(response.status(), 'the user listing backs every "other user" fixture in this file').toBe(200);
   const body = (await response.json()) as { rows?: readonly { id?: string; name?: string }[] };
   const others = (body.rows ?? []).filter((row) => row.id !== undefined && row.id !== selfId && row.name);

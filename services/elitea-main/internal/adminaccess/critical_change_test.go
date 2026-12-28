@@ -67,7 +67,7 @@ func TestArmCriticalChange(t *testing.T) {
 	announcer := &adminaccess.CriticalAnnouncer{Appender: nopAppender{}, Now: time.Now}
 	elevated := adminaccess.ElevationCaller{Elevated: true, UserID: objectids.UserIDFromTestNumber(7), SessionRef: 3,
 		ElevationIDs: []string{"0b7c2d4e-0000-4000-8000-0000000e1e70"}, Announcer: announcer}
-	route := criticalEntry(t, "PUT /api/v2/admin/gateway/providers/{configID} route")
+	route := criticalEntry(t, "PUT /api/v2/console/gateway/providers/{configID} route")
 	ctx := securityaudit.ContextWithTransactionHooks(context.Background())
 
 	if refusal := adminaccess.ArmCriticalChange(ctx, route, elevated); refusal != nil {
@@ -107,7 +107,7 @@ func TestArmCriticalChange(t *testing.T) {
 			t.Errorf("%s: %v", name, refusal)
 		}
 	}
-	settings := criticalEntry(t, "PUT /api/v2/admin/gateway/providers/{configID} settings")
+	settings := criticalEntry(t, "PUT /api/v2/console/gateway/providers/{configID} settings")
 	if refusal := adminaccess.ArmCriticalChange(fresh, settings, elevated); refusal != nil {
 		t.Errorf("a non-critical entry: %v", refusal)
 	}

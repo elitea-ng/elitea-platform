@@ -17,7 +17,8 @@ import { HttpResponse, http } from 'msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
-import { AdminConfiguration } from './Configuration';
+import { AdminConfigurationOf } from './Configuration';
+import { ALL_HOMES } from './configurationPlacement';
 import { renderAdminRoute } from './__tests__/testRouter';
 
 const TOOL_MAP = { type: 'object', additionalProperties: { type: 'array', items: { type: 'string' } } };
@@ -41,11 +42,11 @@ beforeEach(() => {
   puts = [];
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/plugin_config_schemas/administration', () => HttpResponse.json({ sections: SECTIONS })),
-    http.get('*/admin/plugin_config_values/administration/:section', () =>
+    http.get('*/console/plugin_config_schemas/console', () => HttpResponse.json({ sections: SECTIONS })),
+    http.get('*/console/plugin_config_values/console/:section', () =>
       HttpResponse.json({ values: stored }),
     ),
-    http.put('*/admin/plugin_config_values/administration/:section', async ({ request }) => {
+    http.put('*/console/plugin_config_values/console/:section', async ({ request }) => {
       const body = (await request.json()) as { values: Record<string, unknown> };
       puts.push(body);
       stored = { ...stored, ...body.values };
@@ -59,7 +60,7 @@ afterEach(() => {
 });
 
 async function openGuardrails(): Promise<void> {
-  renderAdminRoute(<AdminConfiguration />);
+  renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
   await screen.findByRole('button', { name: 'Add toolkit — Sensitive Action Tools' });
 }
 
@@ -77,7 +78,7 @@ describe('Guardrails map fields — adding a toolkit row on the page', () => {
     await user.type(toolkitInputs[0] as HTMLElement, 'mcp');
     await user.type(screen.getAllByLabelText('Tools')[0] as HTMLElement, 'echo{Enter}');
 
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => {
       expect(puts).toHaveLength(1);
     });
@@ -103,7 +104,7 @@ describe('Guardrails map fields — adding a toolkit row on the page', () => {
     ]);
     await user.type(screen.getAllByLabelText('Tools')[1] as HTMLElement, 'delete_page{Enter}');
 
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => {
       expect(puts).toHaveLength(1);
     });
@@ -124,7 +125,7 @@ describe('Guardrails map fields — adding a toolkit row on the page', () => {
     expect(screen.queryByText(/Another row already covers this toolkit/)).not.toBeInTheDocument();
 
     await user.type(screen.getAllByLabelText('Toolkit type')[1] as HTMLElement, 'jira');
-    await user.click(screen.getByRole('button', { name: 'Discard' }));
+    await user.click(screen.getByRole('button', { name: /^Discard/ }));
     await waitFor(() => {
       expect(screen.getAllByLabelText('Toolkit type')).toHaveLength(1);
     });
@@ -142,7 +143,7 @@ describe('Guardrails map fields — adding a toolkit row on the page', () => {
     await user.type(screen.getAllByLabelText('Toolkit type')[1] as HTMLElement, 'atlassian');
     expect(screen.getAllByLabelText('Toolkit type')).toHaveLength(3);
 
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => {
       expect(screen.getAllByLabelText('Toolkit type')).toHaveLength(2);
     });

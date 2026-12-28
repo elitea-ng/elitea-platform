@@ -9,7 +9,7 @@ package middleware
 // Picking the entry:
 //
 //   - one entry with no name: that entry;
-//   - a body selector (the `action` field of POST /admin/auth_users/{mode}):
+//   - a body selector (the `action` field of POST /console/auth_users/{mode}):
 //     the body is read and put back whole for the handler. The field is
 //     matched without regard to case, as the handler's struct decode matches
 //     it;

@@ -72,7 +72,7 @@ async function readGrants(request: APIRequestContext, callerId: string): Promise
 }
 
 async function readReview(request: APIRequestContext): Promise<Review> {
-  const response = await request.get(`${API_BASE}/admin/delegation_review`);
+  const response = await request.get(`${API_BASE}/console/delegation_review`);
   expect(response.ok(), `the review queue was refused: ${(await response.text()).slice(0, 300)}`).toBe(true);
   return (await response.json()) as Review;
 }
@@ -129,7 +129,7 @@ test('DLR-1: a seeded legacy edge is pending, shown to the administrator and to 
     expect(await readGrants(page.request, caller.id)).toEqual([]);
 
     // The migration, run on demand by the administrator.
-    const scan = await adminPage.request.post(`${API_BASE}/admin/delegation_review/scan`);
+    const scan = await adminPage.request.post(`${API_BASE}/console/delegation_review/scan`);
     expect(scan.ok(), `the scan was refused: ${(await scan.text()).slice(0, 300)}`).toBe(true);
     const grants = await readGrants(page.request, caller.id);
     expect(grants).toHaveLength(1);
@@ -143,7 +143,7 @@ test('DLR-1: a seeded legacy edge is pending, shown to the administrator and to 
 
     // The administrator's queue lists the caller, over the API and on the page.
     expect(callerOf(await readReview(adminPage.request), caller.id)?.pending).toBe(1);
-    await adminPage.goto(`${BASE_URL}/admin/app/delegation-review`, { waitUntil: 'domcontentloaded' });
+    await adminPage.goto(`${BASE_URL}/console/delegation-review`, { waitUntil: 'domcontentloaded' });
     const open = adminPage.getByTestId(`delegation-review-open-${DEFAULT_PROJECT_ID}-${caller.id}`);
     await expect(open).toBeVisible({ timeout: 30_000 });
     await expect(adminPage.getByTestId('delegation-review-count')).toContainText('from the migration of existing compositions');

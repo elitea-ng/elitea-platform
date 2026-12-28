@@ -16,7 +16,7 @@
     "type": "user",
     "id": "00000000-0000-0000-0000-000000000007"
   },
-  "action": "PUT /api/v2/admin/projects/{project_id}/members",
+  "action": "PUT /api/v2/console/projects/{project_id}/members",
   "outcome": "success",
   "chain": {
     "partition": "0",
@@ -27,7 +27,7 @@
   "details": {
     "row_id": 42,
     "http_method": "PUT",
-    "http_route": "/api/v2/admin/projects/{project_id}/members",
+    "http_route": "/api/v2/console/projects/{project_id}/members",
     "status_code": 200,
     "duration_ms": 12.25,
     "is_error": false,

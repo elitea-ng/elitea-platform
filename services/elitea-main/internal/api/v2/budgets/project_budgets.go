@@ -3,8 +3,8 @@ package budgets
 // Project budgets.
 //
 //	GET  /elitea_core/project_budget/{mode}/{project_id}/budget   ← project_budget.py
-//	PUT  /elitea_core/project_budget/administration/{project_id}/budget
-//	GET  /elitea_core/project_budgets/administration              ← project_budgets.py
+//	PUT  /elitea_core/project_budget/console/{project_id}/budget
+//	GET  /elitea_core/project_budgets/console              ← project_budgets.py
 //
 // The PUT is the only write in this package that reaches enforcement: it sets
 // gateway.project_budget.is_unlimited and hard_limit_usd, which the gateway's
@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/assistantproject"
 	"io"
 	"net/http"
 	"sort"
@@ -201,7 +202,7 @@ LEFT JOIN gateway.llm_budget_accumulators AS accrued
 // and as the literal in the gateway's own snapshot query
 // (failmode/store.go defaultSoftAlertPctSQL). It is a FALLBACK now rather than
 // a default: since #322 the platform threshold an operator sets through
-// PUT /admin/gateway/budget-alerts is consulted first, and migration 0084 made
+// PUT /console/gateway/budget-alerts is consulted first, and migration 0084 made
 // gateway.project_budget.soft_alert_pct nullable so "this project authored no
 // threshold" is representable and that platform value has something to apply
 // to. Before that the column was NOT NULL DEFAULT 80 and the global default
@@ -875,7 +876,7 @@ func (h *Handler) projectCounts(ctx context.Context) (map[string]int, error) {
 	var all, personal int
 	if err := h.pool.QueryRow(ctx, `
 SELECT COUNT(*), COUNT(*) FILTER (WHERE `+personalProjectPredicate+`)
-FROM centry.project p`).Scan(&all, &personal); err != nil {
+FROM centry.project p WHERE `+assistantproject.NotHidden("p.id")).Scan(&all, &personal); err != nil {
 		return nil, fmt.Errorf("budgets: count projects: %w", err)
 	}
 	return map[string]int{"team": all - personal, "personal": personal}, nil
@@ -890,7 +891,8 @@ FROM centry.project p`).Scan(&all, &personal); err != nil {
 // RPC and ORs the ids in, but only for personal projects; asking it in SQL
 // costs nothing and makes a team project findable by its owner too.
 func projectBudgetFilters(params projectBudgetListParams, firstPlaceholder int) (string, []any) {
-	conditions := make([]string, 0, 2)
+	// The admin assistant's hidden project is in no listing (ADR-0064 section 4).
+	conditions := []string{assistantproject.NotHidden("p.id")}
 	args := make([]any, 0, 1)
 	switch params.projectType {
 	case "personal":

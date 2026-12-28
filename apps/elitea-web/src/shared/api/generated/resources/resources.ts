@@ -107,7 +107,7 @@ export type getResourcesConfigValuesResponse =
   | getResourcesConfigValuesResponseError;
 
 export const getGetResourcesConfigValuesUrl = () => {
-  return `/admin/plugin_config_values/prompt_lib/resources`;
+  return `/console/plugin_config_values/prompt_lib/resources`;
 };
 
 /**
@@ -120,7 +120,7 @@ export const getGetResourcesConfigValuesUrl = () => {
  * way (`_PUBLIC_SECTIONS = {"resources"}`).
  *
  * The answer merges the section's declared defaults with whatever an
- * administrator saved on Admin › Configuration › Resources, so a key is
+ * administrator saved on Console › Configuration › Resources, so a key is
  * always present even when nothing was ever stored.
  *
  * There is no `fields_meta` here. That key is an authoring concern for the
@@ -145,7 +145,7 @@ export const getResourcesConfigValues = async (
 };
 
 export const getGetResourcesConfigValuesQueryKey = () => {
-  return [`/admin/plugin_config_values/prompt_lib/resources`] as const;
+  return [`/console/plugin_config_values/prompt_lib/resources`] as const;
 };
 
 export const getGetResourcesConfigValuesQueryOptions = <

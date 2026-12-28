@@ -69,7 +69,7 @@ func roleExists(t *testing.T, pool *pgxpool.Pool, name string) bool {
 	return exists
 }
 
-const centralRoles = "/r/admin/roles/administration/administration"
+const centralRoles = "/r/console/roles/console/console"
 
 func TestABuiltInRoleCannotBeRenamed(t *testing.T) {
 	env := newEscalationEnvironment(t)
@@ -142,7 +142,7 @@ func TestALockedSetRefusalWritesOneAuditRow(t *testing.T) {
 	env := newEscalationEnvironment(t)
 	seedBuiltIn(t, env.pool, "editor")
 	recorder := &eventRecorder{}
-	// The middleware audits the /api/v2/admin/ surface, so the matrix routes
+	// The middleware audits the /api/v2/console/ surface, so the matrix routes
 	// are mounted under /api/v2 behind it, with the real resolver.
 	caller := fmt.Sprint(env.ids[escalationSuper])
 	router := chi.NewRouter()
@@ -151,7 +151,7 @@ func TestALockedSetRefusalWritesOneAuditRow(t *testing.T) {
 		admin.NewHandler(env.pool, admin.WithPermissionResolver(legacyrbac.NewPostgresResolver(env.pool))),
 		nil, &auth.User{ID: caller, UserID: caller, CredentialKind: auth.CredentialKindSession}))
 
-	const path = "/api/v2/admin/permissions/administration/administration"
+	const path = "/api/v2/console/permissions/console/console"
 	refused := saveCell(t, router, path, "models.alpha.view", "editor", true)
 	expectRefusal(t, refused, adminaccess.CodeSetLocked)
 

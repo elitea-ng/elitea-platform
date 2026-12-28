@@ -3,7 +3,7 @@ package adminaccess
 // The sealed credential list for the console (ADR-0059 decision 2, the row
 // `access.breakglass.manage`, and decision 5; story R2.17, issue 2610):
 //
-//	GET /api/v2/admin/access/sealed_credentials
+//	GET /api/v2/console/access/sealed_credentials
 //
 // METADATA ONLY. A row is the credential's id, label, level, the person it
 // is bound to (or the reserved break-glass account), its times, its state and
@@ -43,7 +43,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// SealedCredentialsPath is the route, relative to the /api/v2/admin group.
+// SealedCredentialsPath is the route, relative to the /api/v2/console group.
 const SealedCredentialsPath = "/access/sealed_credentials"
 
 // BoundAccount is the account a sealed credential signs in as.
@@ -163,7 +163,7 @@ func (h *SealedCredentialsHandler) WithClock(now func() time.Time) *SealedCreden
 	return h
 }
 
-// Register mounts the route on the /api/v2/admin router, behind middlewares
+// Register mounts the route on the /api/v2/console router, behind middlewares
 // (the route gate on access.breakglass.manage).
 func (h *SealedCredentialsHandler) Register(r chi.Router, middlewares ...func(http.Handler) http.Handler) {
 	r.With(middlewares...).Get(SealedCredentialsPath, h.List)

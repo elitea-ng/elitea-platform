@@ -16,7 +16,7 @@ import { GovernanceGuardrailPresetDialog } from './GovernanceGuardrailPresetDial
 import { confirmDangerousAction } from './__tests__/dangerousDialog';
 import { DEFAULT_PRESET, presetEntries, presetIsComplete } from './governanceGuardrailPreset';
 
-const URL = '/api/v2/admin/gateway/governance';
+const URL = '/api/v2/console/gateway/governance';
 let created: Record<string, unknown>[] = [];
 
 beforeEach(() => {

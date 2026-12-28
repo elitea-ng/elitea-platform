@@ -85,10 +85,10 @@ test('MCP reads: the sessions the client kept are in the drawers, its rows are i
   /* ── 1. each kept session is in its person's drawer ─────────────────── */
   for (const persona of kept) {
     const session = persona.kept as KeptSession;
-    await page.goto(`${BASE_URL}/admin/app/users`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE_URL}/console/users`, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('admin-users-search').fill(persona.email);
     // The search answers after a pause and moves the buttons of the row: click when only this row is left.
-    await expect(page.getByRole('grid').getByRole('row')).toHaveCount(2, { timeout: 20_000 });
+    await expect(page.getByRole('table').getByRole('row')).toHaveCount(2, { timeout: 20_000 });
     await page.getByRole('row').filter({ hasText: persona.email }).getByRole('button', { name: 'Devices' }).click();
     const row = page.getByTestId(`native-device-row-${session.device_id}`);
     await expect(row, `${persona.role}: the kept session in the drawer`).toBeVisible({ timeout: 15_000 });
@@ -99,14 +99,14 @@ test('MCP reads: the sessions the client kept are in the drawers, its rows are i
   }
 
   /* ── 2. the Audit Trail shows the client and its tools ──────────────── */
-  const listing = page.waitForRequest((r) => r.url().includes('/elitea_core/audit_traces/administration') && r.method() === 'GET');
-  await page.goto(`${BASE_URL}/admin/app/audit`, { waitUntil: 'domcontentloaded' });
+  const listing = page.waitForRequest((r) => r.url().includes('/elitea_core/audit_traces/console') && r.method() === 'GET');
+  await page.goto(`${BASE_URL}/console/audit`, { waitUntil: 'domcontentloaded' });
   await listing;
   await page.getByRole('tab', { name: 'Spans' }).click();
   await openMuiSelect(page.getByRole('combobox', { name: 'Made by' }));
   await page.getByRole('option', { name: 'Any agent' }).click();
   const filtered = page.waitForResponse(
-    (r) => r.url().includes('/elitea_core/audit/administration') && new URL(r.url()).searchParams.get('via') === 'any_agent',
+    (r) => r.url().includes('/elitea_core/audit/console') && new URL(r.url()).searchParams.get('via') === 'any_agent',
   );
   await page.getByRole('button', { name: 'Apply', exact: true }).click();
   expect((await filtered).status()).toBe(200);
@@ -120,10 +120,10 @@ test('MCP reads: the sessions the client kept are in the drawers, its rows are i
   /* ── 4. the administrator ends the kept sessions ────────────────────── */
   for (const persona of kept) {
     const session = persona.kept as KeptSession;
-    const ended = await page.request.delete(`${API_BASE}/admin/native_devices/administration/${session.device_id}`);
+    const ended = await page.request.delete(`${API_BASE}/console/native_devices/console/${session.device_id}`);
     expect([200, 204], `ending ${persona.role}'s session: ${ended.status()}`).toContain(ended.status());
   }
-  const listed = await page.request.get(`${API_BASE}/admin/native_devices/administration?client_id=${evidence.client_id}&state=active&limit=100`);
+  const listed = await page.request.get(`${API_BASE}/console/native_devices/console?client_id=${evidence.client_id}&state=active&limit=100`);
   expect(listed.status()).toBe(200);
   const body = await listed.text();
   for (const persona of kept) {

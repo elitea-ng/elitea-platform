@@ -54,7 +54,7 @@ export const GlobalUserInviteRefusal = zod
     error: zod.string(),
   })
   .describe(
-    "The 400 of POST /admin/user_invite/administration (internal/api/v2/admin/user_invite.go).\n",
+    "The 400 of POST /console/user_invite/console (internal/api/v2/admin/user_invite.go).\n",
   );
 
 export type GlobalUserInviteRefusal = zod.input<typeof GlobalUserInviteRefusal>;

@@ -47,10 +47,7 @@ function Demo({ rows, selectable }: DemoProps) {
   const selection = useRowSelection({ rows, getRowId: secretId });
   const { visibleColumns, gridTemplateColumns } = useResponsiveColumns({ columns: COLUMNS, showCheckbox: selectable });
   return (
-    <GridTable
-      isEmpty={rows.length === 0}
-      emptyMessage="No secrets"
-    >
+    <GridTable isEmpty={rows.length === 0} emptyMessage="No secrets">
       <GridTableHeader
         columns={visibleColumns}
         gridTemplateColumns={gridTemplateColumns}
@@ -67,7 +64,11 @@ function Demo({ rows, selectable }: DemoProps) {
             gridTemplateColumns={gridTemplateColumns}
             select={
               selectable
-                ? { checked: selection.isSelected(row.id), onChange: () => selection.toggleRow(row.id), label: `Select ${row.name}` }
+                ? {
+                    checked: selection.isSelected(row.id),
+                    onChange: () => selection.toggleRow(row.id),
+                    label: `Select ${row.name}`,
+                  }
                 : undefined
             }
           />
@@ -90,7 +91,11 @@ type Story = StoryObj<typeof meta>;
 export const Sortable: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const names = () => canvas.getAllByRole('row').slice(1).map((row) => row.firstElementChild?.textContent);
+    const names = () =>
+      canvas
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => row.firstElementChild?.textContent);
     await expect(names()).toEqual(['github-token', 'jira-bot', 'openai-key-for-the-evaluation-pipeline-in-staging']);
     await userEvent.click(canvas.getByRole('button', { name: 'Name' }));
     await expect(canvas.getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'descending');
@@ -103,7 +108,10 @@ export const Selectable: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole('checkbox', { name: 'Select jira-bot' }));
-    await expect(canvas.getByRole('checkbox', { name: 'Select all secrets' })).toHaveAttribute('data-indeterminate', 'true');
+    await expect(canvas.getByRole('checkbox', { name: 'Select all secrets' })).toHaveAttribute(
+      'data-indeterminate',
+      'true',
+    );
     await userEvent.click(canvas.getByRole('checkbox', { name: 'Select all secrets' }));
     await expect(canvas.getByRole('checkbox', { name: 'Select github-token' })).toBeChecked();
   },

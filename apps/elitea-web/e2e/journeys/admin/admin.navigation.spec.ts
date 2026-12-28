@@ -6,11 +6,11 @@
  * Unit A14 ported ten admin pages and #223 retired `apps/admin-ui`, making this
  * SPA the one that ships. Its root route was a bare `<Outlet/>`: every page
  * worked by URL and NOTHING in the product linked any of them. An operator
- * opening `/admin/app/` landed on Users and had no way to reach the other nine.
+ * opening `/console/` landed on Users and had no way to reach the other nine.
  * (The index is Home under the work views since ADR-0059 R3.3a, issue 2533.)
  *
  * The whole admin suite was green throughout, because every journey in this
- * directory reaches its page with `page.goto(BASE_URL + '/admin/app/<path>')`.
+ * directory reaches its page with `page.goto(BASE_URL + '/console/<path>')`.
  * `goto` is a deep link; it proves a route resolves and says nothing about
  * whether a human could get there. A suite built entirely out of deep links
  * cannot see a missing navigation — that is issue #225's actual finding, and it
@@ -60,72 +60,72 @@ adminTest.use({ storageState: STORAGE_STATE.admin });
  * (issue 2537) among them.
  */
 const ITEMS = [
-  { area: 'people_access', id: 'users', heading: 'Users', path: '/admin/app/users' },
-  { area: 'people_access', id: 'access', heading: 'Access', path: '/admin/app/access' },
+  { area: 'people_access', id: 'users', heading: 'Users', path: '/console/users' },
+  { area: 'people_access', id: 'access', heading: 'Access', path: '/console/access' },
   {
     area: 'people_access',
     id: 'identity-providers',
     heading: 'Identity providers',
-    path: '/admin/app/identity-providers',
+    path: '/console/identity-providers',
   },
-  { area: 'people_access', id: 'scim', heading: 'SCIM', path: '/admin/app/scim' },
-  { area: 'projects', id: 'projects', heading: 'Projects', path: '/admin/app/projects' },
-  { area: 'projects', id: 'app-requests', heading: 'App and project requests', path: '/admin/app/app-requests' },
-  { area: 'models_spend', id: 'providers-models', heading: 'Providers and models', path: '/admin/app/models/providers' },
-  { area: 'models_spend', id: 'models-pricing', heading: 'Models and pricing', path: '/admin/app/models/pricing' },
-  { area: 'models_spend', id: 'tool-prices', heading: 'Tool prices', path: '/admin/app/models/tool-prices' },
-  { area: 'models_spend', id: 'usage', heading: 'Usage', path: '/admin/app/models/usage' },
-  { area: 'models_spend', id: 'logs', heading: 'Logs', path: '/admin/app/models/logs' },
-  { area: 'models_spend', id: 'llm-governance', heading: 'Model limits and rules', path: '/admin/app/governance' },
-  { area: 'models_spend', id: 'budgets-alerts', heading: 'Budgets', path: '/admin/app/budgets' },
-  { area: 'agents_governance', id: 'agent-registry', heading: 'Agent registry', path: '/admin/app/agent-registry' },
+  { area: 'people_access', id: 'scim', heading: 'SCIM', path: '/console/scim' },
+  { area: 'projects', id: 'projects', heading: 'Projects', path: '/console/projects' },
+  { area: 'projects', id: 'app-requests', heading: 'App and project requests', path: '/console/app-requests' },
+  { area: 'models_spend', id: 'providers-models', heading: 'Providers and models', path: '/console/models/providers' },
+  { area: 'models_spend', id: 'models-pricing', heading: 'Models and pricing', path: '/console/models/pricing' },
+  { area: 'models_spend', id: 'tool-prices', heading: 'Tool prices', path: '/console/models/tool-prices' },
+  { area: 'models_spend', id: 'usage', heading: 'Usage', path: '/console/models/usage' },
+  { area: 'models_spend', id: 'logs', heading: 'Logs', path: '/console/models/logs' },
+  { area: 'models_spend', id: 'llm-governance', heading: 'Model limits and rules', path: '/console/governance' },
+  { area: 'models_spend', id: 'budgets-alerts', heading: 'Budgets', path: '/console/budgets' },
+  { area: 'agents_governance', id: 'agent-registry', heading: 'Agent registry', path: '/console/agent-registry' },
   {
     area: 'agents_governance',
     id: 'connector-requests',
     heading: 'Connector requests',
-    path: '/admin/app/connector-requests',
+    path: '/console/connector-requests',
   },
   {
     area: 'agents_governance',
     id: 'delegation-review',
     heading: 'Delegations awaiting review',
-    path: '/admin/app/delegation-review',
+    path: '/console/delegation-review',
   },
-  { area: 'agents_governance', id: 'toolkits', heading: 'Toolkits', path: '/admin/app/toolkits' },
+  { area: 'agents_governance', id: 'toolkits', heading: 'Toolkits', path: '/console/toolkits' },
   {
     area: 'agents_governance',
     id: 'credential-inventory',
     heading: 'Credential inventory',
-    path: '/admin/app/credential-inventory',
+    path: '/console/credential-inventory',
   },
-  { area: 'agents_governance', id: 'kill-switch', heading: 'Kill switch', path: '/admin/app/kill-switch' },
-  { area: 'agents_governance', id: 'agent-policies', heading: 'Agent rules', path: '/admin/app/agent-policies' },
-  { area: 'security', id: 'security-signals', heading: 'Security signals', path: '/admin/app/security/signals' },
-  { area: 'security', id: 'audit-trail', heading: 'Audit Trail', path: '/admin/app/audit' },
-  { area: 'security', id: 'break-glass', heading: 'Break-glass', path: '/admin/app/security/break-glass' },
-  { area: 'security', id: 'data-retention', heading: 'Data retention', path: '/admin/app/retention' },
-  { area: 'platform', id: 'configuration', heading: 'Configuration', path: '/admin/app/configuration' },
-  { area: 'platform', id: 'branding', heading: 'Branding', path: '/admin/app/branding' },
-  { area: 'platform', id: 'email', heading: 'E-mail', path: '/admin/app/email' },
-  { area: 'platform', id: 'schedules-tasks', heading: 'Schedules and tasks', path: '/admin/app/schedules' },
+  { area: 'agents_governance', id: 'kill-switch', heading: 'Kill switch', path: '/console/kill-switch' },
+  { area: 'agents_governance', id: 'agent-policies', heading: 'Agent rules', path: '/console/agent-policies' },
+  { area: 'security', id: 'security-signals', heading: 'Security signals', path: '/console/security/signals' },
+  { area: 'security', id: 'audit-trail', heading: 'Audit Trail', path: '/console/audit' },
+  { area: 'security', id: 'break-glass', heading: 'Break-glass', path: '/console/security/break-glass' },
+  { area: 'security', id: 'data-retention', heading: 'Data retention', path: '/console/retention' },
+  { area: 'platform', id: 'configuration', heading: 'Configuration', path: '/console/configuration' },
+  { area: 'platform', id: 'branding', heading: 'Branding', path: '/console/branding' },
+  { area: 'platform', id: 'email', heading: 'E-mail', path: '/console/email' },
+  { area: 'platform', id: 'schedules-tasks', heading: 'Schedules and tasks', path: '/console/schedules' },
   {
     area: 'platform',
     id: 'service-descriptors',
     heading: 'Service Descriptors',
-    path: '/admin/app/service-descriptors',
+    path: '/console/service-descriptors',
   },
-  { area: 'platform', id: 'secrets', heading: 'Platform secrets', path: '/admin/app/secrets' },
+  { area: 'platform', id: 'secrets', heading: 'Platform secrets', path: '/console/secrets' },
   {
     area: 'platform',
     id: 'client-applications',
     heading: 'Client applications',
-    path: '/admin/app/client-applications',
+    path: '/console/client-applications',
   },
 ] as const;
 
 /** The ONE `goto` in this file: the landing page an operator actually opens. */
 async function openAdminLanding(page: Page): Promise<void> {
-  const response = await page.goto(BASE_URL + '/admin/app/', { waitUntil: 'domcontentloaded' });
+  const response = await page.goto(BASE_URL + '/console/', { waitUntil: 'domcontentloaded' });
   expect(response?.status(), 'the admin SPA must be served at its root').toBeLessThan(400);
   await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 20_000 });
 }
@@ -144,12 +144,12 @@ adminTest('J37: the landing page is Home, beside a nav that marks the page it is
   // A card's link opens its page, and the nav marks it there.
   await page.getByTestId('admin-home-view-link-people_projects').click();
   await clickNavItem(page, 'users');
-  await page.waitForURL((url) => url.pathname === '/admin/app/users', { timeout: 20_000 });
+  await page.waitForURL((url) => url.pathname === '/console/users', { timeout: 20_000 });
   await expect(page.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('admin-nav-item-users')).toHaveAttribute('aria-current', 'page');
 
   // A landmark with a name, not an anonymous <div> of click handlers.
-  await expect(page.getByRole('navigation', { name: 'Admin navigation' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Console navigation' })).toBeVisible();
 
   await checkA11y(page);
 });
@@ -169,7 +169,7 @@ adminTest('J37b: every one of the admin pages is reachable by CLICKING the nav',
    */
   adminTest.setTimeout(120_000);
   await openAdminLanding(page);
-  const nav = page.getByRole('navigation', { name: 'Admin navigation' });
+  const nav = page.getByRole('navigation', { name: 'Console navigation' });
 
   for (const item of ITEMS) {
     await clickNavItem(page, item.id);
@@ -199,7 +199,7 @@ adminTest('J37b: every one of the admin pages is reachable by CLICKING the nav',
   // `/tasks`, and the same item stays marked.
   await clickNavItem(page, 'schedules-tasks');
   await page.getByTestId('admin-schedules-tasks-tab-tasks').click();
-  await page.waitForURL((url) => url.pathname === '/admin/app/tasks', { timeout: 20_000 });
+  await page.waitForURL((url) => url.pathname === '/console/tasks', { timeout: 20_000 });
   await expect(page.getByRole('heading', { level: 1, name: 'Tasks', exact: true })).toBeVisible({ timeout: 20_000 });
   await expect(nav.getByTestId('admin-nav-item-schedules-tasks')).toHaveAttribute('aria-current', 'page');
 
@@ -207,12 +207,12 @@ adminTest('J37b: every one of the admin pages is reachable by CLICKING the nav',
   // second tab reaches the old URL, and the same item stays marked. Agent
   // registry holds the governed agent records as tabs (issue 4133).
   for (const [item, tab, path, heading] of [
-    ['credential-inventory', 'admin-credentials-tab-trimming', '/admin/app/permission-trimming', 'Permission trimming'],
-    ['agent-registry', 'admin-agents-tab-overview', '/admin/app/agent-governance', 'Overview'],
-    ['agent-registry', 'admin-agents-tab-identities', '/admin/app/agent-identities', 'Agent identities'],
-    ['agent-registry', 'admin-agents-tab-grants', '/admin/app/credential-grants', 'Grants'],
-    ['agent-registry', 'admin-agents-tab-mandates', '/admin/app/agent-mandates', 'Mandates'],
-    ['audit-trail', 'admin-audit-tab-history', '/admin/app/security/access-history', 'Access history'],
+    ['credential-inventory', 'admin-credentials-tab-trimming', '/console/permission-trimming', 'Permission trimming'],
+    ['agent-registry', 'admin-agents-tab-overview', '/console/agent-governance', 'Overview'],
+    ['agent-registry', 'admin-agents-tab-identities', '/console/agent-identities', 'Agent identities'],
+    ['agent-registry', 'admin-agents-tab-grants', '/console/credential-grants', 'Grants'],
+    ['agent-registry', 'admin-agents-tab-mandates', '/console/agent-mandates', 'Mandates'],
+    ['audit-trail', 'admin-audit-tab-history', '/console/security/access-history', 'Access history'],
   ] as const) {
     await clickNavItem(page, item);
     await page.getByTestId(tab).click();
@@ -225,7 +225,7 @@ adminTest('J37b: every one of the admin pages is reachable by CLICKING the nav',
 
 adminTest('J37c: the nav offers no LiteLLM entry, because there is no LiteLLM page', async ({ page }) => {
   await openAdminLanding(page);
-  const nav = page.getByRole('navigation', { name: 'Admin navigation' });
+  const nav = page.getByRole('navigation', { name: 'Console navigation' });
 
   await expect(nav.getByText('LiteLLM')).toHaveCount(0);
 
@@ -233,7 +233,7 @@ adminTest('J37c: the nav offers no LiteLLM entry, because there is no LiteLLM pa
   // link to nowhere rather than merely a hidden one. The second `goto` in this
   // file, and the only other one: proving a route's ABSENCE is the one thing a
   // click cannot do.
-  await page.goto(BASE_URL + '/admin/app/litellm', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/litellm', { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('heading', { name: 'LiteLLM' })).toHaveCount(0);
   // Nothing is marked active either — the nav must not claim you are on a page
@@ -243,23 +243,23 @@ adminTest('J37c: the nav offers no LiteLLM entry, because there is no LiteLLM pa
 
 adminTest('J37d: keyboard alone reaches a page, because the items are real links', async ({ page }) => {
   await openAdminLanding(page);
-  const nav = page.getByRole('navigation', { name: 'Admin navigation' });
+  const nav = page.getByRole('navigation', { name: 'Console navigation' });
 
   const projects = nav.getByTestId('admin-nav-item-projects');
   // An anchor with an href is what makes this true; the reference's `Box` +
   // `onClick` is not focusable and not activatable by Enter.
-  await expect(projects).toHaveAttribute('href', '/admin/app/projects');
+  await expect(projects).toHaveAttribute('href', '/console/projects');
   await projects.focus();
   await expect(projects).toBeFocused();
   await page.keyboard.press('Enter');
 
-  await page.waitForURL((url) => url.pathname === '/admin/app/projects', { timeout: 20_000 });
+  await page.waitForURL((url) => url.pathname === '/console/projects', { timeout: 20_000 });
   await expect(page.getByRole('heading', { level: 1, name: 'Projects', exact: true })).toBeVisible({ timeout: 20_000 });
 });
 
 adminTest('J37e: collapsing the nav survives a full reload', async ({ page }) => {
   await openAdminLanding(page);
-  const nav = page.getByRole('navigation', { name: 'Admin navigation' });
+  const nav = page.getByRole('navigation', { name: 'Console navigation' });
 
   // The menu shows one work view: open the one that holds the page.
   await clickNavItem(page, 'schedules-tasks');
@@ -273,7 +273,7 @@ adminTest('J37e: collapsing the nav survives a full reload', async ({ page }) =>
   // and loses the preference the moment the operator opens a new tab.
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 20_000 });
-  const reloadedNav = page.getByRole('navigation', { name: 'Admin navigation' });
+  const reloadedNav = page.getByRole('navigation', { name: 'Console navigation' });
   await expect(reloadedNav.getByText('Schedules and tasks')).toHaveCount(0);
 
   // Expanding again is asserted rather than left as cleanup: the preference is

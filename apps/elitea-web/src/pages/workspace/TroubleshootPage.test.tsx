@@ -12,7 +12,7 @@ describe('Settings › Troubleshoot', () => {
     const doctor = createFakeDoctorIpc(
       [
         { id: 'dir.data', title: 'Data folder', status: 'warn', message: 'mode 755; it should be 0700.', fix_id: 'dir.tighten.data', fix_label: 'Restrict to you' },
-        { id: 'local_work', title: 'Local work', status: 'warn', message: 'An administrator turns it on in Admin › Configuration › Native client policy.' },
+        { id: 'local_work', title: 'Local work', status: 'warn', message: 'An administrator turns it on in Console › Configuration › Native client policy.' },
       ],
       { 'dir.tighten.data': (checks) => checks.map((c) => (c.id === 'dir.data' ? { id: c.id, title: c.title, status: 'ok' as const, message: 'private' } : c)) },
     );

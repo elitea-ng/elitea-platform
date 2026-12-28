@@ -3,7 +3,7 @@ package eliteacore
 // The admin SERVICE DESCRIPTORS surface — unit A14, issue #200. The tenth and
 // last page of the admin port.
 //
-//	GET    /elitea_core/admin/administration              — the descriptor listing
+//	GET    /elitea_core/console/console              — the descriptor listing
 //	POST   /elitea_core/register_descriptor/{projectID}   — register one
 //	DELETE /elitea_core/register_descriptor/{projectID}   — remove one
 //
@@ -181,7 +181,7 @@ const ServiceDescriptorsUnavailableReason = "service descriptors registered EXTE
 	"the Provider Service Protocol — but both are still In Review and scheduled for migration phase P3, and that " +
 	"contract deliberately does not preserve this page's mutable descriptor shape."
 
-// ServiceDescriptors serves `GET /elitea_core/admin/administration`.
+// ServiceDescriptors serves `GET /elitea_core/console/console`.
 //
 // It answers 200 from storage now (migration 0107). Every column comes from a
 // table; none is invented. See provider_admission.go for the three-state

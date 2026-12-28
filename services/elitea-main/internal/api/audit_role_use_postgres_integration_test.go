@@ -112,7 +112,7 @@ VALUES ('00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-0000000
 	session := asConsoleSession(router, privilegedAuditTestUser())
 
 	suspend := func() *http.Request {
-		request := httptest.NewRequest(http.MethodPut, "/api/v2/admin/user_suspend/administration/00000000-0000-0000-0000-000000000002",
+		request := httptest.NewRequest(http.MethodPut, "/api/v2/console/user_suspend/console/00000000-0000-0000-0000-000000000002",
 			strings.NewReader(`{"suspended":true}`))
 		request.Header.Set("Content-Type", "application/json")
 		request.Header.Set(adminaccess.ReasonCodeHeader, adminaccess.ReasonIncident)
@@ -213,7 +213,7 @@ INSERT INTO public.auth_core__user (id, email, name) VALUES ('00000000-0000-0000
 ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
-	refusedRequest := httptest.NewRequest(http.MethodPut, "/api/v2/admin/user_suspend/administration/00000000-0000-0000-0000-000000000001",
+	refusedRequest := httptest.NewRequest(http.MethodPut, "/api/v2/console/user_suspend/console/00000000-0000-0000-0000-000000000001",
 		strings.NewReader(`{"suspended":true}`))
 	refusedRequest.Header.Set(adminaccess.ReasonCodeHeader, adminaccess.ReasonIncident)
 	response := httptest.NewRecorder()
@@ -239,7 +239,7 @@ ON CONFLICT (id) DO NOTHING`); err != nil {
 // A role change through the production router appends its admin.access.changed
 // event (ADR-0059 R1.5) and leaves both chains verifiable: the admin audit
 // chain through the route that serves it (GET
-// /elitea_core/audit_chain_verify/administration, shared 0206) and the
+// /elitea_core/audit_chain_verify/console, shared 0206) and the
 // security audit chain through securityaudit.Verify (shared 0183).
 func TestARoleChangeLeavesBothAuditChainsVerifiable(t *testing.T) {
 	pool := newAuditEmitterPool(t)
@@ -275,7 +275,7 @@ ON CONFLICT DO NOTHING`, adminaccess.ModelsAdminAuditTrailView); err != nil {
 	})
 	session := asConsoleSession(router, privilegedAuditTestUser())
 
-	request := httptest.NewRequest(http.MethodPost, "/api/v2/admin/auth_users/administration",
+	request := httptest.NewRequest(http.MethodPost, "/api/v2/console/auth_users/console",
 		strings.NewReader(`{"action":"set_admin_role","user_id":"00000000-0000-0000-0000-000000000002","role_name":"admin"}`))
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set(adminaccess.ReasonCodeHeader, adminaccess.ReasonIncident)
@@ -312,7 +312,7 @@ WHERE event_type = 'ai.elitea.security.v1.admin.access.changed'`).Scan(&partitio
 
 	verify := httptest.NewRecorder()
 	session.ServeHTTP(verify, httptest.NewRequest(http.MethodGet,
-		"/api/v2/elitea_core/audit_chain_verify/administration", nil))
+		"/api/v2/elitea_core/audit_chain_verify/console", nil))
 	if verify.Code != http.StatusOK {
 		t.Fatalf("audit_chain_verify = %d: %s", verify.Code, verify.Body.String())
 	}

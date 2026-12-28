@@ -420,7 +420,7 @@ export type getToolkitTargetReportResponse =
   getToolkitTargetReportResponseSuccess | getToolkitTargetReportResponseError;
 
 export const getGetToolkitTargetReportUrl = () => {
-  return `/admin/toolkit_target_report`;
+  return `/console/toolkit_target_report`;
 };
 
 /**
@@ -445,7 +445,7 @@ export const getToolkitTargetReport = async (
 };
 
 export const getGetToolkitTargetReportQueryKey = () => {
-  return [`/admin/toolkit_target_report`] as const;
+  return [`/console/toolkit_target_report`] as const;
 };
 
 export const getGetToolkitTargetReportQueryOptions = <
@@ -635,8 +635,8 @@ export const getListNativeDevicesAdministrationUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/native_devices/administration?${stringifiedParams}`
-    : `/admin/native_devices/administration`;
+    ? `/console/native_devices/console?${stringifiedParams}`
+    : `/console/native_devices/console`;
 };
 
 /**
@@ -663,7 +663,7 @@ export const getListNativeDevicesAdministrationQueryKey = (
   params?: ListNativeDevicesAdministrationParams,
 ) => {
   return [
-    `/admin/native_devices/administration`,
+    `/console/native_devices/console`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -854,7 +854,7 @@ export type revokeNativeDeviceAdministrationResponse =
   | revokeNativeDeviceAdministrationResponseError;
 
 export const getRevokeNativeDeviceAdministrationUrl = (deviceId: string) => {
-  return `/admin/native_devices/administration/${deviceId}`;
+  return `/console/native_devices/console/${deviceId}`;
 };
 
 /**
@@ -878,10 +878,7 @@ export const revokeNativeDeviceAdministration = async (
 export const getRevokeNativeDeviceAdministrationQueryKey = (
   deviceId: string,
 ) => {
-  return [
-    "DELETE",
-    `/admin/native_devices/administration/${deviceId}`,
-  ] as const;
+  return ["DELETE", `/console/native_devices/console/${deviceId}`] as const;
 };
 
 export const getRevokeNativeDeviceAdministrationQueryOptions = <
@@ -1073,7 +1070,7 @@ export type listNativeClientsResponse =
   listNativeClientsResponseSuccess | listNativeClientsResponseError;
 
 export const getListNativeClientsUrl = () => {
-  return `/admin/native_clients/administration`;
+  return `/console/native_clients/console`;
 };
 
 /**
@@ -1094,7 +1091,7 @@ export const listNativeClients = async (
 };
 
 export const getListNativeClientsQueryKey = () => {
-  return [`/admin/native_clients/administration`] as const;
+  return [`/console/native_clients/console`] as const;
 };
 
 export const getListNativeClientsQueryOptions = <
@@ -1286,7 +1283,7 @@ export type saveNativeClientResponse =
   saveNativeClientResponseSuccess | saveNativeClientResponseError;
 
 export const getSaveNativeClientUrl = (clientId: string) => {
-  return `/admin/native_clients/administration/${clientId}`;
+  return `/console/native_clients/console/${clientId}`;
 };
 
 /**
@@ -1352,7 +1349,7 @@ export const getSaveNativeClientQueryKey = (
 ) => {
   return [
     "PUT",
-    `/admin/native_clients/administration/${clientId}`,
+    `/console/native_clients/console/${clientId}`,
     nativeClientSaveRequest,
   ] as const;
 };
@@ -1591,7 +1588,7 @@ export type deleteNativeClientResponse =
   deleteNativeClientResponseSuccess | deleteNativeClientResponseError;
 
 export const getDeleteNativeClientUrl = (clientId: string) => {
-  return `/admin/native_clients/administration/${clientId}`;
+  return `/console/native_clients/console/${clientId}`;
 };
 
 /**
@@ -1614,10 +1611,7 @@ export const deleteNativeClient = async (
 };
 
 export const getDeleteNativeClientQueryKey = (clientId: string) => {
-  return [
-    "DELETE",
-    `/admin/native_clients/administration/${clientId}`,
-  ] as const;
+  return ["DELETE", `/console/native_clients/console/${clientId}`] as const;
 };
 
 export const getDeleteNativeClientQueryOptions = <
@@ -1819,7 +1813,7 @@ export type getAdminProjectCloudExecutorResponse =
   | getAdminProjectCloudExecutorResponseError;
 
 export const getGetAdminProjectCloudExecutorUrl = (projectId: string) => {
-  return `/admin/project_cloud_executor/administration/${projectId}`;
+  return `/console/project_cloud_executor/console/${projectId}`;
 };
 
 /**
@@ -1843,7 +1837,7 @@ export const getAdminProjectCloudExecutor = async (
 };
 
 export const getGetAdminProjectCloudExecutorQueryKey = (projectId: string) => {
-  return [`/admin/project_cloud_executor/administration/${projectId}`] as const;
+  return [`/console/project_cloud_executor/console/${projectId}`] as const;
 };
 
 export const getGetAdminProjectCloudExecutorQueryOptions = <
@@ -2055,7 +2049,7 @@ export type setAdminProjectCloudExecutorResponse =
   | setAdminProjectCloudExecutorResponseError;
 
 export const getSetAdminProjectCloudExecutorUrl = (projectId: string) => {
-  return `/admin/project_cloud_executor/administration/${projectId}`;
+  return `/console/project_cloud_executor/console/${projectId}`;
 };
 
 /**
@@ -2111,7 +2105,7 @@ export const getSetAdminProjectCloudExecutorQueryKey = (
 ) => {
   return [
     "PUT",
-    `/admin/project_cloud_executor/administration/${projectId}`,
+    `/console/project_cloud_executor/console/${projectId}`,
     projectCloudExecutorSwitchUpdate,
   ] as const;
 };
@@ -2325,8 +2319,8 @@ export const getUserListUrl = (projectId: string, params?: UserListParams) => {
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/users/default/${projectId}?${stringifiedParams}`
-    : `/admin/users/default/${projectId}`;
+    ? `/console/users/default/${projectId}?${stringifiedParams}`
+    : `/console/users/default/${projectId}`;
 };
 
 /**
@@ -2350,7 +2344,7 @@ export const getUserListQueryKey = (
   params?: UserListParams,
 ) => {
   return [
-    `/admin/users/default/${projectId}`,
+    `/console/users/default/${projectId}`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -2519,7 +2513,7 @@ export type userCreateResponse =
   userCreateResponseSuccess | userCreateResponseError;
 
 export const getUserCreateUrl = (projectId: string) => {
-  return `/admin/users/default/${projectId}`;
+  return `/console/users/default/${projectId}`;
 };
 
 /**
@@ -2573,7 +2567,7 @@ export const getUserCreateQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/users/default/${projectId}`,
+    `/console/users/default/${projectId}`,
     userInviteRequest,
   ] as const;
 };
@@ -2758,7 +2752,7 @@ export type userUpdateResponse =
   userUpdateResponseSuccess | userUpdateResponseError;
 
 export const getUserUpdateUrl = (projectId: string) => {
-  return `/admin/users/default/${projectId}`;
+  return `/console/users/default/${projectId}`;
 };
 
 /**
@@ -2811,7 +2805,7 @@ export const getUserUpdateQueryKey = (
 ) => {
   return [
     "PUT",
-    `/admin/users/default/${projectId}`,
+    `/console/users/default/${projectId}`,
     userRolesUpdateRequest,
   ] as const;
 };
@@ -3014,8 +3008,8 @@ export const getUserDeleteUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/users/default/${projectId}?${stringifiedParams}`
-    : `/admin/users/default/${projectId}`;
+    ? `/console/users/default/${projectId}?${stringifiedParams}`
+    : `/console/users/default/${projectId}`;
 };
 
 /**
@@ -3042,7 +3036,7 @@ export const getUserDeleteQueryKey = (
 ) => {
   return [
     "DELETE",
-    `/admin/users/default/${projectId}`,
+    `/console/users/default/${projectId}`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -3238,12 +3232,12 @@ export const getAdministrationUserDeleteUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/users/administration/${projectId}?${stringifiedParams}`
-    : `/admin/users/administration/${projectId}`;
+    ? `/console/users/console/${projectId}?${stringifiedParams}`
+    : `/console/users/console/${projectId}`;
 };
 
 /**
- * The central twin of `DELETE /admin/users/default/{project_id}`: an
+ * The central twin of `DELETE /console/users/default/{project_id}`: an
  * administrator removes members of a project it does not need to be a
  * member of. Gated on `projects.members.manage` or
  * `configuration.users.users.delete` in the administration mode.
@@ -3274,7 +3268,7 @@ export const getAdministrationUserDeleteQueryKey = (
 ) => {
   return [
     "DELETE",
-    `/admin/users/administration/${projectId}`,
+    `/console/users/console/${projectId}`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -3489,8 +3483,8 @@ export const getListAdminAuthUsersUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/auth_users/${mode}?${stringifiedParams}`
-    : `/admin/auth_users/${mode}`;
+    ? `/console/auth_users/${mode}?${stringifiedParams}`
+    : `/console/auth_users/${mode}`;
 };
 
 /**
@@ -3522,7 +3516,7 @@ export const getListAdminAuthUsersQueryKey = (
   mode: string,
   params?: ListAdminAuthUsersParams,
 ) => {
-  return [`/admin/auth_users/${mode}`, ...(params ? [params] : [])] as const;
+  return [`/console/auth_users/${mode}`, ...(params ? [params] : [])] as const;
 };
 
 export const getListAdminAuthUsersQueryOptions = <
@@ -3728,7 +3722,7 @@ export type adminAuthUsersActionResponse =
   adminAuthUsersActionResponseSuccess | adminAuthUsersActionResponseError;
 
 export const getAdminAuthUsersActionUrl = (mode: string) => {
-  return `/admin/auth_users/${mode}`;
+  return `/console/auth_users/${mode}`;
 };
 
 /**
@@ -3804,7 +3798,7 @@ export const getAdminAuthUsersActionQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/auth_users/${mode}`,
+    `/console/auth_users/${mode}`,
     adminAuthUsersActionRequest,
   ] as const;
 };
@@ -4037,7 +4031,7 @@ export type getAdminConsoleDocumentResponse =
   getAdminConsoleDocumentResponseSuccess | getAdminConsoleDocumentResponseError;
 
 export const getGetAdminConsoleDocumentUrl = () => {
-  return `/admin/console`;
+  return `/console/capabilities`;
 };
 
 /**
@@ -4056,7 +4050,7 @@ export const getGetAdminConsoleDocumentUrl = () => {
  * as no administration route gate admits one. `elevation` is null until
  * the elevation ledger ships. The document is a statement of what the
  * server will answer, not an enforcement: every route keeps its own gate.
- * It is the only statement of what the admin console shows: the SPA
+ * It is the only statement of what the console shows: the SPA
  * reads no permission list (ADR-0059 R4.9, issue 2623).
  * @summary Read the console capability document of the caller
  */
@@ -4073,7 +4067,7 @@ export const getAdminConsoleDocument = async (
 };
 
 export const getGetAdminConsoleDocumentQueryKey = () => {
-  return [`/admin/console`] as const;
+  return [`/console/capabilities`] as const;
 };
 
 export const getGetAdminConsoleDocumentQueryOptions = <
@@ -4255,7 +4249,7 @@ export type getAdminConsoleItemResponse =
   getAdminConsoleItemResponseSuccess | getAdminConsoleItemResponseError;
 
 export const getGetAdminConsoleItemUrl = (itemId: string) => {
-  return `/admin/console/items/${itemId}`;
+  return `/console/capabilities/items/${itemId}`;
 };
 
 /**
@@ -4280,7 +4274,7 @@ export const getAdminConsoleItem = async (
 };
 
 export const getGetAdminConsoleItemQueryKey = (itemId: string) => {
-  return [`/admin/console/items/${itemId}`] as const;
+  return [`/console/capabilities/items/${itemId}`] as const;
 };
 
 export const getGetAdminConsoleItemQueryOptions = <
@@ -4470,7 +4464,7 @@ export type listAdministrationRoleHoldersResponse =
   | listAdministrationRoleHoldersResponseError;
 
 export const getListAdministrationRoleHoldersUrl = () => {
-  return `/admin/access/roles`;
+  return `/console/access/roles`;
 };
 
 /**
@@ -4497,7 +4491,7 @@ export const listAdministrationRoleHolders = async (
 };
 
 export const getListAdministrationRoleHoldersQueryKey = () => {
-  return [`/admin/access/roles`] as const;
+  return [`/console/access/roles`] as const;
 };
 
 export const getListAdministrationRoleHoldersQueryOptions = <
@@ -4687,7 +4681,7 @@ export type getAdministratorRoleSuggestionResponse =
   | getAdministratorRoleSuggestionResponseError;
 
 export const getGetAdministratorRoleSuggestionUrl = (userId: string) => {
-  return `/admin/access/roles/${userId}/suggestion`;
+  return `/console/access/roles/${userId}/suggestion`;
 };
 
 /**
@@ -4719,7 +4713,7 @@ export const getAdministratorRoleSuggestion = async (
 };
 
 export const getGetAdministratorRoleSuggestionQueryKey = (userId: string) => {
-  return [`/admin/access/roles/${userId}/suggestion`] as const;
+  return [`/console/access/roles/${userId}/suggestion`] as const;
 };
 
 export const getGetAdministratorRoleSuggestionQueryOptions = <
@@ -4931,8 +4925,8 @@ export const getListAdministrationRoleHistoryUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/access/history?${stringifiedParams}`
-    : `/admin/access/history`;
+    ? `/console/access/history?${stringifiedParams}`
+    : `/console/access/history`;
 };
 
 /**
@@ -4949,7 +4943,7 @@ export const getListAdministrationRoleHistoryUrl = (
  *   member of, admitted by a central permission (an admin audit row with
  *   `central_override`);
  * - `access_review_export`: one run of the access review export
- *   (`GET /admin/entitlements/access_review`), by whom and when, with
+ *   (`GET /console/entitlements/access_review`), by whom and when, with
  *   its format, its sets and their row counts, and its period (the admin
  *   audit row the export writes).
  *
@@ -4982,7 +4976,7 @@ export const listAdministrationRoleHistory = async (
 export const getListAdministrationRoleHistoryQueryKey = (
   params?: ListAdministrationRoleHistoryParams,
 ) => {
-  return [`/admin/access/history`, ...(params ? [params] : [])] as const;
+  return [`/console/access/history`, ...(params ? [params] : [])] as const;
 };
 
 export const getListAdministrationRoleHistoryQueryOptions = <
@@ -5189,8 +5183,8 @@ export const getListAdministrationAccessTokensUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/access/tokens?${stringifiedParams}`
-    : `/admin/access/tokens`;
+    ? `/console/access/tokens?${stringifiedParams}`
+    : `/console/access/tokens`;
 };
 
 /**
@@ -5222,7 +5216,7 @@ export const listAdministrationAccessTokens = async (
 export const getListAdministrationAccessTokensQueryKey = (
   params?: ListAdministrationAccessTokensParams,
 ) => {
-  return [`/admin/access/tokens`, ...(params ? [params] : [])] as const;
+  return [`/console/access/tokens`, ...(params ? [params] : [])] as const;
 };
 
 export const getListAdministrationAccessTokensQueryOptions = <
@@ -5414,7 +5408,7 @@ export type getAccessPostureResponse =
   getAccessPostureResponseSuccess | getAccessPostureResponseError;
 
 export const getGetAccessPostureUrl = () => {
-  return `/admin/access/posture`;
+  return `/console/access/posture`;
 };
 
 /**
@@ -5442,7 +5436,7 @@ export const getAccessPosture = async (
 };
 
 export const getGetAccessPostureQueryKey = () => {
-  return [`/admin/access/posture`] as const;
+  return [`/console/access/posture`] as const;
 };
 
 export const getGetAccessPostureQueryOptions = <
@@ -5620,7 +5614,7 @@ export type getAccessRoleDefinitionsResponse =
   | getAccessRoleDefinitionsResponseError;
 
 export const getGetAccessRoleDefinitionsUrl = () => {
-  return `/admin/access/role-definitions`;
+  return `/console/access/role-definitions`;
 };
 
 /**
@@ -5650,7 +5644,7 @@ export const getAccessRoleDefinitions = async (
 };
 
 export const getGetAccessRoleDefinitionsQueryKey = () => {
-  return [`/admin/access/role-definitions`] as const;
+  return [`/console/access/role-definitions`] as const;
 };
 
 export const getGetAccessRoleDefinitionsQueryOptions = <
@@ -5858,8 +5852,8 @@ export const getCompareAccessRoleDefinitionsUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/access/role-definitions/compare?${stringifiedParams}`
-    : `/admin/access/role-definitions/compare`;
+    ? `/console/access/role-definitions/compare?${stringifiedParams}`
+    : `/console/access/role-definitions/compare`;
 };
 
 /**
@@ -5887,7 +5881,7 @@ export const getCompareAccessRoleDefinitionsQueryKey = (
   params?: CompareAccessRoleDefinitionsParams,
 ) => {
   return [
-    `/admin/access/role-definitions/compare`,
+    `/console/access/role-definitions/compare`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -6082,7 +6076,7 @@ export type listSealedCredentialsResponse =
   listSealedCredentialsResponseSuccess | listSealedCredentialsResponseError;
 
 export const getListSealedCredentialsUrl = () => {
-  return `/admin/access/sealed_credentials`;
+  return `/console/access/sealed_credentials`;
 };
 
 /**
@@ -6117,7 +6111,7 @@ export const listSealedCredentials = async (
 };
 
 export const getListSealedCredentialsQueryKey = () => {
-  return [`/admin/access/sealed_credentials`] as const;
+  return [`/console/access/sealed_credentials`] as const;
 };
 
 export const getListSealedCredentialsQueryOptions = <
@@ -6310,7 +6304,7 @@ export type createElevationRequestResponse =
   createElevationRequestResponseSuccess | createElevationRequestResponseError;
 
 export const getCreateElevationRequestUrl = () => {
-  return `/admin/access/elevations`;
+  return `/console/access/elevations`;
 };
 
 /**
@@ -6378,7 +6372,11 @@ export const createElevationRequest = async (
 export const getCreateElevationRequestQueryKey = (
   elevationRequestCreate?: ElevationRequestCreate,
 ) => {
-  return ["POST", `/admin/access/elevations`, elevationRequestCreate] as const;
+  return [
+    "POST",
+    `/console/access/elevations`,
+    elevationRequestCreate,
+  ] as const;
 };
 
 export const getCreateElevationRequestQueryOptions = <
@@ -6591,8 +6589,8 @@ export const getListElevationsUrl = (params?: ListElevationsParams) => {
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/access/elevations?${stringifiedParams}`
-    : `/admin/access/elevations`;
+    ? `/console/access/elevations?${stringifiedParams}`
+    : `/console/access/elevations`;
 };
 
 /**
@@ -6626,7 +6624,7 @@ export const listElevations = async (
 };
 
 export const getListElevationsQueryKey = (params?: ListElevationsParams) => {
-  return [`/admin/access/elevations`, ...(params ? [params] : [])] as const;
+  return [`/console/access/elevations`, ...(params ? [params] : [])] as const;
 };
 
 export const getListElevationsQueryOptions = <
@@ -6794,7 +6792,7 @@ export type getOwnElevationRequestResponse =
   getOwnElevationRequestResponseSuccess | getOwnElevationRequestResponseError;
 
 export const getGetOwnElevationRequestUrl = () => {
-  return `/admin/access/elevations/mine`;
+  return `/console/access/elevations/mine`;
 };
 
 /**
@@ -6820,7 +6818,7 @@ export const getOwnElevationRequest = async (
 };
 
 export const getGetOwnElevationRequestQueryKey = () => {
-  return [`/admin/access/elevations/mine`] as const;
+  return [`/console/access/elevations/mine`] as const;
 };
 
 export const getGetOwnElevationRequestQueryOptions = <
@@ -7003,7 +7001,7 @@ export type listPendingElevationRequestsResponse =
   | listPendingElevationRequestsResponseError;
 
 export const getListPendingElevationRequestsUrl = () => {
-  return `/admin/access/elevations/pending`;
+  return `/console/access/elevations/pending`;
 };
 
 /**
@@ -7028,7 +7026,7 @@ export const listPendingElevationRequests = async (
 };
 
 export const getListPendingElevationRequestsQueryKey = () => {
-  return [`/admin/access/elevations/pending`] as const;
+  return [`/console/access/elevations/pending`] as const;
 };
 
 export const getListPendingElevationRequestsQueryOptions = <
@@ -7229,7 +7227,7 @@ export type approveElevationRequestResponse =
   approveElevationRequestResponseSuccess | approveElevationRequestResponseError;
 
 export const getApproveElevationRequestUrl = (elevationID: string) => {
-  return `/admin/access/elevations/${elevationID}/approve`;
+  return `/console/access/elevations/${elevationID}/approve`;
 };
 
 /**
@@ -7261,7 +7259,7 @@ export const approveElevationRequest = async (
 };
 
 export const getApproveElevationRequestQueryKey = (elevationID: string) => {
-  return ["POST", `/admin/access/elevations/${elevationID}/approve`] as const;
+  return ["POST", `/console/access/elevations/${elevationID}/approve`] as const;
 };
 
 export const getApproveElevationRequestQueryOptions = <
@@ -7524,7 +7522,7 @@ export type denyElevationRequestResponse =
   denyElevationRequestResponseSuccess | denyElevationRequestResponseError;
 
 export const getDenyElevationRequestUrl = (elevationID: string) => {
-  return `/admin/access/elevations/${elevationID}/deny`;
+  return `/console/access/elevations/${elevationID}/deny`;
 };
 
 /**
@@ -7580,7 +7578,7 @@ export const getDenyElevationRequestQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/access/elevations/${elevationID}/deny`,
+    `/console/access/elevations/${elevationID}/deny`,
     elevationDenial,
   ] as const;
 };
@@ -7828,7 +7826,7 @@ export type getAgentPlanResponse =
   getAgentPlanResponseSuccess | getAgentPlanResponseError;
 
 export const getGetAgentPlanUrl = (planID: string) => {
-  return `/admin/plans/${planID}`;
+  return `/console/plans/${planID}`;
 };
 
 /**
@@ -7850,7 +7848,7 @@ export const getAgentPlan = async (
 };
 
 export const getGetAgentPlanQueryKey = (planID: string) => {
-  return [`/admin/plans/${planID}`] as const;
+  return [`/console/plans/${planID}`] as const;
 };
 
 export const getGetAgentPlanQueryOptions = <
@@ -8033,7 +8031,7 @@ export type confirmAgentPlanResponse =
   confirmAgentPlanResponseSuccess | confirmAgentPlanResponseError;
 
 export const getConfirmAgentPlanUrl = (planID: string) => {
-  return `/admin/plans/${planID}/confirm`;
+  return `/console/plans/${planID}/confirm`;
 };
 
 /**
@@ -8089,7 +8087,7 @@ export const getConfirmAgentPlanQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/plans/${planID}/confirm`,
+    `/console/plans/${planID}/confirm`,
     agentPlanDecisionRequest,
   ] as const;
 };
@@ -8310,7 +8308,7 @@ export type startAgentPlanApprovalResponse =
   startAgentPlanApprovalResponseSuccess | startAgentPlanApprovalResponseError;
 
 export const getStartAgentPlanApprovalUrl = (planID: string) => {
-  return `/admin/plans/${planID}/approval`;
+  return `/console/plans/${planID}/approval`;
 };
 
 /**
@@ -8371,7 +8369,7 @@ export const getStartAgentPlanApprovalQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/plans/${planID}/approval`,
+    `/console/plans/${planID}/approval`,
     agentPlanDecisionRequest,
   ] as const;
 };
@@ -8587,7 +8585,7 @@ export type completeAgentPlanApprovalResponse =
   | completeAgentPlanApprovalResponseError;
 
 export const getCompleteAgentPlanApprovalUrl = (planID: string) => {
-  return `/admin/plans/${planID}/approval/complete`;
+  return `/console/plans/${planID}/approval/complete`;
 };
 
 /**
@@ -8647,7 +8645,7 @@ export const getCompleteAgentPlanApprovalQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/plans/${planID}/approval/complete`,
+    `/console/plans/${planID}/approval/complete`,
     agentPlanApprovalComplete,
   ] as const;
 };
@@ -8868,7 +8866,7 @@ export type applyAgentPlanResponse =
   applyAgentPlanResponseSuccess | applyAgentPlanResponseError;
 
 export const getApplyAgentPlanUrl = (planID: string) => {
-  return `/admin/plans/${planID}/apply`;
+  return `/console/plans/${planID}/apply`;
 };
 
 /**
@@ -8923,7 +8921,7 @@ export const getApplyAgentPlanQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/plans/${planID}/apply`,
+    `/console/plans/${planID}/apply`,
     agentPlanDecisionRequest,
   ] as const;
 };
@@ -9111,7 +9109,7 @@ export type discardAgentPlanResponse =
   discardAgentPlanResponseSuccess | discardAgentPlanResponseError;
 
 export const getDiscardAgentPlanUrl = (planID: string) => {
-  return `/admin/plans/${planID}/discard`;
+  return `/console/plans/${planID}/discard`;
 };
 
 /**
@@ -9131,7 +9129,7 @@ export const discardAgentPlan = async (
 };
 
 export const getDiscardAgentPlanQueryKey = (planID: string) => {
-  return ["POST", `/admin/plans/${planID}/discard`] as const;
+  return ["POST", `/console/plans/${planID}/discard`] as const;
 };
 
 export const getDiscardAgentPlanQueryOptions = <
@@ -9329,7 +9327,7 @@ export type getAgentPlanSlotResponse =
   getAgentPlanSlotResponseSuccess | getAgentPlanSlotResponseError;
 
 export const getGetAgentPlanSlotUrl = (planID: string, step: number) => {
-  return `/admin/plans/${planID}/slots/${step}`;
+  return `/console/plans/${planID}/slots/${step}`;
 };
 
 /**
@@ -9353,7 +9351,7 @@ export const getAgentPlanSlot = async (
 };
 
 export const getGetAgentPlanSlotQueryKey = (planID: string, step: number) => {
-  return [`/admin/plans/${planID}/slots/${step}`] as const;
+  return [`/console/plans/${planID}/slots/${step}`] as const;
 };
 
 export const getGetAgentPlanSlotQueryOptions = <
@@ -9567,7 +9565,7 @@ export type fillAgentPlanSlotResponse =
   fillAgentPlanSlotResponseSuccess | fillAgentPlanSlotResponseError;
 
 export const getFillAgentPlanSlotUrl = (planID: string, step: number) => {
-  return `/admin/plans/${planID}/slots/${step}`;
+  return `/console/plans/${planID}/slots/${step}`;
 };
 
 /**
@@ -9628,7 +9626,7 @@ export const getFillAgentPlanSlotQueryKey = (
 ) => {
   return [
     "PUT",
-    `/admin/plans/${planID}/slots/${step}`,
+    `/console/plans/${planID}/slots/${step}`,
     agentPlanSlotRequest,
   ] as const;
 };
@@ -9853,7 +9851,7 @@ export type emptyAgentPlanSlotResponse =
   emptyAgentPlanSlotResponseSuccess | emptyAgentPlanSlotResponseError;
 
 export const getEmptyAgentPlanSlotUrl = (planID: string, step: number) => {
-  return `/admin/plans/${planID}/slots/${step}`;
+  return `/console/plans/${planID}/slots/${step}`;
 };
 
 /**
@@ -9876,7 +9874,7 @@ export const emptyAgentPlanSlot = async (
 };
 
 export const getEmptyAgentPlanSlotQueryKey = (planID: string, step: number) => {
-  return ["DELETE", `/admin/plans/${planID}/slots/${step}`] as const;
+  return ["DELETE", `/console/plans/${planID}/slots/${step}`] as const;
 };
 
 export const getEmptyAgentPlanSlotQueryOptions = <
@@ -10096,7 +10094,7 @@ export type startElevationResponse =
   startElevationResponseSuccess | startElevationResponseError;
 
 export const getStartElevationUrl = (elevationID: string) => {
-  return `/admin/access/elevations/${elevationID}/start`;
+  return `/console/access/elevations/${elevationID}/start`;
 };
 
 /**
@@ -10131,7 +10129,7 @@ export const startElevation = async (
 };
 
 export const getStartElevationQueryKey = (elevationID: string) => {
-  return ["POST", `/admin/access/elevations/${elevationID}/start`] as const;
+  return ["POST", `/console/access/elevations/${elevationID}/start`] as const;
 };
 
 export const getStartElevationQueryOptions = <
@@ -10321,7 +10319,7 @@ export type endElevationResponse =
   endElevationResponseSuccess | endElevationResponseError;
 
 export const getEndElevationUrl = (elevationID: string) => {
-  return `/admin/access/elevations/${elevationID}/end`;
+  return `/console/access/elevations/${elevationID}/end`;
 };
 
 /**
@@ -10348,7 +10346,7 @@ export const endElevation = async (
 };
 
 export const getEndElevationQueryKey = (elevationID: string) => {
-  return ["POST", `/admin/access/elevations/${elevationID}/end`] as const;
+  return ["POST", `/console/access/elevations/${elevationID}/end`] as const;
 };
 
 export const getEndElevationQueryOptions = <
@@ -10577,8 +10575,8 @@ export const getGetElevationReviewUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/access/elevations/${elevationID}/review?${stringifiedParams}`
-    : `/admin/access/elevations/${elevationID}/review`;
+    ? `/console/access/elevations/${elevationID}/review?${stringifiedParams}`
+    : `/console/access/elevations/${elevationID}/review`;
 };
 
 /**
@@ -10617,7 +10615,7 @@ export const getGetElevationReviewQueryKey = (
   params?: GetElevationReviewParams,
 ) => {
   return [
-    `/admin/access/elevations/${elevationID}/review`,
+    `/console/access/elevations/${elevationID}/review`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -10876,7 +10874,7 @@ export type reviewElevationResponse =
   reviewElevationResponseSuccess | reviewElevationResponseError;
 
 export const getReviewElevationUrl = (elevationID: string) => {
-  return `/admin/access/elevations/${elevationID}/review`;
+  return `/console/access/elevations/${elevationID}/review`;
 };
 
 /**
@@ -10952,7 +10950,7 @@ export const getReviewElevationQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/access/elevations/${elevationID}/review`,
+    `/console/access/elevations/${elevationID}/review`,
     elevationReviewInput,
   ] as const;
 };
@@ -11215,7 +11213,7 @@ export type acknowledgeElevationResponse =
   acknowledgeElevationResponseSuccess | acknowledgeElevationResponseError;
 
 export const getAcknowledgeElevationUrl = (elevationID: string) => {
-  return `/admin/access/elevations/${elevationID}/acknowledge`;
+  return `/console/access/elevations/${elevationID}/acknowledge`;
 };
 
 /**
@@ -11282,7 +11280,7 @@ export const getAcknowledgeElevationQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/access/elevations/${elevationID}/acknowledge`,
+    `/console/access/elevations/${elevationID}/acknowledge`,
     elevationAcknowledgeInput,
   ] as const;
 };
@@ -11516,8 +11514,8 @@ export const getListElevationRevertsUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/access/reverts?${stringifiedParams}`
-    : `/admin/access/reverts`;
+    ? `/console/access/reverts?${stringifiedParams}`
+    : `/console/access/reverts`;
 };
 
 /**
@@ -11545,7 +11543,7 @@ export const listElevationReverts = async (
 export const getListElevationRevertsQueryKey = (
   params?: ListElevationRevertsParams,
 ) => {
-  return [`/admin/access/reverts`, ...(params ? [params] : [])] as const;
+  return [`/console/access/reverts`, ...(params ? [params] : [])] as const;
 };
 
 export const getListElevationRevertsQueryOptions = <
@@ -11771,7 +11769,7 @@ export type markElevationRevertHandledResponse =
   | markElevationRevertHandledResponseError;
 
 export const getMarkElevationRevertHandledUrl = (itemID: string) => {
-  return `/admin/access/reverts/${itemID}/handled`;
+  return `/console/access/reverts/${itemID}/handled`;
 };
 
 /**
@@ -11795,7 +11793,7 @@ export const markElevationRevertHandled = async (
 };
 
 export const getMarkElevationRevertHandledQueryKey = (itemID: string) => {
-  return ["POST", `/admin/access/reverts/${itemID}/handled`] as const;
+  return ["POST", `/console/access/reverts/${itemID}/handled`] as const;
 };
 
 export const getMarkElevationRevertHandledQueryOptions = <
@@ -12023,7 +12021,7 @@ export type listLegacyPermissionRolesResponse =
   | listLegacyPermissionRolesResponseError;
 
 export const getListLegacyPermissionRolesUrl = () => {
-  return `/admin/access/legacy_permissions`;
+  return `/console/access/legacy_permissions`;
 };
 
 /**
@@ -12051,7 +12049,7 @@ export const listLegacyPermissionRoles = async (
 };
 
 export const getListLegacyPermissionRolesQueryKey = () => {
-  return [`/admin/access/legacy_permissions`] as const;
+  return [`/console/access/legacy_permissions`] as const;
 };
 
 export const getListLegacyPermissionRolesQueryOptions = <
@@ -12252,14 +12250,14 @@ export type replaceLegacyPermissionsResponse =
   | replaceLegacyPermissionsResponseError;
 
 export const getReplaceLegacyPermissionsUrl = (role: string) => {
-  return `/admin/access/legacy_permissions/${role}/replace`;
+  return `/console/access/legacy_permissions/${role}/replace`;
 };
 
 /**
  * ADR-0059 R4.5: the early replacement. In one matrix edit it removes
  * every legacy permission the role holds and adds exactly the proposed
  * narrow names the role does not hold yet (the set of
- * `GET /admin/access/legacy_permissions`). It writes
+ * `GET /console/access/legacy_permissions`). It writes
  * `admin.access.changed` with the sets before and after.
  *
  * It is a matrix edit: behind `configuration.roles.permissions.edit`,
@@ -12286,7 +12284,10 @@ export const replaceLegacyPermissions = async (
 };
 
 export const getReplaceLegacyPermissionsQueryKey = (role: string) => {
-  return ["POST", `/admin/access/legacy_permissions/${role}/replace`] as const;
+  return [
+    "POST",
+    `/console/access/legacy_permissions/${role}/replace`,
+  ] as const;
 };
 
 export const getReplaceLegacyPermissionsQueryOptions = <
@@ -12503,12 +12504,12 @@ export type listUserModeRolesResponse =
   listUserModeRolesResponseSuccess | listUserModeRolesResponseError;
 
 export const getListUserModeRolesUrl = () => {
-  return `/admin/modes/administration`;
+  return `/console/modes/console`;
 };
 
 /**
  * Which user holds which CENTRAL role in which route mode (URL mode
- * segment) — the registry behind the admin console's Modes table. Each row
+ * segment) — the registry behind the console's Modes table. Each row
  * carries the composite `<user_id>:<mode>:<role>` id the DELETE below
  * consumes.
  *
@@ -12527,7 +12528,7 @@ export const listUserModeRoles = async (
 };
 
 export const getListUserModeRolesQueryKey = () => {
-  return [`/admin/modes/administration`] as const;
+  return [`/console/modes/console`] as const;
 };
 
 export const getListUserModeRolesQueryOptions = <
@@ -12714,7 +12715,7 @@ export type assignUserModeRoleResponse =
   assignUserModeRoleResponseSuccess | assignUserModeRoleResponseError;
 
 export const getAssignUserModeRoleUrl = () => {
-  return `/admin/modes/administration`;
+  return `/console/modes/console`;
 };
 
 /**
@@ -12725,9 +12726,9 @@ export const getAssignUserModeRoleUrl = () => {
  * Assigning a role the user holds changes nothing and writes no
  * history. A role the deployment does not define in that mode is a 400.
  * To take a role, DELETE it; to set the whole set at once, use
- * `set_admin_role` on /admin/auth_users/administration.
+ * `set_admin_role` on /console/auth_users/administration.
  *
- * The role rules of /admin/auth_users apply: the caller holds every
+ * The role rules of /console/auth_users apply: the caller holds every
  * permission of the role (`role_permission_not_held`); granting
  * `super_admin` requires `admin.auth.users.super_admin`; a role marked
  * unassignable is given to nobody; a caller who is not a global
@@ -12777,11 +12778,7 @@ export const assignUserModeRole = async (
 export const getAssignUserModeRoleQueryKey = (
   modeRoleAssignRequest?: ModeRoleAssignRequest,
 ) => {
-  return [
-    "POST",
-    `/admin/modes/administration`,
-    modeRoleAssignRequest,
-  ] as const;
+  return ["POST", `/console/modes/console`, modeRoleAssignRequest] as const;
 };
 
 export const getAssignUserModeRoleQueryOptions = <
@@ -13021,8 +13018,8 @@ export const getRemoveUserModeRoleUrl = (params: RemoveUserModeRoleParams) => {
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/modes/administration?${stringifiedParams}`
-    : `/admin/modes/administration`;
+    ? `/console/modes/console?${stringifiedParams}`
+    : `/console/modes/console`;
 };
 
 /**
@@ -13050,7 +13047,7 @@ export const getRemoveUserModeRoleQueryKey = (
 ) => {
   return [
     "DELETE",
-    `/admin/modes/administration`,
+    `/console/modes/console`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -13270,12 +13267,12 @@ export type inviteUserGloballyResponse =
   inviteUserGloballyResponseSuccess | inviteUserGloballyResponseError;
 
 export const getInviteUserGloballyUrl = () => {
-  return `/admin/user_invite/administration`;
+  return `/console/user_invite/console`;
 };
 
 /**
  * The platform-level counterpart of the project invite
- * (`POST /admin/users/{mode}/{project_id}`): it creates an
+ * (`POST /console/users/{mode}/{project_id}`): it creates an
  * `auth_core__user` row for an address that has never logged in, with no
  * project and no role, so the console can then place them. The address is
  * resolved by email on first login.
@@ -13333,7 +13330,7 @@ export const getInviteUserGloballyQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/user_invite/administration`,
+    `/console/user_invite/console`,
     globalUserInviteRequest,
   ] as const;
 };
@@ -13528,7 +13525,7 @@ export type bulkInviteMembersResponse =
   bulkInviteMembersResponseSuccess | bulkInviteMembersResponseError;
 
 export const getBulkInviteMembersUrl = () => {
-  return `/admin/invites_bulk/administration`;
+  return `/console/invites_bulk/console`;
 };
 
 /**
@@ -13597,11 +13594,7 @@ export const bulkInviteMembers = async (
 export const getBulkInviteMembersQueryKey = (
   bulkInviteRequest?: BulkInviteRequest,
 ) => {
-  return [
-    "POST",
-    `/admin/invites_bulk/administration`,
-    bulkInviteRequest,
-  ] as const;
+  return ["POST", `/console/invites_bulk/console`, bulkInviteRequest] as const;
 };
 
 export const getBulkInviteMembersQueryOptions = <
@@ -13805,8 +13798,8 @@ export const getListBackgroundJobsUrl = (params?: ListBackgroundJobsParams) => {
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/background_jobs/administration?${stringifiedParams}`
-    : `/admin/background_jobs/administration`;
+    ? `/console/background_jobs/console?${stringifiedParams}`
+    : `/console/background_jobs/console`;
 };
 
 /**
@@ -13830,7 +13823,7 @@ export const getListBackgroundJobsQueryKey = (
   params?: ListBackgroundJobsParams,
 ) => {
   return [
-    `/admin/background_jobs/administration`,
+    `/console/background_jobs/console`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -14042,8 +14035,8 @@ export const getCancelBackgroundJobUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/background_jobs/administration/${kind}/${jobID}:cancel?${stringifiedParams}`
-    : `/admin/background_jobs/administration/${kind}/${jobID}:cancel`;
+    ? `/console/background_jobs/console/${kind}/${jobID}:cancel?${stringifiedParams}`
+    : `/console/background_jobs/console/${kind}/${jobID}:cancel`;
 };
 
 /**
@@ -14072,7 +14065,7 @@ export const getCancelBackgroundJobQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/background_jobs/administration/${kind}/${jobID}:cancel`,
+    `/console/background_jobs/console/${kind}/${jobID}:cancel`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -14303,8 +14296,8 @@ export const getListAdminAgentRegistryUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/agent_registry?${stringifiedParams}`
-    : `/admin/agent_registry`;
+    ? `/console/agent_registry?${stringifiedParams}`
+    : `/console/agent_registry`;
 };
 
 /**
@@ -14327,7 +14320,7 @@ export const listAdminAgentRegistry = async (
 export const getListAdminAgentRegistryQueryKey = (
   params?: ListAdminAgentRegistryParams,
 ) => {
-  return [`/admin/agent_registry`, ...(params ? [params] : [])] as const;
+  return [`/console/agent_registry`, ...(params ? [params] : [])] as const;
 };
 
 export const getListAdminAgentRegistryQueryOptions = <
@@ -14511,7 +14504,7 @@ export type getDelegationReviewResponse =
   getDelegationReviewResponseSuccess | getDelegationReviewResponseError;
 
 export const getGetDelegationReviewUrl = () => {
-  return `/admin/delegation_review`;
+  return `/console/delegation_review`;
 };
 
 /**
@@ -14528,7 +14521,7 @@ export const getDelegationReview = async (
 };
 
 export const getGetDelegationReviewQueryKey = () => {
-  return [`/admin/delegation_review`] as const;
+  return [`/console/delegation_review`] as const;
 };
 
 export const getGetDelegationReviewQueryOptions = <
@@ -14703,7 +14696,7 @@ export type scanDelegationReviewResponse =
   scanDelegationReviewResponseSuccess | scanDelegationReviewResponseError;
 
 export const getScanDelegationReviewUrl = () => {
-  return `/admin/delegation_review/scan`;
+  return `/console/delegation_review/scan`;
 };
 
 /**
@@ -14723,7 +14716,7 @@ export const scanDelegationReview = async (
 };
 
 export const getScanDelegationReviewQueryKey = () => {
-  return ["POST", `/admin/delegation_review/scan`] as const;
+  return ["POST", `/console/delegation_review/scan`] as const;
 };
 
 export const getScanDelegationReviewQueryOptions = <
@@ -14897,7 +14890,7 @@ export type listMicrosoftAppsResponse =
   listMicrosoftAppsResponseSuccess | listMicrosoftAppsResponseError;
 
 export const getListMicrosoftAppsUrl = () => {
-  return `/admin/microsoft_oauth_apps`;
+  return `/console/microsoft_oauth_apps`;
 };
 
 /**
@@ -14914,7 +14907,7 @@ export const listMicrosoftApps = async (
 };
 
 export const getListMicrosoftAppsQueryKey = () => {
-  return [`/admin/microsoft_oauth_apps`] as const;
+  return [`/console/microsoft_oauth_apps`] as const;
 };
 
 export const getListMicrosoftAppsQueryOptions = <
@@ -15101,7 +15094,7 @@ export type createMicrosoftAppResponse =
   createMicrosoftAppResponseSuccess | createMicrosoftAppResponseError;
 
 export const getCreateMicrosoftAppUrl = () => {
-  return `/admin/microsoft_oauth_apps`;
+  return `/console/microsoft_oauth_apps`;
 };
 
 /**
@@ -15147,7 +15140,11 @@ export const createMicrosoftApp = async (
 export const getCreateMicrosoftAppQueryKey = (
   microsoftAppRequest?: MicrosoftAppRequest,
 ) => {
-  return ["POST", `/admin/microsoft_oauth_apps`, microsoftAppRequest] as const;
+  return [
+    "POST",
+    `/console/microsoft_oauth_apps`,
+    microsoftAppRequest,
+  ] as const;
 };
 
 export const getCreateMicrosoftAppQueryOptions = <
@@ -15342,7 +15339,7 @@ export type saveMicrosoftAppSettingsResponse =
   | saveMicrosoftAppSettingsResponseError;
 
 export const getSaveMicrosoftAppSettingsUrl = () => {
-  return `/admin/microsoft_oauth_apps/settings`;
+  return `/console/microsoft_oauth_apps/settings`;
 };
 
 /**
@@ -15393,7 +15390,7 @@ export const getSaveMicrosoftAppSettingsQueryKey = (
 ) => {
   return [
     "PUT",
-    `/admin/microsoft_oauth_apps/settings`,
+    `/console/microsoft_oauth_apps/settings`,
     microsoftAppSettings,
   ] as const;
 };
@@ -15604,7 +15601,7 @@ export type updateMicrosoftAppResponse =
   updateMicrosoftAppResponseSuccess | updateMicrosoftAppResponseError;
 
 export const getUpdateMicrosoftAppUrl = (appId: string) => {
-  return `/admin/microsoft_oauth_apps/${appId}`;
+  return `/console/microsoft_oauth_apps/${appId}`;
 };
 
 /**
@@ -15657,7 +15654,7 @@ export const getUpdateMicrosoftAppQueryKey = (
 ) => {
   return [
     "PUT",
-    `/admin/microsoft_oauth_apps/${appId}`,
+    `/console/microsoft_oauth_apps/${appId}`,
     microsoftAppRequest,
   ] as const;
 };
@@ -15867,7 +15864,7 @@ export type disableMicrosoftAppResponse =
   disableMicrosoftAppResponseSuccess | disableMicrosoftAppResponseError;
 
 export const getDisableMicrosoftAppUrl = (appId: string) => {
-  return `/admin/microsoft_oauth_apps/${appId}/disable`;
+  return `/console/microsoft_oauth_apps/${appId}/disable`;
 };
 
 /**
@@ -15888,7 +15885,7 @@ export const disableMicrosoftApp = async (
 };
 
 export const getDisableMicrosoftAppQueryKey = (appId: string) => {
-  return ["POST", `/admin/microsoft_oauth_apps/${appId}/disable`] as const;
+  return ["POST", `/console/microsoft_oauth_apps/${appId}/disable`] as const;
 };
 
 export const getDisableMicrosoftAppQueryOptions = <
@@ -16082,7 +16079,7 @@ export type enableMicrosoftAppResponse =
   enableMicrosoftAppResponseSuccess | enableMicrosoftAppResponseError;
 
 export const getEnableMicrosoftAppUrl = (appId: string) => {
-  return `/admin/microsoft_oauth_apps/${appId}/enable`;
+  return `/console/microsoft_oauth_apps/${appId}/enable`;
 };
 
 /**
@@ -16103,7 +16100,7 @@ export const enableMicrosoftApp = async (
 };
 
 export const getEnableMicrosoftAppQueryKey = (appId: string) => {
-  return ["POST", `/admin/microsoft_oauth_apps/${appId}/enable`] as const;
+  return ["POST", `/console/microsoft_oauth_apps/${appId}/enable`] as const;
 };
 
 export const getEnableMicrosoftAppQueryOptions = <
@@ -16296,7 +16293,7 @@ export type testMicrosoftAppResponse =
   testMicrosoftAppResponseSuccess | testMicrosoftAppResponseError;
 
 export const getTestMicrosoftAppUrl = (appId: string) => {
-  return `/admin/microsoft_oauth_apps/${appId}/test`;
+  return `/console/microsoft_oauth_apps/${appId}/test`;
 };
 
 /**
@@ -16314,7 +16311,7 @@ export const testMicrosoftApp = async (
 };
 
 export const getTestMicrosoftAppQueryKey = (appId: string) => {
-  return ["POST", `/admin/microsoft_oauth_apps/${appId}/test`] as const;
+  return ["POST", `/console/microsoft_oauth_apps/${appId}/test`] as const;
 };
 
 export const getTestMicrosoftAppQueryOptions = <
@@ -16525,8 +16522,8 @@ export const getExportEntitlementsUrl = (params?: ExportEntitlementsParams) => {
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/entitlements?${stringifiedParams}`
-    : `/admin/entitlements`;
+    ? `/console/entitlements?${stringifiedParams}`
+    : `/console/entitlements`;
 };
 
 /**
@@ -16549,7 +16546,7 @@ export const exportEntitlements = async (
 export const getExportEntitlementsQueryKey = (
   params?: ExportEntitlementsParams,
 ) => {
-  return [`/admin/entitlements`, ...(params ? [params] : [])] as const;
+  return [`/console/entitlements`, ...(params ? [params] : [])] as const;
 };
 
 export const getExportEntitlementsQueryOptions = <
@@ -16756,8 +16753,8 @@ export const getExportAccessReviewUrl = (params?: ExportAccessReviewParams) => {
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/entitlements/access_review?${stringifiedParams}`
-    : `/admin/entitlements/access_review`;
+    ? `/console/entitlements/access_review?${stringifiedParams}`
+    : `/console/entitlements/access_review`;
 };
 
 /**
@@ -16803,7 +16800,7 @@ export const getExportAccessReviewQueryKey = (
   params?: ExportAccessReviewParams,
 ) => {
   return [
-    `/admin/entitlements/access_review`,
+    `/console/entitlements/access_review`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -17007,8 +17004,8 @@ export const getListCredentialInventoryUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/credential_inventory?${stringifiedParams}`
-    : `/admin/credential_inventory`;
+    ? `/console/credential_inventory?${stringifiedParams}`
+    : `/console/credential_inventory`;
 };
 
 /**
@@ -17031,7 +17028,10 @@ export const listCredentialInventory = async (
 export const getListCredentialInventoryQueryKey = (
   params?: ListCredentialInventoryParams,
 ) => {
-  return [`/admin/credential_inventory`, ...(params ? [params] : [])] as const;
+  return [
+    `/console/credential_inventory`,
+    ...(params ? [params] : []),
+  ] as const;
 };
 
 export const getListCredentialInventoryQueryOptions = <
@@ -17234,7 +17234,7 @@ export type revokeInventoryCredentialResponse =
   | revokeInventoryCredentialResponseError;
 
 export const getRevokeInventoryCredentialUrl = () => {
-  return `/admin/credential_inventory/revoke`;
+  return `/console/credential_inventory/revoke`;
 };
 
 /**
@@ -17285,7 +17285,7 @@ export const getRevokeInventoryCredentialQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/credential_inventory/revoke`,
+    `/console/credential_inventory/revoke`,
     credentialRevokeRequest,
   ] as const;
 };
@@ -17503,8 +17503,8 @@ export const getListAdminPermissionTrimmingUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/permission_trimming?${stringifiedParams}`
-    : `/admin/permission_trimming`;
+    ? `/console/permission_trimming?${stringifiedParams}`
+    : `/console/permission_trimming`;
 };
 
 /**
@@ -17527,7 +17527,7 @@ export const listAdminPermissionTrimming = async (
 export const getListAdminPermissionTrimmingQueryKey = (
   params?: ListAdminPermissionTrimmingParams,
 ) => {
-  return [`/admin/permission_trimming`, ...(params ? [params] : [])] as const;
+  return [`/console/permission_trimming`, ...(params ? [params] : [])] as const;
 };
 
 export const getListAdminPermissionTrimmingQueryOptions = <
@@ -17733,7 +17733,7 @@ export type removeAdminPermissionTrimmingItemResponse =
   | removeAdminPermissionTrimmingItemResponseError;
 
 export const getRemoveAdminPermissionTrimmingItemUrl = () => {
-  return `/admin/permission_trimming/remove`;
+  return `/console/permission_trimming/remove`;
 };
 
 /**
@@ -17784,7 +17784,7 @@ export const getRemoveAdminPermissionTrimmingItemQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/permission_trimming/remove`,
+    `/console/permission_trimming/remove`,
     permissionTrimmingRemoveRequest,
   ] as const;
 };
@@ -17993,8 +17993,8 @@ export const getListExecutionSuspensionsUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/execution_suspensions?${stringifiedParams}`
-    : `/admin/execution_suspensions`;
+    ? `/console/execution_suspensions?${stringifiedParams}`
+    : `/console/execution_suspensions`;
 };
 
 /**
@@ -18017,7 +18017,10 @@ export const listExecutionSuspensions = async (
 export const getListExecutionSuspensionsQueryKey = (
   params?: ListExecutionSuspensionsParams,
 ) => {
-  return [`/admin/execution_suspensions`, ...(params ? [params] : [])] as const;
+  return [
+    `/console/execution_suspensions`,
+    ...(params ? [params] : []),
+  ] as const;
 };
 
 export const getListExecutionSuspensionsQueryOptions = <
@@ -18208,7 +18211,7 @@ export type createExecutionSuspensionResponse =
   | createExecutionSuspensionResponseError;
 
 export const getCreateExecutionSuspensionUrl = () => {
-  return `/admin/execution_suspensions`;
+  return `/console/execution_suspensions`;
 };
 
 /**
@@ -18259,7 +18262,7 @@ export const getCreateExecutionSuspensionQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/execution_suspensions`,
+    `/console/execution_suspensions`,
     executionSuspensionCreate,
   ] as const;
 };
@@ -18470,7 +18473,7 @@ export type resumeExecutionSuspensionResponse =
   | resumeExecutionSuspensionResponseError;
 
 export const getResumeExecutionSuspensionUrl = (suspensionId: string) => {
-  return `/admin/execution_suspensions/${suspensionId}:resume`;
+  return `/console/execution_suspensions/${suspensionId}:resume`;
 };
 
 /**
@@ -18523,7 +18526,7 @@ export const getResumeExecutionSuspensionQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/execution_suspensions/${suspensionId}:resume`,
+    `/console/execution_suspensions/${suspensionId}:resume`,
     executionSuspensionResume,
   ] as const;
 };
@@ -18757,12 +18760,12 @@ export const getListSecuritySignalsUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/security_signals?${stringifiedParams}`
-    : `/admin/security_signals`;
+    ? `/console/security_signals?${stringifiedParams}`
+    : `/console/security_signals`;
 };
 
 /**
- * The admin console's signal list (ADR-0058 decision 9, story E5.2a): the signals of every project and of the platform partition, newest first, with cursor paging. project_id narrows the read to one partition. Gated on `security.signals.view` in the administration mode. A person is named by a subject surrogate, never by a user id.
+ * The console's signal list (ADR-0058 decision 9, story E5.2a): the signals of every project and of the platform partition, newest first, with cursor paging. project_id narrows the read to one partition. Gated on `security.signals.view` in the administration mode. A person is named by a subject surrogate, never by a user id.
  * @summary List security signals of every project
  */
 export const listSecuritySignals = async (
@@ -18781,7 +18784,7 @@ export const listSecuritySignals = async (
 export const getListSecuritySignalsQueryKey = (
   params?: ListSecuritySignalsParams,
 ) => {
-  return [`/admin/security_signals`, ...(params ? [params] : [])] as const;
+  return [`/console/security_signals`, ...(params ? [params] : [])] as const;
 };
 
 export const getListSecuritySignalsQueryOptions = <
@@ -18982,11 +18985,11 @@ export type getSecuritySignalResponse =
   getSecuritySignalResponseSuccess | getSecuritySignalResponseError;
 
 export const getGetSecuritySignalUrl = (signalId: string) => {
-  return `/admin/security_signals/${signalId}`;
+  return `/console/security_signals/${signalId}`;
 };
 
 /**
- * The admin console's signal detail and the mobile signal screen (ADR-0058 stories E5.2a and E5.16): the envelope's signal object as stored, the actor and its role, the provenance, the contributing signals of a derived signal, and the run and conversation ids of the evidence link. Gated on `security.signals.view` in the administration mode.
+ * The console's signal detail and the mobile signal screen (ADR-0058 stories E5.2a and E5.16): the envelope's signal object as stored, the actor and its role, the provenance, the contributing signals of a derived signal, and the run and conversation ids of the evidence link. Gated on `security.signals.view` in the administration mode.
  * @summary Read one security signal of any project
  */
 export const getSecuritySignal = async (
@@ -19003,7 +19006,7 @@ export const getSecuritySignal = async (
 };
 
 export const getGetSecuritySignalQueryKey = (signalId: string) => {
-  return [`/admin/security_signals/${signalId}`] as const;
+  return [`/console/security_signals/${signalId}`] as const;
 };
 
 export const getGetSecuritySignalQueryOptions = <
@@ -19239,7 +19242,7 @@ export type reviewSecuritySignalResponse =
   reviewSecuritySignalResponseSuccess | reviewSecuritySignalResponseError;
 
 export const getReviewSecuritySignalUrl = (signalId: string) => {
-  return `/admin/security_signals/${signalId}/review`;
+  return `/console/security_signals/${signalId}/review`;
 };
 
 /**
@@ -19292,7 +19295,7 @@ export const getReviewSecuritySignalQueryKey = (
 ) => {
   return [
     "PUT",
-    `/admin/security_signals/${signalId}/review`,
+    `/console/security_signals/${signalId}/review`,
     securitySignalReviewRequest,
   ] as const;
 };
@@ -19523,11 +19526,11 @@ export const getActOnSecuritySignalUrl = (
   signalId: string,
   action: "suspend_agent" | "open_user" | "false_positive" | "throttle_user",
 ) => {
-  return `/admin/security_signals/${signalId}/actions/${action}`;
+  return `/console/security_signals/${signalId}/actions/${action}`;
 };
 
 /**
- * Runs one response from a signal (ADR-0058 story E5.5a) and appends a review that records it. suspend_agent suspends the signal's agent with the kill switch, naming the signal in the suspension's reason, and needs `safety.suspend` as well; open_user records that the reviewer opened the person's record; false_positive sets the state. throttle_user (ADR-0058 story E5.14a) limits the person the signal names as its subject to requests_per_min LLM requests a minute (default 5) for duration_seconds (default one hour, at most one day), through a rate_limit governance entry the gateway applies within 30 seconds, and needs `llm.policy.manage` as well; it is refused for a person the signal names as affected. The throttle ends by itself, and is listed and ended early under /admin/security_signal_responses. An action that is not a state change keeps the signal's state (a new signal becomes acknowledged). The admin audit row names the signal and the action, never the note. Gated on `security.signals.review` in the administration mode; flagged for review under a break-glass elevation.
+ * Runs one response from a signal (ADR-0058 story E5.5a) and appends a review that records it. suspend_agent suspends the signal's agent with the kill switch, naming the signal in the suspension's reason, and needs `safety.suspend` as well; open_user records that the reviewer opened the person's record; false_positive sets the state. throttle_user (ADR-0058 story E5.14a) limits the person the signal names as its subject to requests_per_min LLM requests a minute (default 5) for duration_seconds (default one hour, at most one day), through a rate_limit governance entry the gateway applies within 30 seconds, and needs `llm.policy.manage` as well; it is refused for a person the signal names as affected. The throttle ends by itself, and is listed and ended early under /console/security_signal_responses. An action that is not a state change keeps the signal's state (a new signal becomes acknowledged). The admin audit row names the signal and the action, never the note. Gated on `security.signals.review` in the administration mode; flagged for review under a break-glass elevation.
  * @summary Run a response action on one security signal
  */
 export const actOnSecuritySignal = async (
@@ -19578,7 +19581,7 @@ export const getActOnSecuritySignalQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/security_signals/${signalId}/actions/${action}`,
+    `/console/security_signals/${signalId}/actions/${action}`,
     securitySignalActionRequest,
   ] as const;
 };
@@ -19821,8 +19824,8 @@ export const getListSecuritySignalResponsesUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/security_signal_responses?${stringifiedParams}`
-    : `/admin/security_signal_responses`;
+    ? `/console/security_signal_responses?${stringifiedParams}`
+    : `/console/security_signal_responses`;
 };
 
 /**
@@ -19846,7 +19849,7 @@ export const getListSecuritySignalResponsesQueryKey = (
   params?: ListSecuritySignalResponsesParams,
 ) => {
   return [
-    `/admin/security_signal_responses`,
+    `/console/security_signal_responses`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -20054,7 +20057,7 @@ export type endSecuritySignalResponseResponse =
   | endSecuritySignalResponseResponseError;
 
 export const getEndSecuritySignalResponseUrl = (responseId: string) => {
-  return `/admin/security_signal_responses/${responseId}:end`;
+  return `/console/security_signal_responses/${responseId}:end`;
 };
 
 /**
@@ -20077,7 +20080,7 @@ export const endSecuritySignalResponse = async (
 export const getEndSecuritySignalResponseQueryKey = (responseId: string) => {
   return [
     "POST",
-    `/admin/security_signal_responses/${responseId}:end`,
+    `/console/security_signal_responses/${responseId}:end`,
   ] as const;
 };
 
@@ -20290,12 +20293,12 @@ export const getGetSecuritySignalAggregatesUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/security_signals/aggregates?${stringifiedParams}`
-    : `/admin/security_signals/aggregates`;
+    ? `/console/security_signals/aggregates?${stringifiedParams}`
+    : `/console/security_signals/aggregates`;
 };
 
 /**
- * The admin console overview's counts (ADR-0058 decision 9, story E5.2b): signals over time by category and severity, the top projects, agents and sources, and the open high-severity signals, over every project and the platform partition (or the project_id filter). The range defaults to the 24 hours before until (or now) and may not exceed 90 days. Gated on `security.signals.view` in the administration mode.
+ * The console overview's counts (ADR-0058 decision 9, story E5.2b): signals over time by category and severity, the top projects, agents and sources, and the open high-severity signals, over every project and the platform partition (or the project_id filter). The range defaults to the 24 hours before until (or now) and may not exceed 90 days. Gated on `security.signals.view` in the administration mode.
  * @summary Count the security signals of every project
  */
 export const getSecuritySignalAggregates = async (
@@ -20315,7 +20318,7 @@ export const getGetSecuritySignalAggregatesQueryKey = (
   params?: GetSecuritySignalAggregatesParams,
 ) => {
   return [
-    `/admin/security_signals/aggregates`,
+    `/console/security_signals/aggregates`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -20505,7 +20508,7 @@ export type getSecuritySignalPostureResponse =
   | getSecuritySignalPostureResponseError;
 
 export const getGetSecuritySignalPostureUrl = () => {
-  return `/admin/security_signals/posture`;
+  return `/console/security_signals/posture`;
 };
 
 /**
@@ -20525,7 +20528,7 @@ export const getSecuritySignalPosture = async (
 };
 
 export const getGetSecuritySignalPostureQueryKey = () => {
-  return [`/admin/security_signals/posture`] as const;
+  return [`/console/security_signals/posture`] as const;
 };
 
 export const getGetSecuritySignalPostureQueryOptions = <
@@ -20707,7 +20710,7 @@ export type streamSecuritySignalsResponse =
   streamSecuritySignalsResponseSuccess | streamSecuritySignalsResponseError;
 
 export const getStreamSecuritySignalsUrl = () => {
-  return `/admin/security_signals/stream`;
+  return `/console/security_signals/stream`;
 };
 
 /**
@@ -20727,7 +20730,7 @@ export const streamSecuritySignals = async (
 };
 
 export const getStreamSecuritySignalsQueryKey = () => {
-  return [`/admin/security_signals/stream`] as const;
+  return [`/console/security_signals/stream`] as const;
 };
 
 export const getStreamSecuritySignalsQueryOptions = <
@@ -20901,7 +20904,7 @@ export type getClientHealthResponse =
   getClientHealthResponseSuccess | getClientHealthResponseError;
 
 export const getGetClientHealthUrl = () => {
-  return `/admin/security_signals/client_health`;
+  return `/console/security_signals/client_health`;
 };
 
 /**
@@ -20918,7 +20921,7 @@ export const getClientHealth = async (
 };
 
 export const getGetClientHealthQueryKey = () => {
-  return [`/admin/security_signals/client_health`] as const;
+  return [`/console/security_signals/client_health`] as const;
 };
 
 export const getGetClientHealthQueryOptions = <
@@ -21102,7 +21105,7 @@ export type resolveSecuritySignalReferenceResponse =
   | resolveSecuritySignalReferenceResponseError;
 
 export const getResolveSecuritySignalReferenceUrl = (reference: string) => {
-  return `/admin/security_signals/references/${reference}`;
+  return `/console/security_signals/references/${reference}`;
 };
 
 /**
@@ -21125,7 +21128,7 @@ export const resolveSecuritySignalReference = async (
 export const getResolveSecuritySignalReferenceQueryKey = (
   reference: string,
 ) => {
-  return [`/admin/security_signals/references/${reference}`] as const;
+  return [`/console/security_signals/references/${reference}`] as const;
 };
 
 export const getResolveSecuritySignalReferenceQueryOptions = <
@@ -21343,7 +21346,7 @@ export type resolveCentralEvidenceReferenceResponse =
   | resolveCentralEvidenceReferenceResponseError;
 
 export const getResolveCentralEvidenceReferenceUrl = () => {
-  return `/admin/evidence_references/administration/resolve`;
+  return `/console/evidence_references/console/resolve`;
 };
 
 /**
@@ -21394,7 +21397,7 @@ export const getResolveCentralEvidenceReferenceQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/evidence_references/administration/resolve`,
+    `/console/evidence_references/console/resolve`,
     evidenceReferenceResolveRequest,
   ] as const;
 };
@@ -21606,7 +21609,7 @@ export type reidentifySecuritySignalSubjectResponse =
   | reidentifySecuritySignalSubjectResponseError;
 
 export const getReidentifySecuritySignalSubjectUrl = () => {
-  return `/admin/security_signals/administration/reidentify`;
+  return `/console/security_signals/console/reidentify`;
 };
 
 /**
@@ -21657,7 +21660,7 @@ export const getReidentifySecuritySignalSubjectQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/security_signals/administration/reidentify`,
+    `/console/security_signals/console/reidentify`,
     securitySignalReidentifyRequest,
   ] as const;
 };
@@ -21850,7 +21853,7 @@ export type listAuditChainStateResponse =
   listAuditChainStateResponseSuccess | listAuditChainStateResponseError;
 
 export const getListAuditChainStateUrl = () => {
-  return `/admin/audit_export/chain_state`;
+  return `/console/audit_export/chain_state`;
 };
 
 /**
@@ -21867,7 +21870,7 @@ export const listAuditChainState = async (
 };
 
 export const getListAuditChainStateQueryKey = () => {
-  return [`/admin/audit_export/chain_state`] as const;
+  return [`/console/audit_export/chain_state`] as const;
 };
 
 export const getListAuditChainStateQueryOptions = <
@@ -22054,7 +22057,7 @@ export type reanchorAuditChainResponse =
   reanchorAuditChainResponseSuccess | reanchorAuditChainResponseError;
 
 export const getReanchorAuditChainUrl = () => {
-  return `/admin/audit_export/chain_reanchor`;
+  return `/console/audit_export/chain_reanchor`;
 };
 
 /**
@@ -22102,7 +22105,7 @@ export const getReanchorAuditChainQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/audit_export/chain_reanchor`,
+    `/console/audit_export/chain_reanchor`,
     auditExportChainReanchorRequest,
   ] as const;
 };
@@ -22295,7 +22298,7 @@ export type listAuditExportSinksResponse =
   listAuditExportSinksResponseSuccess | listAuditExportSinksResponseError;
 
 export const getListAuditExportSinksUrl = () => {
-  return `/admin/audit_export/sinks`;
+  return `/console/audit_export/sinks`;
 };
 
 /**
@@ -22315,7 +22318,7 @@ export const listAuditExportSinks = async (
 };
 
 export const getListAuditExportSinksQueryKey = () => {
-  return [`/admin/audit_export/sinks`] as const;
+  return [`/console/audit_export/sinks`] as const;
 };
 
 export const getListAuditExportSinksQueryOptions = <
@@ -22502,7 +22505,7 @@ export type createAuditExportSinkResponse =
   createAuditExportSinkResponseSuccess | createAuditExportSinkResponseError;
 
 export const getCreateAuditExportSinkUrl = () => {
-  return `/admin/audit_export/sinks`;
+  return `/console/audit_export/sinks`;
 };
 
 /**
@@ -22551,7 +22554,11 @@ export const createAuditExportSink = async (
 export const getCreateAuditExportSinkQueryKey = (
   auditExportSinkCreate?: AuditExportSinkCreate,
 ) => {
-  return ["POST", `/admin/audit_export/sinks`, auditExportSinkCreate] as const;
+  return [
+    "POST",
+    `/console/audit_export/sinks`,
+    auditExportSinkCreate,
+  ] as const;
 };
 
 export const getCreateAuditExportSinkQueryOptions = <
@@ -22745,7 +22752,7 @@ export type getAuditExportSinkResponse =
   getAuditExportSinkResponseSuccess | getAuditExportSinkResponseError;
 
 export const getGetAuditExportSinkUrl = (sinkId: string) => {
-  return `/admin/audit_export/sinks/${sinkId}`;
+  return `/console/audit_export/sinks/${sinkId}`;
 };
 
 /**
@@ -22766,7 +22773,7 @@ export const getAuditExportSink = async (
 };
 
 export const getGetAuditExportSinkQueryKey = (sinkId: string) => {
-  return [`/admin/audit_export/sinks/${sinkId}`] as const;
+  return [`/console/audit_export/sinks/${sinkId}`] as const;
 };
 
 export const getGetAuditExportSinkQueryOptions = <
@@ -22972,7 +22979,7 @@ export type updateAuditExportSinkResponse =
   updateAuditExportSinkResponseSuccess | updateAuditExportSinkResponseError;
 
 export const getUpdateAuditExportSinkUrl = (sinkId: string) => {
-  return `/admin/audit_export/sinks/${sinkId}`;
+  return `/console/audit_export/sinks/${sinkId}`;
 };
 
 /**
@@ -23025,7 +23032,7 @@ export const getUpdateAuditExportSinkQueryKey = (
 ) => {
   return [
     "PUT",
-    `/admin/audit_export/sinks/${sinkId}`,
+    `/console/audit_export/sinks/${sinkId}`,
     auditExportSinkUpdate,
   ] as const;
 };
@@ -23241,7 +23248,7 @@ export type deleteAuditExportSinkResponse =
   deleteAuditExportSinkResponseSuccess | deleteAuditExportSinkResponseError;
 
 export const getDeleteAuditExportSinkUrl = (sinkId: string) => {
-  return `/admin/audit_export/sinks/${sinkId}`;
+  return `/console/audit_export/sinks/${sinkId}`;
 };
 
 /**
@@ -23294,7 +23301,7 @@ export const getDeleteAuditExportSinkQueryKey = (
 ) => {
   return [
     "DELETE",
-    `/admin/audit_export/sinks/${sinkId}`,
+    `/console/audit_export/sinks/${sinkId}`,
     auditExportSinkDelete,
   ] as const;
 };
@@ -23516,7 +23523,7 @@ export type testAuditExportSinkResponse =
   testAuditExportSinkResponseSuccess | testAuditExportSinkResponseError;
 
 export const getTestAuditExportSinkUrl = (sinkId: string) => {
-  return `/admin/audit_export/sinks/${sinkId}/test`;
+  return `/console/audit_export/sinks/${sinkId}/test`;
 };
 
 /**
@@ -23537,7 +23544,7 @@ export const testAuditExportSink = async (
 };
 
 export const getTestAuditExportSinkQueryKey = (sinkId: string) => {
-  return ["POST", `/admin/audit_export/sinks/${sinkId}/test`] as const;
+  return ["POST", `/console/audit_export/sinks/${sinkId}/test`] as const;
 };
 
 export const getTestAuditExportSinkQueryOptions = <
@@ -23744,7 +23751,7 @@ export type backfillAuditExportSinkResponse =
   backfillAuditExportSinkResponseSuccess | backfillAuditExportSinkResponseError;
 
 export const getBackfillAuditExportSinkUrl = (sinkId: string) => {
-  return `/admin/audit_export/sinks/${sinkId}/backfill`;
+  return `/console/audit_export/sinks/${sinkId}/backfill`;
 };
 
 /**
@@ -23797,7 +23804,7 @@ export const getBackfillAuditExportSinkQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/audit_export/sinks/${sinkId}/backfill`,
+    `/console/audit_export/sinks/${sinkId}/backfill`,
     auditExportSinkBackfill,
   ] as const;
 };
@@ -24020,7 +24027,7 @@ export type redriveAuditExportSinkDeadLettersResponse =
   | redriveAuditExportSinkDeadLettersResponseError;
 
 export const getRedriveAuditExportSinkDeadLettersUrl = (sinkId: string) => {
-  return `/admin/audit_export/sinks/${sinkId}/dead_letters/redrive`;
+  return `/console/audit_export/sinks/${sinkId}/dead_letters/redrive`;
 };
 
 /**
@@ -24073,7 +24080,7 @@ export const getRedriveAuditExportSinkDeadLettersQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/audit_export/sinks/${sinkId}/dead_letters/redrive`,
+    `/console/audit_export/sinks/${sinkId}/dead_letters/redrive`,
     auditExportSinkRedrive,
   ] as const;
 };
@@ -24281,7 +24288,7 @@ export type getAuditExportSinkSettingsResponse =
   | getAuditExportSinkSettingsResponseError;
 
 export const getGetAuditExportSinkSettingsUrl = () => {
-  return `/admin/audit_export/settings`;
+  return `/console/audit_export/settings`;
 };
 
 /**
@@ -24301,7 +24308,7 @@ export const getAuditExportSinkSettings = async (
 };
 
 export const getGetAuditExportSinkSettingsQueryKey = () => {
-  return [`/admin/audit_export/settings`] as const;
+  return [`/console/audit_export/settings`] as const;
 };
 
 export const getGetAuditExportSinkSettingsQueryOptions = <
@@ -24483,7 +24490,7 @@ export type listSecuritySignalRulesResponse =
   listSecuritySignalRulesResponseSuccess | listSecuritySignalRulesResponseError;
 
 export const getListSecuritySignalRulesUrl = () => {
-  return `/admin/security_signal_rules`;
+  return `/console/security_signal_rules`;
 };
 
 /**
@@ -24503,7 +24510,7 @@ export const listSecuritySignalRules = async (
 };
 
 export const getListSecuritySignalRulesQueryKey = () => {
-  return [`/admin/security_signal_rules`] as const;
+  return [`/console/security_signal_rules`] as const;
 };
 
 export const getListSecuritySignalRulesQueryOptions = <
@@ -24698,7 +24705,7 @@ export type updateSecuritySignalRuleResponse =
   | updateSecuritySignalRuleResponseError;
 
 export const getUpdateSecuritySignalRuleUrl = (ruleId: string) => {
-  return `/admin/security_signal_rules/${ruleId}`;
+  return `/console/security_signal_rules/${ruleId}`;
 };
 
 /**
@@ -24751,7 +24758,7 @@ export const getUpdateSecuritySignalRuleQueryKey = (
 ) => {
   return [
     "PUT",
-    `/admin/security_signal_rules/${ruleId}`,
+    `/console/security_signal_rules/${ruleId}`,
     securitySignalRuleUpdate,
   ] as const;
 };
@@ -24967,7 +24974,7 @@ export type resetSecuritySignalRuleResponse =
   resetSecuritySignalRuleResponseSuccess | resetSecuritySignalRuleResponseError;
 
 export const getResetSecuritySignalRuleUrl = (ruleId: string) => {
-  return `/admin/security_signal_rules/${ruleId}/reset`;
+  return `/console/security_signal_rules/${ruleId}/reset`;
 };
 
 /**
@@ -24988,7 +24995,7 @@ export const resetSecuritySignalRule = async (
 };
 
 export const getResetSecuritySignalRuleQueryKey = (ruleId: string) => {
-  return ["POST", `/admin/security_signal_rules/${ruleId}/reset`] as const;
+  return ["POST", `/console/security_signal_rules/${ruleId}/reset`] as const;
 };
 
 export const getResetSecuritySignalRuleQueryOptions = <
@@ -25196,7 +25203,7 @@ export type dryRunSecuritySignalRuleResponse =
   | dryRunSecuritySignalRuleResponseError;
 
 export const getDryRunSecuritySignalRuleUrl = (ruleId: string) => {
-  return `/admin/security_signal_rules/${ruleId}:dry_run`;
+  return `/console/security_signal_rules/${ruleId}:dry_run`;
 };
 
 /**
@@ -25249,7 +25256,7 @@ export const getDryRunSecuritySignalRuleQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/security_signal_rules/${ruleId}:dry_run`,
+    `/console/security_signal_rules/${ruleId}:dry_run`,
     securitySignalRuleDryRunRequest,
   ] as const;
 };
@@ -25463,7 +25470,7 @@ export type listSecuritySignalRoutesResponse =
   | listSecuritySignalRoutesResponseError;
 
 export const getListSecuritySignalRoutesUrl = () => {
-  return `/admin/security_signal_routes`;
+  return `/console/security_signal_routes`;
 };
 
 /**
@@ -25483,7 +25490,7 @@ export const listSecuritySignalRoutes = async (
 };
 
 export const getListSecuritySignalRoutesQueryKey = () => {
-  return [`/admin/security_signal_routes`] as const;
+  return [`/console/security_signal_routes`] as const;
 };
 
 export const getListSecuritySignalRoutesQueryOptions = <
@@ -25672,7 +25679,7 @@ export type createSecuritySignalRouteResponse =
   | createSecuritySignalRouteResponseError;
 
 export const getCreateSecuritySignalRouteUrl = () => {
-  return `/admin/security_signal_routes`;
+  return `/console/security_signal_routes`;
 };
 
 /**
@@ -25723,7 +25730,7 @@ export const getCreateSecuritySignalRouteQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/security_signal_routes`,
+    `/console/security_signal_routes`,
     securitySignalRouteWrite,
   ] as const;
 };
@@ -25928,7 +25935,7 @@ export type getSecuritySignalRouteResponse =
   getSecuritySignalRouteResponseSuccess | getSecuritySignalRouteResponseError;
 
 export const getGetSecuritySignalRouteUrl = (routeId: string) => {
-  return `/admin/security_signal_routes/${routeId}`;
+  return `/console/security_signal_routes/${routeId}`;
 };
 
 /**
@@ -25949,7 +25956,7 @@ export const getSecuritySignalRoute = async (
 };
 
 export const getGetSecuritySignalRouteQueryKey = (routeId: string) => {
-  return [`/admin/security_signal_routes/${routeId}`] as const;
+  return [`/console/security_signal_routes/${routeId}`] as const;
 };
 
 export const getGetSecuritySignalRouteQueryOptions = <
@@ -26163,7 +26170,7 @@ export type updateSecuritySignalRouteResponse =
   | updateSecuritySignalRouteResponseError;
 
 export const getUpdateSecuritySignalRouteUrl = (routeId: string) => {
-  return `/admin/security_signal_routes/${routeId}`;
+  return `/console/security_signal_routes/${routeId}`;
 };
 
 /**
@@ -26216,7 +26223,7 @@ export const getUpdateSecuritySignalRouteQueryKey = (
 ) => {
   return [
     "PUT",
-    `/admin/security_signal_routes/${routeId}`,
+    `/console/security_signal_routes/${routeId}`,
     securitySignalRouteWrite,
   ] as const;
 };
@@ -26439,7 +26446,7 @@ export type deleteSecuritySignalRouteResponse =
   | deleteSecuritySignalRouteResponseError;
 
 export const getDeleteSecuritySignalRouteUrl = (routeId: string) => {
-  return `/admin/security_signal_routes/${routeId}`;
+  return `/console/security_signal_routes/${routeId}`;
 };
 
 /**
@@ -26460,7 +26467,7 @@ export const deleteSecuritySignalRoute = async (
 };
 
 export const getDeleteSecuritySignalRouteQueryKey = (routeId: string) => {
-  return ["DELETE", `/admin/security_signal_routes/${routeId}`] as const;
+  return ["DELETE", `/console/security_signal_routes/${routeId}`] as const;
 };
 
 export const getDeleteSecuritySignalRouteQueryOptions = <
@@ -26672,8 +26679,8 @@ export const getListAdminConnectorRequestsUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/connector_requests?${stringifiedParams}`
-    : `/admin/connector_requests`;
+    ? `/console/connector_requests?${stringifiedParams}`
+    : `/console/connector_requests`;
 };
 
 /**
@@ -26696,7 +26703,7 @@ export const listAdminConnectorRequests = async (
 export const getListAdminConnectorRequestsQueryKey = (
   params?: ListAdminConnectorRequestsParams,
 ) => {
-  return [`/admin/connector_requests`, ...(params ? [params] : [])] as const;
+  return [`/console/connector_requests`, ...(params ? [params] : [])] as const;
 };
 
 export const getListAdminConnectorRequestsQueryOptions = <
@@ -26890,7 +26897,7 @@ export type getAdminConnectorRequestResponse =
   | getAdminConnectorRequestResponseError;
 
 export const getGetAdminConnectorRequestUrl = (requestId: string) => {
-  return `/admin/connector_requests/${requestId}`;
+  return `/console/connector_requests/${requestId}`;
 };
 
 /**
@@ -26911,7 +26918,7 @@ export const getAdminConnectorRequest = async (
 };
 
 export const getGetAdminConnectorRequestQueryKey = (requestId: string) => {
-  return [`/admin/connector_requests/${requestId}`] as const;
+  return [`/console/connector_requests/${requestId}`] as const;
 };
 
 export const getGetAdminConnectorRequestQueryOptions = <
@@ -27115,7 +27122,7 @@ export type approveConnectorRequestResponse =
   approveConnectorRequestResponseSuccess | approveConnectorRequestResponseError;
 
 export const getApproveConnectorRequestUrl = (requestId: string) => {
-  return `/admin/connector_requests/${requestId}/approve`;
+  return `/console/connector_requests/${requestId}/approve`;
 };
 
 /**
@@ -27168,7 +27175,7 @@ export const getApproveConnectorRequestQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/connector_requests/${requestId}/approve`,
+    `/console/connector_requests/${requestId}/approve`,
     connectorDecisionReason,
   ] as const;
 };
@@ -27383,7 +27390,7 @@ export type rejectConnectorRequestResponse =
   rejectConnectorRequestResponseSuccess | rejectConnectorRequestResponseError;
 
 export const getRejectConnectorRequestUrl = (requestId: string) => {
-  return `/admin/connector_requests/${requestId}/reject`;
+  return `/console/connector_requests/${requestId}/reject`;
 };
 
 /**
@@ -27436,7 +27443,7 @@ export const getRejectConnectorRequestQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/connector_requests/${requestId}/reject`,
+    `/console/connector_requests/${requestId}/reject`,
     connectorDecisionReason,
   ] as const;
 };
@@ -27639,7 +27646,7 @@ export type getConnectorInventoryResponse =
   getConnectorInventoryResponseSuccess | getConnectorInventoryResponseError;
 
 export const getGetConnectorInventoryUrl = () => {
-  return `/admin/connector_inventory`;
+  return `/console/connector_inventory`;
 };
 
 /**
@@ -27659,7 +27666,7 @@ export const getConnectorInventory = async (
 };
 
 export const getGetConnectorInventoryQueryKey = () => {
-  return [`/admin/connector_inventory`] as const;
+  return [`/console/connector_inventory`] as const;
 };
 
 export const getGetConnectorInventoryQueryOptions = <
@@ -27835,7 +27842,7 @@ export type createConnectorInventoryRequestsResponse =
   | createConnectorInventoryRequestsResponseError;
 
 export const getCreateConnectorInventoryRequestsUrl = () => {
-  return `/admin/connector_inventory/requests`;
+  return `/console/connector_inventory/requests`;
 };
 
 /**
@@ -27855,7 +27862,7 @@ export const createConnectorInventoryRequests = async (
 };
 
 export const getCreateConnectorInventoryRequestsQueryKey = () => {
-  return ["POST", `/admin/connector_inventory/requests`] as const;
+  return ["POST", `/console/connector_inventory/requests`] as const;
 };
 
 export const getCreateConnectorInventoryRequestsQueryOptions = <
@@ -28038,7 +28045,7 @@ export type listPlatformRoutinesResponse =
   listPlatformRoutinesResponseSuccess | listPlatformRoutinesResponseError;
 
 export const getListPlatformRoutinesUrl = () => {
-  return `/admin/platform_routines/administration`;
+  return `/console/platform_routines/console`;
 };
 
 /**
@@ -28058,7 +28065,7 @@ export const listPlatformRoutines = async (
 };
 
 export const getListPlatformRoutinesQueryKey = () => {
-  return [`/admin/platform_routines/administration`] as const;
+  return [`/console/platform_routines/console`] as const;
 };
 
 export const getListPlatformRoutinesQueryOptions = <
@@ -28251,7 +28258,7 @@ export type updatePlatformRoutineResponse =
   updatePlatformRoutineResponseSuccess | updatePlatformRoutineResponseError;
 
 export const getUpdatePlatformRoutineUrl = (id: string) => {
-  return `/admin/platform_routines/administration/${id}`;
+  return `/console/platform_routines/console/${id}`;
 };
 
 /**
@@ -28304,7 +28311,7 @@ export const getUpdatePlatformRoutineQueryKey = (
 ) => {
   return [
     "PUT",
-    `/admin/platform_routines/administration/${id}`,
+    `/console/platform_routines/console/${id}`,
     platformRoutineUpdate,
   ] as const;
 };
@@ -28508,7 +28515,7 @@ export type listRetentionPoliciesResponse =
   listRetentionPoliciesResponseSuccess | listRetentionPoliciesResponseError;
 
 export const getListRetentionPoliciesUrl = () => {
-  return `/admin/retention/policies`;
+  return `/console/retention/policies`;
 };
 
 /**
@@ -28528,7 +28535,7 @@ export const listRetentionPolicies = async (
 };
 
 export const getListRetentionPoliciesQueryKey = () => {
-  return [`/admin/retention/policies`] as const;
+  return [`/console/retention/policies`] as const;
 };
 
 export const getListRetentionPoliciesQueryOptions = <
@@ -28710,7 +28717,7 @@ export type setPlatformRetentionPolicyResponse =
   | setPlatformRetentionPolicyResponseError;
 
 export const getSetPlatformRetentionPolicyUrl = (dataClass: string) => {
-  return `/admin/retention/policies/${dataClass}`;
+  return `/console/retention/policies/${dataClass}`;
 };
 
 /**
@@ -28763,7 +28770,7 @@ export const getSetPlatformRetentionPolicyQueryKey = (
 ) => {
   return [
     "PUT",
-    `/admin/retention/policies/${dataClass}`,
+    `/console/retention/policies/${dataClass}`,
     retentionPolicyUpdate,
   ] as const;
 };
@@ -28983,7 +28990,7 @@ export const getSetProjectRetentionOverrideUrl = (
   dataClass: string,
   projectId: string,
 ) => {
-  return `/admin/retention/policies/${dataClass}/projects/${projectId}`;
+  return `/console/retention/policies/${dataClass}/projects/${projectId}`;
 };
 
 /**
@@ -29038,7 +29045,7 @@ export const getSetProjectRetentionOverrideQueryKey = (
 ) => {
   return [
     "PUT",
-    `/admin/retention/policies/${dataClass}/projects/${projectId}`,
+    `/console/retention/policies/${dataClass}/projects/${projectId}`,
     retentionOverrideUpdate,
   ] as const;
 };
@@ -29272,7 +29279,7 @@ export const getDeleteProjectRetentionOverrideUrl = (
   dataClass: string,
   projectId: string,
 ) => {
-  return `/admin/retention/policies/${dataClass}/projects/${projectId}`;
+  return `/console/retention/policies/${dataClass}/projects/${projectId}`;
 };
 
 /**
@@ -29299,7 +29306,7 @@ export const getDeleteProjectRetentionOverrideQueryKey = (
 ) => {
   return [
     "DELETE",
-    `/admin/retention/policies/${dataClass}/projects/${projectId}`,
+    `/console/retention/policies/${dataClass}/projects/${projectId}`,
   ] as const;
 };
 
@@ -29548,8 +29555,8 @@ export const getListWorkerEgressHostsUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/worker_egress/hosts?${stringifiedParams}`
-    : `/admin/worker_egress/hosts`;
+    ? `/console/worker_egress/hosts?${stringifiedParams}`
+    : `/console/worker_egress/hosts`;
 };
 
 /**
@@ -29572,7 +29579,7 @@ export const listWorkerEgressHosts = async (
 export const getListWorkerEgressHostsQueryKey = (
   params?: ListWorkerEgressHostsParams,
 ) => {
-  return [`/admin/worker_egress/hosts`, ...(params ? [params] : [])] as const;
+  return [`/console/worker_egress/hosts`, ...(params ? [params] : [])] as const;
 };
 
 export const getListWorkerEgressHostsQueryOptions = <
@@ -29772,8 +29779,8 @@ export const getListLegalHoldsUrl = (params?: ListLegalHoldsParams) => {
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/legal_holds?${stringifiedParams}`
-    : `/admin/legal_holds`;
+    ? `/console/legal_holds?${stringifiedParams}`
+    : `/console/legal_holds`;
 };
 
 /**
@@ -29791,7 +29798,7 @@ export const listLegalHolds = async (
 };
 
 export const getListLegalHoldsQueryKey = (params?: ListLegalHoldsParams) => {
-  return [`/admin/legal_holds`, ...(params ? [params] : [])] as const;
+  return [`/console/legal_holds`, ...(params ? [params] : [])] as const;
 };
 
 export const getListLegalHoldsQueryOptions = <
@@ -29958,7 +29965,7 @@ export type createLegalHoldResponse =
   createLegalHoldResponseSuccess | createLegalHoldResponseError;
 
 export const getCreateLegalHoldUrl = () => {
-  return `/admin/legal_holds`;
+  return `/console/legal_holds`;
 };
 
 /**
@@ -30004,7 +30011,7 @@ export const createLegalHold = async (
 export const getCreateLegalHoldQueryKey = (
   legalHoldCreate?: LegalHoldCreate,
 ) => {
-  return ["POST", `/admin/legal_holds`, legalHoldCreate] as const;
+  return ["POST", `/console/legal_holds`, legalHoldCreate] as const;
 };
 
 export const getCreateLegalHoldQueryOptions = <
@@ -30204,7 +30211,7 @@ export type releaseLegalHoldResponse =
   releaseLegalHoldResponseSuccess | releaseLegalHoldResponseError;
 
 export const getReleaseLegalHoldUrl = (id: string) => {
-  return `/admin/legal_holds/${id}/release`;
+  return `/console/legal_holds/${id}/release`;
 };
 
 /**
@@ -30254,7 +30261,7 @@ export const getReleaseLegalHoldQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/legal_holds/${id}/release`,
+    `/console/legal_holds/${id}/release`,
     legalHoldRelease,
   ] as const;
 };
@@ -30491,8 +30498,8 @@ export const getListAgentIdentityBindingsUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/agent_identities?${stringifiedParams}`
-    : `/admin/agent_identities`;
+    ? `/console/agent_identities?${stringifiedParams}`
+    : `/console/agent_identities`;
 };
 
 /**
@@ -30515,7 +30522,7 @@ export const listAgentIdentityBindings = async (
 export const getListAgentIdentityBindingsQueryKey = (
   params?: ListAgentIdentityBindingsParams,
 ) => {
-  return [`/admin/agent_identities`, ...(params ? [params] : [])] as const;
+  return [`/console/agent_identities`, ...(params ? [params] : [])] as const;
 };
 
 export const getListAgentIdentityBindingsQueryOptions = <
@@ -30715,7 +30722,7 @@ export type createAgentIdentityBindingResponse =
   | createAgentIdentityBindingResponseError;
 
 export const getCreateAgentIdentityBindingUrl = () => {
-  return `/admin/agent_identities`;
+  return `/console/agent_identities`;
 };
 
 /**
@@ -30766,7 +30773,7 @@ export const getCreateAgentIdentityBindingQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/agent_identities`,
+    `/console/agent_identities`,
     agentIdentityBindingCreate,
   ] as const;
 };
@@ -30971,7 +30978,7 @@ export type approveAgentIdentityBindingResponse =
   | approveAgentIdentityBindingResponseError;
 
 export const getApproveAgentIdentityBindingUrl = (id: string) => {
-  return `/admin/agent_identities/${id}:approve`;
+  return `/console/agent_identities/${id}:approve`;
 };
 
 /**
@@ -30992,7 +30999,7 @@ export const approveAgentIdentityBinding = async (
 };
 
 export const getApproveAgentIdentityBindingQueryKey = (id: string) => {
-  return ["POST", `/admin/agent_identities/${id}:approve`] as const;
+  return ["POST", `/console/agent_identities/${id}:approve`] as const;
 };
 
 export const getApproveAgentIdentityBindingQueryOptions = <
@@ -31194,7 +31201,7 @@ export type suspendAgentIdentityBindingResponse =
   | suspendAgentIdentityBindingResponseError;
 
 export const getSuspendAgentIdentityBindingUrl = (id: string) => {
-  return `/admin/agent_identities/${id}:suspend`;
+  return `/console/agent_identities/${id}:suspend`;
 };
 
 /**
@@ -31215,7 +31222,7 @@ export const suspendAgentIdentityBinding = async (
 };
 
 export const getSuspendAgentIdentityBindingQueryKey = (id: string) => {
-  return ["POST", `/admin/agent_identities/${id}:suspend`] as const;
+  return ["POST", `/console/agent_identities/${id}:suspend`] as const;
 };
 
 export const getSuspendAgentIdentityBindingQueryOptions = <
@@ -31417,7 +31424,7 @@ export type revokeAgentIdentityBindingResponse =
   | revokeAgentIdentityBindingResponseError;
 
 export const getRevokeAgentIdentityBindingUrl = (id: string) => {
-  return `/admin/agent_identities/${id}:revoke`;
+  return `/console/agent_identities/${id}:revoke`;
 };
 
 /**
@@ -31438,7 +31445,7 @@ export const revokeAgentIdentityBinding = async (
 };
 
 export const getRevokeAgentIdentityBindingQueryKey = (id: string) => {
-  return ["POST", `/admin/agent_identities/${id}:revoke`] as const;
+  return ["POST", `/console/agent_identities/${id}:revoke`] as const;
 };
 
 export const getRevokeAgentIdentityBindingQueryOptions = <
@@ -31639,7 +31646,7 @@ export type repinAgentIdentityBindingResponse =
   | repinAgentIdentityBindingResponseError;
 
 export const getRepinAgentIdentityBindingUrl = (id: string) => {
-  return `/admin/agent_identities/${id}:repin`;
+  return `/console/agent_identities/${id}:repin`;
 };
 
 /**
@@ -31660,7 +31667,7 @@ export const repinAgentIdentityBinding = async (
 };
 
 export const getRepinAgentIdentityBindingQueryKey = (id: string) => {
-  return ["POST", `/admin/agent_identities/${id}:repin`] as const;
+  return ["POST", `/console/agent_identities/${id}:repin`] as const;
 };
 
 export const getRepinAgentIdentityBindingQueryOptions = <
@@ -31848,7 +31855,7 @@ export type getCredentialGovernanceResponse =
   getCredentialGovernanceResponseSuccess | getCredentialGovernanceResponseError;
 
 export const getGetCredentialGovernanceUrl = () => {
-  return `/admin/credential_governance`;
+  return `/console/credential_governance`;
 };
 
 /**
@@ -31868,7 +31875,7 @@ export const getCredentialGovernance = async (
 };
 
 export const getGetCredentialGovernanceQueryKey = () => {
-  return [`/admin/credential_governance`] as const;
+  return [`/console/credential_governance`] as const;
 };
 
 export const getGetCredentialGovernanceQueryOptions = <
@@ -32063,8 +32070,8 @@ export const getGetCredentialGovernancePreflightUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/credential_governance/preflight?${stringifiedParams}`
-    : `/admin/credential_governance/preflight`;
+    ? `/console/credential_governance/preflight?${stringifiedParams}`
+    : `/console/credential_governance/preflight`;
 };
 
 /**
@@ -32088,7 +32095,7 @@ export const getGetCredentialGovernancePreflightQueryKey = (
   params?: GetCredentialGovernancePreflightParams,
 ) => {
   return [
-    `/admin/credential_governance/preflight`,
+    `/console/credential_governance/preflight`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -32292,8 +32299,8 @@ export const getListCredentialGovernanceChangesUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/credential_governance/changes?${stringifiedParams}`
-    : `/admin/credential_governance/changes`;
+    ? `/console/credential_governance/changes?${stringifiedParams}`
+    : `/console/credential_governance/changes`;
 };
 
 /**
@@ -32317,7 +32324,7 @@ export const getListCredentialGovernanceChangesQueryKey = (
   params?: ListCredentialGovernanceChangesParams,
 ) => {
   return [
-    `/admin/credential_governance/changes`,
+    `/console/credential_governance/changes`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -32520,7 +32527,7 @@ export type proposeCredentialGovernanceChangeResponse =
   | proposeCredentialGovernanceChangeResponseError;
 
 export const getProposeCredentialGovernanceChangeUrl = () => {
-  return `/admin/credential_governance/changes`;
+  return `/console/credential_governance/changes`;
 };
 
 /**
@@ -32571,7 +32578,7 @@ export const getProposeCredentialGovernanceChangeQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/credential_governance/changes`,
+    `/console/credential_governance/changes`,
     credentialGovernanceChangeRequest,
   ] as const;
 };
@@ -32779,7 +32786,7 @@ export type confirmCredentialGovernanceChangeResponse =
   | confirmCredentialGovernanceChangeResponseError;
 
 export const getConfirmCredentialGovernanceChangeUrl = (id: string) => {
-  return `/admin/credential_governance/changes/${id}:confirm`;
+  return `/console/credential_governance/changes/${id}:confirm`;
 };
 
 /**
@@ -32832,7 +32839,7 @@ export const getConfirmCredentialGovernanceChangeQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/credential_governance/changes/${id}:confirm`,
+    `/console/credential_governance/changes/${id}:confirm`,
     credentialGovernanceConfirmRequest,
   ] as const;
 };
@@ -33053,7 +33060,7 @@ export type declineCredentialGovernanceChangeResponse =
   | declineCredentialGovernanceChangeResponseError;
 
 export const getDeclineCredentialGovernanceChangeUrl = (id: string) => {
-  return `/admin/credential_governance/changes/${id}:decline`;
+  return `/console/credential_governance/changes/${id}:decline`;
 };
 
 /**
@@ -33076,7 +33083,7 @@ export const declineCredentialGovernanceChange = async (
 export const getDeclineCredentialGovernanceChangeQueryKey = (id: string) => {
   return [
     "POST",
-    `/admin/credential_governance/changes/${id}:decline`,
+    `/console/credential_governance/changes/${id}:decline`,
   ] as const;
 };
 
@@ -33282,7 +33289,7 @@ export type cancelCredentialGovernanceChangeResponse =
   | cancelCredentialGovernanceChangeResponseError;
 
 export const getCancelCredentialGovernanceChangeUrl = (id: string) => {
-  return `/admin/credential_governance/changes/${id}:cancel`;
+  return `/console/credential_governance/changes/${id}:cancel`;
 };
 
 /**
@@ -33303,7 +33310,10 @@ export const cancelCredentialGovernanceChange = async (
 };
 
 export const getCancelCredentialGovernanceChangeQueryKey = (id: string) => {
-  return ["POST", `/admin/credential_governance/changes/${id}:cancel`] as const;
+  return [
+    "POST",
+    `/console/credential_governance/changes/${id}:cancel`,
+  ] as const;
 };
 
 export const getCancelCredentialGovernanceChangeQueryOptions = <
@@ -33509,8 +33519,8 @@ export const getListCredentialGovernanceWouldDenyUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/credential_governance/would_deny?${stringifiedParams}`
-    : `/admin/credential_governance/would_deny`;
+    ? `/console/credential_governance/would_deny?${stringifiedParams}`
+    : `/console/credential_governance/would_deny`;
 };
 
 /**
@@ -33534,7 +33544,7 @@ export const getListCredentialGovernanceWouldDenyQueryKey = (
   params?: ListCredentialGovernanceWouldDenyParams,
 ) => {
   return [
-    `/admin/credential_governance/would_deny`,
+    `/console/credential_governance/would_deny`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -33744,8 +33754,8 @@ export const getGetAgentDefinitionDigestUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/agent_identities/definition_digest?${stringifiedParams}`
-    : `/admin/agent_identities/definition_digest`;
+    ? `/console/agent_identities/definition_digest?${stringifiedParams}`
+    : `/console/agent_identities/definition_digest`;
 };
 
 /**
@@ -33769,7 +33779,7 @@ export const getGetAgentDefinitionDigestQueryKey = (
   params?: GetAgentDefinitionDigestParams,
 ) => {
   return [
-    `/admin/agent_identities/definition_digest`,
+    `/console/agent_identities/definition_digest`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -33973,12 +33983,12 @@ export const getListGovernanceChoicesUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/agent_identities/choices?${stringifiedParams}`
-    : `/admin/agent_identities/choices`;
+    ? `/console/agent_identities/choices?${stringifiedParams}`
+    : `/console/agent_identities/choices`;
 };
 
 /**
- * One bounded page of choices for the identity, grant and mandate forms of the admin console. `kind` is `project` (all projects), `agent` (the agents of `project_id`) or `version` (the versions of `application_id` in `project_id`, newest first). `q` is a part of the name. A page holds at most 50 rows and says in `has_more` that another follows. A row has an id, a name and one short word (the status of a version); it holds no setting, no definition and no credential. A project or agent that is not a GUID, or that does not exist, answers an empty page. Gated on `models.agent_identity.bindings.manage`, `.approve` or `models.agent_identity.mandates.manage`, `.approve` in the administration mode. Mounted only when the enterprise credential governance flag is on.
+ * One bounded page of choices for the identity, grant and mandate forms of the console. `kind` is `project` (all projects), `agent` (the agents of `project_id`) or `version` (the versions of `application_id` in `project_id`, newest first). `q` is a part of the name. A page holds at most 50 rows and says in `has_more` that another follows. A row has an id, a name and one short word (the status of a version); it holds no setting, no definition and no credential. A project or agent that is not a GUID, or that does not exist, answers an empty page. Gated on `models.agent_identity.bindings.manage`, `.approve` or `models.agent_identity.mandates.manage`, `.approve` in the administration mode. Mounted only when the enterprise credential governance flag is on.
  * @summary Choose a project, an agent or a version by name
  */
 export const listGovernanceChoices = async (
@@ -33998,7 +34008,7 @@ export const getListGovernanceChoicesQueryKey = (
   params?: ListGovernanceChoicesParams,
 ) => {
   return [
-    `/admin/agent_identities/choices`,
+    `/console/agent_identities/choices`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -34191,8 +34201,8 @@ export const getListMandatesUrl = (params?: ListMandatesParams) => {
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/mandates?${stringifiedParams}`
-    : `/admin/mandates`;
+    ? `/console/mandates?${stringifiedParams}`
+    : `/console/mandates`;
 };
 
 /**
@@ -34210,7 +34220,7 @@ export const listMandates = async (
 };
 
 export const getListMandatesQueryKey = (params?: ListMandatesParams) => {
-  return [`/admin/mandates`, ...(params ? [params] : [])] as const;
+  return [`/console/mandates`, ...(params ? [params] : [])] as const;
 };
 
 export const getListMandatesQueryOptions = <
@@ -34383,7 +34393,7 @@ export type createMandateResponse =
   createMandateResponseSuccess | createMandateResponseError;
 
 export const getCreateMandateUrl = () => {
-  return `/admin/mandates`;
+  return `/console/mandates`;
 };
 
 /**
@@ -34427,7 +34437,7 @@ export const createMandate = async (
 };
 
 export const getCreateMandateQueryKey = (mandateCreate?: MandateCreate) => {
-  return ["POST", `/admin/mandates`, mandateCreate] as const;
+  return ["POST", `/console/mandates`, mandateCreate] as const;
 };
 
 export const getCreateMandateQueryOptions = <
@@ -34601,7 +34611,7 @@ export type approveMandateResponse =
   approveMandateResponseSuccess | approveMandateResponseError;
 
 export const getApproveMandateUrl = (id: string) => {
-  return `/admin/mandates/${id}:approve`;
+  return `/console/mandates/${id}:approve`;
 };
 
 /**
@@ -34619,7 +34629,7 @@ export const approveMandate = async (
 };
 
 export const getApproveMandateQueryKey = (id: string) => {
-  return ["POST", `/admin/mandates/${id}:approve`] as const;
+  return ["POST", `/console/mandates/${id}:approve`] as const;
 };
 
 export const getApproveMandateQueryOptions = <
@@ -34796,7 +34806,7 @@ export type suspendMandateResponse =
   suspendMandateResponseSuccess | suspendMandateResponseError;
 
 export const getSuspendMandateUrl = (id: string) => {
-  return `/admin/mandates/${id}:suspend`;
+  return `/console/mandates/${id}:suspend`;
 };
 
 /**
@@ -34814,7 +34824,7 @@ export const suspendMandate = async (
 };
 
 export const getSuspendMandateQueryKey = (id: string) => {
-  return ["POST", `/admin/mandates/${id}:suspend`] as const;
+  return ["POST", `/console/mandates/${id}:suspend`] as const;
 };
 
 export const getSuspendMandateQueryOptions = <
@@ -34991,7 +35001,7 @@ export type revokeMandateResponse =
   revokeMandateResponseSuccess | revokeMandateResponseError;
 
 export const getRevokeMandateUrl = (id: string) => {
-  return `/admin/mandates/${id}:revoke`;
+  return `/console/mandates/${id}:revoke`;
 };
 
 /**
@@ -35009,7 +35019,7 @@ export const revokeMandate = async (
 };
 
 export const getRevokeMandateQueryKey = (id: string) => {
-  return ["POST", `/admin/mandates/${id}:revoke`] as const;
+  return ["POST", `/console/mandates/${id}:revoke`] as const;
 };
 
 export const getRevokeMandateQueryOptions = <
@@ -35191,7 +35201,7 @@ export const getAttachPipelineScheduleMandateUrl = (
   projectId: string,
   versionId: string,
 ) => {
-  return `/admin/mandate_attachments/pipeline_schedules/${projectId}/${versionId}`;
+  return `/console/mandate_attachments/pipeline_schedules/${projectId}/${versionId}`;
 };
 
 /**
@@ -35246,7 +35256,7 @@ export const getAttachPipelineScheduleMandateQueryKey = (
 ) => {
   return [
     "PUT",
-    `/admin/mandate_attachments/pipeline_schedules/${projectId}/${versionId}`,
+    `/console/mandate_attachments/pipeline_schedules/${projectId}/${versionId}`,
     mandateAttachmentRequest,
   ] as const;
 };
@@ -35476,7 +35486,7 @@ export const getDetachPipelineScheduleMandateUrl = (
   projectId: string,
   versionId: string,
 ) => {
-  return `/admin/mandate_attachments/pipeline_schedules/${projectId}/${versionId}`;
+  return `/console/mandate_attachments/pipeline_schedules/${projectId}/${versionId}`;
 };
 
 /**
@@ -35503,7 +35513,7 @@ export const getDetachPipelineScheduleMandateQueryKey = (
 ) => {
   return [
     "DELETE",
-    `/admin/mandate_attachments/pipeline_schedules/${projectId}/${versionId}`,
+    `/console/mandate_attachments/pipeline_schedules/${projectId}/${versionId}`,
   ] as const;
 };
 
@@ -35727,7 +35737,7 @@ export const getAttachIndexScheduleMandateUrl = (
   toolkitId: string,
   indexName: string,
 ) => {
-  return `/admin/mandate_attachments/index_schedules/${projectId}/${toolkitId}/${indexName}`;
+  return `/console/mandate_attachments/index_schedules/${projectId}/${toolkitId}/${indexName}`;
 };
 
 /**
@@ -35784,7 +35794,7 @@ export const getAttachIndexScheduleMandateQueryKey = (
 ) => {
   return [
     "PUT",
-    `/admin/mandate_attachments/index_schedules/${projectId}/${toolkitId}/${indexName}`,
+    `/console/mandate_attachments/index_schedules/${projectId}/${toolkitId}/${indexName}`,
     mandateAttachmentRequest,
   ] as const;
 };
@@ -36025,7 +36035,7 @@ export const getDetachIndexScheduleMandateUrl = (
   toolkitId: string,
   indexName: string,
 ) => {
-  return `/admin/mandate_attachments/index_schedules/${projectId}/${toolkitId}/${indexName}`;
+  return `/console/mandate_attachments/index_schedules/${projectId}/${toolkitId}/${indexName}`;
 };
 
 /**
@@ -36054,7 +36064,7 @@ export const getDetachIndexScheduleMandateQueryKey = (
 ) => {
   return [
     "DELETE",
-    `/admin/mandate_attachments/index_schedules/${projectId}/${toolkitId}/${indexName}`,
+    `/console/mandate_attachments/index_schedules/${projectId}/${toolkitId}/${indexName}`,
   ] as const;
 };
 
@@ -36283,8 +36293,8 @@ export const getListCredentialReferencesUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/credential_references?${stringifiedParams}`
-    : `/admin/credential_references`;
+    ? `/console/credential_references?${stringifiedParams}`
+    : `/console/credential_references`;
 };
 
 /**
@@ -36307,7 +36317,10 @@ export const listCredentialReferences = async (
 export const getListCredentialReferencesQueryKey = (
   params?: ListCredentialReferencesParams,
 ) => {
-  return [`/admin/credential_references`, ...(params ? [params] : [])] as const;
+  return [
+    `/console/credential_references`,
+    ...(params ? [params] : []),
+  ] as const;
 };
 
 export const getListCredentialReferencesQueryOptions = <
@@ -36504,7 +36517,7 @@ export type createCredentialReferenceResponse =
   | createCredentialReferenceResponseError;
 
 export const getCreateCredentialReferenceUrl = () => {
-  return `/admin/credential_references`;
+  return `/console/credential_references`;
 };
 
 /**
@@ -36555,7 +36568,7 @@ export const getCreateCredentialReferenceQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/credential_references`,
+    `/console/credential_references`,
     credentialReferenceCreate,
   ] as const;
 };
@@ -36748,7 +36761,7 @@ export type getCredentialReferenceResponse =
   getCredentialReferenceResponseSuccess | getCredentialReferenceResponseError;
 
 export const getGetCredentialReferenceUrl = (id: string) => {
-  return `/admin/credential_references/${id}`;
+  return `/console/credential_references/${id}`;
 };
 
 /**
@@ -36769,7 +36782,7 @@ export const getCredentialReference = async (
 };
 
 export const getGetCredentialReferenceQueryKey = (id: string) => {
-  return [`/admin/credential_references/${id}`] as const;
+  return [`/console/credential_references/${id}`] as const;
 };
 
 export const getGetCredentialReferenceQueryOptions = <
@@ -36970,7 +36983,7 @@ export type activateCredentialReferenceResponse =
   | activateCredentialReferenceResponseError;
 
 export const getActivateCredentialReferenceUrl = (id: string) => {
-  return `/admin/credential_references/${id}:activate`;
+  return `/console/credential_references/${id}:activate`;
 };
 
 /**
@@ -36991,7 +37004,7 @@ export const activateCredentialReference = async (
 };
 
 export const getActivateCredentialReferenceQueryKey = (id: string) => {
-  return ["POST", `/admin/credential_references/${id}:activate`] as const;
+  return ["POST", `/console/credential_references/${id}:activate`] as const;
 };
 
 export const getActivateCredentialReferenceQueryOptions = <
@@ -37199,7 +37212,7 @@ export type rotateCredentialReferenceResponse =
   | rotateCredentialReferenceResponseError;
 
 export const getRotateCredentialReferenceUrl = (id: string) => {
-  return `/admin/credential_references/${id}:rotate`;
+  return `/console/credential_references/${id}:rotate`;
 };
 
 /**
@@ -37252,7 +37265,7 @@ export const getRotateCredentialReferenceQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/credential_references/${id}:rotate`,
+    `/console/credential_references/${id}:rotate`,
     credentialReferenceRotate,
   ] as const;
 };
@@ -37469,7 +37482,7 @@ export type cancelCredentialReferenceRotationResponse =
   | cancelCredentialReferenceRotationResponseError;
 
 export const getCancelCredentialReferenceRotationUrl = (id: string) => {
-  return `/admin/credential_references/${id}:cancel_rotation`;
+  return `/console/credential_references/${id}:cancel_rotation`;
 };
 
 /**
@@ -37492,7 +37505,7 @@ export const cancelCredentialReferenceRotation = async (
 export const getCancelCredentialReferenceRotationQueryKey = (id: string) => {
   return [
     "POST",
-    `/admin/credential_references/${id}:cancel_rotation`,
+    `/console/credential_references/${id}:cancel_rotation`,
   ] as const;
 };
 
@@ -37698,7 +37711,7 @@ export type retireCredentialReferenceResponse =
   | retireCredentialReferenceResponseError;
 
 export const getRetireCredentialReferenceUrl = (id: string) => {
-  return `/admin/credential_references/${id}:retire`;
+  return `/console/credential_references/${id}:retire`;
 };
 
 /**
@@ -37719,7 +37732,7 @@ export const retireCredentialReference = async (
 };
 
 export const getRetireCredentialReferenceQueryKey = (id: string) => {
-  return ["POST", `/admin/credential_references/${id}:retire`] as const;
+  return ["POST", `/console/credential_references/${id}:retire`] as const;
 };
 
 export const getRetireCredentialReferenceQueryOptions = <
@@ -37921,7 +37934,7 @@ export type attachCredentialReferenceResponse =
   | attachCredentialReferenceResponseError;
 
 export const getAttachCredentialReferenceUrl = (id: string) => {
-  return `/admin/credential_references/${id}:attach`;
+  return `/console/credential_references/${id}:attach`;
 };
 
 /**
@@ -37974,7 +37987,7 @@ export const getAttachCredentialReferenceQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/credential_references/${id}:attach`,
+    `/console/credential_references/${id}:attach`,
     credentialReferenceToolkitRequest,
   ] as const;
 };
@@ -38191,7 +38204,7 @@ export type detachCredentialReferenceResponse =
   | detachCredentialReferenceResponseError;
 
 export const getDetachCredentialReferenceUrl = (id: string) => {
-  return `/admin/credential_references/${id}:detach`;
+  return `/console/credential_references/${id}:detach`;
 };
 
 /**
@@ -38244,7 +38257,7 @@ export const getDetachCredentialReferenceQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/credential_references/${id}:detach`,
+    `/console/credential_references/${id}:detach`,
     credentialReferenceToolkitRequest,
   ] as const;
 };
@@ -38453,7 +38466,7 @@ export type pinAgentToolkitResponse =
   pinAgentToolkitResponseSuccess | pinAgentToolkitResponseError;
 
 export const getPinAgentToolkitUrl = (id: string, toolkitId: string) => {
-  return `/admin/agent_identities/${id}/toolkits/${toolkitId}`;
+  return `/console/agent_identities/${id}/toolkits/${toolkitId}`;
 };
 
 /**
@@ -38508,7 +38521,7 @@ export const getPinAgentToolkitQueryKey = (
 ) => {
   return [
     "PUT",
-    `/admin/agent_identities/${id}/toolkits/${toolkitId}`,
+    `/console/agent_identities/${id}/toolkits/${toolkitId}`,
     agentToolkitPinRequest,
   ] as const;
 };
@@ -38742,8 +38755,8 @@ export const getUnpinAgentToolkitUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/agent_identities/${id}/toolkits/${toolkitId}?${stringifiedParams}`
-    : `/admin/agent_identities/${id}/toolkits/${toolkitId}`;
+    ? `/console/agent_identities/${id}/toolkits/${toolkitId}?${stringifiedParams}`
+    : `/console/agent_identities/${id}/toolkits/${toolkitId}`;
 };
 
 /**
@@ -38772,7 +38785,7 @@ export const getUnpinAgentToolkitQueryKey = (
 ) => {
   return [
     "DELETE",
-    `/admin/agent_identities/${id}/toolkits/${toolkitId}`,
+    `/console/agent_identities/${id}/toolkits/${toolkitId}`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -38997,8 +39010,8 @@ export const getListExternalAgentIdentitiesUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/external_agent_identities?${stringifiedParams}`
-    : `/admin/external_agent_identities`;
+    ? `/console/external_agent_identities?${stringifiedParams}`
+    : `/console/external_agent_identities`;
 };
 
 /**
@@ -39022,7 +39035,7 @@ export const getListExternalAgentIdentitiesQueryKey = (
   params?: ListExternalAgentIdentitiesParams,
 ) => {
   return [
-    `/admin/external_agent_identities`,
+    `/console/external_agent_identities`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -39224,7 +39237,7 @@ export type createExternalAgentIdentityResponse =
   | createExternalAgentIdentityResponseError;
 
 export const getCreateExternalAgentIdentityUrl = () => {
-  return `/admin/external_agent_identities`;
+  return `/console/external_agent_identities`;
 };
 
 /**
@@ -39275,7 +39288,7 @@ export const getCreateExternalAgentIdentityQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/external_agent_identities`,
+    `/console/external_agent_identities`,
     externalAgentIdentityCreate,
   ] as const;
 };
@@ -39482,8 +39495,8 @@ export const getListExternalAgentIdentityDriftFindingsUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/external_agent_identities/drift?${stringifiedParams}`
-    : `/admin/external_agent_identities/drift`;
+    ? `/console/external_agent_identities/drift?${stringifiedParams}`
+    : `/console/external_agent_identities/drift`;
 };
 
 /**
@@ -39507,7 +39520,7 @@ export const getListExternalAgentIdentityDriftFindingsQueryKey = (
   params?: ListExternalAgentIdentityDriftFindingsParams,
 ) => {
   return [
-    `/admin/external_agent_identities/drift`,
+    `/console/external_agent_identities/drift`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -39719,7 +39732,7 @@ export type provisionExternalAgentIdentityResponse =
   | provisionExternalAgentIdentityResponseError;
 
 export const getProvisionExternalAgentIdentityUrl = (id: string) => {
-  return `/admin/external_agent_identities/${id}:provision`;
+  return `/console/external_agent_identities/${id}:provision`;
 };
 
 /**
@@ -39740,7 +39753,10 @@ export const provisionExternalAgentIdentity = async (
 };
 
 export const getProvisionExternalAgentIdentityQueryKey = (id: string) => {
-  return ["POST", `/admin/external_agent_identities/${id}:provision`] as const;
+  return [
+    "POST",
+    `/console/external_agent_identities/${id}:provision`,
+  ] as const;
 };
 
 export const getProvisionExternalAgentIdentityQueryOptions = <
@@ -39951,7 +39967,7 @@ export type activateExternalAgentIdentityResponse =
   | activateExternalAgentIdentityResponseError;
 
 export const getActivateExternalAgentIdentityUrl = (id: string) => {
-  return `/admin/external_agent_identities/${id}:activate`;
+  return `/console/external_agent_identities/${id}:activate`;
 };
 
 /**
@@ -39972,7 +39988,7 @@ export const activateExternalAgentIdentity = async (
 };
 
 export const getActivateExternalAgentIdentityQueryKey = (id: string) => {
-  return ["POST", `/admin/external_agent_identities/${id}:activate`] as const;
+  return ["POST", `/console/external_agent_identities/${id}:activate`] as const;
 };
 
 export const getActivateExternalAgentIdentityQueryOptions = <
@@ -40183,7 +40199,7 @@ export type suspendExternalAgentIdentityResponse =
   | suspendExternalAgentIdentityResponseError;
 
 export const getSuspendExternalAgentIdentityUrl = (id: string) => {
-  return `/admin/external_agent_identities/${id}:suspend`;
+  return `/console/external_agent_identities/${id}:suspend`;
 };
 
 /**
@@ -40204,7 +40220,7 @@ export const suspendExternalAgentIdentity = async (
 };
 
 export const getSuspendExternalAgentIdentityQueryKey = (id: string) => {
-  return ["POST", `/admin/external_agent_identities/${id}:suspend`] as const;
+  return ["POST", `/console/external_agent_identities/${id}:suspend`] as const;
 };
 
 export const getSuspendExternalAgentIdentityQueryOptions = <
@@ -40412,7 +40428,7 @@ export type resumeExternalAgentIdentityResponse =
   | resumeExternalAgentIdentityResponseError;
 
 export const getResumeExternalAgentIdentityUrl = (id: string) => {
-  return `/admin/external_agent_identities/${id}:resume`;
+  return `/console/external_agent_identities/${id}:resume`;
 };
 
 /**
@@ -40433,7 +40449,7 @@ export const resumeExternalAgentIdentity = async (
 };
 
 export const getResumeExternalAgentIdentityQueryKey = (id: string) => {
-  return ["POST", `/admin/external_agent_identities/${id}:resume`] as const;
+  return ["POST", `/console/external_agent_identities/${id}:resume`] as const;
 };
 
 export const getResumeExternalAgentIdentityQueryOptions = <
@@ -40641,7 +40657,7 @@ export type retireExternalAgentIdentityResponse =
   | retireExternalAgentIdentityResponseError;
 
 export const getRetireExternalAgentIdentityUrl = (id: string) => {
-  return `/admin/external_agent_identities/${id}:retire`;
+  return `/console/external_agent_identities/${id}:retire`;
 };
 
 /**
@@ -40662,7 +40678,7 @@ export const retireExternalAgentIdentity = async (
 };
 
 export const getRetireExternalAgentIdentityQueryKey = (id: string) => {
-  return ["POST", `/admin/external_agent_identities/${id}:retire`] as const;
+  return ["POST", `/console/external_agent_identities/${id}:retire`] as const;
 };
 
 export const getRetireExternalAgentIdentityQueryOptions = <
@@ -40851,7 +40867,7 @@ export type getBrandingSettingsResponse =
   getBrandingSettingsResponseSuccess | getBrandingSettingsResponseError;
 
 export const getGetBrandingSettingsUrl = () => {
-  return `/admin/branding/administration`;
+  return `/console/branding/console`;
 };
 
 /**
@@ -40872,7 +40888,7 @@ export const getBrandingSettings = async (
 };
 
 export const getGetBrandingSettingsQueryKey = () => {
-  return [`/admin/branding/administration`] as const;
+  return [`/console/branding/console`] as const;
 };
 
 export const getGetBrandingSettingsQueryOptions = <
@@ -41053,7 +41069,7 @@ export type saveBrandingSettingsResponse =
   saveBrandingSettingsResponseSuccess | saveBrandingSettingsResponseError;
 
 export const getSaveBrandingSettingsUrl = () => {
-  return `/admin/branding/administration`;
+  return `/console/branding/console`;
 };
 
 /**
@@ -41107,11 +41123,7 @@ export const saveBrandingSettings = async (
 export const getSaveBrandingSettingsQueryKey = (
   brandingSettingsSave?: BrandingSettingsSave,
 ) => {
-  return [
-    "PUT",
-    `/admin/branding/administration`,
-    brandingSettingsSave,
-  ] as const;
+  return ["PUT", `/console/branding/console`, brandingSettingsSave] as const;
 };
 
 export const getSaveBrandingSettingsQueryOptions = <
@@ -41305,7 +41317,7 @@ export type resetBrandingSettingsResponse =
   resetBrandingSettingsResponseSuccess | resetBrandingSettingsResponseError;
 
 export const getResetBrandingSettingsUrl = () => {
-  return `/admin/branding/administration`;
+  return `/console/branding/console`;
 };
 
 /**
@@ -41329,7 +41341,7 @@ export const resetBrandingSettings = async (
 };
 
 export const getResetBrandingSettingsQueryKey = () => {
-  return ["DELETE", `/admin/branding/administration`] as const;
+  return ["DELETE", `/console/branding/console`] as const;
 };
 
 export const getResetBrandingSettingsQueryOptions = <
@@ -41531,7 +41543,7 @@ export const getUploadBrandingAssetUrl = (
   kind:
     "logo-full" | "logo-mark" | "logo-email" | "favicon" | "login-art" | "font",
 ) => {
-  return `/admin/branding/assets/${kind}`;
+  return `/console/branding/assets/${kind}`;
 };
 
 /**
@@ -41570,7 +41582,7 @@ export const getUploadBrandingAssetQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/branding/assets/${kind}`,
+    `/console/branding/assets/${kind}`,
     uploadBrandingAssetBody,
   ] as const;
 };
@@ -41791,7 +41803,7 @@ export type sendBrandingTestEmailResponse =
   sendBrandingTestEmailResponseSuccess | sendBrandingTestEmailResponseError;
 
 export const getSendBrandingTestEmailUrl = () => {
-  return `/admin/branding/test_email/administration`;
+  return `/console/branding/test_email/console`;
 };
 
 /**
@@ -41847,7 +41859,7 @@ export const getSendBrandingTestEmailQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/branding/test_email/administration`,
+    `/console/branding/test_email/console`,
     sendBrandingTestEmailBody,
   ] as const;
 };
@@ -42040,7 +42052,7 @@ export type exportBrandingPackageResponse =
   exportBrandingPackageResponseSuccess | exportBrandingPackageResponseError;
 
 export const getExportBrandingPackageUrl = () => {
-  return `/admin/branding/package/administration`;
+  return `/console/branding/package/console`;
 };
 
 /**
@@ -42064,7 +42076,7 @@ export const exportBrandingPackage = async (
 };
 
 export const getExportBrandingPackageQueryKey = () => {
-  return [`/admin/branding/package/administration`] as const;
+  return [`/console/branding/package/console`] as const;
 };
 
 export const getExportBrandingPackageQueryOptions = <
@@ -42264,8 +42276,8 @@ export const getImportBrandingPackageUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/branding/package/administration?${stringifiedParams}`
-    : `/admin/branding/package/administration`;
+    ? `/console/branding/package/console?${stringifiedParams}`
+    : `/console/branding/package/console`;
 };
 
 /**
@@ -42303,7 +42315,7 @@ export const getImportBrandingPackageQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/branding/package/administration`,
+    `/console/branding/package/console`,
     ...(params ? [params] : []),
     importBrandingPackageBody,
   ] as const;
@@ -42504,7 +42516,7 @@ export type listBrandingPackageVersionsResponse =
   | listBrandingPackageVersionsResponseError;
 
 export const getListBrandingPackageVersionsUrl = () => {
-  return `/admin/branding/package/administration/versions`;
+  return `/console/branding/package/console/versions`;
 };
 
 /**
@@ -42523,7 +42535,7 @@ export const listBrandingPackageVersions = async (
 };
 
 export const getListBrandingPackageVersionsQueryKey = () => {
-  return [`/admin/branding/package/administration/versions`] as const;
+  return [`/console/branding/package/console/versions`] as const;
 };
 
 export const getListBrandingPackageVersionsQueryOptions = <
@@ -42713,7 +42725,7 @@ export type restoreBrandingPackageVersionResponse =
   | restoreBrandingPackageVersionResponseError;
 
 export const getRestoreBrandingPackageVersionUrl = (digest: string) => {
-  return `/admin/branding/package/administration/versions/${digest}/restore`;
+  return `/console/branding/package/console/versions/${digest}/restore`;
 };
 
 /**
@@ -42736,7 +42748,7 @@ export const restoreBrandingPackageVersion = async (
 export const getRestoreBrandingPackageVersionQueryKey = (digest: string) => {
   return [
     "POST",
-    `/admin/branding/package/administration/versions/${digest}/restore`,
+    `/console/branding/package/console/versions/${digest}/restore`,
   ] as const;
 };
 
@@ -42954,13 +42966,13 @@ export const getGetUserProjectPermissionsUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/user_project_permissions/administration?${stringifiedParams}`
-    : `/admin/user_project_permissions/administration`;
+    ? `/console/user_project_permissions/console?${stringifiedParams}`
+    : `/console/user_project_permissions/console`;
 };
 
 /**
  * The default every ordinary project gets, as opposed to the named scopes
- * `/admin/permissions/{scope}/{mode}` edits. Read from the FIRST personal
+ * `/console/permissions/{scope}/{mode}` edits. Read from the FIRST personal
  * project (`project_user_<id>`); with no personal project at all the
  * answer is 400, as it is in the reference.
  *
@@ -42993,7 +43005,7 @@ export const getGetUserProjectPermissionsQueryKey = (
   params?: GetUserProjectPermissionsParams,
 ) => {
   return [
-    `/admin/user_project_permissions/administration`,
+    `/console/user_project_permissions/console`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -43202,8 +43214,8 @@ export const getUpdateUserProjectPermissionsUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/user_project_permissions/administration?${stringifiedParams}`
-    : `/admin/user_project_permissions/administration`;
+    ? `/console/user_project_permissions/console?${stringifiedParams}`
+    : `/console/user_project_permissions/console`;
 };
 
 /**
@@ -43221,7 +43233,7 @@ export const getUpdateUserProjectPermissionsUrl = (
  * whole permission set, so anything absent from it is revoked. The MATRIX
  * shape revokes only within the permission rows it carries, so a filtered
  * or paged view of the matrix cannot silently revoke what it never showed
- * — the same rule the /admin/permissions PUT applies to the identical
+ * — the same rule the /console/permissions PUT applies to the identical
  * body.
  *
  * A role name that any target project does not define is a 400 unless
@@ -43283,7 +43295,7 @@ export const getUpdateUserProjectPermissionsQueryKey = (
 ) => {
   return [
     "PUT",
-    `/admin/user_project_permissions/administration`,
+    `/console/user_project_permissions/console`,
     ...(params ? [params] : []),
     userProjectPermissionsUpdate,
   ] as const;
@@ -43516,8 +43528,8 @@ export const getRoleListUrl = (projectId: string, params?: RoleListParams) => {
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/roles/default/${projectId}?${stringifiedParams}`
-    : `/admin/roles/default/${projectId}`;
+    ? `/console/roles/default/${projectId}?${stringifiedParams}`
+    : `/console/roles/default/${projectId}`;
 };
 
 /**
@@ -43543,7 +43555,7 @@ export const getRoleListQueryKey = (
   params?: RoleListParams,
 ) => {
   return [
-    `/admin/roles/default/${projectId}`,
+    `/console/roles/default/${projectId}`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -43729,8 +43741,8 @@ export const getModerationStatusUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/admin/moderation_status/default/${projectId}/${entityId}?${stringifiedParams}`
-    : `/admin/moderation_status/default/${projectId}/${entityId}`;
+    ? `/console/moderation_status/default/${projectId}/${entityId}?${stringifiedParams}`
+    : `/console/moderation_status/default/${projectId}/${entityId}`;
 };
 
 /**
@@ -43762,7 +43774,7 @@ export const getModerationStatusQueryKey = (
   params?: ModerationStatusParams,
 ) => {
   return [
-    `/admin/moderation_status/default/${projectId}/${entityId}`,
+    `/console/moderation_status/default/${projectId}/${entityId}`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -43979,7 +43991,7 @@ export const getCreateModerationRequestUrl = (
   projectId: string,
   entityId: string,
 ) => {
-  return `/admin/moderation_status/default/${projectId}/${entityId}`;
+  return `/console/moderation_status/default/${projectId}/${entityId}`;
 };
 
 /**
@@ -44038,7 +44050,7 @@ export const getCreateModerationRequestQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/moderation_status/default/${projectId}/${entityId}`,
+    `/console/moderation_status/default/${projectId}/${entityId}`,
     moderationRequestCreate,
   ] as const;
 };
@@ -44262,7 +44274,7 @@ export type createProjectRequestResponse =
   createProjectRequestResponseSuccess | createProjectRequestResponseError;
 
 export const getCreateProjectRequestUrl = () => {
-  return `/admin/moderation_status/project_request`;
+  return `/console/moderation_status/project_request`;
 };
 
 /**
@@ -44317,7 +44329,7 @@ export const getCreateProjectRequestQueryKey = (
 ) => {
   return [
     "POST",
-    `/admin/moderation_status/project_request`,
+    `/console/moderation_status/project_request`,
     projectRequestCreate,
   ] as const;
 };
@@ -44500,7 +44512,7 @@ export type listMyProjectRequestsResponse =
   listMyProjectRequestsResponseSuccess | listMyProjectRequestsResponseError;
 
 export const getListMyProjectRequestsUrl = () => {
-  return `/admin/moderation_status/project_requests/mine`;
+  return `/console/moderation_status/project_requests/mine`;
 };
 
 /**
@@ -44523,7 +44535,7 @@ export const listMyProjectRequests = async (
 };
 
 export const getListMyProjectRequestsQueryKey = () => {
-  return [`/admin/moderation_status/project_requests/mine`] as const;
+  return [`/console/moderation_status/project_requests/mine`] as const;
 };
 
 export const getListMyProjectRequestsQueryOptions = <
@@ -45134,12 +45146,12 @@ export const getListAdminPublishedAgentsUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/elitea_core/admin_published_agents/administration?${stringifiedParams}`
-    : `/elitea_core/admin_published_agents/administration`;
+    ? `/elitea_core/published_agents/console?${stringifiedParams}`
+    : `/elitea_core/published_agents/console`;
 };
 
 /**
- * The admin dashboard's published-agents view — not the catalogue the
+ * The console dashboard's published-agents view — not the catalogue the
  * product's Agents page reads. It reports every application in the PUBLIC
  * project that has at least one `published` version, with those versions,
  * who published each and when, newest first.
@@ -45169,7 +45181,7 @@ export const getListAdminPublishedAgentsQueryKey = (
   params?: ListAdminPublishedAgentsParams,
 ) => {
   return [
-    `/elitea_core/admin_published_agents/administration`,
+    `/elitea_core/published_agents/console`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -45371,8 +45383,8 @@ export const getListAuditSpansUrl = (params?: ListAuditSpansParams) => {
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/elitea_core/audit/administration?${stringifiedParams}`
-    : `/elitea_core/audit/administration`;
+    ? `/elitea_core/audit/console?${stringifiedParams}`
+    : `/elitea_core/audit/console`;
 };
 
 /**
@@ -45416,10 +45428,7 @@ export const listAuditSpans = async (
 };
 
 export const getListAuditSpansQueryKey = (params?: ListAuditSpansParams) => {
-  return [
-    `/elitea_core/audit/administration`,
-    ...(params ? [params] : []),
-  ] as const;
+  return [`/elitea_core/audit/console`, ...(params ? [params] : [])] as const;
 };
 
 export const getListAuditSpansQueryOptions = <
@@ -45597,8 +45606,8 @@ export const getListAuditTracesUrl = (params?: ListAuditTracesParams) => {
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/elitea_core/audit_traces/administration?${stringifiedParams}`
-    : `/elitea_core/audit_traces/administration`;
+    ? `/elitea_core/audit_traces/console?${stringifiedParams}`
+    : `/elitea_core/audit_traces/console`;
 };
 
 /**
@@ -45632,7 +45641,7 @@ export const listAuditTraces = async (
 
 export const getListAuditTracesQueryKey = (params?: ListAuditTracesParams) => {
   return [
-    `/elitea_core/audit_traces/administration`,
+    `/elitea_core/audit_traces/console`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -45835,8 +45844,8 @@ export const getGetAuditSpanHeatmapUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/elitea_core/audit_heatmap/administration?${stringifiedParams}`
-    : `/elitea_core/audit_heatmap/administration`;
+    ? `/elitea_core/audit_heatmap/console?${stringifiedParams}`
+    : `/elitea_core/audit_heatmap/console`;
 };
 
 /**
@@ -45866,7 +45875,7 @@ export const getGetAuditSpanHeatmapQueryKey = (
   params?: GetAuditSpanHeatmapParams,
 ) => {
   return [
-    `/elitea_core/audit_heatmap/administration`,
+    `/elitea_core/audit_heatmap/console`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -46071,8 +46080,8 @@ export const getGetAuditTraceHeatmapUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/elitea_core/audit_trace_heatmap/administration?${stringifiedParams}`
-    : `/elitea_core/audit_trace_heatmap/administration`;
+    ? `/elitea_core/audit_trace_heatmap/console?${stringifiedParams}`
+    : `/elitea_core/audit_trace_heatmap/console`;
 };
 
 /**
@@ -46100,7 +46109,7 @@ export const getGetAuditTraceHeatmapQueryKey = (
   params?: GetAuditTraceHeatmapParams,
 ) => {
   return [
-    `/elitea_core/audit_trace_heatmap/administration`,
+    `/elitea_core/audit_trace_heatmap/console`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -46279,7 +46288,7 @@ export type listAuditEventTypesResponse =
   listAuditEventTypesResponseSuccess | listAuditEventTypesResponseError;
 
 export const getListAuditEventTypesUrl = () => {
-  return `/admin/audit/event_types`;
+  return `/console/audit/event_types`;
 };
 
 /**
@@ -46305,7 +46314,7 @@ export const listAuditEventTypes = async (
 };
 
 export const getListAuditEventTypesQueryKey = () => {
-  return [`/admin/audit/event_types`] as const;
+  return [`/console/audit/event_types`] as const;
 };
 
 export const getListAuditEventTypesQueryOptions = <
@@ -46498,8 +46507,8 @@ export const getListProjectUserActivityUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/elitea_core/project_user_activity/administration?${stringifiedParams}`
-    : `/elitea_core/project_user_activity/administration`;
+    ? `/elitea_core/project_user_activity/console?${stringifiedParams}`
+    : `/elitea_core/project_user_activity/console`;
 };
 
 /**
@@ -46529,7 +46538,7 @@ export const getListProjectUserActivityQueryKey = (
   params?: ListProjectUserActivityParams,
 ) => {
   return [
-    `/elitea_core/project_user_activity/administration`,
+    `/elitea_core/project_user_activity/console`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -46746,8 +46755,8 @@ export const getGetUserActivitySummaryUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/elitea_core/user_activity_summary/administration?${stringifiedParams}`
-    : `/elitea_core/user_activity_summary/administration`;
+    ? `/elitea_core/user_activity_summary/console?${stringifiedParams}`
+    : `/elitea_core/user_activity_summary/console`;
 };
 
 /**
@@ -46780,7 +46789,7 @@ export const getGetUserActivitySummaryQueryKey = (
   params?: GetUserActivitySummaryParams,
 ) => {
   return [
-    `/elitea_core/user_activity_summary/administration`,
+    `/elitea_core/user_activity_summary/console`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -46988,8 +46997,8 @@ export const getVerifyAuditChainUrl = (params?: VerifyAuditChainParams) => {
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/elitea_core/audit_chain_verify/administration?${stringifiedParams}`
-    : `/elitea_core/audit_chain_verify/administration`;
+    ? `/elitea_core/audit_chain_verify/console?${stringifiedParams}`
+    : `/elitea_core/audit_chain_verify/console`;
 };
 
 /**
@@ -47036,7 +47045,7 @@ export const getVerifyAuditChainQueryKey = (
   params?: VerifyAuditChainParams,
 ) => {
   return [
-    `/elitea_core/audit_chain_verify/administration`,
+    `/elitea_core/audit_chain_verify/console`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -47251,8 +47260,8 @@ export const getExportAuditTrailUrl = (params?: ExportAuditTrailParams) => {
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/elitea_core/audit_export/administration?${stringifiedParams}`
-    : `/elitea_core/audit_export/administration`;
+    ? `/elitea_core/audit_export/console?${stringifiedParams}`
+    : `/elitea_core/audit_export/console`;
 };
 
 /**
@@ -47291,7 +47300,7 @@ export const getExportAuditTrailQueryKey = (
   params?: ExportAuditTrailParams,
 ) => {
   return [
-    `/elitea_core/audit_export/administration`,
+    `/elitea_core/audit_export/console`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -47496,7 +47505,7 @@ export const getListCredentialGrantToolkitsUrl = (
 };
 
 /**
- * One bounded page of the toolkits of the project, for the grant form of the admin console. `q` is a part of the name. A page holds at most 50 rows and says in `has_more` that another follows. A row has an id, a name and the toolkit type; the settings of a toolkit are never returned. Only the path project is read. Gated like the list of the project's grants: `models.credentials.governed.manage` or `models.credentials.governed.approve`, resolved in the project. Mounted only when the enterprise credential governance flag is on.
+ * One bounded page of the toolkits of the project, for the grant form of the console. `q` is a part of the name. A page holds at most 50 rows and says in `has_more` that another follows. A row has an id, a name and the toolkit type; the settings of a toolkit are never returned. Only the path project is read. Gated like the list of the project's grants: `models.credentials.governed.manage` or `models.credentials.governed.approve`, resolved in the project. Mounted only when the enterprise credential governance flag is on.
  * @summary Choose the toolkit of a grant by name
  */
 export const listCredentialGrantToolkits = async (
@@ -49718,7 +49727,7 @@ export type getSystemInfoResponse =
   getSystemInfoResponseSuccess | getSystemInfoResponseError;
 
 export const getGetSystemInfoUrl = () => {
-  return `/admin/system_info/prompt_lib`;
+  return `/console/system_info/prompt_lib`;
 };
 
 /**
@@ -49740,7 +49749,7 @@ export const getSystemInfo = async (
 };
 
 export const getGetSystemInfoQueryKey = () => {
-  return [`/admin/system_info/prompt_lib`] as const;
+  return [`/console/system_info/prompt_lib`] as const;
 };
 
 export const getGetSystemInfoQueryOptions = <

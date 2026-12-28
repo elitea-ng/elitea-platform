@@ -32,7 +32,7 @@ test.use({ storageState: STORAGE_STATE.personas.security_auditor });
  * Anchored to the start of the name, because a control names its action
  * first ("Delete role: x", "Bulk invite", "Re-validate"), while a row that
  * merely shows data can contain a verb anywhere. The audit trail lists
- * traces named after their routes ("DELETE /api/v2/admin/..."), so a name
+ * traces named after their routes ("DELETE /api/v2/console/..."), so a name
  * that is an HTTP route is never a write control.
  */
 const WRITE_CONTROL =
@@ -76,7 +76,7 @@ async function navItems(page: Page): Promise<{ id: string }[]> {
 }
 
 test('the security auditor walks every page it opens and finds no enabled write control', async ({ page }) => {
-  await page.goto(`${BASE_URL}/admin/app/`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/`, { waitUntil: 'domcontentloaded' });
   const items = await navItems(page);
   // The document opens Access (access.roles.view, ADR-0059 R3.6) and Audit
   // Trail at least, both at read.
@@ -100,7 +100,7 @@ test('the security auditor walks every page it opens and finds no enabled write 
 });
 
 test('the security auditor reads Access: administrators and role definitions, view only, and no matrix tab', async ({ page }) => {
-  await page.goto(`${BASE_URL}/admin/app/access`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/access`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('admin-access-page')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('admin-view-only')).toBeVisible({ timeout: 20_000 });
   // The Administrators tab (R3.9b): the auditor reads the holders, and every
@@ -127,8 +127,8 @@ test('the security auditor opening the old Roles address lands on Access, view o
   // `/roles` opens the Matrix tab of Access (R3.9b, issue 2615). The matrix is
   // not the auditor's to read (configuration.roles.permissions.view; issue
   // 3042), so the tab is not offered and the page opens on its first tab.
-  await page.goto(`${BASE_URL}/admin/app/roles`, { waitUntil: 'domcontentloaded' });
-  await expect(page).toHaveURL(/\/admin\/app\/access\?tab=matrix$/, { timeout: 30_000 });
+  await page.goto(`${BASE_URL}/console/roles`, { waitUntil: 'domcontentloaded' });
+  await expect(page).toHaveURL(/\/console\/access\?tab=matrix$/, { timeout: 30_000 });
   const notice = page.getByTestId('admin-view-only');
   await expect(notice).toBeVisible({ timeout: 30_000 });
   await expect(notice).toContainText('View only');

@@ -54,9 +54,9 @@ func serveFormSession(t *testing.T, cfg Config, signIn string) adminUIConfig {
 	}
 	cfg.StaticDir = dir
 	cfg.SecretKey = testSecret
-	cfg.BasePath = "/admin/app"
+	cfg.BasePath = "/console"
 
-	req := httptest.NewRequest(http.MethodGet, "/admin/app", nil)
+	req := httptest.NewRequest(http.MethodGet, "/console", nil)
 	if signIn != "" {
 		authtest.SignIn(req, signIn)
 	}
@@ -139,9 +139,9 @@ func TestServeSPA_ForgedXAuthHeadersGetNothing(t *testing.T) {
 		[]byte("<html><body><!-- admin_ui_config --></body></html>"), 0o600); err != nil {
 		t.Fatalf("write index.html: %v", err)
 	}
-	cfg.StaticDir, cfg.SecretKey, cfg.BasePath = dir, testSecret, "/admin/app"
+	cfg.StaticDir, cfg.SecretKey, cfg.BasePath = dir, testSecret, "/console"
 
-	req := httptest.NewRequest(http.MethodGet, "/admin/app", nil)
+	req := httptest.NewRequest(http.MethodGet, "/console", nil)
 	req.Header.Set("X-Auth-Type", "user")
 	req.Header.Set("X-Auth-ID", "00000000-0000-0000-0000-000000000001")
 	req.Header.Set("X-Auth-User-ID", "00000000-0000-0000-0000-000000000001")
@@ -280,7 +280,7 @@ func TestServeSPA_PersonalisedPageIsNotCacheable(t *testing.T) {
 
 	cfg := Config{
 		StaticDir:    dir,
-		BasePath:     "/admin/app",
+		BasePath:     "/console",
 		SecretKey:    testSecret,
 		FormSessions: authtest.FormSessions{},
 		Resolver: resolverFunc(func(
@@ -293,7 +293,7 @@ func TestServeSPA_PersonalisedPageIsNotCacheable(t *testing.T) {
 		}),
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/admin/app", nil)
+	req := httptest.NewRequest(http.MethodGet, "/console", nil)
 	authtest.SignIn(req, "00000000-0000-0000-0000-000000000042")
 	rec := httptest.NewRecorder()
 	NewHandler(cfg).ServeSPA(rec, req)

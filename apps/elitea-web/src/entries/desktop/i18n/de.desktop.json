@@ -1264,7 +1264,7 @@
   "desktop.computerUse.openSettings": "Systemeinstellungen öffnen",
   "desktop.computerUse.pageTitle": "Computersteuerung",
   "desktop.computerUse.permissions": "Berechtigungen",
-  "desktop.computerUse.policyOff": "Ihre Organisation erlaubt keine Computersteuerung. Ein Administrator aktiviert sie unter Admin › Konfiguration › Richtlinie für native Clients.",
+  "desktop.computerUse.policyOff": "Ihre Organisation erlaubt keine Computersteuerung. Ein Administrator aktiviert sie unter Konsole › Plattform › Client-Anwendungen › Einstellungen.",
   "desktop.computerUse.readOnly": "In dieser Sitzung kann der Agent Ihre Apps sehen, aber nicht verwenden: {{product}} kann hier Ihre Tastatur und Ihren Zeiger nicht beobachten und könnte daher nicht pausieren, wenn Sie den Computer benutzen. Melden Sie sich in einer X11-Sitzung an, damit er handeln darf.",
   "desktop.computerUse.rememberedEmpty": "Keine App ist dauerhaft erlaubt. Der Agent fragt jedes Mal.",
   "desktop.computerUse.rememberedTitle": "Immer erlaubte Apps",

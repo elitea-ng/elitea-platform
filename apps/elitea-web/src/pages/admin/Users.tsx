@@ -1,5 +1,5 @@
 /**
- * Admin › Users — the GLOBAL user administration page (unit A14, issue #200).
+ * Console › Users — the GLOBAL user administration page (unit A14, issue #200).
  *
  * Reference (read-only): `frontends/admin_ui/frontend/src/pages/UsersPage/`.
  * Rewritten against this app's stack: Redux Toolkit → TanStack Query
@@ -63,6 +63,7 @@ import { accessTabHref } from './accessTabs';
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
 import { AdminEntitlementsExportButton } from './AdminEntitlementsExportButton';
 import { AdminPager } from './AdminPager';
+import { AdminToolbar } from './AdminToolbar';
 import { AdminUserDevicesDrawer } from './AdminUserDevicesDrawer';
 import { AdminUsersTable, type AdminUserRowActions } from './AdminUsersTable';
 import type { AdminUserRow } from './api/adminUsersApi';
@@ -99,45 +100,18 @@ function UsersPage() {
     [baseRowActions],
   );
 
-  return (
-    <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }}>
-      <Box
-        sx={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '1rem',
-          flexWrap: 'wrap',
-        }}
-      >
-        <Typography variant="headingLarge" component="h1">
-          {t('pages.admin.users.title', 'Users')}
-        </Typography>
-        {/*
-          The search box is the ONLY item allowed to shrink here. Before this,
-          every child was shrinkable, so at a narrow viewport the browser took
-          the width out of the Delete button instead — its label wrapped to two
-          lines inside a control whose height is a fixed 1.75rem (MuiButton.root),
-          and the text spilled out of the pill.
-        */}
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-            flex: '1 1 auto',
-            justifyContent: 'flex-end',
-            minWidth: 0,
-          }}
-        >
-          <Box sx={{ flex: '1 1 12rem', minWidth: '8rem', maxWidth: '20rem' }}>
-            <SimpleSearchBar
-              value={state.search}
-              onChange={state.onSearchChange}
-              placeholder={t('pages.admin.users.search', 'Search by name or email')}
-              data-testid="admin-users-search"
-            />
-          </Box>
+  const toolbar = (
+    <AdminToolbar
+      search={
+        <SimpleSearchBar
+          value={state.search}
+          onChange={state.onSearchChange}
+          placeholder={t('pages.admin.users.search', 'Search by name or email')}
+          data-testid="admin-users-search"
+        />
+      }
+      actions={
+        <>
           {state.onSelectionChange && state.selectedIds.length > 0 ? (
             <Button
               variant="elitea"
@@ -176,21 +150,28 @@ function UsersPage() {
                 sx={{ flexShrink: 0 }}
                 aria-label={t('pages.admin.users.action.export', 'Export to CSV')}
               >
-                {state.isExporting ? (
-                  <CircularProgress size={16} />
-                ) : (
-                  <FileDownloadOutlinedIcon fontSize="small" />
-                )}
+                {state.isExporting ? <CircularProgress size={16} /> : <FileDownloadOutlinedIcon fontSize="small" />}
               </IconButton>
             </span>
           </Tooltip>
-        </Box>
-      </Box>
+        </>
+      }
+    />
+  );
+
+  return (
+    <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }}>
+      <Typography variant="headingLarge" component="h1">
+        {t('pages.admin.users.title', 'Users')}
+      </Typography>
 
       <AdminViewOnlyNotice />
 
       <Typography variant="bodySmall" color="role.text">
-        {t('pages.admin.users.accessHint', 'Every administrator, with all of their roles, is listed on the Access page:')}{' '}
+        {t(
+          'pages.admin.users.accessHint',
+          'Every administrator, with all of their roles, is listed on the Access page:',
+        )}{' '}
         <MuiLink href={accessTabHref('administrators')} data-testid="admin-users-access-link">
           {t('pages.admin.nav.access', 'Access')}
         </MuiLink>
@@ -207,6 +188,8 @@ function UsersPage() {
         />
       </Tabs>
 
+      {toolbar}
+
       {state.errorMessage ? (
         <Alert severity="error" onClose={state.onDismissError}>
           {state.errorMessage}
@@ -222,25 +205,22 @@ function UsersPage() {
         </Alert>
       ) : null}
 
-      {state.isError ? (
-        <Alert severity="error" data-testid="admin-users-load-error">
-          {state.loadErrorMessage}
-        </Alert>
-      ) : (
-        <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, gap: 1 }}>
-          <AdminUsersTable
-            users={state.rows}
-            isLoading={state.isFetching}
-            selectedIds={state.selectedIds}
-            onSelectionChange={state.onSelectionChange}
-            sortField={state.sortField}
-            sortDirection={state.sortDirection}
-            onSort={state.onSort}
-            rowActions={rowActions}
-            roleOptions={state.roleOptions}
-            pendingIds={state.pendingIds}
-          />
+      <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, gap: 1 }}>
+        <AdminUsersTable
+          users={state.rows}
+          isLoading={state.isFetching}
+          selectedIds={state.selectedIds}
+          onSelectionChange={state.onSelectionChange}
+          sortField={state.sortField}
+          sortDirection={state.sortDirection}
+          onSort={state.onSort}
+          rowActions={rowActions}
+          roleOptions={state.roleOptions}
+          pendingIds={state.pendingIds}
+          error={state.isError ? { message: state.loadErrorMessage, onRetry: state.onRetry } : undefined}
+        />
 
+        {state.isError ? null : (
           <AdminPager
             offset={state.offset}
             pageSize={ADMIN_USERS_PAGE_SIZE}
@@ -249,8 +229,8 @@ function UsersPage() {
             onOffset={state.onOffset}
             testId="admin-users-pager"
           />
-        </Box>
-      )}
+        )}
+      </Box>
 
       {state.dangerous ? (
         <AdminDangerousActionDialog

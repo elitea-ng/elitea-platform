@@ -95,7 +95,7 @@ func TestUnknownAPIPathAnswers401WithoutACredential(t *testing.T) {
 func TestUnknownPathAssertionsAreNotVacuous(t *testing.T) {
 	router := newUnknownPathRouter(t)
 
-	const registered = "/api/v2/admin/system_info/prompt_lib"
+	const registered = "/api/v2/console/system_info/prompt_lib"
 	if status := serveStatus(t, router, http.MethodGet, registered); status == http.StatusNotFound {
 		t.Fatalf("GET %s answered 404; the registered surface is gone, so the "+
 			"unknown-path assertions above prove nothing", registered)

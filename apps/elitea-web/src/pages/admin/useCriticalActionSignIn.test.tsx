@@ -22,7 +22,7 @@ import { useCriticalActionSignIn } from './useCriticalActionSignIn';
 configure({ asyncUtilTimeout: testTimeout(5_000) });
 vi.setConfig({ testTimeout: testTimeout(30_000) });
 
-const PAGE = '/admin/app/users';
+const PAGE = '/console/users';
 const BODY = { action: 'set_admin_role', user_id: '00000007-0000-4000-8001-000000000000', role_names: ['admin'], reason_code: 'request', reason: 'ticket 1' };
 
 function refusal(): Response {
@@ -36,7 +36,7 @@ function Harness({ navigator }: { readonly navigator: SignInNavigator }): ReactN
   const dialog = useCriticalActionSignIn(navigator);
   const setRole = useMutation({
     mutationFn: () =>
-      eliteaFetch<unknown>('/admin/auth_users/administration', {
+      eliteaFetch<unknown>('/console/auth_users/console', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(BODY),
@@ -87,9 +87,9 @@ function PlainHarness({ navigator, url }: { readonly navigator: SignInNavigator;
 
 describe('a critical action from an old sign-in', () => {
   it('goes through the sign-in when the page sends it with a plain call', async () => {
-    server.use(http.post('*/admin/auth_users/administration', () => refusal()));
+    server.use(http.post('*/console/auth_users/console', () => refusal()));
     const navigator = { assign: vi.fn<(url: string) => void>(), currentPath: () => PAGE };
-    renderAdminRoute(<PlainHarness navigator={navigator} url="/admin/auth_users/administration" />);
+    renderAdminRoute(<PlainHarness navigator={navigator} url="/console/auth_users/console" />);
     await userEvent.click(screen.getByRole('button', { name: 'send' }));
     await waitFor(() => expect(navigator.assign).toHaveBeenCalledTimes(1));
   });
@@ -97,20 +97,20 @@ describe('a critical action from an old sign-in', () => {
   it('asks to repeat, without replaying, an action whose answer shows a secret once', async () => {
     let calls = 0;
     server.use(
-      http.post('*/admin/scim_clients/administration/4/rotate', () => {
+      http.post('*/console/scim_clients/console/4/rotate', () => {
         calls += 1;
         return refusal();
       }),
     );
     const navigator = { assign: vi.fn<(url: string) => void>(), currentPath: () => PAGE };
     const first = renderAdminRoute(
-      <PlainHarness navigator={navigator} url="/admin/scim_clients/administration/4/rotate" />,
+      <PlainHarness navigator={navigator} url="/console/scim_clients/console/4/rotate" />,
     );
     await userEvent.click(screen.getByRole('button', { name: 'send' }));
     await waitFor(() => expect(navigator.assign).toHaveBeenCalledTimes(1));
     first.unmount();
 
-    renderAdminRoute(<PlainHarness navigator={navigator} url="/admin/scim_clients/administration/4/rotate" />);
+    renderAdminRoute(<PlainHarness navigator={navigator} url="/console/scim_clients/console/4/rotate" />);
     await screen.findByTestId('admin-critical-replay-dialog');
     expect(screen.getByText(/Do it again on this page/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Finish' })).not.toBeInTheDocument();
@@ -122,7 +122,7 @@ describe('a critical action from an old sign-in', () => {
   it('goes through the sign-in and is finished on return with the same write', async () => {
     let answer = refusal;
     server.use(
-      http.post('*/admin/auth_users/administration', async ({ request }) => {
+      http.post('*/console/auth_users/console', async ({ request }) => {
         posted.push(await request.json());
         return answer();
       }),
@@ -140,7 +140,7 @@ describe('a critical action from an old sign-in', () => {
     renderAdminRoute(<Harness navigator={navigator} />);
     const dialog = await screen.findByTestId('admin-critical-replay-dialog');
     expect(screen.getByTestId('admin-critical-replay-action')).toHaveTextContent(
-      'POST /api/v2/admin/auth_users/{mode} set_admin_role',
+      'POST /api/v2/console/auth_users/{mode} set_admin_role',
     );
     await userEvent.click(screen.getByRole('button', { name: 'Finish' }));
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
@@ -150,7 +150,7 @@ describe('a critical action from an old sign-in', () => {
 
   it('does not start another sign-in when the replay itself is refused', async () => {
     server.use(
-      http.post('*/admin/auth_users/administration', async ({ request }) => {
+      http.post('*/console/auth_users/console', async ({ request }) => {
         posted.push(await request.json());
         return refusal();
       }),
@@ -169,7 +169,7 @@ describe('a critical action from an old sign-in', () => {
   });
 
   it('is discarded by Discard, and not offered again', async () => {
-    server.use(http.post('*/admin/auth_users/administration', () => refusal()));
+    server.use(http.post('*/console/auth_users/console', () => refusal()));
     const navigator = { assign: vi.fn<(url: string) => void>(), currentPath: () => PAGE };
     const first = renderAdminRoute(<Harness navigator={navigator} />);
     await userEvent.click(screen.getByRole('button', { name: 'set role' }));

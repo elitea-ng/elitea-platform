@@ -1457,7 +1457,7 @@ func (h *Handler) trySoftAlert(
 	}
 
 	// The platform soft-alert switch (issue #322). An operator who turns alert
-	// emission off through PUT /admin/gateway/budget-alerts used to get 200 OK,
+	// emission off through PUT /console/gateway/budget-alerts used to get 200 OK,
 	// a changed GET, and alerts that kept firing until the pod restarted and the
 	// GET silently flipped back. The switch now lives in a row the gateway
 	// reads, and this is where it takes effect.

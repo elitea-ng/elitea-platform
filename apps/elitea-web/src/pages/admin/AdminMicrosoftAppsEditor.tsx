@@ -1,5 +1,5 @@
 /**
- * Admin › Configuration › Microsoft apps — the Default app registry (ADR-0057
+ * Console › Configuration › Microsoft apps — the Default app registry (ADR-0057
  * decisions 5 and 11).
  *
  * An administrator registers a Microsoft Entra app once (client ID, secret,

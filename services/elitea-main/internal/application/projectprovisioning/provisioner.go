@@ -111,7 +111,14 @@ type Request struct {
 	// AdminRoles are the project roles AdminEmails are granted. The HTTP
 	// handler hardcodes {"admin"}, as the legacy AdminAPI.post does.
 	AdminRoles []string
-	Limits     Limits
+	// Hidden provisions the admin assistant's hidden project (ADR-0064 section
+	// 4) and nothing else: nobody in it (no administrator, no membership for
+	// the owner; the project keeps its own system identity, which every
+	// project is made with), and its marker row written in the transaction
+	// that inserts the project, so it is never an ordinary project, not even
+	// for a moment.
+	Hidden bool
+	Limits Limits
 }
 
 // Result is the outcome of one Provision call. Steps and RollbackSteps carry
@@ -523,6 +530,17 @@ func (p *Provisioner) removeTenantSchemaWhenTheRowIsGone(
 		p.logger.ErrorContext(ctx, "project provisioning compensation failed",
 			"step", schemaStep.name, "project_id", state.projectID, "err", err)
 		return status
+	}
+	// The schema is gone: the journal row of the rollback (removeProjectModel)
+	// has nothing left to do. A failure to remove it leaves the row, which the
+	// reconciler completes.
+	if !state.projectID.IsZero() {
+		if _, err := p.pool.Exec(ctx,
+			`DELETE FROM centry.project_deletions WHERE project_id = $1 AND completed_at IS NULL`, state.projectID,
+		); err != nil {
+			p.logger.WarnContext(ctx, "the cleanup journal row of a rolled back project was kept",
+				"project_id", state.projectID, "err", err)
+		}
 	}
 	status.setOK()
 	return status

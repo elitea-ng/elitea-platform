@@ -7,7 +7,7 @@
  * own defects show are worth asserting:
  *
  *  1. Rows actually render from the measured `{rows,total,counts}` body — the
- *     one shape `/admin/auth_users/administration` returns.
+ *     one shape `/console/auth_users/console` returns.
  *  2. Every enabled control REACHES THE SERVER with the body the legacy API
  *     defined, and every control with no server behind it is disabled with a
  *     stated reason. A control that renders but sends nothing is exactly the
@@ -49,7 +49,7 @@ interface RecordedRequest {
 let recorded: RecordedRequest[] = [];
 
 /**
- * The central matrix (`GET /admin/permissions/administration/administration`)
+ * The central matrix (`GET /console/permissions/console/console`)
  * on a fresh database with one custom role: `editor` and `viewer` hold
  * nothing, `system` is the legacy role a seed row marks `unassignable`, and
  * `e2e_ops` is a custom role with one permission.
@@ -76,16 +76,16 @@ const ROLE_MATRIX_BODY = {
 /** Full admin-panel surface: the listing plus both write routes. */
 function useAdminUserHandlers(): void {
   server.use(
-    http.get('*/admin/auth_users/administration', ({ request }) => {
+    http.get('*/console/auth_users/console', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return HttpResponse.json(USERS_BODY);
     }),
-    http.post('*/admin/auth_users/administration', async ({ request }) => {
+    http.post('*/console/auth_users/console', async ({ request }) => {
       recorded.push({ method: 'POST', url: request.url, body: await request.json() });
       return HttpResponse.json(ACTION_BODY);
     }),
-    http.get('*/admin/permissions/administration/administration', () => HttpResponse.json(ROLE_MATRIX_BODY)),
-    http.put('*/admin/user_suspend/administration/*', async ({ request }) => {
+    http.get('*/console/permissions/console/console', () => HttpResponse.json(ROLE_MATRIX_BODY)),
+    http.put('*/console/user_suspend/console/*', async ({ request }) => {
       recorded.push({ method: 'PUT', url: request.url, body: await request.json() });
       return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000', suspended: true });
     }),
@@ -95,19 +95,19 @@ function useAdminUserHandlers(): void {
     // even for the tests that never open it: `onUnhandledRequest: 'error'`
     // (R-M5) turns an unmocked audit call into a failure of whatever test
     // happened to trigger it.
-    http.get('*/elitea_core/audit_traces/administration', ({ request }) => {
+    http.get('*/elitea_core/audit_traces/console', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return HttpResponse.json({ rows: [], total: 0 });
     }),
-    http.get('*/elitea_core/audit/administration', ({ request }) => {
+    http.get('*/elitea_core/audit/console', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return HttpResponse.json({ rows: [], total: 0 });
     }),
-    http.get('*/elitea_core/audit_trace_heatmap/administration', ({ request }) => {
+    http.get('*/elitea_core/audit_trace_heatmap/console', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return HttpResponse.json({ data: [], metadata: null });
     }),
-    http.get('*/elitea_core/audit_heatmap/administration', ({ request }) => {
+    http.get('*/elitea_core/audit_heatmap/console', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return HttpResponse.json({ data: [], metadata: null });
     }),
@@ -132,7 +132,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('Admin › Users', () => {
+describe('Console › Users', () => {
   it('renders one row per user from the {rows,total,counts} body, with status from `suspended`', async () => {
     renderAdminRoute(<AdminUsers />);
 
@@ -140,10 +140,10 @@ describe('Admin › Users', () => {
     expect(screen.getByText('ada@example.com')).toBeInTheDocument();
     expect(screen.getByText('Bo Blocked')).toBeInTheDocument();
 
-    const grid = screen.getByRole('grid');
+    const grid = screen.getByRole('table');
     const rows = within(grid)
       .getAllByRole('row')
-      .filter((row) => row.getAttribute('data-id'));
+      .filter((row) => row.getAttribute('data-row-key'));
     expect(rows).toHaveLength(2);
 
     // Status comes from the boolean `suspended`. The reference page reads a
@@ -166,7 +166,7 @@ describe('Admin › Users', () => {
     renderAdminRoute(<AdminUsers />);
     await screen.findByText('Ada Admin');
 
-    await user.click(screen.getAllByRole('button', { name: 'Suspend user' })[0]!);
+    await user.click(screen.getAllByRole('button', { name: /^Suspend user:/ })[0]!);
     // A suspend is dangerous (ADR-0059 R3.8b): nothing leaves before the dialog.
     expect(writes()).toHaveLength(0);
     await confirmDangerousAction(user, 'ada@example.com', { code: 'offboarding' });
@@ -176,7 +176,7 @@ describe('Admin › Users', () => {
     expect(request.method).toBe('PUT');
     // The id is in the PATH, mirroring the legacy
     // `user_suspend/<mode>/<user_id>`.
-    expect(request.url).toContain('/admin/user_suspend/administration/00000000-0000-4000-8000-001000000011');
+    expect(request.url).toContain('/console/user_suspend/console/00000000-0000-4000-8000-001000000011');
     expect(request.body).toEqual({ suspended: true, reason_code: 'offboarding', reason: 'ticket 42' });
   });
 
@@ -185,14 +185,14 @@ describe('Admin › Users', () => {
     renderAdminRoute(<AdminUsers />);
     await screen.findByText('Bo Blocked');
 
-    await user.click(screen.getByRole('button', { name: 'Unsuspend user' }));
+    await user.click(screen.getByRole('button', { name: /^Unsuspend user:/ }));
 
     await waitFor(() => expect(writes()).toHaveLength(1));
     // `suspended: false`. The reference computes `user.status !== 'suspended'`
     // against a field that does not exist, so it could only ever send `true` —
     // its unsuspend control was incapable of unsuspending anyone.
     expect(writes()[0]!.body).toEqual({ suspended: false });
-    expect(writes()[0]!.url).toContain('/admin/user_suspend/administration/00000000-0000-4000-8000-001000000012');
+    expect(writes()[0]!.url).toContain('/console/user_suspend/console/00000000-0000-4000-8000-001000000012');
   });
 
   // ADR-0059 decision 5: the reserved break-glass account is shown on Access
@@ -200,7 +200,7 @@ describe('Admin › Users', () => {
   // the page drops it too, should a listing still carry it.
   it('never lists the reserved break-glass account, and links to Access', async () => {
     server.use(
-      http.get('*/admin/auth_users/administration', () =>
+      http.get('*/console/auth_users/console', () =>
         HttpResponse.json({
           ...USERS_BODY,
           rows: [
@@ -222,13 +222,13 @@ describe('Admin › Users', () => {
     ).toBeInTheDocument();
     expect(screen.getByTestId('admin-users-access-link')).toHaveAttribute(
       'href',
-      '/admin/app/access?tab=administrators',
+      '/console/access?tab=administrators',
     );
   });
 
   it('shows every administration role of a person', async () => {
     server.use(
-      http.get('*/admin/auth_users/administration', () =>
+      http.get('*/console/auth_users/console', () =>
         HttpResponse.json({
           ...USERS_BODY,
           rows: [{ ...USERS_BODY.rows[0]!, admin_roles: ['llm_manager', 'security_auditor'] }],
@@ -323,7 +323,7 @@ describe('Admin › Users', () => {
   ])('shows the message of a 403 %s', async (code, message) => {
     const user = userEvent.setup();
     server.use(
-      http.post('*/admin/auth_users/administration', () =>
+      http.post('*/console/auth_users/console', () =>
         HttpResponse.json({ error: 'refused', code, role: 'llm_manager' }, { status: 403 }),
       ),
     );
@@ -340,7 +340,7 @@ describe('Admin › Users', () => {
 
   it('says so when the roles list cannot be read', async () => {
     server.use(
-      http.get('*/admin/permissions/administration/administration', () =>
+      http.get('*/console/permissions/console/console', () =>
         HttpResponse.json({ error: 'insufficient permissions' }, { status: 403 }),
       ),
     );
@@ -352,12 +352,12 @@ describe('Admin › Users', () => {
 
   it('says the server refused when the listing answers 403', async () => {
     server.use(
-      http.get('*/admin/auth_users/administration', () =>
+      http.get('*/console/auth_users/console', () =>
         HttpResponse.json({ error: 'insufficient permissions' }, { status: 403 }),
       ),
     );
     renderAdminRoute(<AdminUsers />);
-    expect(await screen.findByTestId('admin-users-load-error')).toHaveTextContent(
+    expect(await screen.findByTestId('admin-users-table-error')).toHaveTextContent(
       'You do not have the permission to see the users.',
     );
   });
@@ -367,7 +367,7 @@ describe('Admin › Users', () => {
     renderAdminRoute(<AdminUsers />);
     await screen.findByText('Ada Admin');
 
-    await user.click(screen.getAllByRole('button', { name: 'Delete user' })[0]!);
+    await user.click(screen.getAllByRole('button', { name: /^Delete:/ })[0]!);
 
     // Opening the modal must not itself write. Checked AFTER letting the event
     // loop settle: an eager `mutate()` on open resolves a tick later, so an
@@ -386,14 +386,14 @@ describe('Admin › Users', () => {
   it('surfaces a refused write instead of swallowing it', async () => {
     const user = userEvent.setup();
     server.use(
-      http.put('*/admin/user_suspend/administration/*', () =>
+      http.put('*/console/user_suspend/console/*', () =>
         HttpResponse.json({ error: 'insufficient permissions' }, { status: 403 }),
       ),
     );
     renderAdminRoute(<AdminUsers />);
     await screen.findByText('Ada Admin');
 
-    await user.click(screen.getAllByRole('button', { name: 'Suspend user' })[0]!);
+    await user.click(screen.getAllByRole('button', { name: /^Suspend user:/ })[0]!);
     await confirmDangerousAction(user, 'ada@example.com');
 
     // The reference page catches and discards every mutation error, so a 403
@@ -409,7 +409,7 @@ describe('Admin › Users', () => {
     renderAdminRoute(<AdminUsers />);
     await screen.findByText('Ada Admin');
 
-    const activityButtons = screen.getAllByRole('button', { name: 'User activity' });
+    const activityButtons = screen.getAllByRole('button', { name: /^User activity:/ });
     expect(activityButtons).toHaveLength(2);
     activityButtons.forEach((button) => expect(button).toBeEnabled());
 
@@ -471,7 +471,7 @@ describe('Admin › Users', () => {
     await screen.findByText('Ada Admin');
 
     server.use(
-      http.get('*/admin/auth_users/administration', () =>
+      http.get('*/console/auth_users/console', () =>
         HttpResponse.json({ error: 'insufficient permissions' }, { status: 403 }),
       ),
     );
@@ -490,11 +490,11 @@ describe('Admin › Users', () => {
     await screen.findByText('Ada Admin');
 
     await findViewOnlyNotice();
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Delete user' })[0]).toBeDisabled());
-    expect(screen.getAllByRole('button', { name: 'Suspend user' })[0]).toBeDisabled();
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Delete:/ })[0]).toBeDisabled());
+    expect(screen.getAllByRole('button', { name: /^Suspend user:/ })[0]).toBeDisabled();
     expect(screen.getByTestId('admin-bulk-invite-open')).toBeDisabled();
     expect(enabledWriteControls()).toEqual([]);
-    expect(screen.getAllByRole('button', { name: 'User activity' })[0]).toBeEnabled();
+    expect(screen.getAllByRole('button', { name: /^User activity:/ })[0]).toBeEnabled();
     expect(screen.getByText('ada@example.com')).toBeInTheDocument();
     expect(recorded.filter((entry) => entry.method !== 'GET')).toEqual([]);
   });
@@ -513,7 +513,7 @@ describe('Admin › Users', () => {
     // System users are the platform's own service accounts; the legacy runtime
     // offered no role/suspend/delete control for them and neither does this
     // port.
-    expect(screen.queryByRole('button', { name: 'Delete user' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Delete:/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Administration roles' })).not.toBeInTheDocument();
 
     // Activity survives, and it is the whole reason the actions column is
@@ -521,7 +521,7 @@ describe('Admin › Users', () => {
     // || onDelete)`, and on this tab both are `undefined` — so restoring that
     // guard would delete this tab's only control with every other assertion
     // here still passing. One button per row of the (unfiltered) fixture.
-    expect(screen.getAllByRole('button', { name: 'User activity' })).toHaveLength(
+    expect(screen.getAllByRole('button', { name: /^User activity:/ })).toHaveLength(
       USERS_BODY.rows.length,
     );
   });
@@ -552,7 +552,7 @@ describe('Admin › Users', () => {
    */
   it('opens the bulk invite dialog from the Users page', async () => {
     server.use(
-      http.get('*/admin/projects/administration', () =>
+      http.get('*/console/projects/console', () =>
         HttpResponse.json({ rows: [], total: 0, counts: { team: 0, personal: 0 } }),
       ),
     );

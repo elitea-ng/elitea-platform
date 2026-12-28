@@ -175,7 +175,7 @@ func TestJourneyTheRelayIsConfirmedAndTheLoginSecretIsEnteredByThePerson(t *test
 	}
 	// The client does not apply it, with or without the secret, before the person
 	// confirms: the relay is an outside endpoint.
-	if status, page := j.console(http.MethodPut, "/api/v2/admin/plans/"+planID+"/slots/0", map[string]string{"secret": canary}, true); status/100 != 2 {
+	if status, page := j.console(http.MethodPut, "/api/v2/console/plans/"+planID+"/slots/0", map[string]string{"secret": canary}, true); status/100 != 2 {
 		t.Fatalf("the slot of a holder of the e-mail permission alone: %d %v", status, page)
 	}
 	j.confirmAndApply(planID)
@@ -205,7 +205,7 @@ func TestJourneyTheTestMessageIsAStepAfterTheSettingsAndItsFailureKeepsThem(t *t
 		t.Fatalf("%v", made)
 	}
 	digest, target := j.pageOf(planID)
-	if status, page := j.console(http.MethodPost, "/api/v2/admin/plans/"+planID+"/confirm", map[string]string{"digest": digest, "typed_name": target}, true); status/100 != 2 {
+	if status, page := j.console(http.MethodPost, "/api/v2/console/plans/"+planID+"/confirm", map[string]string{"digest": digest, "typed_name": target}, true); status/100 != 2 {
 		t.Fatalf("confirm: %d %v", status, page)
 	}
 	// This deployment has no mailer: the route answers that e-mail is not
@@ -242,7 +242,7 @@ func TestAHolderOfTheEmailPermissionAloneFillsTheLoginSlot(t *testing.T) {
 	if made["state"] != "pending_slots" {
 		t.Fatalf("%v", made)
 	}
-	if status, page := j.console(http.MethodPut, "/api/v2/admin/plans/"+planID+"/slots/0", map[string]string{"secret": canary}, true); status/100 != 2 {
+	if status, page := j.console(http.MethodPut, "/api/v2/console/plans/"+planID+"/slots/0", map[string]string{"secret": canary}, true); status/100 != 2 {
 		t.Fatalf("the slot of a holder of the e-mail permission alone: %d %v", status, page)
 	}
 	if vault.sealed() != "" {

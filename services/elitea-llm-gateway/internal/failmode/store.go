@@ -47,7 +47,7 @@ const snapshotSQL = `SELECT
 const defaultSoftAlertPctSQL = `80`
 
 // globalAlertConfigSQL is the platform soft-alert config (issue #322): the one
-// global gateway.governance_config row that PUT /admin/gateway/budget-alerts
+// global gateway.governance_config row that PUT /console/gateway/budget-alerts
 // writes. It is joined into every snapshot read rather than cached in-process,
 // because the whole defect being fixed is a value that diverged per replica.
 // The lookup is a single-row unique-key probe on a table the gateway already

@@ -124,7 +124,7 @@ func TestJourneyTheMaintenanceRouteAsksTheReasonOnlyForOn(t *testing.T) {
 		j.exec(`DELETE FROM centry.platform_config WHERE section = 'maintenance'`)
 		j.settle()
 	})
-	const route = "/api/v2/admin/plugin_config_values/administration/maintenance"
+	const route = "/api/v2/console/plugin_config_values/console/maintenance"
 	on := map[string]any{"values": map[string]any{"maintenance_enabled": true}}
 	status, answer := j.consoleReason(http.MethodPut, route, on, true, false)
 	if status != http.StatusBadRequest || answer["code"] != adminaccess.CodeReasonRequired {

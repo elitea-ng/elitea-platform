@@ -40,7 +40,7 @@ VALUES ($1, '00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000
 
 	recorder := httptest.NewRecorder()
 	gateway.NewLLMProxyHandler(pool, nil).Usage(recorder,
-		httptest.NewRequest(http.MethodGet, "/api/v2/admin/gateway/usage", nil))
+		httptest.NewRequest(http.MethodGet, "/api/v2/console/gateway/usage", nil))
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, body %s", recorder.Code, recorder.Body)
 	}

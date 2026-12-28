@@ -29,10 +29,10 @@ import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 adminTest.use({ storageState: STORAGE_STATE.admin });
 
 /** Seeded by `scripts/e2e-stack.sh seed` — see its "audit trail fixture" block. */
-const SEEDED_ROOT_ACTION = 'POST /admin/legal_holds/e2e';
+const SEEDED_ROOT_ACTION = 'POST /console/legal_holds/e2e';
 const SEEDED_SECOND_TRACE = 'session.start/e2e';
 const SEEDED_HOLD_SPAN = 'legal_hold.create/e2e';
-const SEEDED_ERROR_SPAN = 'PUT /admin/retention/e2e';
+const SEEDED_ERROR_SPAN = 'PUT /console/retention/e2e';
 
 /**
  * The substring every seeded action carries and no platform-emitted row does.
@@ -47,9 +47,9 @@ const SEEDED_ERROR_SPAN = 'PUT /admin/retention/e2e';
  *
  * So every count below is taken over rows the SERVER narrowed to the fixture.
  * The leading slash is what makes the token exclusive: the seeded actions are
- * `POST /admin/legal_holds/e2e`, `legal_hold.create/e2e`,
- * `PUT /admin/retention/e2e`, `session.start/e2e`, while the
- * emitted rows carry `PUT /api/v2/admin/...` actions and the persona address
+ * `POST /console/legal_holds/e2e`, `legal_hold.create/e2e`,
+ * `PUT /console/retention/e2e`, `session.start/e2e`, while the
+ * emitted rows carry `PUT /api/v2/console/...` actions and the persona address
  * `e2e-admin@autotest.local` — which a bare `e2e` would match and this does not.
  * The search filter is server-side (it ILIKEs action, entity_name, http_route
  * and the email resolved from the account), so this narrows the query, not the
@@ -146,9 +146,9 @@ async function openAuditTrail(
   // back off the filter fields would read what the page renders, not what it
   // asked the server for.
   const listing = page.waitForRequest(
-    (r) => r.url().includes('/elitea_core/audit_traces/administration') && r.method() === 'GET',
+    (r) => r.url().includes('/elitea_core/audit_traces/console') && r.method() === 'GET',
   );
-  const response = await page.goto(BASE_URL + '/admin/app/audit', { waitUntil: 'domcontentloaded' });
+  const response = await page.goto(BASE_URL + '/console/audit', { waitUntil: 'domcontentloaded' });
   expect(response?.status(), 'the admin SPA must serve the audit route, not 404').toBeLessThan(400);
 
   // The seed measured the day in `anchor.timeZone`; the page measures it in the
@@ -198,7 +198,7 @@ async function openAuditTrail(
 async function scopeToSeededFixture(page: Page, token: string): Promise<void> {
   const scoped = page.waitForResponse(
     (r) =>
-      r.url().includes('/elitea_core/audit_traces/administration') &&
+      r.url().includes('/elitea_core/audit_traces/console') &&
       new URL(r.url()).searchParams.get('search') === token,
   );
   await page.getByTestId('admin-audit-search').fill(token);
@@ -249,7 +249,7 @@ adminTest('J29b: the trace and span views report different counts for the same r
 
   const [spanListing] = await Promise.all([
     page.waitForResponse(
-      (r) => r.url().includes('/elitea_core/audit/administration') && r.request().method() === 'GET',
+      (r) => r.url().includes('/elitea_core/audit/console') && r.request().method() === 'GET',
     ),
     page.getByRole('tab', { name: 'Spans' }).click(),
   ]);
@@ -276,7 +276,7 @@ adminTest('J29c: the errors-only filter is applied by the server, not the browse
 
   const [filtered] = await Promise.all([
     page.waitForResponse(
-      (r) => r.url().includes('/elitea_core/audit/administration') && r.url().includes('is_error=true'),
+      (r) => r.url().includes('/elitea_core/audit/console') && r.url().includes('is_error=true'),
     ),
     page.getByRole('button', { name: 'Apply', exact: true }).click(),
   ]);
@@ -299,7 +299,7 @@ adminTest('J29d: a row stored with no trace id is a trace in the default Traces 
   // answer to this row; the view, the tab and the type filter are the defaults.
   const listing = page.waitForResponse(
     (r) =>
-      r.url().includes('/elitea_core/audit_traces/administration') &&
+      r.url().includes('/elitea_core/audit_traces/console') &&
       new URL(r.url()).searchParams.get('search') === 'e2e-untraced',
   );
   const { emptyWindowHint } = await openAuditTrail(page, 'e2e-untraced');
@@ -330,7 +330,7 @@ adminTest('J29g: a retention row is a trace in the default Traces view', async (
   // view, the tab, the type filter and the window are the defaults.
   const listing = page.waitForResponse(
     (r) =>
-      r.url().includes('/elitea_core/audit_traces/administration') &&
+      r.url().includes('/elitea_core/audit_traces/console') &&
       new URL(r.url()).searchParams.get('search') === SEEDED_RETENTION_TOKEN,
   );
   const { emptyWindowHint } = await openAuditTrail(page, SEEDED_RETENTION_TOKEN);
@@ -373,8 +373,8 @@ interface ListedTrace {
  * between the read and the click is found on the next attempt.
  */
 async function showInDefaultListing(page: Page, action: string, isWanted: (row: ListedTrace) => boolean): Promise<void> {
-  const listing = page.waitForRequest((r) => r.url().includes('/elitea_core/audit_traces/administration'));
-  await page.goto(BASE_URL + '/admin/app/audit', { waitUntil: 'domcontentloaded' });
+  const listing = page.waitForRequest((r) => r.url().includes('/elitea_core/audit_traces/console'));
+  await page.goto(BASE_URL + '/console/audit', { waitUntil: 'domcontentloaded' });
   const url = new URL((await listing).url());
   expect(url.searchParams.get('tab')).toBe('user');
   expect(url.searchParams.get('event_type')).toBeNull();
@@ -397,7 +397,7 @@ async function showInDefaultListing(page: Page, action: string, isWanted: (row: 
   for (let index = 1; index <= pageIndex; index += 1) {
     const turned = page.waitForResponse(
       (r) =>
-        r.url().includes('/elitea_core/audit_traces/administration') &&
+        r.url().includes('/elitea_core/audit_traces/console') &&
         new URL(r.url()).searchParams.get('offset') === String(index * pageSize),
     );
     await page.getByRole('button', { name: 'Next', exact: true }).click({ timeout: 10_000 });
@@ -406,10 +406,10 @@ async function showInDefaultListing(page: Page, action: string, isWanted: (row: 
   await expect(page.getByTestId('audit-trace-row').filter({ hasText: action }).first()).toBeVisible({ timeout: 10_000 });
 }
 
-adminTest('J29e: a legal hold placed in the admin UI is on the Audit Trail with no filter changed', async ({ page }) => {
+adminTest('J29e: a legal hold placed in the console is on the Audit Trail with no filter changed', async ({ page }) => {
   // ADR-0058 E10.2. legal_hold rows were written, chained and exported, but
   // neither tab asked for the type, so the page could not show them.
-  await page.goto(BASE_URL + '/admin/app/retention', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/retention', { waitUntil: 'domcontentloaded' });
   await page.getByRole('tab', { name: 'Legal holds' }).click();
   await page.getByRole('button', { name: 'Place a legal hold' }).click();
   const dialog = page.getByRole('dialog');
@@ -419,7 +419,7 @@ adminTest('J29e: a legal hold placed in the admin UI is on the Audit Trail with 
   await dialog.getByLabel('User id').fill(testGuid(990001));
   await dialog.getByLabel('Reason').fill(`J29e audit trail check ${Date.now()}`);
   const [created] = await Promise.all([
-    page.waitForResponse((r) => r.url().includes('/admin/legal_holds') && r.request().method() === 'POST'),
+    page.waitForResponse((r) => r.url().includes('/console/legal_holds') && r.request().method() === 'POST'),
     dialog.getByRole('button', { name: 'Place hold' }).click(),
   ]);
   expect(created.status(), 'the legal hold must be placed').toBeLessThan(300);
@@ -445,7 +445,7 @@ adminTest(
     const page = await context.newPage();
     try {
       const signedInAt = Date.now() - 5_000;
-      await signInThroughOidc(page, ADMIN_EMAIL, '/admin/app/audit');
+      await signInThroughOidc(page, ADMIN_EMAIL, '/console/audit');
 
       // The relay writes within about a minute; reload the default view until
       // the row is in. Tab, type, search and window are the page's defaults.
@@ -491,7 +491,7 @@ adminTest('J29e: the export holds exactly the filtered rows, and is itself a row
   await page.getByRole('tab', { name: 'Spans' }).click();
   await expect(page.getByTestId('audit-span-row')).toHaveCount(4);
 
-  const exported = page.waitForResponse((r) => r.url().includes('/elitea_core/audit_export/administration'));
+  const exported = page.waitForResponse((r) => r.url().includes('/elitea_core/audit_export/console'));
   const download = page.waitForEvent('download');
   await page.getByTestId('admin-audit-export').click();
   await page.getByTestId('admin-audit-export-csv').click();
@@ -511,7 +511,7 @@ adminTest('J29e: the export holds exactly the filtered rows, and is itself a row
   // The export wrote its own audit row before the file was sent. Read with no
   // date window: the page's clock is pinned to the seed's day, the row is not.
   const trail = await page.request.get(
-    `${BASE_URL}/api/v2/elitea_core/audit/administration?search=audit.export&event_type=api&sort_by=timestamp&sort_order=desc`,
+    `${BASE_URL}/api/v2/elitea_core/audit/console?search=audit.export&event_type=api&sort_by=timestamp&sort_order=desc`,
   );
   expect(trail.status()).toBe(200);
   const body = (await trail.json()) as { rows: { action: string; entity_name: string | null }[] };
@@ -527,7 +527,7 @@ adminTest('J29h: the "Made by" filter keeps the rows an agent made, with what th
   await page.getByRole('option', { name: 'Any agent' }).click();
   const filtered = page.waitForResponse(
     (r) =>
-      r.url().includes('/elitea_core/audit/administration') &&
+      r.url().includes('/elitea_core/audit/console') &&
       new URL(r.url()).searchParams.get('via') === 'any_agent',
   );
   await page.getByRole('button', { name: 'Apply', exact: true }).click();

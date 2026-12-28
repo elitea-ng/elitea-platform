@@ -181,7 +181,7 @@ gcloud iam service-accounts add-iam-policy-binding \
   --member "serviceAccount:$PROJECT_ID.svc.id.goog[$NS/elitea-llm-gateway]"
 ```
 
-[Platform models with a service account](/deployment/gcp#platform-models-with-a-service-account) covers AI DIAL and the admin console side.
+[Platform models with a service account](/deployment/gcp#platform-models-with-a-service-account) covers AI DIAL and the console side.
 
 ### Edge: IP, DNS, TLS and an optional proxy
 
@@ -405,7 +405,7 @@ Argo CD deletes the bootstrap Job when it succeeds, so `argocd app get` is where
 | A sync hangs, and a corrected revision does not apply | the running operation still holds the Application | terminate the operation (`argocd app terminate-op <app>`, or Terminate in the UI), then sync the new revision |
 | A Certificate stays `READY=False` for `elitea-deepwiki-*` or `elitea-inventory-*`, and elitea-main waits in `Init:0/2` | an `issuerRef` names a `ClusterIssuer` that does not exist: DeepWiki and Inventory follow `certManager.issuers.internal` and `.runtime` unless their own `mtls.issuerRef.name` is set | set `certManager.issuers.create: true` (the file does), or clear the block's own `issuerRef` |
 | elitea-main exits with `object store readiness probe` and a credentials error | the Workload Identity binding is missing or names another namespace or service account (the error now says so) | run the `gcloud` commands that `templates/NOTES.txt` prints for this release's names (`helm template ... --show-only templates/NOTES.txt`; there is no Helm release under Argo CD) |
-| Adding an LLM provider answers `The LLM gateway refused the host <host>` (regional Vertex hosts, for example) | the host is on neither egress list | add it on the **Gateway governance** admin page (no restart), or to `GATEWAY_EGRESS_ALLOWLIST` |
+| Adding an LLM provider answers `The LLM gateway refused the host <host>` (regional Vertex hosts, for example) | the host is on neither egress list | add it on the **Gateway governance** console page (no restart), or to `GATEWAY_EGRESS_ALLOWLIST` |
 | The sync waits on an ExternalSecret that never turns Ready | the store, or ESO's identity, cannot read the secret, or a property is missing | `kubectl -n elitea describe externalsecret <name>`; check the store's READY, ESO's `roles/secretmanager.secretAccessor` and its Workload Identity link; compare the properties with the render |
 | elitea-main CrashLoopBackOff right after a green sync, naming the bucket | the service account cannot update the bucket's lifecycle rule | grant `roles/storage.admin` on the bucket (not only `objectAdmin`) |
 | elitea-main reads the bucket as the node's identity, or is refused | the `iam.gke.io/gcp-service-account` annotation or the `workloadIdentityUser` binding is missing | set both for `$NS/elitea-main` |

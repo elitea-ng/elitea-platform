@@ -1,5 +1,5 @@
 /**
- * Journey 35: Admin › Service Descriptors lists what is registered, and its
+ * Journey 35: Console › Service Descriptors lists what is registered, and its
  *             registration verbs record rather than pretend (JRNY-035)
  *
  * ## What this journey used to assert, and why it changed
@@ -46,11 +46,11 @@ import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
 
-const DESCRIPTORS_ENDPOINT = '/api/v2/elitea_core/admin/administration';
+const DESCRIPTORS_ENDPOINT = '/api/v2/elitea_core/console/console';
 const REGISTER_ENDPOINT = `/api/v2/elitea_core/register_descriptor/${DEFAULT_PROJECT_ID}`;
 
 async function openServiceDescriptors(page: Page): Promise<void> {
-  const response = await page.goto(BASE_URL + '/admin/app/service-descriptors', {
+  const response = await page.goto(BASE_URL + '/console/service-descriptors', {
     waitUntil: 'domcontentloaded',
   });
   expect(
@@ -68,7 +68,7 @@ adminTest('J35: the page renders the listing the server returned', async ({ page
   // The GRID, which this page renders only on success. During load it shows its
   // title and a progress bar and nothing else, so the grid's presence is the
   // statement that the query resolved.
-  await expect(page.getByRole('grid', { name: 'Registered service descriptors' })).toBeVisible({
+  await expect(page.getByRole('table', { name: 'Registered service descriptors' })).toBeVisible({
     timeout: 20_000,
   });
 
@@ -138,7 +138,7 @@ adminTest('J35b: the rows on screen are the rows the endpoint returned', async (
     expected.set(name, (expected.get(name) ?? 0) + 1);
   }
   for (const [name, count] of expected) {
-    await expect(page.getByRole('gridcell', { name, exact: true })).toHaveCount(count);
+    await expect(page.getByRole('cell', { name, exact: true })).toHaveCount(count);
   }
 
   // `healthy` is THREE-STATE and the column must be able to say so. A row the
@@ -156,7 +156,7 @@ adminTest('J35c: none of the invented rows is rendered, and no row offers a dele
   page,
 }) => {
   await openServiceDescriptors(page);
-  await expect(page.getByRole('grid', { name: 'Registered service descriptors' })).toBeVisible({
+  await expect(page.getByRole('table', { name: 'Registered service descriptors' })).toBeVisible({
     timeout: 20_000,
   });
 
@@ -371,13 +371,11 @@ adminTest('J35e: the Configuration section points at the page, not at a refusal'
   // The two used to state the SAME sentence, because both refused. Now the page
   // answers, so a section still carrying the refusal would tell an operator this
   // deployment has no descriptor store while the page it points at lists one.
-  await page.goto(BASE_URL + '/admin/app/configuration', { waitUntil: 'domcontentloaded' });
-  // The row is a link to the page (the section declares a `managed_surface`),
-  // so the pointer is followable from the list itself.
-  const row = page
-    .getByRole('navigation', { name: 'Configuration sections' })
-    .getByRole('link', { name: /Service Descriptors/ });
-  await expect(row).toBeVisible({ timeout: 20_000 });
-  await expect(row).toHaveAttribute('href', '/admin/app/service-descriptors');
-  await expect(row.getByText('Not available here')).toHaveCount(0);
+  await page.goto(BASE_URL + '/console/configuration', { waitUntil: 'domcontentloaded' });
+  // The list has no row for it any more (#4788): the old anchor opens the page.
+  const list = page.getByRole('navigation', { name: 'Configuration sections' });
+  await expect(list).toBeVisible({ timeout: 20_000 });
+  await expect(list.getByText(/Service Descriptors/)).toHaveCount(0);
+  await page.goto(BASE_URL + '/console/configuration?section=service_descriptors', { waitUntil: 'domcontentloaded' });
+  await page.waitForURL((url) => url.pathname === '/console/service-descriptors', { timeout: 20_000 });
 });

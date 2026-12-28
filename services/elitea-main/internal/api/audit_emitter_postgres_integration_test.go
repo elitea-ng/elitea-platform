@@ -13,7 +13,7 @@ package api
 // `duration_ms`, and group on `trace_id IS NOT NULL`. A writer that emitted
 // `event_type = 'http'`, or left duration NULL, would satisfy a row-count
 // assertion and render nothing. So the assertions below go through
-// `GET /elitea_core/audit/administration` — the endpoint the page calls, with
+// `GET /elitea_core/audit/console` — the endpoint the page calls, with
 // the parameters the page sends.
 //
 // Skipped without ELITEA_TEST_DATABASE_URL, like every other
@@ -82,7 +82,7 @@ func readEmittedTrail(t *testing.T, pool *pgxpool.Pool) emittedListing {
 
 	response := httptest.NewRecorder()
 	reader.ServeHTTP(response, httptest.NewRequest(http.MethodGet,
-		"/elitea_core/audit/administration?limit=50&offset=0"+
+		"/elitea_core/audit/console?limit=50&offset=0"+
 			"&event_type=api,socketio,rpc,agent,tool,llm", nil))
 	if response.Code != http.StatusOK {
 		t.Fatalf("GET audit = %d, want 200: %s", response.Code, response.Body.String())
@@ -142,7 +142,7 @@ WHERE role.mode = 'administration' AND role.name = 'admin'`); err != nil {
 	}
 	response := httptest.NewRecorder()
 	request := testAuthHeader(httptest.NewRequest(
-		http.MethodPut, "/api/v2/admin/user_suspend/administration/00000000-0000-0000-0000-000000000001",
+		http.MethodPut, "/api/v2/console/user_suspend/console/00000000-0000-0000-0000-000000000001",
 		strings.NewReader(`{"suspended":true}`)))
 	request.Header.Set("Content-Type", "application/json")
 	router.ServeHTTP(response, request)
@@ -205,7 +205,7 @@ JOIN public.auth_core__user u ON u.id = e.user_guid WHERE e.id = $1`, row.ID).Sc
 	}
 	// The route PATTERN. A raw target here would put user id 1 in a column the
 	// page groups and sorts on.
-	const wantRoute = "/api/v2/admin/user_suspend/{mode}/{userID}"
+	const wantRoute = "/api/v2/console/user_suspend/{mode}/{userID}"
 	if row.HTTPRoute == nil || *row.HTTPRoute != wantRoute {
 		t.Errorf("http_route = %v, want %q", row.HTTPRoute, wantRoute)
 	}
@@ -263,7 +263,7 @@ func TestRefusedAdministrativeRequestIsRecorded(t *testing.T) {
 
 	response := httptest.NewRecorder()
 	request := testAuthHeader(httptest.NewRequest(
-		http.MethodPut, "/api/v2/admin/user_suspend/administration/00000000-0000-0000-0000-000000000001",
+		http.MethodPut, "/api/v2/console/user_suspend/console/00000000-0000-0000-0000-000000000001",
 		strings.NewReader(`{"suspended":true}`)))
 	router.ServeHTTP(response, request)
 	if response.Code != http.StatusForbidden {
@@ -289,7 +289,7 @@ func TestRefusedAdministrativeRequestIsRecorded(t *testing.T) {
 	}
 	// No annotation: the handler never ran. The row degrades to the route,
 	// which is exactly the documented degradation and not an absent row.
-	if row.Action != "PUT /api/v2/admin/user_suspend/{mode}/{userID}" {
+	if row.Action != "PUT /api/v2/console/user_suspend/{mode}/{userID}" {
 		t.Errorf("action = %q, want the route-level fallback", row.Action)
 	}
 }

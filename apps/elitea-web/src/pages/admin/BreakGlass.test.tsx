@@ -1,5 +1,5 @@
 /**
- * Admin › Security › Break-glass (ADR-0059 decision 5, "Path 1"; R3.10a,
+ * Console › Security › Break-glass (ADR-0059 decision 5, "Path 1"; R3.10a,
  * issue 2541): the request form, the approval queue and the start step.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -23,7 +23,7 @@ import { consoleGolden } from './__tests__/consoleActions';
 import { serveConsoleLevel, serveConsoleLevelActions } from './__tests__/viewOnly';
 import { createAdminRouter } from './router';
 
-const BASE = '/api/v2/admin/access/elevations';
+const BASE = '/api/v2/console/access/elevations';
 
 function elevation(overrides: Partial<Elevation>): Elevation {
   return {
@@ -299,7 +299,7 @@ describe('the start step', () => {
     return {
       visited,
       assign: (url) => void visited.push(url),
-      currentPath: () => '/admin/app/security/break-glass',
+      currentPath: () => '/console/security/break-glass',
     };
   }
 
@@ -311,7 +311,7 @@ describe('the start step', () => {
     await user.click(await screen.findByTestId('break-glass-start'));
     await waitFor(() =>
       expect(navigator.visited).toEqual([
-        '/auth/oidc/login?max_age=900&target_to=%2Fadmin%2Fapp%2Fsecurity%2Fbreak-glass',
+        '/auth/oidc/login?max_age=900&target_to=%2Fconsole%2Fsecurity%2Fbreak-glass',
       ]),
     );
     expect(calls.starts).toBe(1);
@@ -342,7 +342,7 @@ describe('the start step', () => {
     await user.click(await screen.findByTestId('break-glass-start'));
     await waitFor(() =>
       expect(navigator.visited).toEqual([
-        '/auth/saml/login?max_age=900&target_to=%2Fadmin%2Fapp%2Fsecurity%2Fbreak-glass',
+        '/auth/saml/login?max_age=900&target_to=%2Fconsole%2Fsecurity%2Fbreak-glass',
       ]),
     );
     expect(screen.queryByTestId('break-glass-start-saml')).not.toBeInTheDocument();
@@ -367,7 +367,7 @@ describe('the page of one request', () => {
   const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
   async function mountRequestPage(id: string): Promise<void> {
-    window.history.replaceState(null, '', `/admin/app/break-glass/requests/${id}`);
+    window.history.replaceState(null, '', `/console/break-glass/requests/${id}`);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
     render(
       <QueryClientProvider client={client}>
@@ -401,7 +401,7 @@ describe('the page of one request', () => {
     });
     serveMine(null);
     server.use(
-      http.get('*/admin/console', async () => {
+      http.get('*/console/capabilities', async () => {
         await answered;
         return HttpResponse.json(consoleGolden('admin'));
       }),

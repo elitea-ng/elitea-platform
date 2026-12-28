@@ -28,7 +28,7 @@ beforeEach(() => {
   writes = 0;
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/scim_clients/administration', () =>
+    http.get('*/console/scim_clients/console', () =>
       HttpResponse.json({
         clients: [{ id: 'c1', name: 'Entra production', auth_method: 'bearer', secret_hint: 'ab12', status: 'active' }],
         total: 1,
@@ -37,7 +37,7 @@ beforeEach(() => {
         access_token_ttl_seconds: 3600,
       }),
     ),
-    http.get('*/admin/scim_group_bindings/administration', () =>
+    http.get('*/console/scim_group_bindings/console', () =>
       HttpResponse.json({
         bindings: [
           {
@@ -53,7 +53,7 @@ beforeEach(() => {
         total: 1,
       }),
     ),
-    http.all('*/admin/scim_*', ({ request }) => {
+    http.all('*/console/scim_*', ({ request }) => {
       if (request.method !== 'GET') writes += 1;
       return HttpResponse.json({});
     }),
@@ -64,7 +64,7 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-describe('Admin › People and access › SCIM', () => {
+describe('Console › People and access › SCIM', () => {
   it('puts the clients and the group bindings on one page', async () => {
     renderAdminRoute(<AdminScim />);
 
@@ -89,7 +89,7 @@ describe('Admin › People and access › SCIM', () => {
   // The server's own golden for a holder of identity.sso.settings.manage alone.
   it('locks create, rotate and delete for the settings half, and keeps revoke and the bindings', async () => {
     const document = JSON.parse(readFileSync(GOLDEN, 'utf8')) as Record<string, unknown>;
-    server.use(http.get('*/admin/console', () => HttpResponse.json(document)));
+    server.use(http.get('*/console/capabilities', () => HttpResponse.json(document)));
     renderAdminRoute(<AdminScim />);
 
     expect(await screen.findByTestId('admin-identity-trust-notice')).toBeInTheDocument();
@@ -115,8 +115,8 @@ describe('Admin › People and access › SCIM', () => {
   it('shows only the group bindings, view only, to a role that cannot read the clients', async () => {
     const document = JSON.parse(readFileSync(PROJECT_ADMIN_GOLDEN, 'utf8')) as Record<string, unknown>;
     server.use(
-      http.get('*/admin/console', () => HttpResponse.json(document)),
-      http.get('*/admin/scim_clients/administration', () => HttpResponse.json({ error: 'forbidden' }, { status: 403 })),
+      http.get('*/console/capabilities', () => HttpResponse.json(document)),
+      http.get('*/console/scim_clients/console', () => HttpResponse.json({ error: 'forbidden' }, { status: 403 })),
     );
     renderAdminRoute(<AdminScim />);
 

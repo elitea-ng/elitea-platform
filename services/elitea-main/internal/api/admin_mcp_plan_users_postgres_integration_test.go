@@ -8,6 +8,7 @@ package api
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"net/http"
 	"strings"
 	"testing"
@@ -102,8 +103,8 @@ func TestJourneyTheLastAdministratorIsRefusedAtPlanAndByTheRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	reply, err := newRouterCaller(j.router).Call(t.Context(), adminmcp.RouteCall{
-		User: user, Method: http.MethodPut, Route: "/api/v2/admin/user_suspend/{mode}/{userID}",
-		Path: map[string]string{"mode": "administration", "userID": j.person.String()}, Body: []byte(`{"suspended":true}`),
+		User: user, Method: http.MethodPut, Route: "/api/v2/console/user_suspend/{mode}/{userID}",
+		Path: map[string]string{"mode": consolemode.URLModeAdministration, "userID": j.person.String()}, Body: []byte(`{"suspended":true}`),
 		Reason: adminaccess.ReasonInput{Code: "other", Text: "an end to end test"},
 	})
 	if err != nil {

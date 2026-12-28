@@ -32,7 +32,7 @@ import { AdminApp } from './AdminApp';
  *    there is no `MissingEnvPage` gate here; the base falls back to `/api/v2`,
  *    which is exactly what the handler passes in production.
  *  - The router is code-based (`pages/admin/router.tsx`) with `basepath`
- *    `/admin/app`, since the TanStack Router vite plugin generates a route tree
+ *    `/console`, since the TanStack Router vite plugin generates a route tree
  *    for the main app target only.
  *
  * `AdminApp` (`./AdminApp.tsx`, beside this file) is what actually composes

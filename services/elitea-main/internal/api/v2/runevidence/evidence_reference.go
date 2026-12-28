@@ -6,7 +6,7 @@ package runevidence
 //	POST /api/v2/elitea_core/evidence_references/prompt_lib/{projectID}/resolve
 //	    runs.evidence.read in the project (the router's gate); the signal
 //	    must be of this project
-//	POST /api/v2/admin/evidence_references/administration/resolve
+//	POST /api/v2/console/evidence_references/console/resolve
 //	    runs.evidence.read in the administration mode (the router's gate),
 //	    and the caller may view the signal: security.signals.view, or
 //	    security.signals.project.view in the signal's project
@@ -59,7 +59,7 @@ import (
 // The route patterns of the resolve routes, relative to their groups.
 const (
 	ProjectReferencePath = "/evidence_references/prompt_lib/{projectID}/resolve"
-	CentralReferencePath = "/evidence_references/administration/resolve"
+	CentralReferencePath = "/evidence_references/console/resolve"
 )
 
 // The reason codes a reader states (v2.yaml AccessReasonCode, but for

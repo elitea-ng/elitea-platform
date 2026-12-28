@@ -728,6 +728,26 @@ func (v *InternalOBOVerifier) ValidateOBOGRPC(ctx context.Context, token string,
 	return err
 }
 
+// ValidateRunActorGRPC verifies the eio1. bearer of a run, for an RPC that
+// names no project (the admin assistant's tools, ADR-0064 section 4), and
+// answers the person the run acts for. The token is checked against the run's
+// own project, its signature, its live context and its epoch, exactly as for a
+// call into a project; it grants no administration, which is decided at every
+// call from the assistant's grant and the person's standing set.
+func (v *InternalOBOVerifier) ValidateRunActorGRPC(ctx context.Context, token string) (objectids.UserID, error) {
+	if v == nil || v.signer == nil {
+		return objectids.UserID{}, oboRejected("verifier unavailable")
+	}
+	claims, err := v.signer.Verify(token)
+	if err != nil {
+		return objectids.UserID{}, err
+	}
+	if _, err := v.VerifyClaims(ctx, token, claims.ProjectID); err != nil {
+		return objectids.UserID{}, err
+	}
+	return claims.ActorUserID, nil
+}
+
 func oboRefusalResult(refusal *InternalOBORefusal) map[string]any {
 	body, err := json.Marshal(map[string]any{
 		"status":  "refused",

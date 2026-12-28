@@ -29,10 +29,10 @@ func newPlatformDefaultModelTestRouter(t *testing.T) chi.Router {
 func TestRouterRegistersThePlatformDefaultModelRoutes(t *testing.T) {
 	got := walkRoutes(t, newPlatformDefaultModelTestRouter(t))
 	for _, required := range []string{
-		"GET /api/v2/admin/gateway/default_model/",
-		"PUT /api/v2/admin/gateway/default_model/",
-		"DELETE /api/v2/admin/gateway/default_model/",
-		"GET /api/v2/admin/gateway/platform_models/{configID}/default_usage",
+		"GET /api/v2/console/gateway/default_model/",
+		"PUT /api/v2/console/gateway/default_model/",
+		"DELETE /api/v2/console/gateway/default_model/",
+		"GET /api/v2/console/gateway/platform_models/{configID}/default_usage",
 	} {
 		if _, ok := got[required]; !ok {
 			t.Errorf("%s is not registered", required)
@@ -46,10 +46,10 @@ func TestPlatformDefaultModelRoutesAreGatedInAdministrationMode(t *testing.T) {
 		method string
 		path   string
 	}{
-		{http.MethodGet, "/api/v2/admin/gateway/default_model"},
-		{http.MethodPut, "/api/v2/admin/gateway/default_model"},
-		{http.MethodDelete, "/api/v2/admin/gateway/default_model"},
-		{http.MethodGet, "/api/v2/admin/gateway/platform_models/5/default_usage"},
+		{http.MethodGet, "/api/v2/console/gateway/default_model"},
+		{http.MethodPut, "/api/v2/console/gateway/default_model"},
+		{http.MethodDelete, "/api/v2/console/gateway/default_model"},
+		{http.MethodGet, "/api/v2/console/gateway/platform_models/5/default_usage"},
 	} {
 		status := serveStatus(t, router, probe.method, probe.path)
 		switch status {
@@ -70,7 +70,7 @@ func TestPlatformDefaultModelRoutesAreGatedInAdministrationMode(t *testing.T) {
 // 403" cannot pass the test above for the wrong reason.
 func TestPlatformDefaultModelGateIsNotVacuous(t *testing.T) {
 	router := newPlatformDefaultModelTestRouter(t)
-	if status := serveStatus(t, router, http.MethodGet, "/api/v2/admin/system_info/prompt_lib"); status == http.StatusForbidden {
+	if status := serveStatus(t, router, http.MethodGet, "/api/v2/console/system_info/prompt_lib"); status == http.StatusForbidden {
 		t.Fatal("the ungated help-center read also answered 403; the gate test cannot tell a gate from a dead router")
 	}
 }

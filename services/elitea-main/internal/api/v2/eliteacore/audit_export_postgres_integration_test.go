@@ -27,7 +27,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
-const exportPath = "/elitea_core/audit_export/administration"
+const exportPath = "/elitea_core/audit_export/console"
 
 func exportRouter(handler *eliteacore.Handler) chi.Router {
 	router := auditRouter(handler)
@@ -177,20 +177,20 @@ VALUES ($1, '00000000-0000-0000-0000-000000000007', 'api', 'by the client', 200,
 		} else if via == "" && len(actions) != 5 {
 			t.Errorf("no filter lists %d rows, want 5", len(actions))
 		}
-		traces := auditGet(t, router, "/elitea_core/audit_traces/administration?date_from=2026-03-01T00:00:00Z&date_to=2026-04-01T00:00:00Z&via="+via)
+		traces := auditGet(t, router, "/elitea_core/audit_traces/console?date_from=2026-03-01T00:00:00Z&date_to=2026-04-01T00:00:00Z&via="+via)
 		wantTraces := map[string]string{"mcp": `"total":1`, "assistant": `"total":1`, "any_agent": `"total":2`, "": `"total":4`}[via]
 		if !strings.Contains(traces.Body.String(), wantTraces) {
 			t.Errorf("via=%q traces = %s, want %s", via, traces.Body.String(), wantTraces)
 		}
 	}
 	for _, path := range []string{"audit", "audit_traces", "audit_export", "audit_heatmap", "audit_trace_heatmap"} {
-		response := auditGet(t, router, "/elitea_core/"+path+"/administration?via=robot&date_from=2020-01-01&date_to=2030-01-01")
+		response := auditGet(t, router, "/elitea_core/"+path+"/console?via=robot&date_from=2020-01-01&date_to=2030-01-01")
 		if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "audit.via_unknown") {
 			t.Errorf("%s with an unknown via = %d %s", path, response.Code, response.Body.String())
 		}
 	}
 
-	body := auditGet(t, router, "/elitea_core/audit/administration?date_from=2026-03-01T00:00:00Z&date_to=2026-04-01T00:00:00Z&via=mcp").Body.String()
+	body := auditGet(t, router, "/elitea_core/audit/console?date_from=2026-03-01T00:00:00Z&date_to=2026-04-01T00:00:00Z&via=mcp").Body.String()
 	for _, field := range []string{`"via":"mcp"`, `"mcp_client":"=Claude Code"`, `"tool":"plan_set_budget"`, `"plan_id":"plan-1"`,
 		`"approval_id":"approval-1"`, `"critical_apply":"console"`} {
 		if !strings.Contains(body, field) {

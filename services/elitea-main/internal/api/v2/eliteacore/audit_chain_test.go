@@ -9,7 +9,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 )
 
-const auditChainPath = "/elitea_core/audit_chain_verify/administration"
+const auditChainPath = "/elitea_core/audit_chain_verify/console"
 
 func auditChainRouter(handler *eliteacore.Handler) chi.Router {
 	router := chi.NewRouter()

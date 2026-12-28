@@ -28,7 +28,7 @@ func TestAuditProjectFilterReadsOnlyTheGUID(t *testing.T) {
 	const guid = "6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f"
 	cases := map[string]bool{guid: true, "": false, "42": false, "0": false, "x": false}
 	for raw, want := range cases {
-		request := httptest.NewRequest(http.MethodGet, "/elitea_core/audit/administration", nil)
+		request := httptest.NewRequest(http.MethodGet, "/elitea_core/audit/console", nil)
 		query := request.URL.Query()
 		query.Set("project_id", raw)
 		request.URL.RawQuery = query.Encode()
@@ -50,7 +50,7 @@ func TestAuditProjectFilterReadsOnlyTheGUID(t *testing.T) {
 // any read, so no store is needed here.
 func TestAuditRoutesAnswerAProjectThatIsNotAGUIDLikeAnUnknownOne(t *testing.T) {
 	for _, raw := range []string{"42", "6F1D4A52-2C3B-4E8A-9D57-0A1B2C3D4E5F", "abc", "{6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f}"} {
-		request := httptest.NewRequest(http.MethodGet, "/elitea_core/audit/administration", nil)
+		request := httptest.NewRequest(http.MethodGet, "/elitea_core/audit/console", nil)
 		query := request.URL.Query()
 		query.Set("project_id", raw)
 		request.URL.RawQuery = query.Encode()
@@ -66,7 +66,7 @@ func TestAuditRoutesAnswerAProjectThatIsNotAGUIDLikeAnUnknownOne(t *testing.T) {
 		}
 	}
 	// A GUID is a project filter, not an unknown project.
-	request := httptest.NewRequest(http.MethodGet, "/elitea_core/audit/administration?project_id=6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f", nil)
+	request := httptest.NewRequest(http.MethodGet, "/elitea_core/audit/console?project_id=6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f", nil)
 	filters, ok := parseAuditRequest(httptest.NewRecorder(), request)
 	if !ok || filters.unknownProject || filters.projectID == nil {
 		t.Errorf("a project GUID was taken as unknown: %+v", filters)

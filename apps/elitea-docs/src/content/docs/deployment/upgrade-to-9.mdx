@@ -76,7 +76,7 @@ Read these two first:
 8. Change the SIEM rules, dashboards and scripts from numbers to GUIDs. Use the mapping `elitea_audit.guid_number_map` (owner role) or `elitea-migrate upgrade mapping-export` to find the GUID of an old number.
 9. Replace project numbers by GUIDs in `ELITEA_ENTRA_AGENT_ID_SPONSOR_GROUPS` and in the file named by `ELITEA_ENTRA_AGENT_ID_CONFIG_FILE`. The log of elitea-main names them.
 10. Project roles that keep their own list of permissions need `models.applications.webhooks.manage`, the four icon permissions of skills (`models.applications.skills.upload_icon.get`, `.post`, `.update`, `.delete`) and the four permissions of monitoring. See the upgrade notes of those changes.
-11. Approvals: from the first start, agents of the `high` and `critical` tier ask a person before each `delete`, `external_send` and `payment` call. See [Runtime safety](/admin/enterprise-controls/runtime-safety).
+11. Approvals: from the first start, agents of the `high` and `critical` tier ask a person before each `delete`, `external_send` and `payment` call. See [Runtime safety](/console/enterprise-controls/runtime-safety).
 12. Switch automatic sync in Argo CD back on and refresh the parent application.
 13. Update dashboards and alerts that filter on the span attribute `rpc.response.status_code`. The name is now `rpc.status_code`.
 
@@ -87,7 +87,7 @@ Read these two first:
 3. Decide on the optional features. None of them does anything until you turn it on:
    - Agentic administration: **Configuration > Agentic Administration**.
    - Coding clients for the project MCP server and the model endpoint: **Configuration > Coding clients**.
-   - Webhook grants: the platform setting **Webhook Grants** starts as `allowed`, and every project has its own switch, which is off. Set the platform setting to `forbidden` if no project may use them. Read [Runtime safety](/admin/enterprise-controls/runtime-safety) first.
+   - Webhook grants: the platform setting **Webhook Grants** starts as `allowed`, and every project has its own switch, which is off. Set the platform setting to `forbidden` if no project may use them. Read [Runtime safety](/console/enterprise-controls/runtime-safety) first.
    - Monitoring of agents on chat history, and the second approver for delegation grants.
    - Native Python and Node.js for Code nodes: `sandboxKubernetes.code.pythonRuntime`.
    - Automatic refresh of Inventory sources.

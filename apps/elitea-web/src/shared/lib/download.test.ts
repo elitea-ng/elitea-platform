@@ -103,7 +103,7 @@ describe('filenameFromContentDisposition — port of download.helpers.js:10-21',
 });
 
 describe('downloadFromApi — GET → blob → download (ADR-0024 WP9)', () => {
-  const PACKAGE_PATH = '/admin/branding/package/administration';
+  const PACKAGE_PATH = '/console/branding/package/console';
 
   it('downloads under the Content-Disposition filename and resolves it', async () => {
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-url');

@@ -270,7 +270,7 @@ func TestTheListingPagesRatherThanCappingSilently(t *testing.T) {
 
 /* ── the role control reads the project's own roles ────────────────────── */
 
-// `/admin/roles/{mode}/{projectID}` answers a hardcoded admin/editor/viewer for
+// `/console/roles/{mode}/{projectID}` answers a hardcoded admin/editor/viewer for
 // a project that carries no role rows. A picker fed by that offers a role the
 // project does not have, and the save is then refused by a value the control
 // itself supplied — so this surface answers what the project HAS, empty

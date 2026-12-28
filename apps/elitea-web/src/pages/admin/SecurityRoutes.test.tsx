@@ -1,5 +1,5 @@
 /**
- * The notification routes editor on Admin › Security signals › Rules
+ * The notification routes editor on Console › Security signals › Rules
  * (ADR-0058 E5.6d, issue 2673) through the REAL admin router, from the
  * `v2.yaml` examples: the default route has no delete control and its form
  * refuses every change that would leave a floor type unrouted; each field of
@@ -20,7 +20,7 @@ import { SECURITY_ROUTES_EXAMPLE } from '../../../e2e/fixtures/securityRoutesExa
 import { recipientsText } from './securitySignalRoutesCopy';
 import { mountAdmin, setActions, setUpAccess } from './__tests__/accessHarness';
 
-const ROUTES = '*/admin/security_signal_routes';
+const ROUTES = '*/console/security_signal_routes';
 const LISTING = getListSecuritySignalRoutesResponseMock();
 const [DEFAULT] = LISTING.routes as [SecuritySignalRoute];
 const AUDITORS: SecuritySignalRoute = {
@@ -141,7 +141,7 @@ describe('the notification routes editor', () => {
     expect(within(dialog).queryByTestId('security-route-weakening')).toBeNull();
     fireEvent.click(confirmOf(dialog, 'Save route'));
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toMatchObject({ method: 'PUT', path: `/admin/security_signal_routes/${DEFAULT.id}` });
+    expect(sent[0]).toMatchObject({ method: 'PUT', path: `/console/security_signal_routes/${DEFAULT.id}` });
     expect(sent[0]!.body).toMatchObject({ min_severity: 'medium', channels: ['bell', 'email', 'web_push'] });
   }, testTimeout(30_000));
 
@@ -167,7 +167,7 @@ describe('the notification routes editor', () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toEqual({
       method: 'POST',
-      path: '/admin/security_signal_routes',
+      path: '/console/security_signal_routes',
       body: {
         name: 'Access on call',
         enabled: true,
@@ -200,7 +200,7 @@ describe('the notification routes editor', () => {
     expect(confirm).toHaveTextContent('route_removed');
     fireEvent.click(confirmOf(confirm, 'Delete'));
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toMatchObject({ method: 'DELETE', path: '/admin/security_signal_routes/00000007-0000-4000-8001-000000000000' });
+    expect(sent[0]).toMatchObject({ method: 'DELETE', path: '/console/security_signal_routes/00000007-0000-4000-8001-000000000000' });
   }, testTimeout(30_000));
 
   it('shows a reader the routes without a control', async () => {
@@ -215,7 +215,7 @@ describe('the notification routes editor', () => {
   it('says the routes could not be read, never that there are none', async () => {
     server.use(http.get(ROUTES, () => HttpResponse.json({ error: 'down' }, { status: 500 })));
     await mountAdmin('/security/signals/rules', 0, 'security-rules');
-    await waitFor(() => expect(screen.getByTestId('security-routes-error')).toBeInTheDocument(), { timeout: 15_000 });
-    expect(screen.queryByTestId('security-routes-table')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('security-routes-table-error')).toBeInTheDocument(), { timeout: 15_000 });
+    expect(screen.queryAllByTestId(/^security-route-row-/)).toHaveLength(0);
   }, testTimeout(30_000));
 });

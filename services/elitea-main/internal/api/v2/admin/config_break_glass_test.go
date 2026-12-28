@@ -34,7 +34,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
-const breakGlassValuesPath = "/admin/plugin_config_values/administration/break_glass"
+const breakGlassValuesPath = "/console/plugin_config_values/console/break_glass"
 
 var breakGlassTestClock = time.Date(2026, time.November, 24, 9, 0, 0, 0, time.UTC)
 
@@ -253,7 +253,7 @@ func TestBreakGlassSectionNeedsItsPermission(t *testing.T) {
 		}
 	}
 	listed := func(router chi.Router) bool {
-		recorder := configDo(t, router, http.MethodGet, "/admin/plugin_config_schemas/administration", nil)
+		recorder := configDo(t, router, http.MethodGet, "/console/plugin_config_schemas/console", nil)
 		var schema struct {
 			Sections []struct {
 				ID string `json:"id"`

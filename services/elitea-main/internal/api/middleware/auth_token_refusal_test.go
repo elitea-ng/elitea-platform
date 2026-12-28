@@ -54,7 +54,7 @@ func TestAuthAnswersATokenStoreFaultWith503(t *testing.T) {
 			reached := false
 			handler := apimw.Auth(apimw.AuthConfig{Validator: test.validator, PrincipalValidator: principals})(
 				http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
-			request := httptest.NewRequest(http.MethodDelete, "/api/v2/projects/project/administration/8", nil)
+			request := httptest.NewRequest(http.MethodDelete, "/api/v2/projects/project/console/8", nil)
 			request.Header.Set(test.header, test.value)
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, request)

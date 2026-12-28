@@ -27,11 +27,11 @@ func consoleOnlyKind(entry adminaccess.Action) bool {
 	switch {
 	case entry.Pattern == adminaccess.AuthUsersActionPattern && entry.Name == "set_admin_role":
 		return true
-	case entry.Pattern == "/api/v2/admin/modes/administration" &&
+	case entry.Pattern == "/api/v2/console/modes/console" &&
 		(entry.Method == http.MethodPost || entry.Method == http.MethodDelete):
 		// The second assignment route: it writes auth_core__user_role.
 		return true
-	case strings.HasPrefix(entry.Pattern, "/api/v2/admin/scim_group_bindings/administration"):
+	case strings.HasPrefix(entry.Pattern, "/api/v2/console/scim_group_bindings/console"):
 		return true
 	}
 	return false

@@ -6,7 +6,7 @@ package admin_test
 // tests below are written against the three ways this endpoint could lie —
 //
 //  1. Reporting a save that did not happen. Every write is followed by a
-//     RE-READ through the product's own `GET /admin/permissions/{scope}/{mode}`,
+//     RE-READ through the product's own `GET /console/permissions/{scope}/{mode}`,
 //     and where the read could paper over a miss (the inherited-matrix case) by
 //     SQL as well. A 200 asserts nothing on its own; the pre-A14 build had no
 //     route here at all, and #130/#180 show what the easy wrong fix looks like.
@@ -115,9 +115,9 @@ func rolesRouter(handler *admin.Handler, gate func(http.Handler) http.Handler, p
 	if gate == nil {
 		gate = func(next http.Handler) http.Handler { return next }
 	}
-	router.With(gate).Get("/admin/permissions/{scope}/{mode}", handler.AdminPermissions)
-	router.With(gate).Put("/admin/permissions/{scope}/{mode}", handler.AdminPermissionsSave)
-	router.With(gate).Post("/admin/permissions/{scope}/{mode}", handler.AdminPermissionsSync)
+	router.With(gate).Get("/console/permissions/{scope}/{mode}", handler.AdminPermissions)
+	router.With(gate).Put("/console/permissions/{scope}/{mode}", handler.AdminPermissionsSave)
+	router.With(gate).Post("/console/permissions/{scope}/{mode}", handler.AdminPermissionsSync)
 	return router
 }
 
@@ -125,7 +125,7 @@ func rolesRouter(handler *admin.Handler, gate func(http.Handler) http.Handler, p
 // is the assertion an unwired or no-op write cannot pass.
 func readMatrix(t *testing.T, router chi.Router, scope, mode string) permissionMatrixBody {
 	t.Helper()
-	recorder := adminDo(t, router, http.MethodGet, "/admin/permissions/"+scope+"/"+mode, nil)
+	recorder := adminDo(t, router, http.MethodGet, "/console/permissions/"+urlSegment(scope)+"/"+urlSegment(mode), nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("GET %s/%s status = %d, want 200 (body %s)", scope, mode, recorder.Code, recorder.Body.String())
 	}
@@ -447,7 +447,7 @@ func TestPermissionMatrixReadsAProjectsOwnOverrides(t *testing.T) {
 func TestPermissionMatrixRejectsAnUnknownScope(t *testing.T) {
 	_, router := newRolesEnvironment(t)
 
-	recorder := adminDo(t, router, http.MethodGet, "/admin/permissions/wat/default", nil)
+	recorder := adminDo(t, router, http.MethodGet, "/console/permissions/wat/default", nil)
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("GET unknown scope status = %d, want 404 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -457,7 +457,7 @@ func TestSupportScopeReportsThatItIsNotConfigured(t *testing.T) {
 	_, router := newRolesEnvironment(t)
 	t.Setenv("SUPPORT_PROJECT_ID", "")
 
-	recorder := adminDo(t, router, http.MethodGet, "/admin/permissions/support/default", nil)
+	recorder := adminDo(t, router, http.MethodGet, "/console/permissions/support/default", nil)
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("support GET status = %d, want 404 when SUPPORT_PROJECT_ID is unset", recorder.Code)
 	}
@@ -525,7 +525,7 @@ func TestSupportScopeStillNamesTheVariableWithNoPlatformConfigTable(t *testing.T
 		t.Fatalf("drop centry.platform_config: %v", err)
 	}
 
-	recorder := adminDo(t, router, http.MethodGet, "/admin/permissions/support/default", nil)
+	recorder := adminDo(t, router, http.MethodGet, "/console/permissions/support/default", nil)
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("support GET status = %d, want 404 with no platform_config table (body %s)",
 			recorder.Code, recorder.Body.String())
@@ -572,7 +572,7 @@ func TestPublicScopeRefusesAProjectThatDoesNotExist(t *testing.T) {
 	_, router := newRolesEnvironment(t)
 	t.Setenv("AI_PROJECT_ID", objectids.ProjectIDFromTestNumber(9999).String())
 
-	recorder := adminDo(t, router, http.MethodGet, "/admin/permissions/public/default", nil)
+	recorder := adminDo(t, router, http.MethodGet, "/console/permissions/public/default", nil)
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404 for a mis-set AI_PROJECT_ID (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -590,7 +590,7 @@ func TestPermissionMatrixSaveGrantsAndRevokes(t *testing.T) {
 		}
 
 		body := setCell(t, before, "models.orphan.permission", "editor", true)
-		if recorder := adminDo(t, router, http.MethodPut, "/admin/permissions/administration/default", body); recorder.Code != http.StatusOK {
+		if recorder := adminDo(t, router, http.MethodPut, "/console/permissions/console/default", body); recorder.Code != http.StatusOK {
 			t.Fatalf("PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 		}
 
@@ -614,7 +614,7 @@ func TestPermissionMatrixSaveGrantsAndRevokes(t *testing.T) {
 		}
 
 		body := setCell(t, before, "models.beta.edit", "admin", false)
-		if recorder := adminDo(t, router, http.MethodPut, "/admin/permissions/administration/default", body); recorder.Code != http.StatusOK {
+		if recorder := adminDo(t, router, http.MethodPut, "/console/permissions/console/default", body); recorder.Code != http.StatusOK {
 			t.Fatalf("PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 		}
 
@@ -649,7 +649,7 @@ func TestPermissionMatrixSaveNeverWritesTheSystemRole(t *testing.T) {
 	// the server is the gate, and a caller who bypasses the UI must not be able
 	// to strip the platform's own role.
 	body := setCell(t, before, "models.gamma.delete", "system", false)
-	if recorder := adminDo(t, router, http.MethodPut, "/admin/permissions/administration/default", body); recorder.Code != http.StatusOK {
+	if recorder := adminDo(t, router, http.MethodPut, "/console/permissions/console/default", body); recorder.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
 
@@ -665,7 +665,7 @@ func TestPermissionMatrixSaveNeverWritesTheSystemRole(t *testing.T) {
 	// the insert.
 	granting := setCell(t, readMatrix(t, router, "administration", "default"),
 		"models.orphan.permission", "system", true)
-	if recorder := adminDo(t, router, http.MethodPut, "/admin/permissions/administration/default", granting); recorder.Code != http.StatusOK {
+	if recorder := adminDo(t, router, http.MethodPut, "/console/permissions/console/default", granting); recorder.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
 	if readMatrix(t, router, "administration", "default").granted(t, "models.orphan.permission", "system") {
@@ -695,7 +695,7 @@ func TestPermissionMatrixSaveOnlyRevokesWhatTheBodyCarried(t *testing.T) {
 	partial["editor"] = false
 
 	recorder := adminDo(t, router, http.MethodPut,
-		"/admin/permissions/administration/default", []permissionRow{partial})
+		"/console/permissions/console/default", []permissionRow{partial})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -724,7 +724,7 @@ func TestPermissionMatrixSaveRejectsUnknownNames(t *testing.T) {
 	}
 	for label, body := range cases {
 		t.Run(label, func(t *testing.T) {
-			recorder := adminDo(t, router, http.MethodPut, "/admin/permissions/administration/default", body)
+			recorder := adminDo(t, router, http.MethodPut, "/console/permissions/console/default", body)
 			if recorder.Code != http.StatusBadRequest {
 				t.Fatalf("PUT status = %d, want 400 (body %s)", recorder.Code, recorder.Body.String())
 			}
@@ -742,7 +742,7 @@ func TestPermissionMatrixSaveIsIdempotent(t *testing.T) {
 	baseline := grantsSQL(t, pool, "default", "admin")
 
 	matrix := readMatrix(t, router, "administration", "default")
-	recorder := adminDo(t, router, http.MethodPut, "/admin/permissions/administration/default", matrix.Rows)
+	recorder := adminDo(t, router, http.MethodPut, "/console/permissions/console/default", matrix.Rows)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d, want 200", recorder.Code)
 	}
@@ -789,7 +789,7 @@ func TestSavingAnInheritedMatrixMaterialisesAllOfIt(t *testing.T) {
 
 	// Toggle ONE unrelated cell and save.
 	body := setCell(t, before, "models.gamma.delete", "viewer", true)
-	if recorder := adminDo(t, router, http.MethodPut, "/admin/permissions/public/default", body); recorder.Code != http.StatusOK {
+	if recorder := adminDo(t, router, http.MethodPut, "/console/permissions/public/default", body); recorder.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
 
@@ -816,7 +816,7 @@ func TestSavingAnOverriddenProjectDiffsAgainstItsOwnRows(t *testing.T) {
 
 	before := readMatrix(t, router, "public", "default")
 	body := setCell(t, before, "models.gamma.delete", "admin", false)
-	if recorder := adminDo(t, router, http.MethodPut, "/admin/permissions/public/default", body); recorder.Code != http.StatusOK {
+	if recorder := adminDo(t, router, http.MethodPut, "/console/permissions/public/default", body); recorder.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
 
@@ -847,12 +847,12 @@ func TestSyncPushesTheCentralMatrixOntoSharedProjectsOnly(t *testing.T) {
 	// as something to add. A sync that only ever adds leaves privileges the
 	// operator believes they removed.
 	central := readMatrix(t, router, "administration", "default")
-	if recorder := adminDo(t, router, http.MethodPut, "/admin/permissions/administration/default",
+	if recorder := adminDo(t, router, http.MethodPut, "/console/permissions/console/default",
 		setCell(t, central, "models.beta.view", "editor", false)); recorder.Code != http.StatusOK {
 		t.Fatalf("setup PUT status = %d", recorder.Code)
 	}
 
-	recorder := adminDo(t, router, http.MethodPost, "/admin/permissions/administration/default", nil)
+	recorder := adminDo(t, router, http.MethodPost, "/console/permissions/console/default", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("POST sync status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -891,11 +891,42 @@ func TestSyncPushesTheCentralMatrixOntoSharedProjectsOnly(t *testing.T) {
 	}
 }
 
+// The hidden project of the admin assistant (ADR-0064 section 4) is no project
+// of the deployment: the sync gives it no role and no permission.
+func TestSyncLeavesTheHiddenProjectOfTheAssistantAlone(t *testing.T) {
+	pool, router := newRolesEnvironment(t)
+	hidden := projectOf(40)
+	for _, statement := range []string{
+		`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
+		 VALUES ($1, 'hidden-assistant-project', '00000000-0000-0000-0000-000000000001', '{}', true)`,
+		`INSERT INTO elitea_auth.admin_assistant_project (project_guid, ready_at) VALUES ($1, now())`,
+	} {
+		if _, err := pool.Exec(t.Context(), statement, hidden); err != nil {
+			t.Fatalf("seed the hidden project: %v", err)
+		}
+	}
+	if recorder := adminDo(t, router, http.MethodPost, "/console/permissions/console/default", nil); recorder.Code != http.StatusOK {
+		t.Fatalf("POST sync status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
+	}
+	var roles int
+	if err := pool.QueryRow(t.Context(),
+		`SELECT count(*) FROM public.auth_core__project_role WHERE project_id = $1`, hidden).Scan(&roles); err != nil {
+		t.Fatal(err)
+	}
+	if roles != 0 {
+		t.Fatalf("the sync gave the hidden project %d roles", roles)
+	}
+	// A shared project of the same sync is still synced: the filter is the hidden project only.
+	if got := projectGrantsSQL(t, pool, sharedProjectID, "admin"); len(got) == 0 {
+		t.Fatal("the sync touched no shared project")
+	}
+}
+
 func TestSyncIsRefusedForEveryModeButDefault(t *testing.T) {
 	pool, router := newRolesEnvironment(t)
 	baseline := projectGrantsSQL(t, pool, sharedProjectID, "admin")
 
-	recorder := adminDo(t, router, http.MethodPost, "/admin/permissions/administration/administration", nil)
+	recorder := adminDo(t, router, http.MethodPost, "/console/permissions/console/console", nil)
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("POST sync in administration mode status = %d, want 400", recorder.Code)
 	}
@@ -907,7 +938,7 @@ func TestSyncIsRefusedForEveryModeButDefault(t *testing.T) {
 func TestSyncIsRefusedForProjectScopes(t *testing.T) {
 	_, router := newRolesEnvironment(t)
 
-	recorder := adminDo(t, router, http.MethodPost, "/admin/permissions/public/default", nil)
+	recorder := adminDo(t, router, http.MethodPost, "/console/permissions/public/default", nil)
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("POST sync on the public scope status = %d, want 404", recorder.Code)
 	}
@@ -943,7 +974,7 @@ func TestPermissionMatrixRefusesACallerWithoutTheEditPermission(t *testing.T) {
 		{http.MethodPut, body},
 		{http.MethodPost, nil},
 	} {
-		recorder := adminDo(t, guarded, attempt.method, "/admin/permissions/administration/default", attempt.body)
+		recorder := adminDo(t, guarded, attempt.method, "/console/permissions/console/default", attempt.body)
 		if recorder.Code != http.StatusForbidden {
 			t.Fatalf("%s as a viewer status = %d, want 403 (body %s)",
 				attempt.method, recorder.Code, recorder.Body.String())
@@ -970,7 +1001,7 @@ func TestPermissionMatrixReadIsGated(t *testing.T) {
 	)
 	router := rolesRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), gate, &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 
-	recorder := adminDo(t, router, http.MethodGet, "/admin/permissions/administration/default", nil)
+	recorder := adminDo(t, router, http.MethodGet, "/console/permissions/console/default", nil)
 	if recorder.Code != http.StatusForbidden {
 		t.Fatalf("GET without the view permission status = %d, want 403", recorder.Code)
 	}

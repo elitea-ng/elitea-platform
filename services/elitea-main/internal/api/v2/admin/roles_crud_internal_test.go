@@ -83,7 +83,7 @@ func TestCodeNamedRolesContainsTheMatrixSystemRole(t *testing.T) {
 // DELETE body. A request with neither yields an empty name, which the handlers
 // answer 400 for.
 func TestDecodeRoleRequestFallsBackToTheQuery(t *testing.T) {
-	fromBody := httptest.NewRequest(http.MethodDelete, "/admin/roles/administration/default?name=from_query",
+	fromBody := httptest.NewRequest(http.MethodDelete, "/console/roles/console/default?name=from_query",
 		strings.NewReader(`{"name":"from_body"}`))
 	body, err := decodeRoleRequest(fromBody)
 	if err != nil {
@@ -94,7 +94,7 @@ func TestDecodeRoleRequestFallsBackToTheQuery(t *testing.T) {
 	}
 
 	fromQuery := httptest.NewRequest(http.MethodDelete,
-		"/admin/roles/administration/default?name=from_query&new_name=renamed", nil)
+		"/console/roles/console/default?name=from_query&new_name=renamed", nil)
 	body, err = decodeRoleRequest(fromQuery)
 	if err != nil {
 		t.Fatalf("decode empty body: %v", err)
@@ -103,7 +103,7 @@ func TestDecodeRoleRequestFallsBackToTheQuery(t *testing.T) {
 		t.Fatalf("query fallback = %+v, want from_query/renamed", body)
 	}
 
-	malformed := httptest.NewRequest(http.MethodPost, "/admin/roles/administration/default",
+	malformed := httptest.NewRequest(http.MethodPost, "/console/roles/console/default",
 		strings.NewReader(`{`))
 	if _, err := decodeRoleRequest(malformed); err == nil {
 		t.Fatal("a malformed body was accepted")
@@ -166,7 +166,7 @@ func TestRoleWritesAnswer503WithoutAPool(t *testing.T) {
 		"delete": handler.AdminRoleDelete,
 	} {
 		recorder := httptest.NewRecorder()
-		serve(recorder, httptest.NewRequest(http.MethodPost, "/admin/roles/administration/default", nil))
+		serve(recorder, httptest.NewRequest(http.MethodPost, "/console/roles/console/default", nil))
 		if recorder.Code != http.StatusServiceUnavailable {
 			t.Errorf("%s without a pool = %d, want 503", name, recorder.Code)
 		}

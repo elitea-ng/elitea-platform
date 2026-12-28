@@ -1,7 +1,7 @@
 // Package workeregress serves the admin view of the public hosts runs reached
 // and were refused (ADR-0044 decision 2, issue #1490):
 //
-//	GET /api/v2/admin/worker_egress/hosts?days=30&source=worker&project_id=
+//	GET /api/v2/console/worker_egress/hosts?days=30&source=worker&project_id=
 //
 // It aggregates the stored egress summaries per project, agent and host, so
 // an operator can seed the platform's or a project's worker egress allowlist
@@ -24,7 +24,7 @@ import (
 )
 
 // HostsPath is the route under /api/v2.
-const HostsPath = "/admin/worker_egress/hosts"
+const HostsPath = "/console/worker_egress/hosts"
 
 // Store answers a hosts query (repos.EgressRunSummaries).
 type Store interface {

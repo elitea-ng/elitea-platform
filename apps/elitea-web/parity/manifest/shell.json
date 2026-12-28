@@ -1807,14 +1807,14 @@
       "domain": "shell",
       "kind": "integration",
       "priority": "must",
-      "title": "Endpoint GET /admin/system_info/prompt_lib (getSystemInfo)",
+      "title": "Endpoint GET /console/system_info/prompt_lib (getSystemInfo)",
       "source": [
         "apps/elitea-ui/src/api/resources.js:11-16"
       ],
       "acceptance": [
         "GIVEN the user performs the get system info operation",
         "WHEN the client issues the request",
-        "THEN it targets GET /admin/system_info/prompt_lib with the same parameters, body shape and semantics as the baseline",
+        "THEN it targets GET /console/system_info/prompt_lib with the same parameters, body shape and semantics as the baseline",
         "AND the response payload drives the same visible data as in the baseline, with error responses surfaced as an error state instead of a blank screen"
       ],
       "verify": {
@@ -1835,14 +1835,14 @@
       "domain": "shell",
       "kind": "integration",
       "priority": "must",
-      "title": "Endpoint GET /admin/plugin_config_values/prompt_lib/resources (getResourcesConfig)",
+      "title": "Endpoint GET /console/plugin_config_values/prompt_lib/resources (getResourcesConfig)",
       "source": [
         "apps/elitea-ui/src/api/resources.js:17-22"
       ],
       "acceptance": [
         "GIVEN the user performs the get resources config operation",
         "WHEN the client issues the request",
-        "THEN it targets GET /admin/plugin_config_values/prompt_lib/resources with the same parameters, body shape and semantics as the baseline",
+        "THEN it targets GET /console/plugin_config_values/prompt_lib/resources with the same parameters, body shape and semantics as the baseline",
         "AND the response payload drives the same visible data as in the baseline, with error responses surfaced as an error state instead of a blank screen"
       ],
       "verify": {
@@ -2910,7 +2910,7 @@
       "acceptance": [
         "GIVEN the settings screen is displayed with the relevant entity available",
         "WHEN the user activates the control wired to user delete",
-        "THEN a DELETE request to /admin/users/default/{projectId}?id[]={expr} is dispatched",
+        "THEN a DELETE request to /console/users/default/{projectId}?id[]={expr} is dispatched",
         "AND the visible outcome matches the baseline: success updates the view, failure surfaces an error without losing user input"
       ],
       "verify": {
@@ -2967,7 +2967,7 @@
       "acceptance": [
         "GIVEN the shared screen is displayed with the relevant entity available",
         "WHEN the user activates the control wired to create moderation request",
-        "THEN a POST request to /admin/moderation_status/default/{projectId}/{entityId} is dispatched",
+        "THEN a POST request to /console/moderation_status/default/{projectId}/{entityId} is dispatched",
         "AND the visible outcome matches the baseline: success updates the view, failure surfaces an error without losing user input"
       ],
       "verify": {

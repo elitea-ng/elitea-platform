@@ -34,9 +34,9 @@ func TestARoleRenameAppendsOneRoleRenamedEvent(t *testing.T) {
 	env := newEscalationEnvironment(t)
 	router := env.as(escalationSuper)
 
-	expectStatus(t, adminDo(t, router, http.MethodPost, "/r/admin/roles/administration/administration",
+	expectStatus(t, adminDo(t, router, http.MethodPost, "/r/console/roles/console/console",
 		map[string]any{"name": "auditors"}), http.StatusCreated)
-	expectStatus(t, adminDo(t, router, http.MethodPut, "/r/admin/roles/administration/administration",
+	expectStatus(t, adminDo(t, router, http.MethodPut, "/r/console/roles/console/console",
 		map[string]any{"name": "auditors", "new_name": "reviewers"}), http.StatusOK)
 	renamed := eventsOfKind(accessEvents(t, env.pool), "role_renamed")
 	if len(renamed) != 1 {
@@ -51,7 +51,7 @@ func TestARoleRenameAppendsOneRoleRenamedEvent(t *testing.T) {
 	}
 
 	// A rename to the same name changes nothing and appends nothing.
-	expectStatus(t, adminDo(t, router, http.MethodPut, "/r/admin/roles/administration/administration",
+	expectStatus(t, adminDo(t, router, http.MethodPut, "/r/console/roles/console/console",
 		map[string]any{"name": "reviewers", "new_name": "reviewers"}), http.StatusOK)
 	if got := eventsOfKind(accessEvents(t, env.pool), "role_renamed"); len(got) != 1 {
 		t.Fatalf("role_renamed events = %+v after a same-name rename, want still one", got)
@@ -93,11 +93,11 @@ func TestApplyToProjectsAppendsOneSummaryEventPerRole(t *testing.T) {
 		t.Fatalf("create = %d", recorder.Code)
 	}
 	before := readMatrix(t, matrix, "administration", "default")
-	if recorder := adminDo(t, matrix, http.MethodPut, "/admin/permissions/administration/default",
+	if recorder := adminDo(t, matrix, http.MethodPut, "/console/permissions/console/default",
 		setCell(t, before, "models.alpha.view", newRole, true)); recorder.Code != http.StatusOK {
 		t.Fatalf("grant = %d: %s", recorder.Code, recorder.Body.String())
 	}
-	if recorder := adminDo(t, matrix, http.MethodPost, "/admin/permissions/administration/default", nil); recorder.Code != http.StatusOK {
+	if recorder := adminDo(t, matrix, http.MethodPost, "/console/permissions/console/default", nil); recorder.Code != http.StatusOK {
 		t.Fatalf("sync = %d: %s", recorder.Code, recorder.Body.String())
 	}
 	pushed := eventsOfKind(accessEvents(t, pool), "project_permissions_pushed")
@@ -116,7 +116,7 @@ func TestApplyToProjectsAppendsOneSummaryEventPerRole(t *testing.T) {
 	}
 
 	count := len(pushed)
-	if recorder := adminDo(t, matrix, http.MethodPost, "/admin/permissions/administration/default", nil); recorder.Code != http.StatusOK {
+	if recorder := adminDo(t, matrix, http.MethodPost, "/console/permissions/console/default", nil); recorder.Code != http.StatusOK {
 		t.Fatalf("second sync = %d", recorder.Code)
 	}
 	if got := eventsOfKind(accessEvents(t, pool), "project_permissions_pushed"); len(got) != count {
@@ -129,7 +129,7 @@ func TestApplyToProjectsAppendsOneSummaryEventPerRole(t *testing.T) {
 // changed, with what it removed and what it added.
 func TestAPersonalProjectPushAppendsOneSummaryEventPerRole(t *testing.T) {
 	pool, router := newUserProjectPermissionsEnvironment(t)
-	recorder := adminDo(t, router, http.MethodPut, "/admin/user_project_permissions/administration?append_user_role",
+	recorder := adminDo(t, router, http.MethodPut, "/console/user_project_permissions/console?append_user_role",
 		map[string][]string{"editor": {"models.beta.view"}})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("PUT = %d: %s", recorder.Code, recorder.Body.String())
@@ -156,7 +156,7 @@ func TestAFailedAppendRollsThePushAndTheRenameBack(t *testing.T) {
 		admin.WithAccessAuditAppender(securityaudit.FailingAppender{Err: errors.New("injected append failure")}))
 	router := userProjectPermissionsRouter(failing)
 	beforeGrants := storedProjectGrants(t, pool, secondPersonalProjectID, "editor")
-	if recorder := adminDo(t, router, http.MethodPut, "/admin/user_project_permissions/administration",
+	if recorder := adminDo(t, router, http.MethodPut, "/console/user_project_permissions/console",
 		map[string][]string{"editor": {"models.beta.view"}}); recorder.Code == http.StatusOK {
 		t.Fatalf("a push answered 200 with a failed append: %s", recorder.Body.String())
 	}

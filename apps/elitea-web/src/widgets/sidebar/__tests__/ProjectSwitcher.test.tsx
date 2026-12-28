@@ -532,7 +532,7 @@ describe('ProjectSwitcher — request a project', () => {
   });
 
   it('opens the request-a-project dialog from the footer row, closing the switcher popup', async () => {
-    server.use(http.get(`${BASE}/admin/moderation_status/project_requests/mine`, () => HttpResponse.json({ total: 0, rows: [] })));
+    server.use(http.get(`${BASE}/console/moderation_status/project_requests/mine`, () => HttpResponse.json({ total: 0, rows: [] })));
     const user = userEvent.setup();
 
     render(

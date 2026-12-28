@@ -1,7 +1,7 @@
 /**
  * The live feed of the signal list (ADR-0058 E5.12, issue 2414): a frame on
- * `GET /admin/security_signals/stream` counts towards the "New signals" bar,
- * and showing them reads the list again. Only the administration console
+ * `GET /console/security_signals/stream` counts towards the "New signals" bar,
+ * and showing them reads the list again. Only the console
  * follows the feed: the project view opens no stream. The list counts only
  * the frames its filters would list; a
  * reconnect reads the list again, and the list is read on a timer only while
@@ -72,11 +72,11 @@ afterEach(() => {
 
 describe('the security signal live feed', () => {
   it('counts each new signal once and reads the list again on Show', async () => {
-    const list = countReads('*/admin/security_signals');
+    const list = countReads('*/console/security_signals');
     await mountAdmin('/security/signals/list');
     await screen.findByTestId('security-signals-table', undefined, { timeout: 15_000 });
     const [source] = registry.getOpen();
-    expect(source?.url).toBe('/api/v2/admin/security_signals/stream');
+    expect(source?.url).toBe('/api/v2/console/security_signals/stream');
     source!.emit('open');
     expect(screen.queryByTestId('security-signals-new')).toBeNull();
 
@@ -95,7 +95,7 @@ describe('the security signal live feed', () => {
   }, testTimeout(30_000));
 
   it('reads the list again when the stream comes back after a drop', async () => {
-    const list = countReads('*/admin/security_signals');
+    const list = countReads('*/console/security_signals');
     await mountAdmin('/security/signals/list');
     await screen.findByTestId('security-signals-table', undefined, { timeout: 15_000 });
     registry.emit('open');
@@ -120,7 +120,7 @@ describe('the security signal live feed', () => {
     const interval = vi.spyOn(window, 'setInterval');
     const timers = () => interval.mock.calls.filter(([, ms]) => ms === 120_000).length;
     try {
-      countReads('*/admin/security_signals');
+      countReads('*/console/security_signals');
       await mountAdmin('/security/signals/list');
       await screen.findByTestId('security-signals-table', undefined, { timeout: 15_000 });
       registry.emit('open');
@@ -173,7 +173,7 @@ describe('a feed the server reports as degraded', () => {
     const interval = vi.spyOn(window, 'setInterval');
     const timers = () => interval.mock.calls.filter(([, ms]) => ms === 120_000).length;
     try {
-      const list = countReads('*/admin/security_signals');
+      const list = countReads('*/console/security_signals');
       await mountAdmin('/security/signals/list');
       await screen.findByTestId('security-signals-table', undefined, { timeout: 15_000 });
       registry.emit('open');
@@ -205,7 +205,7 @@ describe('a feed the server reports as degraded', () => {
   it('stops by itself when the report is no longer repeated', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      const list = countReads('*/admin/security_signals');
+      const list = countReads('*/console/security_signals');
       await mountAdmin('/security/signals/list');
       await screen.findByTestId('security-signals-table', undefined, { timeout: 15_000 });
       registry.emit('open');

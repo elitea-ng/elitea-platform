@@ -7,7 +7,7 @@
  * There is NO new route and no new column. This files a row into the same
  * `centry.moderation_state` table, over the same create call, that the App
  * Catalogue's "Request Access" card already uses
- * (`POST /admin/moderation_status/default/{projectId}/{entityId}` —
+ * (`POST /console/moderation_status/default/{projectId}/{entityId}` —
  * `services/elitea-main/internal/api/v2/moderation/requests.go`). Only two
  * values differ:
  *

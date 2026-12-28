@@ -62,7 +62,7 @@ func TestTheContractReferenceCheckFailsOnEveryDisagreement(t *testing.T) {
 	// A tool that names an operation the contract has, with the excuse.
 	var present string
 	for operation := range operations {
-		if method, path, _ := strings.Cut(operation, " "); method == http.MethodPut && strings.HasPrefix(path, "/admin/") &&
+		if method, path, _ := strings.Cut(operation, " "); method == http.MethodPut && strings.HasPrefix(path, "/console/") &&
 			slices.Contains(surface, method+" /api/v2"+path) {
 			present = operation
 			break
@@ -138,7 +138,7 @@ func TestAPlanToolWithNoDeclarationOrAnotherOnesRoutesIsRefused(t *testing.T) {
 		t.Error("a plan tool with no declaration was accepted")
 	}
 	drift := good
-	drift.Reaches = append(slices.Clone(good.Reaches), "PUT /api/v2/admin/gateway/default_model")
+	drift.Reaches = append(slices.Clone(good.Reaches), "PUT /api/v2/console/gateway/default_model")
 	if _, err := NewTools(drift); err == nil {
 		t.Error("a tool that reaches a route its declaration does not name was accepted")
 	}
@@ -264,14 +264,14 @@ func TestAChangeInTheTableOrTheAccessRuleFailsUntilTheDeclarationSaysSo(t *testi
 		"an entry that is not in the table": {
 			table: adminaccess.ActionTable(),
 			decl: WriteDecl{Tool: ToolPlanSetBudget, Entries: []EntryDecl{{
-				Method: http.MethodPut, Pattern: "/api/v2/admin/no_such_route", Confirmation: plans.LevelNone,
+				Method: http.MethodPut, Pattern: "/api/v2/console/no_such_route", Confirmation: plans.LevelNone,
 			}}},
 			want: "not in the action table",
 		},
 		"a read is declared as a step": {
 			table: adminaccess.ActionTable(),
 			decl: WriteDecl{Tool: ToolPlanSetBudget, Entries: []EntryDecl{{
-				Method: http.MethodGet, Pattern: "/api/v2/admin/console", Confirmation: plans.LevelNone,
+				Method: http.MethodGet, Pattern: "/api/v2/console/capabilities", Confirmation: plans.LevelNone,
 			}}},
 			want: "",
 		},

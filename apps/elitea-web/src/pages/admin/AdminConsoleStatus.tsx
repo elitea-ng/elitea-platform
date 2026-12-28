@@ -28,7 +28,7 @@ function ConsoleRefused(): ReactNode {
   return (
     <Box role="alert" data-testid="admin-console-refused">
       <Typography component="p" variant="labelMedium" sx={{ margin: 0 }}>
-        {t('pages.admin.console.refused', 'You do not have access to the administration console.')}
+        {t('pages.admin.console.refused', 'You do not have access to the console.')}
       </Typography>
     </Box>
   );
@@ -74,7 +74,7 @@ export function AdminConsoleStatus({ status, onRetry }: AdminConsoleStatusProps)
   return (
     <Box
       component="nav"
-      aria-label={t('pages.admin.nav.ariaLabel', 'Admin navigation')}
+      aria-label={t('pages.admin.nav.ariaLabel', 'Console navigation')}
       data-testid="admin-console-status"
       sx={(theme: Theme) => ({
         width: SIDE_BAR_WIDTH_REM,

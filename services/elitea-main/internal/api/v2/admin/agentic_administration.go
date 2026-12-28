@@ -38,7 +38,7 @@ func agenticAdministrationSection() map[string]any {
 			"Off: only read tools exist. On: clients can prepare plans that a person then applies. Turning it on "+
 				"is a critical change."),
 		boolField(section, agenticadmin.KeyAssistantEnabled, "Enable the assistant panel",
-			"The administration assistant in the console. It needs agentic administration to be enabled."),
+			"The assistant in the console. It needs agentic administration to be enabled."),
 		boolField(section, agenticadmin.KeyCriticalInClient, "Apply critical plans from a client",
 			"Off: critical plans are applied in the console only. Steps that are console-only are never "+
 				"affected. It needs plans (writes) to be allowed. Turning it on is a critical change."),

@@ -4,7 +4,7 @@ package admin
 // decision 7, "`inherit`": "is listed on the Access page"; story R1.3a,
 // issue 2507). The Access page of R3.9 reads it.
 //
-// GET /admin/access/tokens lists every personal access token whose
+// GET /console/access/tokens lists every personal access token whose
 // admin_access is not `none`, with its owner, for a holder of
 // `access.roles.view` (or the names it narrows). It is a list of who holds an
 // administration credential, so it sits beside the role holders, behind the
@@ -44,7 +44,7 @@ type accessToken struct {
 	LastUsedAt *time.Time `json:"last_used_at"`
 }
 
-// AccessTokens serves `GET /admin/access/tokens`.
+// AccessTokens serves `GET /console/access/tokens`.
 //
 // Query: `limit` (1..200, default 50) and `offset` page, like the role
 // history: a deployment can hold many scoped tokens. `total`

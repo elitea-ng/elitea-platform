@@ -111,8 +111,8 @@ func TestTheRestrictionMiddlewareIsOnEveryRouteOfTheAdministrationSurface(t *tes
 		t.Fatalf("checked %d routes; the administration surface has more", checked)
 	}
 	for _, key := range []string{
-		"POST /api/v2/admin/access/elevations/{elevationID}/start",
-		"POST /api/v2/admin/access/elevations/{elevationID}/end",
+		"POST /api/v2/console/access/elevations/{elevationID}/start",
+		"POST /api/v2/console/access/elevations/{elevationID}/end",
 	} {
 		if !restricted[key] {
 			t.Errorf("%s is not mounted behind the elevation restriction middleware", key)

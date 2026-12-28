@@ -96,7 +96,7 @@ var (
 	}
 )
 
-const slotURL = "https://platform.test/admin/app/plans/" + planID + "/slots/"
+const slotURL = "https://platform.test/console/plans/" + planID + "/slots/"
 
 // outcomeOf names the form of an answer.
 func outcomeOf(a answer) string {

@@ -7,8 +7,16 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
+import { TABLE_HEADER_HEIGHT, TABLE_RULE_WIDTH } from './tableStyle';
+
 import { BaseCheckbox } from '../BaseCheckbox';
 import type { GridTableColumn, GridTableSelectAll, GridTableSort, SortDirection } from './model';
+
+// Set through spreads: the explicit table roles are deliberate, because `display: grid` on
+// these elements drops their native roles in some browsers.
+const ROWGROUP_ROLE = { role: 'rowgroup' } as const;
+const ROW_ROLE = { role: 'row' } as const;
+const COLUMNHEADER_ROLE = { role: 'columnheader' } as const;
 
 export interface GridTableHeaderProps<Row> {
   readonly columns: readonly GridTableColumn<Row>[];
@@ -47,24 +55,16 @@ export function GridTableHeader<Row>({
   testIdPrefix,
 }: GridTableHeaderProps<Row>): ReactNode {
   return (
-    <Box
-      component="thead"
-    >
-      <Box
-        component="tr"
-        sx={headerSx(gridTemplateColumns)}
-      >
+    <Box component="thead" {...ROWGROUP_ROLE}>
+      <Box component="tr" {...ROW_ROLE} sx={headerSx(gridTemplateColumns)}>
         {selectAll !== undefined && (
-          <Box
-            component="th"
-            scope="col"
-            sx={checkboxCellSx}
-          >
+          <Box component="th" {...COLUMNHEADER_ROLE} scope="col" sx={checkboxCellSx}>
             <BaseCheckbox
               size="small"
               checked={selectAll.checked}
               indeterminate={selectAll.indeterminate}
               aria-label={selectAll.label}
+              disabled={selectAll.disabled}
               onChange={selectAll.onChange}
             />
           </Box>
@@ -74,10 +74,7 @@ export function GridTableHeader<Row>({
           const sortable = column.sortable === true && onSort !== undefined;
           const ariaSort = sortable ? ariaSortOf(active ? sort?.direction : undefined) : undefined;
           const label = (
-            <Typography
-              variant="labelMedium"
-              sx={labelSx(active)}
-            >
+            <Typography variant="labelMedium" sx={labelSx(active, column.align === 'right')}>
               {column.label}
             </Typography>
           );
@@ -85,6 +82,7 @@ export function GridTableHeader<Row>({
             <Box
               key={column.field}
               component="th"
+              {...COLUMNHEADER_ROLE}
               scope="col"
               aria-sort={ariaSort}
               data-testid={testIdPrefix === undefined ? undefined : `${testIdPrefix}-column-header-${column.field}`}
@@ -100,10 +98,7 @@ export function GridTableHeader<Row>({
                   }}
                 >
                   {label}
-                  <SortIcon
-                    active={active}
-                    descending={sort?.direction === 'desc'}
-                  />
+                  <SortIcon active={active} descending={sort?.direction === 'desc'} />
                 </Box>
               ) : (
                 label
@@ -142,15 +137,20 @@ function headerSx(gridTemplateColumns: string): SxProps<Theme> {
     gridTemplateColumns,
     alignItems: 'stretch',
     width: '100%',
-    height: '2.25rem',
+    minHeight: TABLE_HEADER_HEIGHT,
     backgroundColor: theme.vars.palette.role.hover,
-    border: `0.0625rem solid ${theme.vars.palette.role.border}`,
+    border: `${TABLE_RULE_WIDTH} solid ${theme.vars.palette.role.border}`,
     borderRadius: theme.vars.shape.radiusMd,
     overflow: 'hidden',
   });
 }
 
-const checkboxCellSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0.5 };
+const checkboxCellSx: SxProps<Theme> = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  padding: 0.5,
+};
 
 function headerCellSx(alignEnd: boolean, divided: boolean): SxProps<Theme> {
   return (theme: Theme) => ({
@@ -159,7 +159,8 @@ function headerCellSx(alignEnd: boolean, divided: boolean): SxProps<Theme> {
     alignItems: 'center',
     justifyContent: alignEnd ? 'flex-end' : 'flex-start',
     paddingY: 0.5,
-    paddingX: 1.5,
+    // The same start as the cell text under it (a cell is padded 2).
+    paddingX: 2,
     minWidth: 0,
     overflow: 'hidden',
     ...(divided && {
@@ -192,13 +193,14 @@ const sortButtonSx: SxProps<Theme> = (theme: Theme) => ({
   '&:focus-visible': { outline: `0.125rem solid ${theme.vars.palette.role.signal}`, outlineOffset: '0.125rem' },
 });
 
-function labelSx(active: boolean): SxProps<Theme> {
+function labelSx(active: boolean, alignEnd: boolean): SxProps<Theme> {
   return (theme: Theme) => ({
     color: active ? theme.vars.palette.role.text : theme.vars.palette.role.textMuted,
     transition: 'color 0.2s ease',
     'th:hover &': { color: theme.vars.palette.role.text },
-    whiteSpace: 'nowrap',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
+    // A header is never cut: a long label takes a second line.
+    overflowWrap: 'break-word',
+    // A wrapped label follows the alignment of its column.
+    textAlign: alignEnd ? 'right' : 'left',
   });
 }

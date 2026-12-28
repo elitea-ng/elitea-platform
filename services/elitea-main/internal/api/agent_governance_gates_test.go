@@ -22,10 +22,10 @@ var agentGovernanceRoutes = []struct {
 	method, path string
 	accepts      []string
 }{
-	{http.MethodGet, "/api/v2/admin/agent_registry", []string{adminaccess.AgentsGovernanceView, adminaccess.AgentsGovernanceManage}},
-	{http.MethodGet, "/api/v2/admin/delegation_review", []string{adminaccess.AgentsGovernanceView, adminaccess.AgentsGovernanceManage}},
-	{http.MethodPost, "/api/v2/admin/delegation_review/scan", []string{adminaccess.AgentsGovernanceManage}},
-	{http.MethodGet, "/api/v2/admin/worker_egress/hosts", []string{adminaccess.AgentsGovernanceView, adminaccess.AgentsGovernanceManage}},
+	{http.MethodGet, "/api/v2/console/agent_registry", []string{adminaccess.AgentsGovernanceView, adminaccess.AgentsGovernanceManage}},
+	{http.MethodGet, "/api/v2/console/delegation_review", []string{adminaccess.AgentsGovernanceView, adminaccess.AgentsGovernanceManage}},
+	{http.MethodPost, "/api/v2/console/delegation_review/scan", []string{adminaccess.AgentsGovernanceManage}},
+	{http.MethodGet, "/api/v2/console/worker_egress/hosts", []string{adminaccess.AgentsGovernanceView, adminaccess.AgentsGovernanceManage}},
 }
 
 // TestAgentGovernanceRoutesRefuseTheRetiredName: a holder of the retired
@@ -74,11 +74,11 @@ func TestAgentGovernanceRoutesAdmitThePair(t *testing.T) {
 // grant routes).
 func TestAgentGovernanceViewReadsTheRegistryAndCannotScan(t *testing.T) {
 	router := newPlatformGateDatabaseRouter(t, adminaccess.AgentsGovernanceView)
-	registry := servePlatformGate(t, router, http.MethodGet, "/api/v2/admin/agent_registry", "")
+	registry := servePlatformGate(t, router, http.MethodGet, "/api/v2/console/agent_registry", "")
 	if registry.Code != http.StatusOK {
 		t.Errorf("agent registry = %d %s, want 200", registry.Code, registry.Body)
 	}
-	scan := servePlatformGate(t, router, http.MethodPost, "/api/v2/admin/delegation_review/scan", "")
+	scan := servePlatformGate(t, router, http.MethodPost, "/api/v2/console/delegation_review/scan", "")
 	if scan.Code != http.StatusForbidden {
 		t.Errorf("delegation review scan = %d, want 403", scan.Code)
 	}

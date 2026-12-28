@@ -6,7 +6,7 @@ package configurations_test
 //
 // `global_row_label_test.go` proves the rewrite puts a label in the body. This
 // file proves the whole path a browser takes: the admin panel's own body,
-// through `/admin/gateway/providers`, past the schema-driven required-field
+// through `/console/gateway/providers`, past the schema-driven required-field
 // rule (required_fields.go), into a row that is stored, labelled, filed under
 // `ai_credentials` and shared — and then a platform MODEL naming that
 // credential, through the second surface, for the same reasons.

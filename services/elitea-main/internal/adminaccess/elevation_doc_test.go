@@ -9,7 +9,7 @@ import (
 )
 
 // breakGlassPage is the admin page that states what an elevation cannot do.
-const breakGlassPage = "../../../../apps/elitea-docs/src/content/docs/admin/break-glass.mdx"
+const breakGlassPage = "../../../../apps/elitea-docs/src/content/docs/console/break-glass.mdx"
 
 const (
 	elevationTableStart = "{/* elevation-table:start (generated from the action table; see elevation_doc_test.go) */}"

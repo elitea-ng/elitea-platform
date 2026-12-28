@@ -43,7 +43,7 @@ export function providerDialog(
   const reach = { count: undefined, unit: "people" } as const;
   if (pending.kind === "rebind") {
     return {
-      action: "POST /api/v2/admin/identity_providers/administration/{key}/rebind",
+      action: "POST /api/v2/console/identity_providers/console/{key}/rebind",
       title: t("pages.admin.identityProviders.rebind.title", "Re-bind accounts"),
       change: rebindChange(pending),
       reach,
@@ -53,7 +53,7 @@ export function providerDialog(
   }
   if (pending.kind === "delete") {
     return {
-      action: "DELETE /api/v2/admin/identity_providers/administration/{key}",
+      action: "DELETE /api/v2/console/identity_providers/console/{key}",
       title: t("pages.admin.identityProviders.delete.title", "Remove identity provider"),
       change: deleteWarning(pending.provider.display_name),
       reach,
@@ -63,8 +63,8 @@ export function providerDialog(
   }
   return {
     action: pending.draft.enabled
-      ? "PUT /api/v2/admin/identity_providers/administration/{key} trust"
-      : "PUT /api/v2/admin/identity_providers/administration/{key} disable",
+      ? "PUT /api/v2/console/identity_providers/console/{key} trust"
+      : "PUT /api/v2/console/identity_providers/console/{key} disable",
     title: t("pages.admin.identityProviders.saveConfirm.title", "Save identity provider"),
     change: pending.draft.enabled
       ? t(

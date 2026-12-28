@@ -1,6 +1,6 @@
 /**
  * REST client for the admin LLM Proxy section's platform MODELS —
- * `/api/v2/admin/gateway/platform_models`.
+ * `/api/v2/console/gateway/platform_models`.
  *
  * ## The other half of a platform provider
  *
@@ -38,7 +38,7 @@ import { unwrapBody } from '@/shared/api/unwrap';
 import { reasonHeaders, type AdminReason } from '../adminDangerousAction';
 import type { ProjectId } from '@elitea/client-core/ids';
 
-const MODELS_URL = '/admin/gateway/platform_models';
+const MODELS_URL = '/console/gateway/platform_models';
 
 /**
  * Human labels for the five dispatchable model types.
@@ -237,7 +237,7 @@ function normalisePlatformModels(body: PlatformModelList | undefined): PlatformM
   return { ...typed, credential_error: body.credential_error };
 }
 
-/** `GET /admin/gateway/platform_models`. */
+/** `GET /console/gateway/platform_models`. */
 export function useAdminPlatformModels(): UseQueryResult<PlatformModelList, Error> {
   return useQuery({
     queryKey: platformModelKeys.all,
@@ -265,7 +265,7 @@ export function useCreatePlatformModel(): UseMutationResult<void, Error, Platfor
 }
 
 /**
- * `PUT /admin/gateway/platform_models/{id}` — a PARTIAL update.
+ * `PUT /console/gateway/platform_models/{id}` — a PARTIAL update.
  *
  * The TYPE is not resent: it cannot change, because the server derives the
  * `section` from it and a stored row's pair is already correct. Restating it
@@ -290,7 +290,7 @@ export function useUpdatePlatformModel(): UseMutationResult<
 }
 
 /**
- * `DELETE /admin/gateway/platform_models/{id}`.
+ * `DELETE /console/gateway/platform_models/{id}`.
  *
  * Withdraws the model from every project at once. Unlike a credential, nothing
  * else references it — a project that had been addressing it simply stops
@@ -306,7 +306,7 @@ export function useDeletePlatformModel(): UseMutationResult<
     mutationFn: async ({ id, reason }) => {
       await eliteaFetch<unknown>(`${MODELS_URL}/${String(id)}`, {
         method: 'DELETE',
-        ...reasonHeaders('DELETE /api/v2/admin/gateway/platform_models/{configID}', reason),
+        ...reasonHeaders('DELETE /api/v2/console/gateway/platform_models/{configID}', reason),
       });
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: platformModelKeys.all }),

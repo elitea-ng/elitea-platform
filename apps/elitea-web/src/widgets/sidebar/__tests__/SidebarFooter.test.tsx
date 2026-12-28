@@ -20,7 +20,7 @@ beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
     http.get('*/social/author', () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Alex K', email: 'alex@example.com' })),
-    http.get('*/auth/permissions/administration', () => HttpResponse.json([])),
+    http.get('*/auth/permissions/console', () => HttpResponse.json([])),
     http.get('*/.well-known/elitea-client', () => HttpResponse.json({ server_version: '1.72' })),
   );
 });

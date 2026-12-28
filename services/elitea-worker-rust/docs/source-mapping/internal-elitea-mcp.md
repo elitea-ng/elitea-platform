@@ -11,7 +11,7 @@ artifacts remain gated by their owning Main capabilities.
 This ledger keeps three MCP products separate:
 
 1. The prebuilt remote MCP catalogue is platform configuration. An operator
-   edits server templates in the Admin UI. Main materializes one immutable
+   edits server templates in the Console. Main materializes one immutable
    connection for a later worker claim.
 2. Internal Elitea MCP categories let an Elitea chat or support assistant call
    selected Main business operations. Main owns these operations and their

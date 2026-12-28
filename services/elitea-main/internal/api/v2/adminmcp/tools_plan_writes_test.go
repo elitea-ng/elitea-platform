@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"net/http"
 	"slices"
 	"strings"
@@ -532,7 +533,7 @@ func TestTheOnboardStepsCallTheConsoleRoutes(t *testing.T) {
 		t.Fatalf("%d calls", len(r.caller.calls))
 	}
 	create, first := r.caller.calls[0], r.caller.calls[1]
-	if create.Method != http.MethodPost || create.Route != createProjectRoute || create.Path["mode"] != "administration" ||
+	if create.Method != http.MethodPost || create.Route != createProjectRoute || create.Path["mode"] != consolemode.URLModeAdministration ||
 		!strings.Contains(string(create.Body), `"name":"Payments team"`) || create.Reason.Code != "other" {
 		t.Fatalf("%+v", create)
 	}

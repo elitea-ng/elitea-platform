@@ -32,11 +32,15 @@ function tableList(kinds) {
     .join(",\n  ");
 }
 
-const FROM_TABLES = (kinds) => `
+// skipSchemas: schemas that are no project of the old release (the hidden project of the
+// admin assistant, which the first start of the new release makes), so a count of the
+// tables of a kind is the count of the old projects' tables. They are checked on their own
+// (guid-hidden-project.mjs).
+const FROM_TABLES = (kinds, skipSchemas = []) => `
 FROM (VALUES
   ${tableList(kinds)}
 ) AS v(kind, ns, rel)
-LEFT JOIN pg_namespace n ON n.nspname ~ v.ns
+LEFT JOIN pg_namespace n ON n.nspname ~ v.ns${skipSchemas.length ? ` AND n.nspname <> ALL (ARRAY[${skipSchemas.map(quote).join(", ")}]::text[])` : ""}
 LEFT JOIN pg_class c ON c.relnamespace = n.oid AND c.relname = v.rel AND c.relkind IN ('r', 'p')`;
 
 /** One line per kind before the switch: kind|tables|rows|sum of id. */
@@ -51,7 +55,7 @@ FROM (
 }
 
 /** One line per kind after the switch: kind|tables|rows|uuid id columns|nil ids|sum of seq|rows without seq|tables with seq. */
-export function afterSql(kinds) {
+export function afterSql(kinds, { skipSchemas = [] } = {}) {
   return `SELECT kind || '|' || count(oid) || '|' || coalesce(sum((x)[1]::text::numeric), 0) || '|' || count(oid) FILTER (WHERE idtype = 'uuid') || '|' || coalesce(sum((x)[2]::text::numeric), 0)
        || '|' || coalesce(sum((x)[3]::text::numeric), 0) || '|' || coalesce(sum((x)[4]::text::numeric), 0) || '|' || count(oid) FILTER (WHERE hasseq)
 FROM (
@@ -64,7 +68,7 @@ FROM (
     SELECT v.kind, c.oid, n.nspname, c.relname,
            (SELECT a.atttypid::regtype::text FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'id' AND NOT a.attisdropped) AS idtype,
            EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'seq' AND NOT a.attisdropped) AS hasseq
-    ${FROM_TABLES(kinds).replaceAll("\n", "\n    ")}
+    ${FROM_TABLES(kinds, skipSchemas).replaceAll("\n", "\n    ")}
   ) t
 ) q GROUP BY kind ORDER BY kind`;
 }

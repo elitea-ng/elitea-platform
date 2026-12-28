@@ -16,7 +16,7 @@
  * DIFFERENT test on each CI run under exactly that arrangement.)
  *
  * The fix is to stop sharing. Provisioning is not expensive here — measured
- * against the e2e stack, `POST /projects/project/administration` answers 201 in
+ * against the e2e stack, `POST /projects/project/console` answers 201 in
  * ~250 ms and `DELETE …/{id}` in ~100 ms, because the steps are SQL (row,
  * `p_<id>` schema and its migration chain, roles, system user and token,
  * vault, buckets) against a warm database — so a project per TEST is
@@ -89,7 +89,7 @@ async function adminApi(): Promise<APIRequestContext> {
  * retry succeeds; two attempts is enough for that and still fails loudly on
  * anything systematic.
  *
- * It is NOT what keeps the ids apart. `POST /projects/project/administration`
+ * It is NOT what keeps the ids apart. `POST /projects/project/console`
  * lets the sequence allocate the id, and the seeded rows name theirs
  * explicitly, so the sequence used to walk into an id the seed had already
  * taken (measured: a 23505 on `project_pkey` at id 99). That is fixed where it
@@ -114,7 +114,7 @@ export async function createScratchProject(label: string): Promise<ScratchProjec
       // A fresh NAME per attempt: the first attempt may have rolled back only
       // partly, and a name is how a leaked project is traced back here.
       const name = scratchProjectName(label);
-      const created = await api.post(`${API_BASE}/projects/project/administration`, {
+      const created = await api.post(`${API_BASE}/projects/project/console`, {
         data: { name, project_admin_email: [ADMIN_EMAIL, MEMBER_EMAIL] },
         timeout: 120_000,
       });
@@ -143,7 +143,7 @@ export async function createScratchProject(label: string): Promise<ScratchProjec
 async function grantViewer(api: APIRequestContext, project: ScratchProject): Promise<ScratchProject> {
   // The restricted persona. Its own journeys must not be the ones that arrange
   // this, precisely because that persona cannot write.
-  const invited = await api.post(`${API_BASE}/admin/users/administration/${project.id}`, {
+  const invited = await api.post(`${API_BASE}/console/users/console/${project.id}`, {
     data: { emails: [VIEWER_EMAIL], roles: ['viewer'] },
     timeout: 60_000,
   });
@@ -170,7 +170,7 @@ export async function deleteScratchProject(project: ScratchProject | undefined):
   const api = await adminApi();
   try {
     for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
-      const deleted = await api.delete(`${API_BASE}/projects/project/administration/${project.id}`, {
+      const deleted = await api.delete(`${API_BASE}/projects/project/console/${project.id}`, {
         headers: API_REASON_HEADERS,
         timeout: 120_000,
       });

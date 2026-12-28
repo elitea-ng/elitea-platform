@@ -2,7 +2,7 @@
  * The `oauth_app_select` field of the Microsoft credentials (Outlook, Teams, Microsoft
  * Graph, Dataverse, SharePoint): "Default app" or "Custom app" (ADR-0057 decision 5).
  *
- * A Default app is an Entra app an administrator registered in Admin › Configuration ›
+ * A Default app is an Entra app an administrator registered in Console › Configuration ›
  * Microsoft apps. The credential then stores only the app's id (`oauth_app_id`); the
  * platform resolves the client, secret, authority, permission ceiling and refresh
  * setting at every use, so the secret never reaches this browser. Custom app clears

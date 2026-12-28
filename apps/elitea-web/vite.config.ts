@@ -33,7 +33,7 @@ const resolvePath = (p: string): string => fileURLToPath(new URL(p, import.meta.
  * en.json itself never takes a whole-file rewrite:
  *  - `omitted`: groups of texts the target never shows are left out, and the
  *    build fails when one of its modules names such a group
- *    (`src/shared/i18n/targetCatalogue.ts`). Only the admin console uses it.
+ *    (`src/shared/i18n/targetCatalogue.ts`). Only the console uses it.
  *  - sorted: the file keeps the order `scripts/i18n-backfill.mjs` preserves
  *    (new keys appended), which leaves later-added keys away from their
  *    dotted-prefix neighbours. Measured 2026-10-04, sorting alone took the
@@ -336,7 +336,7 @@ export function brandPlugin(): Plugin {
         res.end(content);
       });
     },
-    // The public copies (public/brand/, the admin console's assets/favicon.svg) are
+    // The public copies (public/brand/, the console's assets/favicon.svg) are
     // ELITEA's; a brand build overwrites them in the output.
     closeBundle() {
       if (built === undefined || outDir === '') return;
@@ -384,7 +384,7 @@ function mainAppPlugins(basePlugins: PluginOption[]): PluginOption[] {
  * Six build targets (spec §7.4, ADR-0029), selected via `vite build --mode <target>`:
  *
  *  - (default)      main SPA        base './' (contract C4), outDir dist/app
- *  - admin          admin module    base '/admin/app/' so the Go adminui handler's
+ *  - admin          admin module    base '/console/' so the Go adminui handler's
  *                                   marker substitution and asset serving keep
  *                                   working unchanged (contract C15), dist/admin
  *  - maintenance    self-contained  vite-plugin-singlefile inlines everything into
@@ -462,15 +462,15 @@ function configFor(mode: string): UserConfig {
   if (mode === 'admin') {
     return {
       root: resolvePath('./src/entries/admin'),
-      base: '/admin/app/',
+      base: '/console/',
       // Copied verbatim into dist/admin. Holds `assets/scheme-init.js` and
       // `assets/favicon.svg` (ADR-0024 WP3): the Go adminui handler serves
-      // exactly one directory from disk, `/admin/app/assets/*`, and its CSP
+      // exactly one directory from disk, `/console/assets/*`, and its CSP
       // admits no second inline script, so the first-paint scheme script
       // has to be a same-origin FILE under that directory.
       publicDir: resolvePath('./src/entries/admin/public'),
       // The default pack's fontFaces are `./brand/fonts/*.woff2`. The console
-      // resolves them against its base (`/admin/app/brand/fonts/…`, see
+      // resolves them against its base (`/console/brand/fonts/…`, see
       // shared/brand/fontFaces.ts) and the adminui handler serves `/brand/*`
       // from dist/admin/brand, so the typefaces are copied there rather than
       // into a second publicDir copy.

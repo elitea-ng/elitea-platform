@@ -1097,7 +1097,7 @@ case "${1:-}" in
     echo "→ Stack ready."
     echo "     web app       http://${HOST}:${PORT}/app/"
     echo "     docs          http://${HOST}:${PORT}/docs/"
-    echo "     admin console http://${HOST}:${PORT}/admin/app/"
+    echo "     console http://${HOST}:${PORT}/console/"
     echo "     API           http://${HOST}:${PORT}/api/v2"
     echo "     OIDC provider http://localhost:${OIDC_PORT}"
     echo "     gateway       http://localhost:${STANDALONE_GATEWAY_PORT:-8085}/healthz (health and metrics; /llm is internal gRPC)"

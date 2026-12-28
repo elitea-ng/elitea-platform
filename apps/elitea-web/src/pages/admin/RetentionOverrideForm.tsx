@@ -1,5 +1,5 @@
 /**
- * The project override form of Admin > Data retention, and the helpers the
+ * The project override form of Console > Data retention, and the helpers the
  * policy rows share with it (issue 1495). Every write asks for the reason of
  * a dangerous action first (ADR-0059 R3.8b).
  */
@@ -112,7 +112,7 @@ export function OverrideForm({
     const draft = { dataClass, projectId: parsedProject, maxAgeDays: parsedMax };
     ask({
       ...retentionRequest(dataClass, parsedProject),
-      action: 'PUT /api/v2/admin/retention/policies/{dataClass}/projects/{projectID} shorten',
+      action: 'PUT /api/v2/console/retention/policies/{dataClass}/projects/{projectID} shorten',
       run: (reason) =>
         setOverride.mutate(
           { draft, reason },

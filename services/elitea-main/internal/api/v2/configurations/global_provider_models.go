@@ -1,5 +1,5 @@
 // global_provider_models.go serves POST
-// /api/v2/admin/gateway/providers/{configID}/models: the model ids a SAVED
+// /api/v2/console/gateway/providers/{configID}/models: the model ids a SAVED
 // platform credential can see at its provider.
 //
 // # Why this route exists
@@ -11,7 +11,7 @@
 //
 // The write half is NOT here, deliberately. This route answers with names; the
 // admin panel then creates each adopted model through the existing platform
-// model surface (`POST /admin/gateway/platform_models`, global_models.go),
+// model surface (`POST /console/gateway/platform_models`, global_models.go),
 // which is the one place that derives a model's `section`, validates its
 // credential link against the platform's own providers, and runs provider
 // admission for `status_ok`. A bulk writer here would be a second author of
@@ -61,7 +61,7 @@ import (
 // the route. It never fabricates an empty catalogue.
 const providerModelListingUnavailableMessage = "Reading a provider's models is not available right now."
 
-// ListGlobalProviderModels serves POST /admin/gateway/providers/{configID}/models.
+// ListGlobalProviderModels serves POST /console/gateway/providers/{configID}/models.
 //
 // The answer is `{"models":[…],"total":n,"truncated":bool,"type":"open_ai"}`
 // on HTTP 200, and `{"error":"…"}` on every failure — the shape the three CRUD

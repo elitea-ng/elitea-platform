@@ -19,9 +19,9 @@
  * the LLM gateway, and the journeys stack runs no gateway and no mock model
  * server (`deploy/docker-compose.e2e-standalone.yml`). The provider here
  * points at an address nothing answers, and its listing
- * (`POST /admin/gateway/providers/{id}/models`) is answered by this test with
+ * (`POST /console/gateway/providers/{id}/models`) is answered by this test with
  * the one model id it adopts. The adoption itself is the server's: each
- * adopted model is `POST /admin/gateway/platform_models`, admitted on
+ * adopted model is `POST /console/gateway/platform_models`, admitted on
  * `llm.catalogue.manage`.
  *
  * The budget alert is one row for the whole deployment and the budget is a
@@ -38,15 +38,15 @@ import { API_BASE, AUTOTEST_PREFIX } from '../../fixtures/api';
 import { API_REASON_HEADERS, confirmDangerousAction } from '../../fixtures/dangerousAction';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
-const PROVIDERS_URL = `${API_BASE}/admin/gateway/providers`;
-const PLATFORM_MODELS_URL = `${API_BASE}/admin/gateway/platform_models`;
-const BUDGET_ALERTS_URL = `${API_BASE}/admin/gateway/budget-alerts`;
-const GOVERNANCE_URL = `${API_BASE}/admin/gateway/governance`;
+const PROVIDERS_URL = `${API_BASE}/console/gateway/providers`;
+const PLATFORM_MODELS_URL = `${API_BASE}/console/gateway/platform_models`;
+const BUDGET_ALERTS_URL = `${API_BASE}/console/gateway/budget-alerts`;
+const GOVERNANCE_URL = `${API_BASE}/console/gateway/governance`;
 /** A seeded team project (`scripts/e2e-stack.sh seed`). */
 const BUDGET_PROJECT = 'e2e-team-active';
 
 function budgetUrl(projectId: string): string {
-  return `${API_BASE}/elitea_core/project_budget/administration/${String(projectId)}/budget`;
+  return `${API_BASE}/elitea_core/project_budget/console/${String(projectId)}/budget`;
 }
 
 interface BudgetAlerts {
@@ -106,7 +106,7 @@ async function readBudget(request: APIRequestContext, projectId: string): Promis
 /** Opens a page of the console by clicking its navigation item, and waits for its address. */
 async function openItem(page: Page, itemId: string, path: string): Promise<void> {
   await clickNavItem(page, itemId);
-  await page.waitForURL((url) => url.pathname === `/admin/app${path}`, { timeout: 20_000 });
+  await page.waitForURL((url) => url.pathname === `/console${path}`, { timeout: 20_000 });
 }
 
 test('the LLM manager adds a provider, adopts a model, sets a budget and saves the alert, without Configuration', async ({
@@ -129,13 +129,13 @@ test('the LLM manager adds a provider, adopts a model, sets a budget and saves t
       if (frame === page.mainFrame()) visited.push(new URL(frame.url()).pathname);
     });
     // The provider's listing, which needs the gateway this stack does not run.
-    await page.route('**/admin/gateway/providers/*/models', (route) =>
+    await page.route('**/console/gateway/providers/*/models', (route) =>
       route.request().method() === 'POST'
         ? route.fulfill({ json: { models: [modelId], total: 1, truncated: false, type: 'open_ai' } })
         : route.fallback(),
     );
 
-    await page.goto(`${BASE_URL}/admin/app/`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE_URL}/console/`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 30_000 });
     // The role opens no Configuration section: the item is not offered.
     await expect(page.getByTestId('admin-nav-item-providers-models')).toBeVisible({ timeout: 20_000 });
@@ -152,7 +152,7 @@ test('the LLM manager adds a provider, adopts a model, sets a budget and saves t
     await page.getByTestId('llm-provider-api_base').fill('http://autotest.invalid/v1');
     const created = page.waitForResponse(
       (response) =>
-        new URL(response.url()).pathname.endsWith('/admin/gateway/providers') && response.request().method() === 'POST',
+        new URL(response.url()).pathname.endsWith('/console/gateway/providers') && response.request().method() === 'POST',
     );
     await page.getByTestId('llm-provider-save').click();
     // A provider create is a dangerous action: the one dialog asks for a reason (R3.8b, issue 2614).
@@ -167,7 +167,7 @@ test('the LLM manager adds a provider, adopts a model, sets a budget and saves t
     await page.getByRole('checkbox', { name: modelId, exact: true }).check();
     const adopted = page.waitForResponse(
       (response) =>
-        new URL(response.url()).pathname.endsWith('/admin/gateway/platform_models') &&
+        new URL(response.url()).pathname.endsWith('/console/gateway/platform_models') &&
         response.request().method() === 'POST',
     );
     await page.getByTestId('adopt-models-submit').click();
@@ -207,14 +207,14 @@ test('the LLM manager adds a provider, adopts a model, sets a budget and saves t
       const threshold = alertsBefore.threshold_pct === 77 ? 78 : 77;
       try {
         await page.getByTestId('admin-budgets-alerts-tab-alerts').click();
-        await page.waitForURL((url) => url.pathname === '/admin/app/budgets/alerts', { timeout: 20_000 });
+        await page.waitForURL((url) => url.pathname === '/console/budgets/alerts', { timeout: 20_000 });
         await expect(page.getByTestId('admin-nav-item-budgets-alerts')).toHaveAttribute('aria-current', 'page');
         const field = page.getByTestId('llm-proxy-alerts-threshold');
         await expect(field).toHaveValue(String(alertsBefore.threshold_pct), { timeout: 20_000 });
         await field.fill(String(threshold));
         const saved = page.waitForResponse(
           (response) =>
-            new URL(response.url()).pathname.endsWith('/admin/gateway/budget-alerts') &&
+            new URL(response.url()).pathname.endsWith('/console/gateway/budget-alerts') &&
             response.request().method() === 'PUT',
         );
         await page.getByTestId('llm-proxy-alerts-save').click();
@@ -237,7 +237,7 @@ test('the LLM manager adds a provider, adopts a model, sets a budget and saves t
     expect(refused.status(), 'a guardrail save needs llm.guardrails.manage').toBe(403);
 
     // Never through Configuration.
-    expect(visited.filter((path) => path.startsWith('/admin/app/configuration'))).toEqual([]);
+    expect(visited.filter((path) => path.startsWith('/console/configuration'))).toEqual([]);
   } finally {
     await context.close();
     await sweep(request, providerName, modelId);

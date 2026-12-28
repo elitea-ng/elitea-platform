@@ -39,9 +39,9 @@ func TestEventTypesExampleInTheContractIsTheVocabulary(t *testing.T) {
 	if err := yaml.Unmarshal(raw, &document); err != nil {
 		t.Fatalf("parse v2.yaml: %v", err)
 	}
-	node, ok := document.Paths["/admin/audit/event_types"]
+	node, ok := document.Paths["/console/audit/event_types"]
 	if !ok {
-		t.Fatal("v2.yaml has no /admin/audit/event_types")
+		t.Fatal("v2.yaml has no /console/audit/event_types")
 	}
 	var path map[string]struct {
 		Responses map[string]struct {
@@ -55,7 +55,7 @@ func TestEventTypesExampleInTheContractIsTheVocabulary(t *testing.T) {
 		} `yaml:"responses"`
 	}
 	if err := node.Decode(&path); err != nil {
-		t.Fatalf("parse /admin/audit/event_types: %v", err)
+		t.Fatalf("parse /console/audit/event_types: %v", err)
 	}
 	examples := path["get"].Responses["200"].Content["application/json"].Examples
 	if len(examples) == 0 {

@@ -60,7 +60,7 @@ An agent file or a [blueprint](/how-tos/agents-pipelines/blueprints) carries the
 ## Who can turn it on
 
 - The agent must be at least **medium** risk, with a **reviewed** release (a change request that another person approved).
-- In your **personal project** you can turn it on without a review, because nobody else is there to review. An administrator can turn this off with **Personal Projects Approve Their Own Agents**.
+- In your **personal project** you can turn it on without a review, because nobody else is there to review. An administrator can turn this off with **Self-approve in personal**.
 
 The Heartbeat tab tells you when you cannot turn it on, and why.
 
@@ -76,9 +76,9 @@ Each agent has a daily envelope. A day starts at midnight in the zone of `quiet_
 - **Runs per day.** Past it, an `act` becomes a message.
 - A personal project has a lower run limit, 2 a day by default.
 
-Administrators set the platform maximums under **Agent rules › Proactive agents**. An agent's own limits can only be lower. Other switches:
+Administrators set the platform maximums under **Agent rules › Limits › Proactive agents**. An agent's own limits can only be lower. Other switches:
 
-- **Allow Proactive Agents** (platform), and the project switch, stop every heartbeat at the next wake.
+- **Allow proactive agents** (platform), and the project switch, stop every heartbeat at the next wake.
 - The **kill switch** (execution suspensions) stops a suspended agent's wakes, and an `act` that a suspension reached during the triage.
 - **Maintenance mode** stops every wake.
 - When a run that the agent started is still active, or waits for your approval, the next wake is skipped.

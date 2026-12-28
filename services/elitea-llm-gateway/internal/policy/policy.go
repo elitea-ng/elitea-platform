@@ -71,7 +71,7 @@ const (
 	TypeEgressAllowlist = "egress_allowlist"
 
 	// TypeBudgetAlert is the platform soft-alert row written by
-	// PUT /admin/gateway/budget-alerts (issue #322). This package does NOT
+	// PUT /console/gateway/budget-alerts (issue #322). This package does NOT
 	// enforce it and must not treat it as unknown: it is read directly in SQL,
 	// by the budget snapshot query in internal/failmode, on every /llm call.
 	//

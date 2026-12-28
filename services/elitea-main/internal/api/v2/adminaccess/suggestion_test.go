@@ -29,7 +29,7 @@ func TestTheSuggestionNeedsTheAccessReadAndTheAuditTrail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	route := adminsurface.Route{Method: http.MethodGet, Pattern: "/api/v2/admin" + v2adminconsole.SuggestionPath}
+	route := adminsurface.Route{Method: http.MethodGet, Pattern: "/api/v2/console" + v2adminconsole.SuggestionPath}
 	variant := adminsurface.Variant{Params: map[string]string{"user_id": "00000000-0000-0000-0000-000000000007"}, OtherModes: []string{}}
 	send := func(permissions []string) int {
 		t.Helper()
@@ -89,7 +89,7 @@ func TestTheSuggestionSaysWhenItIsBasedOnTheLatestRowsOnly(t *testing.T) {
 	reader := &fakeSuggestions{recent: v2adminconsole.RecentActions{
 		Found: true, Truncated: true, Oldest: &oldest,
 		Actions: []registry.RecordedAction{
-			{Method: "POST", Route: "/api/v2/admin/gateway/providers", Count: 5000},
+			{Method: "POST", Route: "/api/v2/console/gateway/providers", Count: 5000},
 		},
 	}}
 	recorder := serveSuggestion(t, reader, "00000000-0000-0000-0000-000000000007")

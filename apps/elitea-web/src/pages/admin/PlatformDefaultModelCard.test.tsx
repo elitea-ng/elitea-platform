@@ -26,7 +26,7 @@ const CANDIDATES = [
 
 function useDefault(body: Record<string, unknown>): void {
   server.use(
-    http.get('*/admin/gateway/default_model', () =>
+    http.get('*/console/gateway/default_model', () =>
       HttpResponse.json({ model_project_id: '00000001-0000-4000-8001-000000000000', available: true, candidates: CANDIDATES, ...body }),
     ),
   );
@@ -58,7 +58,7 @@ describe('PlatformDefaultModelCard', () => {
     useDefault({ model_name: 'gpt-4o-mini' });
     const bodies: unknown[] = [];
     server.use(
-      http.put('*/admin/gateway/default_model', async ({ request }) => {
+      http.put('*/console/gateway/default_model', async ({ request }) => {
         bodies.push(await request.json());
         return HttpResponse.json({ model_name: 'gpt-4o', model_project_id: '00000001-0000-4000-8001-000000000000', available: true, candidates: CANDIDATES });
       }),
@@ -92,7 +92,7 @@ describe('PlatformDefaultModelCard', () => {
     useDefault({ model_name: 'gpt-4o' });
     let cleared = 0;
     server.use(
-      http.delete('*/admin/gateway/default_model', () => {
+      http.delete('*/console/gateway/default_model', () => {
         cleared += 1;
         return HttpResponse.json({ model_name: '', model_project_id: null, available: true, candidates: CANDIDATES });
       }),
@@ -115,7 +115,7 @@ describe('PlatformDefaultModelCard', () => {
   it('shows the server refusal of a narrower model', async () => {
     useDefault({ model_name: '' });
     server.use(
-      http.put('*/admin/gateway/default_model', () =>
+      http.put('*/console/gateway/default_model', () =>
         HttpResponse.json({ error: 'choose a platform model that is shared and available to all projects.' }, { status: 400 }),
       ),
     );

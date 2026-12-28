@@ -4,12 +4,12 @@
  * a place to work in (`AccountMenuFrame.tsx` draws the button and the menu).
  *
  * Rows, top to bottom: Settings, Usage, the account places moved out of the
- * sidebar (Credentials), Admin portal for an administrator,
+ * sidebar (Credentials), Console for an administrator,
  * Appearance and Language, Get help, What's new, Troubleshoot (desktop), then
  * the version line and Sign out.
  *
  * The desktop adds the tenant on the button, the bug report button beside
- * it, the ⌘, hint and Troubleshoot, and opens the admin portal in the system
+ * it, the ⌘, hint and Troubleshoot, and opens the console in the system
  * browser: the console runs on the browser session, not the app's token.
  *
  * A language change saves the choice (locally, then to the server) and reloads: `t()` is not reactive
@@ -287,7 +287,7 @@ export function AccountMenu({ items, go, platform, collapsed = false, selected =
               <MenuRowIcon>
                 <AdminPanelSettingsOutlinedIcon />
               </MenuRowIcon>
-              <MenuRowText>{t('widgets.accountMenu.adminPortal', 'Admin portal')}</MenuRowText>
+              <MenuRowText>{t('widgets.accountMenu.adminPortal', 'Console')}</MenuRowText>
               <MenuRowHint>
                 <OpenInNewIcon sx={{ width: '0.875rem', height: '0.875rem', verticalAlign: 'middle' }} />
               </MenuRowHint>

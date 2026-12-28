@@ -1,12 +1,12 @@
 // Package agentidentity serves the admin API for agent identity bindings and
 // mandates (ADR-0039, issue #1112):
 //
-//	GET  /api/v2/admin/agent_identities
-//	POST /api/v2/admin/agent_identities
-//	POST /api/v2/admin/agent_identities/{id}:approve|:suspend|:revoke|:repin
-//	GET  /api/v2/admin/mandates
-//	POST /api/v2/admin/mandates
-//	POST /api/v2/admin/mandates/{id}:approve|:suspend|:revoke
+//	GET  /api/v2/console/agent_identities
+//	POST /api/v2/console/agent_identities
+//	POST /api/v2/console/agent_identities/{id}:approve|:suspend|:revoke|:repin
+//	GET  /api/v2/console/mandates
+//	POST /api/v2/console/mandates
+//	POST /api/v2/console/mandates/{id}:approve|:suspend|:revoke
 //
 // router.go mounts these only when RouterConfig.AgentIdentityAdmin is set,
 // which the composition root does only with the governance flag on. With it
@@ -275,7 +275,7 @@ func (h *Handler) writeBinding(w http.ResponseWriter, r *http.Request, status in
 	writeJSON(w, status, views[0])
 }
 
-// ListBindings serves GET /admin/agent_identities.
+// ListBindings serves GET /console/agent_identities.
 func (h *Handler) ListBindings(w http.ResponseWriter, r *http.Request) {
 	window, ok := parseListWindow(r)
 	state := agentidentity.BindingState(window.state)
@@ -312,7 +312,7 @@ type bindingCreate struct {
 	WorkloadIdentity        string                         `json:"workload_identity"`
 }
 
-// CreateBinding serves POST /admin/agent_identities.
+// CreateBinding serves POST /console/agent_identities.
 func (h *Handler) CreateBinding(w http.ResponseWriter, r *http.Request) {
 	who, ok := actor(w, r)
 	if !ok {
@@ -356,22 +356,22 @@ func (h *Handler) transitionBinding(action agentidentity.Action) http.HandlerFun
 	}
 }
 
-// ApproveBinding serves POST /admin/agent_identities/{id}:approve.
+// ApproveBinding serves POST /console/agent_identities/{id}:approve.
 func (h *Handler) ApproveBinding(w http.ResponseWriter, r *http.Request) {
 	h.transitionBinding(agentidentity.ActionApprove)(w, r)
 }
 
-// SuspendBinding serves POST /admin/agent_identities/{id}:suspend.
+// SuspendBinding serves POST /console/agent_identities/{id}:suspend.
 func (h *Handler) SuspendBinding(w http.ResponseWriter, r *http.Request) {
 	h.transitionBinding(agentidentity.ActionSuspend)(w, r)
 }
 
-// RevokeBinding serves POST /admin/agent_identities/{id}:revoke.
+// RevokeBinding serves POST /console/agent_identities/{id}:revoke.
 func (h *Handler) RevokeBinding(w http.ResponseWriter, r *http.Request) {
 	h.transitionBinding(agentidentity.ActionRevoke)(w, r)
 }
 
-// RepinBinding serves POST /admin/agent_identities/{id}:repin (#1462): it
+// RepinBinding serves POST /console/agent_identities/{id}:repin (#1462): it
 // moves the binding to the computed definition digest of its version, read
 // under the binding's row lock. The binding returns to proposed with the
 // caller as proposer, so a different user must :approve it again (the
@@ -444,7 +444,7 @@ func (h *Handler) viewMandate(m mandate.Mandate) mandateView {
 	}
 }
 
-// ListMandates serves GET /admin/mandates.
+// ListMandates serves GET /console/mandates.
 func (h *Handler) ListMandates(w http.ResponseWriter, r *http.Request) {
 	window, ok := parseListWindow(r)
 	state := mandate.State(window.state)
@@ -483,7 +483,7 @@ type mandateCreate struct {
 	ExpiresAt       *time.Time          `json:"expires_at"`
 }
 
-// CreateMandate serves POST /admin/mandates.
+// CreateMandate serves POST /console/mandates.
 func (h *Handler) CreateMandate(w http.ResponseWriter, r *http.Request) {
 	who, ok := actor(w, r)
 	if !ok {
@@ -527,22 +527,22 @@ func (h *Handler) transitionMandate(action mandate.Action) http.HandlerFunc {
 	}
 }
 
-// ApproveMandate serves POST /admin/mandates/{id}:approve.
+// ApproveMandate serves POST /console/mandates/{id}:approve.
 func (h *Handler) ApproveMandate(w http.ResponseWriter, r *http.Request) {
 	h.transitionMandate(mandate.ActionApprove)(w, r)
 }
 
-// SuspendMandate serves POST /admin/mandates/{id}:suspend.
+// SuspendMandate serves POST /console/mandates/{id}:suspend.
 func (h *Handler) SuspendMandate(w http.ResponseWriter, r *http.Request) {
 	h.transitionMandate(mandate.ActionSuspend)(w, r)
 }
 
-// RevokeMandate serves POST /admin/mandates/{id}:revoke.
+// RevokeMandate serves POST /console/mandates/{id}:revoke.
 func (h *Handler) RevokeMandate(w http.ResponseWriter, r *http.Request) {
 	h.transitionMandate(mandate.ActionRevoke)(w, r)
 }
 
-// DefinitionDigestOf serves GET /admin/agent_identities/definition_digest: the
+// DefinitionDigestOf serves GET /console/agent_identities/definition_digest: the
 // digest a binding pins for an agent version that has no identity yet, so an
 // operator does not type it. The version is read in the named project only.
 func (h *Handler) DefinitionDigestOf(w http.ResponseWriter, r *http.Request) {

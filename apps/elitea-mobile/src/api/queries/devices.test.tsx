@@ -45,6 +45,13 @@ describe('devicesOf', () => {
     expect(list[2].platform).toBe('other');
   });
 
+  it('names the console endpoint by its new address and leaves the old one as another endpoint', () => {
+    const list = devicesOf({
+      devices: [row(A, { resource: 'https://w.example/mcp/console' }), row(B, { resource: 'https://w.example/mcp/admin' })],
+    });
+    expect(list.map((d) => d.endpoint)).toEqual(['Console', 'Other endpoint']);
+  });
+
   it('names the endpoint of a coding sign-in and the project it bills, the name only when the server gave one', () => {
     const list = devicesOf({
       devices: [

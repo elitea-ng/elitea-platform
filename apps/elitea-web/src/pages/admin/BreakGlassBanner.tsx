@@ -83,7 +83,8 @@ function EndNow({ elevationId, end }: { readonly elevationId: string; readonly e
       variant="outlined"
       disabled={end.isPending}
       data-testid="break-glass-banner-end"
-      onClick={() => end.mutate(elevationId)}>
+      onClick={() => end.mutate(elevationId)}
+    >
       {t('pages.admin.breakGlass.banner.endNow', 'End now')}
     </Button>
   );
@@ -94,7 +95,12 @@ function EndFailure({ end, elevationId }: { readonly end: EndMutation; readonly 
   // Only the failure of THIS elevation's end: a later elevation starts clean.
   if (!end.isError || end.variables !== elevationId) return null;
   return (
-    <Box component="span" role="alert" data-testid="break-glass-banner-end-error" sx={{ display: 'block', fontWeight: 600 }}>
+    <Box
+      component="span"
+      role="alert"
+      data-testid="break-glass-banner-end-error"
+      sx={{ display: 'block', fontWeight: 600 }}
+    >
       {elevationFailureReason(end.error)}
     </Box>
   );
@@ -121,7 +127,8 @@ function ElevationCountdown({ elevation, onExpired, end }: CountdownProps): Reac
       variant="filled"
       data-testid="break-glass-banner"
       data-state={expiring ? 'expiring' : 'active'}
-      action={<EndNow elevationId={elevation.id} end={end} />}>
+      action={<EndNow elevationId={elevation.id} end={end} />}
+    >
       <span data-testid="break-glass-banner-text">
         {expiring
           ? t(
@@ -146,7 +153,8 @@ function EndedNotice({ onDismiss }: { readonly onDismiss?: () => void }): ReactN
       variant="filled"
       data-testid="break-glass-banner"
       data-state="ended"
-      {...(onDismiss === undefined ? {} : { onClose: onDismiss })}>
+      {...(onDismiss === undefined ? {} : { onClose: onDismiss })}
+    >
       {t(
         'pages.admin.breakGlass.banner.ended',
         'The break-glass elevation ended. The pages show what your own roles allow.',

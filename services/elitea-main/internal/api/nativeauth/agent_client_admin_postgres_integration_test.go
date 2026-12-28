@@ -285,7 +285,7 @@ func TestAPersonRevokesTheirAgentSession(t *testing.T) {
 			t.Errorf("the app session = %+v", device)
 		}
 	}
-	_, adminRaw := e.bearer(http.MethodGet, "/api/v2/admin/native_devices/administration", app.AccessToken)
+	_, adminRaw := e.bearer(http.MethodGet, "/api/v2/console/native_devices/console", app.AccessToken)
 	for _, secret := range []string{agent.AccessToken, agent.RefreshToken, app.AccessToken, app.RefreshToken} {
 		if strings.Contains(string(raw), secret) || strings.Contains(string(adminRaw), secret) {
 			t.Fatal("a device list holds a token")

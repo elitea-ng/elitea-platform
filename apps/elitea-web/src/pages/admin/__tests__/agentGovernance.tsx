@@ -92,7 +92,7 @@ export interface Write {
   readonly body: unknown;
 }
 
-/** Records every POST under `/admin/<pattern>` and answers `answer` with `status`. */
+/** Records every POST under `/console/<pattern>` and answers `answer` with `status`. */
 export function recordWrites(pattern: string, answer: JsonBodyType = {}, status = 200): Write[] {
   const writes: Write[] = [];
   server.use(

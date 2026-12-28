@@ -10,11 +10,11 @@
  * (`orval.config.ts`'s `useQuery: true` makes every generated `useXxx` a query,
  * whatever the verb) and one place that peels the transport envelope.
  *
- *   GET    /admin/native_clients/administration
- *   PUT    /admin/native_clients/administration/{client_id}
- *   DELETE /admin/native_clients/administration/{client_id}
- *   GET    /admin/native_devices/administration?user_id=&state=&limit=
- *   DELETE /admin/native_devices/administration/{device_id}
+ *   GET    /console/native_clients/console
+ *   PUT    /console/native_clients/console/{client_id}
+ *   DELETE /console/native_clients/console/{client_id}
+ *   GET    /console/native_devices/console?user_id=&state=&limit=
+ *   DELETE /console/native_devices/console/{device_id}
  *
  * ## Two permissions, as the server enforces them
  *
@@ -50,13 +50,6 @@ import { unwrapBody } from '@/shared/api/unwrap';
 
 import { reasonFields, type AdminReason } from '../adminDangerousAction';
 
-/**
- * The `managed_surface` the server declares on the `native_clients`
- * Configuration section (`config_schemas.go`'s `nativeClientsSection`).
- * Exported so the page's registry keys on the SERVER's word.
- */
-export const NATIVE_CLIENTS_MANAGED_SURFACE = 'native_clients';
-
 /** The registry layer a client comes from (`internal/nativeauth/registry.go`). */
 export const NATIVE_CLIENT_SOURCE_FILE = 'file';
 
@@ -74,7 +67,7 @@ const nativeAdminKeys = {
   devices: (userId: string) => ['admin', 'nativeDevices', 'user', userId] as const,
 };
 
-/** `GET /admin/native_clients/administration`. */
+/** `GET /console/native_clients/console`. */
 export function useAdminNativeClients(): UseQueryResult<readonly NativeClient[], Error> {
   return useQuery({
     queryKey: nativeAdminKeys.clients(),
@@ -106,7 +99,7 @@ export interface NativeClientDraft {
 export type NativeClientKind = NativeClient['kind'];
 
 /** The marked action: a save of an agent client that does more than switch it off. */
-export const SAVE_AGENT_CLIENT = 'PUT /api/v2/admin/native_clients/administration/{clientID} widen';
+export const SAVE_AGENT_CLIENT = 'PUT /api/v2/console/native_clients/console/{clientID} widen';
 
 /** The server's answer to a save or a delete. */
 export interface NativeClientWriteOutcome {
@@ -129,7 +122,7 @@ function useInvalidateNativeAdmin(): () => Promise<void> {
   };
 }
 
-/** `PUT /admin/native_clients/administration/{client_id}`. */
+/** `PUT /console/native_clients/console/{client_id}`. */
 export function useSaveNativeClient(): UseMutationResult<
   NativeClientWriteOutcome,
   Error,
@@ -213,7 +206,7 @@ export function useSetNativeClientEnabled(): UseMutationResult<
   });
 }
 
-/** `DELETE /admin/native_clients/administration/{client_id}`. */
+/** `DELETE /console/native_clients/console/{client_id}`. */
 export function useDeleteNativeClient(): UseMutationResult<NativeClientWriteOutcome, Error, string> {
   const invalidate = useInvalidateNativeAdmin();
   return useMutation({
@@ -237,7 +230,7 @@ export interface AdminUserNativeDevices {
 const MAX_ACTIVE_PAGES = 50;
 
 /**
- * `GET /admin/native_devices/administration?user_id=…` — twice.
+ * `GET /console/native_devices/console?user_id=…` — twice.
  *
  * The drawer's status column is the point: an operator looking at a
  * compromised account needs the device that was already revoked, and why, not
@@ -283,7 +276,7 @@ export function useAdminUserNativeDevices(
   });
 }
 
-/** `DELETE /admin/native_devices/administration/{device_id}`. */
+/** `DELETE /console/native_devices/console/{device_id}`. */
 export function useRevokeAdminNativeDevice(): UseMutationResult<void, Error, string> {
   const invalidate = useInvalidateNativeAdmin();
   return useMutation({

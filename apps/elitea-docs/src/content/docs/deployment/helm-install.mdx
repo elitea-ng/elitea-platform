@@ -209,7 +209,7 @@ With `nats.enabled: false`, both policies admit every pod of `natsClient.namespa
 
 To open more destinations:
 
-- **Private toolkit hosts.** Add each on-premises host the worker's toolkits, index sources or remote MCP servers reach (a self-hosted Jira, GitLab, an in-cluster MCP service) to `worker.networkPolicy.privateEgress`, a CIDR and its ports each. The CIDR and IP entries of `main.env.ELITEA_WORKER_EGRESS_PRIVATE_PERMIT` are admitted for you. A host name entry there, and every entry of the console's **Private Permit**, needs its addresses in `privateEgress`. Link-local blocks are refused.
+- **Private toolkit hosts.** Add each on-premises host the worker's toolkits, index sources or remote MCP servers reach (a self-hosted Jira, GitLab, an in-cluster MCP service) to `worker.networkPolicy.privateEgress`, a CIDR and its ports each. The CIDR and IP entries of `main.env.ELITEA_WORKER_EGRESS_PRIVATE_PERMIT` are admitted for you. A host name entry there, and every entry of the console's **Private hosts**, needs its addresses in `privateEgress`. Link-local blocks are refused.
 - **Other public ports.** `worker.networkPolicy.publicEgressPorts` and `llmGateway.networkPolicy.publicEgressPorts` (443 by default).
 - **Self-hosted models.** Every model host `GATEWAY_EGRESS_ALLOWLIST` names that is private or in the cluster goes in `llmGateway.networkPolicy.egress`, as raw egress rules.
 - **Anything else.** `worker.networkPolicy.extraEgress` takes raw egress rules: a vector store, supervisor or OTLP collector (`global.otelEndpoint`) the chart does not run.
@@ -268,8 +268,8 @@ curl -si https://elitea.example.com/healthz   # 200 {"status":"ok"} with "vary: 
 ```
 `/readyz` and `/startupz` are deliberately not routed by the edge: their bodies name each dependency's state. elitea-main answers them only inside the container, and the chart's startup and readiness probes run `elitea-main -healthcheck <path>` there.
 </Step>
-<Step title="Admin console">
-`/admin/app` — sign in as the account you named above.
+<Step title="Console">
+`/console` — sign in as the account you named above.
 </Step>
 <Step title="Docs and API reference">
 `/docs/` (this site) and `/api/docs` (the OpenAPI UI) should both resolve once `main.ingress` (or a route of your own to elitea-main) publishes the platform: elitea-main relays `/app` and `/docs` to elitea-web itself.

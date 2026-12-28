@@ -8,8 +8,8 @@ package migrations_test
 // The admin panel's project member dialog and its project activity drawer read
 // two listings for a project the operator is NOT a member of:
 //
-//	GET /api/v2/admin/users/administration/{projectID}
-//	GET /api/v2/admin/roles/administration/{projectID}
+//	GET /api/v2/console/users/console/{projectID}
+//	GET /api/v2/console/roles/console/{projectID}
 //
 // Both routes are gated in the ADMINISTRATION mode, because a default-mode gate
 // resolves purely from membership of the named project and refuses every

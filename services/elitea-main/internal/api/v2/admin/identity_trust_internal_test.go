@@ -290,9 +290,9 @@ func TestAnAdminCannotMintRotateOrDeleteASCIMClient(t *testing.T) {
 	store := &stubSCIMClientStore{}
 	router := scimClientRouter(NewHandler(nil, WithSCIMClients(store), plainAdmin))
 	for _, call := range []struct{ method, target, body string }{
-		{http.MethodPost, "/scim_clients/administration", `{"name":"entra","auth_method":"bearer"}`},
-		{http.MethodPost, "/scim_clients/administration/00000000-0000-0000-0000-000000000001/rotate", ""},
-		{http.MethodDelete, "/scim_clients/administration/00000000-0000-0000-0000-000000000001", ""},
+		{http.MethodPost, "/scim_clients/console", `{"name":"entra","auth_method":"bearer"}`},
+		{http.MethodPost, "/scim_clients/console/00000000-0000-0000-0000-000000000001/rotate", ""},
+		{http.MethodDelete, "/scim_clients/console/00000000-0000-0000-0000-000000000001", ""},
 	} {
 		request := httptest.NewRequest(call.method, call.target, strings.NewReader(call.body))
 		ctx, slot := audit.ContextWithAnnotationSlot(request.Context())
@@ -305,13 +305,13 @@ func TestAnAdminCannotMintRotateOrDeleteASCIMClient(t *testing.T) {
 	}
 	require.Empty(t, store.clients, "a refused create reached the store")
 
-	require.Equal(t, http.StatusOK, callSCIMClients(router, http.MethodGet, "/scim_clients/administration", "").Code)
+	require.Equal(t, http.StatusOK, callSCIMClients(router, http.MethodGet, "/scim_clients/console", "").Code)
 }
 
 // A super_admin mints one, and the audit row names the change.
 func TestASuperAdminMintsASCIMClientAndTheChangeIsAudited(t *testing.T) {
 	router := scimClientRouter(NewHandler(nil, WithSCIMClients(&stubSCIMClientStore{}), superAdmin))
-	request := httptest.NewRequest(http.MethodPost, "/scim_clients/administration",
+	request := httptest.NewRequest(http.MethodPost, "/scim_clients/console",
 		strings.NewReader(`{"name":"entra","auth_method":"bearer"}`))
 	ctx, slot := audit.ContextWithAnnotationSlot(request.Context())
 	response := callSCIMClientsWith(router, request.WithContext(ctx))

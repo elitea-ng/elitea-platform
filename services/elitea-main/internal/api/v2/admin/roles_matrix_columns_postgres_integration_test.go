@@ -69,7 +69,7 @@ func TestTheCentralMatrixDescribesEachRoleBySeedRecord(t *testing.T) {
 // A project matrix has no administration roles to describe.
 func TestAProjectMatrixDescribesNoRoles(t *testing.T) {
 	env := newEscalationEnvironment(t)
-	recorder := adminDo(t, env.as(escalationSuper), http.MethodGet, "/m/admin/permissions/public/default", nil)
+	recorder := adminDo(t, env.as(escalationSuper), http.MethodGet, "/m/console/permissions/public/default", nil)
 	expectStatus(t, recorder, http.StatusOK)
 	var body map[string]json.RawMessage
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {

@@ -3,7 +3,7 @@
  *
  * ## The wire
  *
- * `POST /admin/moderation_status/project_request` (internal/api/v2/
+ * `POST /console/moderation_status/project_request` (internal/api/v2/
  * moderation/project_requests.go) — a NEW route, but the SAME table and the
  * SAME shape as the App Catalogue's "Request Access" button and
  * `RequestModelConnection.tsx`'s "Request a model connection" dialog: one

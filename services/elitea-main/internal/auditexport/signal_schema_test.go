@@ -366,7 +366,7 @@ func TestChainStatusValidatesWithAndWithout(t *testing.T) {
 //
 // A property of the envelope that can identify a person carries
 // "x-personal": true. The data protection page
-// (apps/elitea-docs/src/content/docs/admin/enterprise-controls/data-protection.mdx)
+// (apps/elitea-docs/src/content/docs/console/enterprise-controls/data-protection.mdx)
 // lists every marked property with the control that limits it, and its docs
 // test reads the list from the schema, so the marker is the contract between
 // the two. These rules are the test's own: they decide which properties must

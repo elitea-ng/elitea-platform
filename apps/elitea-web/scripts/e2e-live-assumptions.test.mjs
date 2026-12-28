@@ -579,7 +579,7 @@ describe('liveSharedStateViolations', () => {
       '/** e2e-member@autotest.local is the persona; POST /publish/prompt_lib/ is covered elsewhere */',
       "test('reads', async ({ request }) => {",
       '  // await request.post(`/logout`)',
-      '  await request.get(`${API_BASE}/admin/users/mode/administration`);',
+      '  await request.get(`${API_BASE}/console/users/mode/administration`);',
       "  await page.goto('https://example.test/x');",
       '});',
     ].join('\n');

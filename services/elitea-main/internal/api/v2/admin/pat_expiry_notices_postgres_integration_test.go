@@ -96,7 +96,7 @@ func seedPATExpiryFixture(t *testing.T, pool *pgxpool.Pool) {
 // of surfacing later as "nothing was produced".
 func runPATExpiryPass(t *testing.T, handler *admin.Handler, within string) patExpiryRunResult {
 	t.Helper()
-	url := "/admin/background_jobs/administration/pat_expiry_notices:run"
+	url := "/console/background_jobs/console/pat_expiry_notices:run"
 	if within != "" {
 		url += "?within=" + within
 	}
@@ -313,7 +313,7 @@ func TestPATExpiryRunNowRefusesAnUnparseableWindow(t *testing.T) {
 	for _, within := range []string{"soon", "0s", "-4h", "9000h"} {
 		recorder := httptest.NewRecorder()
 		request := httptest.NewRequest(http.MethodPost,
-			"/admin/background_jobs/administration/pat_expiry_notices:run?within="+within, nil)
+			"/console/background_jobs/console/pat_expiry_notices:run?within="+within, nil)
 		handler.RunPATExpiryNotices(recorder, request)
 		if recorder.Code != http.StatusBadRequest {
 			t.Errorf("within=%q status = %d, want 400 (body %s)", within, recorder.Code, recorder.Body.String())
@@ -328,7 +328,7 @@ func TestPATExpiryRunNowSaysSoWhenItHasNoProducer(t *testing.T) {
 	handler := admin.NewHandler(nil)
 	recorder := httptest.NewRecorder()
 	handler.RunPATExpiryNotices(recorder,
-		httptest.NewRequest(http.MethodPost, "/admin/background_jobs/administration/pat_expiry_notices:run", nil))
+		httptest.NewRequest(http.MethodPost, "/console/background_jobs/console/pat_expiry_notices:run", nil))
 	if recorder.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503 (body %s)", recorder.Code, recorder.Body.String())
 	}

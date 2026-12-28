@@ -23,7 +23,8 @@ export function useTextOverflow(text: unknown): {
     const checkOverflow = (): void => {
       const current = textRef.current;
       if (!current) return;
-      setIsOverflowing(current.scrollWidth > current.clientWidth);
+      // A clamped text (a few lines) overflows in height, a single line in width.
+      setIsOverflowing(current.scrollWidth > current.clientWidth || current.scrollHeight > current.clientHeight + 1);
     };
 
     // Multiple delays cover different rendering/layout-settle scenarios,

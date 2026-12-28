@@ -182,7 +182,7 @@ func (h *Handler) identityProvidersReady(w http.ResponseWriter) bool {
 	return false
 }
 
-// IdentityProviderList answers `GET /admin/identity_providers/administration`.
+// IdentityProviderList answers `GET /console/identity_providers/console`.
 func (h *Handler) IdentityProviderList(w http.ResponseWriter, r *http.Request) {
 	if !h.identityProvidersReady(w) {
 		return
@@ -200,7 +200,7 @@ func (h *Handler) IdentityProviderList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"providers": views, "total": len(views)})
 }
 
-// IdentityProviderSave answers `PUT /admin/identity_providers/administration/{key}`.
+// IdentityProviderSave answers `PUT /console/identity_providers/console/{key}`.
 //
 // The ORDER of the steps below is the contract, not an implementation detail:
 //
@@ -455,7 +455,7 @@ func (h *Handler) sealIdentityProviderSecret(
 	return name, true
 }
 
-// IdentityProviderDelete answers `DELETE /admin/identity_providers/administration/{key}`.
+// IdentityProviderDelete answers `DELETE /console/identity_providers/console/{key}`.
 func (h *Handler) IdentityProviderDelete(w http.ResponseWriter, r *http.Request) {
 	if !h.identityProvidersReady(w) {
 		return

@@ -1,5 +1,5 @@
 /**
- * Admin › the secret a step of an agent's plan waits for (ADR-0064 section 6,
+ * Console › the secret a step of an agent's plan waits for (ADR-0064 section 6,
  * issue 3824), at `/plans/$planId/slots/$step`: the link an agent gives its
  * person. The agent never sees the value.
  *

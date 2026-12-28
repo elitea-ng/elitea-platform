@@ -1264,7 +1264,7 @@
   "desktop.computerUse.openSettings": "פתיחת הגדרות המערכת",
   "desktop.computerUse.pageTitle": "שימוש במחשב",
   "desktop.computerUse.permissions": "הרשאות",
-  "desktop.computerUse.policyOff": "הארגון שלכם אינו מתיר שימוש במחשב. מנהל מערכת מפעיל אותו בניהול › תצורה › מדיניות לקוח מקורי.",
+  "desktop.computerUse.policyOff": "הארגון שלכם אינו מתיר שימוש במחשב. מנהל מערכת מפעיל אותו בקונסולה › פלטפורמה › יישומי לקוח › הגדרות.",
   "desktop.computerUse.readOnly": "בהפעלה הזו הסוכן יכול לראות את האפליקציות שלכם אך לא להשתמש בהן: {{product}} אינו יכול לעקוב כאן אחר המקלדת והמצביע, ולכן לא היה יכול להשהות כשאתם משתמשים במחשב. היכנסו להפעלת X11 כדי לאפשר לו לפעול.",
   "desktop.computerUse.rememberedEmpty": "אין אפליקציה שמותרת תמיד. הסוכן שואל בכל פעם.",
   "desktop.computerUse.rememberedTitle": "אפליקציות מותרות תמיד",

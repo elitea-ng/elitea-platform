@@ -29,16 +29,19 @@ const ROWS: readonly Token[] = [
 const COLUMNS: readonly GridTableColumn<Token>[] = [
   { field: 'name', label: 'Name', sortable: true, width: '2fr' },
   { field: 'expires', label: 'Expires', sortable: true },
-  { field: 'actions', label: 'Actions', width: '5rem', align: 'right', render: (row) => <button type="button">Delete {row.name}</button> },
+  {
+    field: 'actions',
+    label: 'Actions',
+    width: '5rem',
+    align: 'right',
+    render: (row) => <button type="button">Delete {row.name}</button>,
+  },
 ];
 
 function Table({ rows = ROWS, onSort = vi.fn() }: { rows?: readonly Token[]; onSort?: (field: string) => void }) {
   const { gridTemplateColumns } = responsiveColumns(COLUMNS, 1200, false);
   return (
-    <GridTable
-      isEmpty={rows.length === 0}
-      emptyMessage="No tokens"
-    >
+    <GridTable isEmpty={rows.length === 0} emptyMessage="No tokens">
       <GridTableHeader
         columns={COLUMNS}
         gridTemplateColumns={gridTemplateColumns}
@@ -47,12 +50,7 @@ function Table({ rows = ROWS, onSort = vi.fn() }: { rows?: readonly Token[]; onS
       />
       <GridTableBody>
         {rows.map((row) => (
-          <GridTableRow
-            key={row.id}
-            row={row}
-            columns={COLUMNS}
-            gridTemplateColumns={gridTemplateColumns}
-          />
+          <GridTableRow key={row.id} row={row} columns={COLUMNS} gridTemplateColumns={gridTemplateColumns} />
         ))}
       </GridTableBody>
     </GridTable>
@@ -76,11 +74,7 @@ describe('GridTable', () => {
     const { getByRole } = renderWithTheme(
       <GridTable>
         <GridTableBody>
-          <GridTableRow
-            row={ROWS[0] as Token}
-            columns={columns}
-            gridTemplateColumns="1fr"
-          />
+          <GridTableRow row={ROWS[0] as Token} columns={columns} gridTemplateColumns="1fr" />
         </GridTableBody>
       </GridTable>,
     );
@@ -92,12 +86,7 @@ describe('GridTable', () => {
     const { getByRole } = renderWithTheme(
       <GridTable>
         <GridTableBody>
-          <GridTableRow
-            row={ROWS[0] as Token}
-            columns={COLUMNS}
-            gridTemplateColumns="1fr 1fr 5rem"
-            onClick={onClick}
-          />
+          <GridTableRow row={ROWS[0] as Token} columns={COLUMNS} gridTemplateColumns="1fr 1fr 5rem" onClick={onClick} />
         </GridTableBody>
       </GridTable>,
     );
@@ -261,7 +250,7 @@ describe('responsiveColumns', () => {
       { field: 'name', label: 'Name', width: '2fr' },
       { field: 'expires', label: 'Expires', hideBelow: 900 },
     ];
-    expect(responsiveColumns(columns, 1200, true).gridTemplateColumns).toBe('3rem 2fr 1fr');
-    expect(responsiveColumns(columns, 800, false)).toMatchObject({ gridTemplateColumns: '2fr' });
+    expect(responsiveColumns(columns, 1200, true).gridTemplateColumns).toBe('3rem minmax(4.65rem, 2fr) minmax(6.45rem, 1fr)');
+    expect(responsiveColumns(columns, 800, false)).toMatchObject({ gridTemplateColumns: 'minmax(4.65rem, 2fr)' });
   });
 });

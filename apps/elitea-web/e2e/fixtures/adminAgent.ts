@@ -12,7 +12,7 @@ import { BASE_URL } from '../../playwright.config';
 
 export const CLIENT_ID = 'e2e.admin.agent';
 export const REDIRECT_URI = 'http://127.0.0.1/callback';
-export const RESOURCE = `${BASE_URL}/mcp/admin`;
+export const RESOURCE = `${BASE_URL}/mcp/console`;
 export const PROTOCOL = '2025-11-25';
 
 /**

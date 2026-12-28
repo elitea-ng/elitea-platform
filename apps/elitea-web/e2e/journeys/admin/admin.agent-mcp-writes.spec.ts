@@ -31,7 +31,7 @@ import { BASE_URL } from '../../../playwright.config';
 
 const CLIENT_ID = 'e2e.admin.agent';
 const REDIRECT_URI = 'http://127.0.0.1/callback';
-const RESOURCE = `${BASE_URL}/mcp/admin`;
+const RESOURCE = `${BASE_URL}/mcp/console`;
 const GLOBAL_ADMIN = 'e2e-global-admin@autotest.local';
 const TOKEN_SHAPE = /eln(?:at|rt|ac)_[A-Za-z0-9_-]{43}/;
 
@@ -124,7 +124,7 @@ async function callTool(
 function watchAnswers(page: Page, secret: string): () => Promise<void> {
   const bodies: Promise<string>[] = [];
   page.on('response', (response) => {
-    if (response.url().includes('/api/v2/admin/')) bodies.push(response.text().catch(() => ''));
+    if (response.url().includes('/api/v2/console/')) bodies.push(response.text().catch(() => ''));
   });
   return async () => {
     for (const body of await Promise.all(bodies)) {
@@ -156,7 +156,7 @@ test('MCP writes: the person confirms on the plan page, enters the key on the sl
   const onboardId = String(onboard['plan_id']);
   expect(onboardId).toMatch(/^pl_[0-9a-f]{32}$/);
   expect(onboard['level']).toBe('access');
-  const pageUrl = `${BASE_URL}/admin/app/plans/${onboardId}`;
+  const pageUrl = `${BASE_URL}/console/plans/${onboardId}`;
   expect(onboard['console_url']).toBe(pageUrl);
 
   // The client opens pages, so the answer is the question that names the page.
@@ -174,16 +174,16 @@ test('MCP writes: the person confirms on the plan page, enters the key on the sl
   await expectPageWithout(page, key, 'the page of the onboarding plan');
 
   // The page confirmed and applied nothing: the client's next call applies.
-  const before = await page.request.get(`${API_BASE}/elitea_core/project_budgets/administration?limit=20&search=${encodeURIComponent(projectName)}`);
+  const before = await page.request.get(`${API_BASE}/elitea_core/project_budgets/console?limit=20&search=${encodeURIComponent(projectName)}`);
   expect(((await before.json()) as { rows: unknown[] }).rows, 'the project before the client applies').toHaveLength(0);
   const done = await callTool(page, token, '2026-07-28', 'apply_plan', { plan_id: onboardId });
   expect(done.isError, JSON.stringify(done.structuredContent)).toBeFalsy();
   expect(done.structuredContent?.['state']).toBe('applied');
 
-  const after = await page.request.get(`${API_BASE}/elitea_core/project_budgets/administration?limit=20&search=${encodeURIComponent(projectName)}`);
+  const after = await page.request.get(`${API_BASE}/elitea_core/project_budgets/console?limit=20&search=${encodeURIComponent(projectName)}`);
   const projects = ((await after.json()) as { rows: { project_id: string; name: string }[] }).rows.filter((row) => row.name === projectName);
   expect(projects, 'the project of the onboarding').toHaveLength(1);
-  const people = await page.request.get(`${API_BASE}/admin/users/administration/${projects[0]?.project_id ?? ''}?limit=100`);
+  const people = await page.request.get(`${API_BASE}/console/users/console/${projects[0]?.project_id ?? ''}?limit=100`);
   const rows = ((await people.json()) as { rows: { email: string; roles: string[] }[] }).rows;
   expect(rows.find((row) => row.email === members[0]?.email)?.roles).toContain('viewer');
 
@@ -210,7 +210,7 @@ test('MCP writes: the person confirms on the plan page, enters the key on the sl
   // The older version answers the link of the slot, not a question.
   const waiting = (await callTool(page, token, '2025-06-18', 'apply_plan', { plan_id: providerId })).structuredContent ?? {};
   expect(waiting['status']).toBe('value_required');
-  const slotUrl = `${BASE_URL}/admin/app/plans/${providerId}/slots/0`;
+  const slotUrl = `${BASE_URL}/console/plans/${providerId}/slots/0`;
   expect((waiting['slots'] as { url: string }[])[0]?.url).toBe(slotUrl);
 
   await page.goto(slotUrl, { waitUntil: 'domcontentloaded' });
@@ -233,20 +233,20 @@ test('MCP writes: the person confirms on the plan page, enters the key on the sl
   await expectPageWithout(page, key, 'the page of the applied provider plan');
 
   // The result: the provider with its address and a sealed key, the model, the prices.
-  const providers = await page.request.get(`${API_BASE}/admin/gateway/providers`);
+  const providers = await page.request.get(`${API_BASE}/console/gateway/providers`);
   const provider = ((await providers.json()) as { items: { elitea_title: string; type: string; endpoint: string; secrets: { set: boolean; sealed: boolean }[] }[] }).items.find(
     (item) => item.elitea_title === label,
   );
   expect(provider?.type).toBe('open_ai');
   expect(provider?.endpoint).toBe('http://autotest.invalid/v1');
   expect(provider?.secrets.some((secret) => secret.set && secret.sealed)).toBe(true);
-  const stored = await page.request.get(`${API_BASE}/admin/gateway/platform_models`);
+  const stored = await page.request.get(`${API_BASE}/console/gateway/platform_models`);
   const stored1 = ((await stored.json()) as { items: { elitea_title: string; credential_name: string; model_name: string }[] }).items.find(
     (item) => item.elitea_title === model,
   );
   expect(stored1?.credential_name).toBe(label);
   expect(stored1?.model_name).toBe(model);
-  const priced = await page.request.get(`${API_BASE}/admin/gateway/models?limit=50&q=${encodeURIComponent(model)}`);
+  const priced = await page.request.get(`${API_BASE}/console/gateway/models?limit=50&q=${encodeURIComponent(model)}`);
   const price = ((await priced.json()) as { items: { model_name: string; input_cost_per_1m_tokens: number | null; output_cost_per_1m_tokens: number | null }[] }).items.find(
     (item) => item.model_name === model,
   );

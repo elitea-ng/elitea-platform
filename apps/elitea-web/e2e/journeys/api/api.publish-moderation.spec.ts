@@ -280,7 +280,7 @@ async function dashboard(
   pageSize = 100,
 ): Promise<Dashboard> {
   const response = await request.get(
-    `${API_BASE}/elitea_core/admin_published_agents/administration`,
+    `${API_BASE}/elitea_core/published_agents/console`,
     { params: { page_size: pageSize } },
   );
   expect(response.status(), await refusal(response)).toBe(200);

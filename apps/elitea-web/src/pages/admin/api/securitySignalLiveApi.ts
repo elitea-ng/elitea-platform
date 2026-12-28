@@ -1,7 +1,7 @@
 /**
  * The live feed of the signal list (ADR-0058 section 4, E5.12, issue 2414):
  *
- *   GET /admin/security_signals/stream   text/event-stream
+ *   GET /console/security_signals/stream   text/event-stream
  *                                        security.signals.view, or
  *                                        security.signals.project.view in a project
  *
@@ -10,7 +10,7 @@
  * and its severity, never content. A frame does not become a row by itself:
  * it counts towards the "new signals" bar, and showing them reads the list
  * again through the read routes, which check scope again. Only the
- * administration console's list follows the feed: a project view calls the
+ * console's list follows the feed: a project view calls the
  * project routes only and never opens this stream. The list counts only the
  * frames its applied filters would list, as far as a frame tells:
  * its project, type and severity, and the end of the date range
@@ -73,7 +73,7 @@ function parseSecuritySignalFrame(data: string): SecuritySignalStreamFrameOutput
 function useStreamUrl(): string | null {
   const config = getConfig();
   const serverUrl = config.status === 'ok' ? config.config.vite_server_url : null;
-  return useMemo(() => (serverUrl ? `${serverUrl}/admin/security_signals/stream` : null), [serverUrl]);
+  return useMemo(() => (serverUrl ? `${serverUrl}/console/security_signals/stream` : null), [serverUrl]);
 }
 
 /** The start of the calendar day after `day` (`yyyy-mm-dd`), in the viewer's time zone. */
@@ -132,7 +132,7 @@ interface SecuritySignalLive {
   readonly showNew: () => void;
 }
 
-/** Follow the live feed while the administration console's list is mounted. */
+/** Follow the live feed while the console's list is mounted. */
 export function useSecuritySignalLive({ filters, readAt }: SecuritySignalLiveOptions = {}): SecuritySignalLive {
   const queryClient = useQueryClient();
   const url = useStreamUrl();

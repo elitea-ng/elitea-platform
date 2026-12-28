@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/assistantproject"
 	"net/http"
 	"net/url"
 	"slices"
@@ -72,7 +73,7 @@ func (c routerCaller) Call(ctx context.Context, call adminmcp.RouteCall) (adminm
 		return adminmcp.Reply{}, errRouteNotDeclared
 	}
 	address := url.URL{Path: target, RawPath: escaped}
-	// See routerGetter: the route context of POST /mcp/admin must not be reused.
+	// See routerGetter: the route context of POST /mcp/console must not be reused.
 	ctx = context.WithValue(ctx, chi.RouteCtxKey, (*chi.Context)(nil))
 	if call.SignedInRecently {
 		// The step runner admitted the step with the recent sign-in check of the
@@ -120,7 +121,7 @@ func newPlanFacts(pool *pgxpool.Pool) planFacts {
 
 func (f planFacts) ProjectByName(ctx context.Context, name string) (objectids.ProjectID, bool, error) {
 	var id objectids.ProjectID
-	err := f.pool.QueryRow(ctx, `SELECT id FROM centry.project WHERE name = $1 ORDER BY id LIMIT 1`, name).Scan(&id)
+	err := f.pool.QueryRow(ctx, `SELECT id FROM centry.project AS p WHERE p.name = $1 AND `+assistantproject.NotHidden("p.id")+` ORDER BY id LIMIT 1`, name).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return objectids.ProjectID{}, false, nil
 	}

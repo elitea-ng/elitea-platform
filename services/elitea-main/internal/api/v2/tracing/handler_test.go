@@ -53,7 +53,7 @@ func TestRoutes_AllPathsRegistered(t *testing.T) {
 		{http.MethodPost, "/otlp/prompt_lib"},
 		{http.MethodPost, "/otlp/prompt_lib/1"},
 		{http.MethodGet, "/status/prompt_lib/1"},
-		{http.MethodGet, "/status/administration"},
+		{http.MethodGet, "/status/console"},
 	}
 	for _, tc := range paths {
 		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(`{}`))
@@ -335,7 +335,7 @@ func TestStatusAdmin_ReflectsConfig(t *testing.T) {
 	h, _ := newHandler(t, true)
 	r := h.Routes(allowAll)
 
-	req := httptest.NewRequest(http.MethodGet, "/status/administration", nil)
+	req := httptest.NewRequest(http.MethodGet, "/status/console", nil)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -364,7 +364,7 @@ func TestStatusAdmin_GatedByInjectedMiddleware(t *testing.T) {
 	}
 	r := h.Routes(deny)
 
-	req := httptest.NewRequest(http.MethodGet, "/status/administration", nil)
+	req := httptest.NewRequest(http.MethodGet, "/status/console", nil)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 

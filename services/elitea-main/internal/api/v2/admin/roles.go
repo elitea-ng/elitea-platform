@@ -4,7 +4,7 @@ package admin
 //
 // ## What was here before unit A14
 //
-// One route — `GET /admin/permissions/{scope}/{mode}` — and it had two defects
+// One route — `GET /console/permissions/{scope}/{mode}` — and it had two defects
 // that no status code would have revealed:
 //
 //  1. It IGNORED `{scope}` entirely. `/permissions/public/default` and
@@ -71,6 +71,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/assistantproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -114,7 +115,7 @@ const projectUserNameLikePattern = `project\_user\_%`
 
 /* ── read ──────────────────────────────────────────────────────────────── */
 
-// AdminPermissions serves `GET /admin/permissions/{scope}/{mode}`.
+// AdminPermissions serves `GET /console/permissions/{scope}/{mode}`.
 //
 // Response body: {total, rows:[{name, <role>: bool, …}], catalogue:[{name,
 // deprecated}]} — one row per known permission, one boolean column per role in
@@ -560,7 +561,7 @@ func scanGrants(rows pgx.Rows) (map[string]map[string]bool, error) {
 
 /* ── write: PUT ────────────────────────────────────────────────────────── */
 
-// AdminPermissionsSave serves `PUT /admin/permissions/{scope}/{mode}`.
+// AdminPermissionsSave serves `PUT /console/permissions/{scope}/{mode}`.
 //
 // The body is the matrix the page is showing: an array of
 // `{"name": "<permission>", "<role>": true|false, …}` objects, exactly what the
@@ -1094,7 +1095,7 @@ WHERE role.id = override.role_id
 
 /* ── write: POST (sync to projects) ────────────────────────────────────── */
 
-// AdminPermissionsSync serves `POST /admin/permissions/administration/default`
+// AdminPermissionsSync serves `POST /console/permissions/console/default`
 // — the page's "Apply to Projects" button.
 //
 // It pushes the central `default` matrix onto every SHARED project's per-project
@@ -1147,9 +1148,13 @@ func (h *Handler) AdminPermissionsSync(w http.ResponseWriter, r *http.Request) {
 // so the three statements below cannot drift into disagreeing about which
 // projects are in scope — which would show up as a project that gets roles but
 // no permissions, or permissions that are never pruned.
-const syncScopePredicate = `
+//
+// The admin assistant's hidden project is outside it: it holds no role the
+// sync could give it and no permission it could grant (ADR-0064 section 4).
+var syncScopePredicate = `
     project.name NOT LIKE '` + projectUserNameLikePattern + `' ESCAPE '\'
-    AND project.id <> $1`
+    AND project.id <> $1
+    AND ` + assistantproject.NotHidden("project.id")
 
 type syncResult struct {
 	rolesCreated int64

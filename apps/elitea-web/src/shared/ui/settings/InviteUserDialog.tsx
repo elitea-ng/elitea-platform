@@ -6,7 +6,7 @@
  *
  * ## What changed, and why each change is a defect fix rather than a redesign
  *
- * The transport was already bulk: `POST /admin/users/default/{id}` takes
+ * The transport was already bulk: `POST /console/users/default/{id}` takes
  * `{emails: [...], roles: [...]}` and answers one row per address. Three things
  * on this side threw that away.
  *

@@ -19,7 +19,7 @@ import { renderAdminRoute } from './__tests__/testRouter';
 let saved: { name: string; blob: Blob | undefined }[] = [];
 let lastBlob: Blob | undefined;
 
-const EXPORT_PATH = '*/admin/entitlements/access_review';
+const EXPORT_PATH = '*/console/entitlements/access_review';
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });

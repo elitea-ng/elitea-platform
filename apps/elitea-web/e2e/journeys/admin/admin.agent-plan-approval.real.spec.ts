@@ -31,7 +31,7 @@ test.use({ storageState: { cookies: [], origins: [] } });
 
 const GLOBAL_ADMIN = 'e2e-global-admin@autotest.local';
 const OIDC_HOST = new RegExp(`oidc\\.localhost:${process.env['E2E_OIDC_PORT'] ?? '9400'}`);
-const AGENTIC = `${API_BASE}/admin/plugin_config_values/administration/agentic_administration`;
+const AGENTIC = `${API_BASE}/console/plugin_config_values/console/agentic_administration`;
 
 test('agent plan approval: a real fresh sign-in approves, the client applies, the result is read back', async ({ page }) => {
   test.setTimeout(240_000);
@@ -60,7 +60,7 @@ test('agent plan approval: a real fresh sign-in approves, the client applies, th
     ).result?.structuredContent ?? {};
     const planId = String(planned['plan_id']);
     expect(planned['level']).toBe('critical');
-    const planUrl = `${BASE_URL}/admin/app/plans/${planId}`;
+    const planUrl = `${BASE_URL}/console/plans/${planId}`;
 
     // The key is entered on the slot page, which never shows it.
     await page.goto(`${planUrl}/slots/0`, { waitUntil: 'domcontentloaded' });
@@ -92,12 +92,12 @@ test('agent plan approval: a real fresh sign-in approves, the client applies, th
     expect(applied?.structuredContent?.['state']).toBe('applied');
 
     // Read back: the provider with a sealed key, the model, its prices.
-    const providers = await page.request.get(`${API_BASE}/admin/gateway/providers`);
+    const providers = await page.request.get(`${API_BASE}/console/gateway/providers`);
     const provider = ((await providers.json()) as { items: { elitea_title: string; secrets: { set: boolean; sealed: boolean }[] }[] }).items.find(
       (item) => item.elitea_title === label,
     );
     expect(provider?.secrets.some((secret) => secret.set && secret.sealed)).toBe(true);
-    const priced = await page.request.get(`${API_BASE}/admin/gateway/models?limit=50&q=${encodeURIComponent(model)}`);
+    const priced = await page.request.get(`${API_BASE}/console/gateway/models?limit=50&q=${encodeURIComponent(model)}`);
     const price = ((await priced.json()) as { items: { model_name: string; input_cost_per_1m_tokens: number | null }[] }).items.find(
       (item) => item.model_name === model,
     );

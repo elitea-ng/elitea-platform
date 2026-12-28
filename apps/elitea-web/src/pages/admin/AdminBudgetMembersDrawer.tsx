@@ -16,7 +16,7 @@
 import type { ReactNode } from 'react';
 
 import CloseIcon from '@mui/icons-material/Close';
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlineOutlined';
+import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -24,17 +24,14 @@ import Divider from '@mui/material/Divider';
 import Drawer from '@mui/material/Drawer';
 import IconButton from '@mui/material/IconButton';
 import LinearProgress from '@mui/material/LinearProgress';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 import { formatSmallUsd } from '@/shared/lib/money';
 
-import { AdminWriteControl } from './AdminWritable';
+import { DataTable, RowActions, type GridTableColumn, type RowAction } from '@/shared/ui/grid-table';
+
+import { useAdminWriteControl } from './adminWriteAccess';
 import type { MemberBudgetRow } from './api/adminBudgetsApi';
 
 export interface AdminBudgetMembersDrawerProps {
@@ -61,6 +58,71 @@ function hasCap(row: MemberBudgetRow): boolean {
   return row.monthly_limit !== null && row.monthly_limit !== undefined;
 }
 
+function memberName(row: MemberBudgetRow): string {
+  return row.email !== undefined && row.email !== '' ? row.email : (row.name ?? String(row.user_id));
+}
+
+function memberColumns(
+  write: ReturnType<typeof useAdminWriteControl>,
+  onEdit: (row: MemberBudgetRow) => void,
+  onClear: (row: MemberBudgetRow) => void,
+): GridTableColumn<MemberBudgetRow>[] {
+  return [
+    {
+      field: 'member',
+      label: t('pages.admin.budgets.members.column.member', 'Member'),
+      width: 'minmax(9rem, 1.4fr)',
+      render: memberName,
+    },
+    {
+      field: 'cap',
+      label: t('pages.admin.budgets.members.column.cap', 'Cap'),
+      width: 'minmax(7rem, 1fr)',
+      align: 'right',
+      render: (row) =>
+        hasCap(row) ? money(row.monthly_limit) : t('pages.admin.budgets.members.noCap', 'Project ceiling only'),
+    },
+    {
+      field: 'spend',
+      label: t('pages.admin.budgets.members.column.spend', 'Spend'),
+      width: '6rem',
+      align: 'right',
+      render: (row) => (row.spend_available === false ? DASH : money(row.spend)),
+    },
+    {
+      field: 'actions',
+      label: t('pages.admin.budgets.members.column.actions', 'Actions'),
+      width: '6rem',
+      align: 'right',
+      render: (row) => {
+        const base = { disabled: write.disabled, disabledReason: write.reason } as const;
+        const actions: RowAction[] = [
+          {
+            kind: 'custom',
+            label: t('pages.admin.budgets.action.edit', 'Edit budget'),
+            icon: <EditOutlinedIcon fontSize="small" />,
+            ...base,
+            onClick: () => onEdit(row),
+            'data-testid': `admin-budgets-member-edit-${row.user_id}`,
+          },
+        ];
+        if (hasCap(row)) {
+          actions.push({
+            kind: 'custom',
+            label: t('pages.admin.budgets.action.clear', 'Clear back to default'),
+            icon: <DeleteOutlinedIcon fontSize="small" />,
+            danger: true,
+            ...base,
+            onClick: () => onClear(row),
+            'data-testid': `admin-budgets-member-clear-${row.user_id}`,
+          });
+        }
+        return <RowActions rowName={memberName(row)} actions={actions} />;
+      },
+    },
+  ];
+}
+
 export function AdminBudgetMembersDrawer({
   open,
   projectName,
@@ -71,6 +133,8 @@ export function AdminBudgetMembersDrawer({
   onEdit,
   onClear,
 }: AdminBudgetMembersDrawerProps): ReactNode {
+  const write = useAdminWriteControl();
+  const columns = memberColumns(write, onEdit, onClear);
   return (
     <Drawer
       anchor="right"
@@ -110,65 +174,13 @@ export function AdminBudgetMembersDrawer({
         ) : null}
 
         {rows.length > 0 ? (
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>{t('pages.admin.budgets.members.column.member', 'Member')}</TableCell>
-                <TableCell>{t('pages.admin.budgets.members.column.cap', 'Cap')}</TableCell>
-                <TableCell>{t('pages.admin.budgets.members.column.spend', 'Spend')}</TableCell>
-                <TableCell align="right">
-                  {t('pages.admin.budgets.members.column.actions', 'Actions')}
-                </TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {rows.map((row) => (
-                <TableRow key={row.user_id} data-testid={`admin-budgets-member-${row.user_id}`}>
-                  <TableCell>
-                    <Typography variant="bodyMedium">
-                      {row.email !== undefined && row.email !== '' ? row.email : (row.name ?? String(row.user_id))}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    {hasCap(row)
-                      ? money(row.monthly_limit)
-                      : t('pages.admin.budgets.members.noCap', 'Project ceiling only')}
-                  </TableCell>
-                  <TableCell>{row.spend_available === false ? DASH : money(row.spend)}</TableCell>
-                  <TableCell align="right">
-                    <AdminWriteControl label={t('pages.admin.budgets.action.edit', 'Edit budget')}>
-                      {(disabled) => (
-                        <IconButton
-                          size="small"
-                          disabled={disabled}
-                          aria-label={t('pages.admin.budgets.action.edit', 'Edit budget')}
-                          onClick={() => onEdit(row)}
-                          data-testid={`admin-budgets-member-edit-${row.user_id}`}
-                        >
-                          <EditOutlinedIcon fontSize="small" />
-                        </IconButton>
-                      )}
-                    </AdminWriteControl>
-                    {hasCap(row) ? (
-                      <AdminWriteControl label={t('pages.admin.budgets.action.clear', 'Clear back to default')}>
-                        {(disabled) => (
-                          <IconButton
-                            size="small"
-                            disabled={disabled}
-                            aria-label={t('pages.admin.budgets.action.clear', 'Clear back to default')}
-                            onClick={() => onClear(row)}
-                            data-testid={`admin-budgets-member-clear-${row.user_id}`}
-                          >
-                            <DeleteOutlineIcon fontSize="small" />
-                          </IconButton>
-                        )}
-                      </AdminWriteControl>
-                    ) : null}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <DataTable
+            label={t('pages.admin.budgets.members.tableLabel', 'Member budgets')}
+            columns={columns}
+            rows={rows}
+            getRowKey={(row) => String(row.user_id)}
+            getRowTestId={(row) => `admin-budgets-member-${row.user_id}`}
+          />
         ) : null}
       </Box>
     </Drawer>

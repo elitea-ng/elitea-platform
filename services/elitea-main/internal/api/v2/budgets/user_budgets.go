@@ -3,7 +3,7 @@ package budgets
 // Per-member budgets.
 //
 //	GET  /elitea_core/user_budget/{mode}/{project_id}/user_budget/{user_id}  ← user_budget.py
-//	PUT  /elitea_core/user_budget/administration/{project_id}/user_budget/{user_id}
+//	PUT  /elitea_core/user_budget/console/{project_id}/user_budget/{user_id}
 //	GET  /elitea_core/user_budgets/{mode}/{project_id}                       ← user_budgets.py
 //
 // # These limits ARE enforced (issue #321)

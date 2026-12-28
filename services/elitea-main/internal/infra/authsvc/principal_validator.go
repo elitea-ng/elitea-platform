@@ -50,7 +50,13 @@ func (v *PrincipalValidator) ValidatePrincipal(ctx context.Context, principal au
 		return auth.User{}, ErrPrincipalInactive
 	}
 
-	isToken := principal.TokenID != "" || strings.EqualFold(principal.AuthType, "token")
+	// The admin assistant's turn (ADR-0064 section 4): its TokenID names the
+	// execution grant, which is no row of auth_core__token. Only code of this
+	// process builds such a principal (auth.ContextWithInProcessPrincipal), and
+	// it read the grant live just before. What is checked here is the person:
+	// an active account, as for every other principal.
+	assistantTurn := principal.AssistantGrantID != "" && principal.CredentialKind == auth.CredentialKindRun
+	isToken := !assistantTurn && (principal.TokenID != "" || strings.EqualFold(principal.AuthType, "token"))
 	if isToken {
 		// ID was historically ambiguous: depending on the producer it could be
 		// either auth_core__token.id or auth_core__user.id. New trusted producers

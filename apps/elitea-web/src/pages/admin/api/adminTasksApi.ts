@@ -1,5 +1,5 @@
 /**
- * REST client for `Admin › Tasks` — the platform's own background jobs.
+ * REST client for `Console › Tasks` — the platform's own background jobs.
  *
  * GENERATED, unlike its neighbours in this folder: the two operations ARE
  * described in `v2.yaml` (`listBackgroundJobs`, `cancelBackgroundJob`), so the

@@ -38,11 +38,11 @@ let rebinds: { url: string; body: Record<string, unknown> }[] = [];
 
 function serve(rebindResponse: () => Response = () => HttpResponse.json({ provider_key: 'corporate', issuer: 'https://idp.example.com', rebound: 4 })): void {
   server.use(
-    http.get('*/admin/identity_providers/administration', () => HttpResponse.json({ providers: PROVIDERS, total: 1 })),
-    http.put('*/admin/identity_providers/administration/*', () =>
+    http.get('*/console/identity_providers/console', () => HttpResponse.json({ providers: PROVIDERS, total: 1 })),
+    http.put('*/console/identity_providers/console/*', () =>
       HttpResponse.json({ key: 'corporate', kind: 'oidc', display_name: 'Corporate SSO', previous_issuer: 'https://old-idp.example.com' }),
     ),
-    http.post('*/admin/identity_providers/administration/*/rebind', async ({ request }) => {
+    http.post('*/console/identity_providers/console/*/rebind', async ({ request }) => {
       rebinds.push({ url: request.url, body: (await request.json()) as Record<string, unknown> });
       return rebindResponse();
     }),
@@ -63,7 +63,7 @@ describe('Authentication › re-bind accounts (#2624)', () => {
     serve();
     const user = userEvent.setup();
     renderAdminRoute(<AdminIdentityProvidersEditor />);
-    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    await user.click(await screen.findByRole('button', { name: /^Edit:/ }));
     await user.click(screen.getByTestId('identity-provider-save'));
     await confirmDangerousAction(user, 'corporate');
 
@@ -74,7 +74,7 @@ describe('Authentication › re-bind accounts (#2624)', () => {
     await confirmDangerousAction(user, 'corporate');
 
     await waitFor(() => expect(rebinds).toHaveLength(1));
-    expect(rebinds[0]?.url).toContain('/admin/identity_providers/administration/corporate/rebind');
+    expect(rebinds[0]?.url).toContain('/console/identity_providers/console/corporate/rebind');
     expect(rebinds[0]?.body).toEqual({ from_issuer: 'https://old-idp.example.com', reason_code: 'incident', reason: 'ticket 42' });
     expect(await screen.findByTestId('admin-identity-providers-rebound')).toHaveTextContent('4 accounts were moved onto the issuer https://idp.example.com.');
     expect(screen.queryByTestId('admin-identity-providers-rebind-note')).not.toBeInTheDocument();

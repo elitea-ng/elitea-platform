@@ -11,4 +11,4 @@ date: 2026-12-01
 
 Filter by person, kind and period. An elevation shows its state, times and reason code. Only a break-glass reviewer, signed in through the browser, sees its reason text. The API `GET /api/v2/admin/access/history` answers the same three kinds.
 
-See [Access history](/admin/audit-trail#access-history).
+See [Access history](/console/audit-trail#access-history).

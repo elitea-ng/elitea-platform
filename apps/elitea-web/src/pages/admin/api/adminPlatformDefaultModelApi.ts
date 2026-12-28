@@ -1,6 +1,6 @@
 /**
  * REST client for the platform default model (#6826) —
- * `/api/v2/admin/gateway/default_model` and the per-model
+ * `/api/v2/console/gateway/default_model` and the per-model
  * `/platform_models/{id}/default_usage` count.
  *
  * The value is the public project's stored default. Precedence, for one
@@ -25,8 +25,8 @@ import { unwrapBody } from '@/shared/api/unwrap';
 import { platformModelKeys } from './adminLlmPlatformModelsApi';
 import type { ProjectId } from '@elitea/client-core/ids';
 
-const DEFAULT_URL = '/admin/gateway/default_model';
-const MODELS_URL = '/admin/gateway/platform_models';
+const DEFAULT_URL = '/console/gateway/default_model';
+const MODELS_URL = '/console/gateway/platform_models';
 
 interface PlatformDefaultCandidate {
   readonly name: string;
@@ -85,7 +85,7 @@ async function readDefault(init?: RequestInit): Promise<PlatformDefaultModel> {
   return normalisePlatformDefault(body);
 }
 
-/** `GET /admin/gateway/default_model`. */
+/** `GET /console/gateway/default_model`. */
 export function useAdminPlatformDefaultModel(): UseQueryResult<PlatformDefaultModel, Error> {
   return useQuery({ queryKey: platformDefaultKeys.all, queryFn: () => readDefault() });
 }
@@ -112,7 +112,7 @@ export function useSavePlatformDefaultModel(): UseMutationResult<PlatformDefault
 }
 
 /**
- * `GET /admin/gateway/platform_models/{id}/default_usage`, read when a delete
+ * `GET /console/gateway/platform_models/{id}/default_usage`, read when a delete
  * is about to be confirmed. `undefined` reads nothing.
  */
 export function usePlatformModelDefaultUsage(

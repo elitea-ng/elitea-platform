@@ -4,7 +4,7 @@
  * Two jobs live here, and both are API-only (no page, no locator):
  *
  *  1. Write the admin Features section for `support_assistant`
- *     (`PUT /admin/plugin_config_values/administration/support_assistant`,
+ *     (`PUT /console/plugin_config_values/console/support_assistant`,
  *     `services/elitea-main/internal/api/v2/admin/config_schemas.go`). The
  *     body is `{ values: { <key>: <value>, … } }`, keyed by the field's
  *     `key`, not its `path` — this section's keys and paths are the same
@@ -35,7 +35,7 @@ import { expect } from '@playwright/test';
 
 import { API_BASE } from '../../fixtures/api';
 
-const CONFIG_SECTION_URL = `${API_BASE}/admin/plugin_config_values/administration/support_assistant`;
+const CONFIG_SECTION_URL = `${API_BASE}/console/plugin_config_values/console/support_assistant`;
 
 /** Every key `config_schemas.go`'s `supportAssistantSection` declares. */
 export interface SupportAssistantValues {

@@ -147,12 +147,13 @@ export function ConfigurationLinksEditor({
           size="small"
           variant="secondary"
           disabled={disabled}
+          aria-label={`${t('pages.admin.configuration.links.add', 'Add link')} — ${label}`}
           onClick={() => {
             onChange([...links, { title: '', url: '' }]);
           }}
           sx={{ textTransform: 'none' }}
         >
-          {`${t('pages.admin.configuration.links.add', 'Add link')} — ${label}`}
+          {t('pages.admin.configuration.list.add', 'Add')}
         </Button>
       </Box>
     </Box>

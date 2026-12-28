@@ -1,6 +1,6 @@
 package eliteacore
 
-// GET /elitea_core/user_activity_summary/administration (ADR-0058 E10.4b,
+// GET /elitea_core/user_activity_summary/console (ADR-0058 E10.4b,
 // issue 2707): per UTC day, one person's model calls and the runs that called
 // a model, across every project. The admin User activity drawer shows it
 // above the audit rows, because an ordinary user's audit rows are usually

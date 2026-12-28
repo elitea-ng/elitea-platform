@@ -992,7 +992,7 @@ export const getGetProjectBudgetAdminMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/project_budget/administration/:projectId/budget",
+    "*/elitea_core/project_budget/console/:projectId/budget",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -1018,7 +1018,7 @@ export const getSetProjectBudgetMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/elitea_core/project_budget/administration/:projectId/budget",
+    "*/elitea_core/project_budget/console/:projectId/budget",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -1044,7 +1044,7 @@ export const getClearProjectBudgetMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/elitea_core/project_budget/administration/:projectId/budget",
+    "*/elitea_core/project_budget/console/:projectId/budget",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
 
@@ -1070,7 +1070,7 @@ export const getListProjectBudgetsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/project_budgets/administration",
+    "*/elitea_core/project_budgets/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -1122,7 +1122,7 @@ export const getGetMemberBudgetAdminMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/user_budget/administration/:projectId/user_budget/:userId",
+    "*/elitea_core/user_budget/console/:projectId/user_budget/:userId",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -1148,7 +1148,7 @@ export const getSetMemberBudgetMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/elitea_core/user_budget/administration/:projectId/user_budget/:userId",
+    "*/elitea_core/user_budget/console/:projectId/user_budget/:userId",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -1174,7 +1174,7 @@ export const getClearMemberBudgetMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/elitea_core/user_budget/administration/:projectId/user_budget/:userId",
+    "*/elitea_core/user_budget/console/:projectId/user_budget/:userId",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
 
@@ -1226,7 +1226,7 @@ export const getListMemberBudgetsAdminMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/elitea_core/user_budgets/administration/:projectId",
+    "*/elitea_core/user_budgets/console/:projectId",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 

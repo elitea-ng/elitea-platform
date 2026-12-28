@@ -2074,7 +2074,17 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 447: shared/0447_widen_depth6_and_member_path_1024.sql, widen
 	// execution_saved_child_definitions.member_path CHECK to 1024 bytes and
 	// ephemeral_agents_depth CHECK to depths 1 through 6. No permission.
-	require.EqualValues(t, 447, Head(shared))
+	//
+	// 448: shared/0448_admin_assistant.sql, the hidden project of the admin
+	// assistant and the 15-minute execution grant of one of its turns, revoked by
+	// triggers in the transaction of the event that ends it (ADR-0064 section 4,
+	// issue 3829). No permission.
+	//
+	// 449: shared/0449_end_sessions_of_the_old_console_mcp_address.sql, ends the
+	// sign-in requests and sessions issued for the console's MCP endpoint at its
+	// previous path, with the reason of the setting that switches it off. No
+	// permission.
+	require.EqualValues(t, 449, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

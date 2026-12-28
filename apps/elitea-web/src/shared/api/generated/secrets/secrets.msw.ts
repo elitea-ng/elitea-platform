@@ -205,7 +205,7 @@ export const getListGlobalSecretsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/secrets/secrets/administration",
+    "*/secrets/secrets/console",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -305,7 +305,7 @@ export const getShowGlobalSecretMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/secrets/secret/administration/:name",
+    "*/secrets/secret/console/:name",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -331,7 +331,7 @@ export const getCreateGlobalSecretMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/secrets/secret/administration/:name",
+    "*/secrets/secret/console/:name",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -357,7 +357,7 @@ export const getUpdateGlobalSecretMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/secrets/secret/administration/:name",
+    "*/secrets/secret/console/:name",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -383,7 +383,7 @@ export const getDeleteGlobalSecretMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/secrets/secret/administration/:name",
+    "*/secrets/secret/console/:name",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
       if (typeof overrideResponse === "function") {

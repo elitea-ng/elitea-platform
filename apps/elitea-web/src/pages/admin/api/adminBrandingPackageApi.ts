@@ -1,6 +1,6 @@
 /**
  * REST client for the branding package (ADR-0024 WP9) —
- * `/api/v2/admin/branding/package/administration` and its `versions` tree.
+ * `/api/v2/console/branding/package/console` and its `versions` tree.
  *
  * Same shape as `adminBrandingApi.ts`: the reads are `useQuery` over the
  * generated fetchers, the writes are locally-owned `useMutation`s over the
@@ -119,7 +119,7 @@ export function useRestoreBrandingPackageVersion(): UseMutationResult<BrandingPa
 
 const BRANDING_PACKAGE_FALLBACK_NAME = 'branding.zip';
 
-/** `GET …/package/administration` → the browser's save-as flow. Resolves the outcome; never rejects on a refusal. */
+/** `GET …/package/console` → the browser's save-as flow. Resolves the outcome; never rejects on a refusal. */
 export function useDownloadBrandingPackage(): UseMutationResult<ApiDownloadResult, Error, void> {
   return useMutation({
     mutationFn: () =>

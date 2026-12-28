@@ -2,7 +2,7 @@ package security
 
 // The overview's aggregates (ADR-0058 decision 9, story E5.2b, issue 2668):
 //
-//	GET /api/v2/admin/security_signals/aggregates
+//	GET /api/v2/console/security_signals/aggregates
 //	    every project and the platform partition (or the project_id filter);
 //	    central security.signals.view
 //	GET /api/v2/elitea_core/security_signals/prompt_lib/{projectID}/aggregates

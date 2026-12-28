@@ -134,7 +134,7 @@ func storedCheckRouter(
 	// The central gate is not applied. It is applied at the mount in router.go
 	// and asserted in global_providers_test.go; what this file measures is what
 	// happens after a caller is admitted.
-	router.Mount("/api/v2/admin/gateway/providers", configurations.GlobalProviderRoutes(openCatalogueGatesExternal))
+	router.Mount("/api/v2/console/gateway/providers", configurations.GlobalProviderRoutes(openCatalogueGatesExternal))
 	return router
 }
 
@@ -536,7 +536,7 @@ func storedRowFields(t *testing.T, pool *pgxpool.Pool, id objectids.Configuratio
 
 /* ── the admin plane ───────────────────────────────────────────────────── */
 
-// The same two executors, reached from `/api/v2/admin/gateway/providers`,
+// The same two executors, reached from `/api/v2/console/gateway/providers`,
 // where the caller names no project at all.
 //
 // WHAT THESE ADD over the project-plane cases above is the one thing the admin
@@ -551,7 +551,7 @@ func storedRowFields(t *testing.T, pool *pgxpool.Pool, id objectids.Configuratio
 
 // platformProviderPath is the admin route for one stored provider row.
 func platformProviderPath(id objectids.ConfigurationID, action string) string {
-	return fmt.Sprintf("/api/v2/admin/gateway/providers/%s/%s", id, action)
+	return fmt.Sprintf("/api/v2/console/gateway/providers/%s/%s", id, action)
 }
 
 // TestAPlatformCredentialIsCheckedAgainstThePublicProjectsVault.

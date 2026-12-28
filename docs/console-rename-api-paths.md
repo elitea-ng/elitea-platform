@@ -127,7 +127,7 @@ Spec paths with an `admin` segment: 152. Spec paths with the mode value `adminis
 | `/admin/invites_bulk/administration` | `/console/invites_bulk/console` | POST | spec | admin+mode |  |
 | `/admin/legal_holds` | `/console/legal_holds` | GET POST | spec | admin |  |
 | `/admin/legal_holds/{id}/release` | `/console/legal_holds/{id}/release` | POST | spec | admin |  |
-| `/admin/maintenance/{mode}` | (same text) | GET PUT | router | param-value | accepted value: administration -> console; the old value must be refused |
+| `/admin/maintenance/{mode}` | `/console/maintenance/{mode}` | GET PUT | router | param-value | accepted value: administration -> console; the old value must be refused |
 | `/admin/mandate_attachments/index_schedules/{project_id}/{toolkit_id}/{index_name}` | `/console/mandate_attachments/index_schedules/{project_id}/{toolkit_id}/{index_name}` | PUT DELETE | spec | admin |  |
 | `/admin/mandate_attachments/pipeline_schedules/{project_id}/{version_id}` | `/console/mandate_attachments/pipeline_schedules/{project_id}/{version_id}` | PUT DELETE | spec | admin |  |
 | `/admin/mandates` | `/console/mandates` | GET POST | spec | admin |  |
@@ -142,7 +142,7 @@ Spec paths with an `admin` segment: 152. Spec paths with the mode value `adminis
 | `/admin/microsoft_oauth_apps/{app_id}/enable` | `/console/microsoft_oauth_apps/{app_id}/enable` | POST | spec | admin |  |
 | `/admin/microsoft_oauth_apps/{app_id}/test` | `/console/microsoft_oauth_apps/{app_id}/test` | POST | spec | admin |  |
 | `/admin/microsoft_oauth_apps/settings` | `/console/microsoft_oauth_apps/settings` | PUT | spec | admin |  |
-| `/admin/moderation_status/{mode}/{projectID}/{entityID}` | (same text) | DELETE GET POST | router | param-value | accepted value: administration -> console; the old value must be refused |
+| `/admin/moderation_status/{mode}/{projectID}/{entityID}` | `/console/moderation_status/{mode}/{projectID}/{entityID}` | DELETE GET POST | router | param-value | accepted value: administration -> console; the old value must be refused |
 | `/admin/moderation_status/administration` | `/console/moderation_status/console` | PUT | router | admin+mode |  |
 | `/admin/moderation_status/default/{project_id}/{entity_id}` | `/console/moderation_status/default/{project_id}/{entity_id}` | GET POST | spec | admin |  |
 | `/admin/moderation_status/project_request` | `/console/moderation_status/project_request` | POST | spec | admin |  |
@@ -155,7 +155,7 @@ Spec paths with an `admin` segment: 152. Spec paths with the mode value `adminis
 | `/admin/native_devices/administration/{device_id}` | `/console/native_devices/console/{device_id}` | DELETE | spec | admin+mode |  |
 | `/admin/permission_trimming` | `/console/permission_trimming` | GET | spec | admin |  |
 | `/admin/permission_trimming/remove` | `/console/permission_trimming/remove` | POST | spec | admin |  |
-| `/admin/permissions/{scope}/{mode}` | (same text) | GET POST PUT | router | param-value | accepted value: administration -> console; the old value must be refused |
+| `/admin/permissions/{scope}/{mode}` | `/console/permissions/{scope}/{mode}` | GET POST PUT | router | param-value | accepted value: administration -> console; the old value must be refused |
 | `/admin/plans/{planID}` | `/console/plans/{planID}` | GET | spec | admin |  |
 | `/admin/plans/{planID}/apply` | `/console/plans/{planID}/apply` | POST | spec | admin |  |
 | `/admin/plans/{planID}/approval` | `/console/plans/{planID}/approval` | POST | spec | admin |  |
@@ -165,18 +165,18 @@ Spec paths with an `admin` segment: 152. Spec paths with the mode value `adminis
 | `/admin/plans/{planID}/slots/{step}` | `/console/plans/{planID}/slots/{step}` | GET PUT DELETE | spec | admin |  |
 | `/admin/platform_routines/administration` | `/console/platform_routines/console` | GET | spec | admin+mode |  |
 | `/admin/platform_routines/administration/{id}` | `/console/platform_routines/console/{id}` | PUT | spec | admin+mode |  |
-| `/admin/plugin_config_schemas/{mode}` | (same text) | GET | router | param-value | accepted value: administration -> console; the old value must be refused |
-| `/admin/plugin_config_suggestions/{mode}/{key}` | (same text) | GET | router | param-value | accepted value: administration -> console; the old value must be refused |
+| `/admin/plugin_config_schemas/{mode}` | `/console/plugin_config_schemas/{mode}` | GET | router | param-value | accepted value: administration -> console; the old value must be refused |
+| `/admin/plugin_config_suggestions/{mode}/{key}` | `/console/plugin_config_suggestions/{mode}/{key}` | GET | router | param-value | accepted value: administration -> console; the old value must be refused |
 | `/admin/plugin_config_values/administration/{plugin}` | `/console/plugin_config_values/console/{plugin}` | GET PUT | router | admin+mode |  |
 | `/admin/plugin_config_values/prompt_lib/resources` | `/console/plugin_config_values/prompt_lib/resources` | GET | spec | admin |  |
 | `/admin/project_cloud_executor/administration/{project_id}` | `/console/project_cloud_executor/console/{project_id}` | GET PUT | spec | admin+mode |  |
-| `/admin/project_suspend/{mode}/{projectID}` | (same text) | PUT | router | param-value | accepted value: administration -> console; the old value must be refused |
-| `/admin/projects/{mode}` | (same text) | GET | router | param-value | accepted value: administration -> console; the old value must be refused |
+| `/admin/project_suspend/{mode}/{projectID}` | `/console/project_suspend/{mode}/{projectID}` | PUT | router | param-value | accepted value: administration -> console; the old value must be refused |
+| `/admin/projects/{mode}` | `/console/projects/{mode}` | GET | router | param-value | accepted value: administration -> console; the old value must be refused |
 | `/admin/retention/policies` | `/console/retention/policies` | GET | spec | admin |  |
 | `/admin/retention/policies/{data_class}` | `/console/retention/policies/{data_class}` | PUT | spec | admin |  |
 | `/admin/retention/policies/{data_class}/projects/{project_id}` | `/console/retention/policies/{data_class}/projects/{project_id}` | PUT DELETE | spec | admin |  |
-| `/admin/roles/{mode}/{projectID}` | (same text) | GET | router | param-value | accepted value: administration -> console; the old value must be refused |
-| `/admin/roles/{scope}/{mode}` | (same text) | DELETE POST PUT | router | param-value | accepted value: administration -> console; the old value must be refused |
+| `/admin/roles/{mode}/{projectID}` | `/console/roles/{mode}/{projectID}` | GET | router | param-value | accepted value: administration -> console; the old value must be refused |
+| `/admin/roles/{scope}/{mode}` | `/console/roles/{scope}/{mode}` | DELETE POST PUT | router | param-value | accepted value: administration -> console; the old value must be refused |
 | `/admin/roles/administration/{projectID}` | `/console/roles/console/{projectID}` | GET | router | admin+mode |  |
 | `/admin/roles/default/{project_id}` | `/console/roles/default/{project_id}` | GET | spec | admin |  |
 | `/admin/scim_clients/administration` | `/console/scim_clients/console` | GET POST | router | admin+mode |  |
@@ -205,7 +205,7 @@ Spec paths with an `admin` segment: 152. Spec paths with the mode value `adminis
 | `/admin/security_signals/posture` | `/console/security_signals/posture` | GET | spec | admin |  |
 | `/admin/security_signals/references/{reference}` | `/console/security_signals/references/{reference}` | GET | spec | admin |  |
 | `/admin/security_signals/stream` | `/console/security_signals/stream` | GET | spec | admin |  |
-| `/admin/system_info/{mode}` | (same text) | GET | router | param-value | accepted value: administration -> console; the old value must be refused |
+| `/admin/system_info/{mode}` | `/console/system_info/{mode}` | GET | router | param-value | accepted value: administration -> console; the old value must be refused |
 | `/admin/system_info/prompt_lib` | `/console/system_info/prompt_lib` | GET | spec | admin |  |
 | `/admin/toolkit_target_report` | `/console/toolkit_target_report` | GET | spec | admin |  |
 | `/admin/toolkit_types/administration` | `/console/toolkit_types/console` | GET | router | admin+mode |  |
@@ -214,8 +214,8 @@ Spec paths with an `admin` segment: 152. Spec paths with the mode value `adminis
 | `/admin/toolkit_types/administration/bulk` | `/console/toolkit_types/console/bulk` | POST | router | admin+mode |  |
 | `/admin/user_invite/administration` | `/console/user_invite/console` | POST | spec | admin+mode |  |
 | `/admin/user_project_permissions/administration` | `/console/user_project_permissions/console` | GET PUT | spec | admin+mode |  |
-| `/admin/user_suspend/{mode}/{userID}` | (same text) | PUT | router | param-value | accepted value: administration -> console; the old value must be refused |
-| `/admin/users/{mode}/{projectID}` | (same text) | DELETE GET POST PUT | router | param-value | accepted value: administration -> console; the old value must be refused |
+| `/admin/user_suspend/{mode}/{userID}` | `/console/user_suspend/{mode}/{userID}` | PUT | router | param-value | accepted value: administration -> console; the old value must be refused |
+| `/admin/users/{mode}/{projectID}` | `/console/users/{mode}/{projectID}` | DELETE GET POST PUT | router | param-value | accepted value: administration -> console; the old value must be refused |
 | `/admin/users/administration/{project_id}` | `/console/users/console/{project_id}` | DELETE | spec | admin+mode |  |
 | `/admin/users/default/{project_id}` | `/console/users/default/{project_id}` | GET POST PUT DELETE | spec | admin |  |
 | `/admin/web-providers` | `/console/web-providers` | GET | router | admin |  |
@@ -224,8 +224,8 @@ Spec paths with an `admin` segment: 152. Spec paths with the mode value `adminis
 | `/admin/web-providers/{provider}/test` | `/console/web-providers/{provider}/test` | POST | router | admin |  |
 | `/admin/worker_egress/hosts` | `/console/worker_egress/hosts` | GET | spec | admin |  |
 | `/auth/permissions/administration` | `/auth/permissions/console` | GET | spec | mode |  |
-| `/auth/token/{token_id}/admin_scopes` | `/auth/token/{token_id}/admin_scopes` | PUT | spec | kept | kept segment admin_scopes: names the token column admin_scopes and the body field of the same name |
-| `/auth/token/admin_scopes` | `/auth/token/admin_scopes` | GET | spec | kept | kept segment admin_scopes: names the token column admin_scopes and the body field of the same name |
+| `/auth/token/{token_id}/admin_scopes` | (same text) | PUT | spec | kept | kept segment admin_scopes: names the token column admin_scopes and the body field of the same name |
+| `/auth/token/admin_scopes` | (same text) | GET | spec | kept | kept segment admin_scopes: names the token column admin_scopes and the body field of the same name |
 | `/configurations/check_connection/{mode}/{projectID}/{configType}` | (same text) | POST | router | param-value | accepted value: administration -> console; the old value must be refused |
 | `/configurations/check_connections/{mode}/{projectID}` | (same text) | POST | router | param-value | accepted value: administration -> console; the old value must be refused |
 | `/configurations/check_stored_connection/{mode}/{projectID}/{configID}` | (same text) | POST | router | param-value | accepted value: administration -> console; the old value must be refused |

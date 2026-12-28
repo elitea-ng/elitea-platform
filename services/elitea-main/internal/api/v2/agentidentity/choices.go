@@ -41,7 +41,7 @@ func intParam(raw string, fallback, low, high int) (int, bool) {
 	return value, err == nil && value >= low && value <= high
 }
 
-// ChoicesOf serves GET /admin/agent_identities/choices: one bounded page of
+// ChoicesOf serves GET /console/agent_identities/choices: one bounded page of
 // projects, of the agents of one project, or of the versions of one agent, to
 // choose by name. A project or agent that is not a GUID answers like one that
 // nothing has: an empty page. Only names, ids and a status are returned.

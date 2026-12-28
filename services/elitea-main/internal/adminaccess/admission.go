@@ -321,6 +321,11 @@ func (req AdmissionRequest) tokenRule(ctx context.Context, entries []Action) *Re
 			return MCPPlanGate(entries)
 		}
 		return MCPGate(entries, req.ApprovalConsumed)
+	case auth.CredentialKindRun:
+		if req.Principal.AssistantGrantID == "" {
+			return nil
+		}
+		return AssistantGate(entries, req.Plan)
 	case auth.CredentialKindToken:
 		if !AnyTokenMayRefuse(entries) {
 			return nil

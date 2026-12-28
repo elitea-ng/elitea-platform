@@ -24,7 +24,7 @@ func (c *countingRunner) RunOnce(context.Context) (notify.DispatchResult, error)
 func post(t *testing.T, h http.HandlerFunc) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	h(rec, httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/admin"+RunNotificationsPath, nil))
+	h(rec, httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/console"+RunNotificationsPath, nil))
 	return rec
 }
 

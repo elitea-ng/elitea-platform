@@ -22,6 +22,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { HttpResponse, http } from 'msw';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { formatDateTime } from '@/shared/ui/grid-table';
 import { server } from '@/test/setup';
 
 import { AdminAppRequests } from './AppRequests';
@@ -120,23 +121,21 @@ const REQUESTS: AppRequestFixture[] = [
   },
 ];
 
-let listBody: () => Response = () =>
-  HttpResponse.json({ rows: REQUESTS, total: REQUESTS.length });
+let listBody: () => Response = () => HttpResponse.json({ rows: REQUESTS, total: REQUESTS.length });
 let decisionBody: () => Response = () => HttpResponse.json({ id: '00000501-0000-4000-8001-000000000000' });
 
 function useAppRequestHandlers(): void {
   server.use(
-    http.get('*/admin/moderation_statuses/administration', ({ request }) => {
+    http.get('*/console/moderation_statuses/console', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return listBody();
     }),
-    http.put('*/admin/moderation_status/administration', async ({ request }) => {
+    http.put('*/console/moderation_status/console', async ({ request }) => {
       recorded.push({ method: 'PUT', url: request.url, body: await request.json() });
       return decisionBody();
     }),
   );
 }
-
 
 function writes(): RecordedRequest[] {
   return recorded.filter((entry) => entry.method === 'PUT');
@@ -224,7 +223,7 @@ describe('AdminAppRequests — the queue', () => {
     // The column is `TIMESTAMP` without a zone and the server sends it bare.
     // Rendering it as local time shifts every row by the viewer offset, which
     // looks plausible and is wrong.
-    const expected = new Date('2026-08-01T09:00:00Z').toLocaleString();
+    const expected = formatDateTime('2026-08-01T09:00:00Z');
     expect(screen.getByText(expected)).toBeInTheDocument();
   });
 
@@ -336,11 +335,10 @@ describe('AdminAppRequests — the queue', () => {
   });
 
   it('shows the server own words when the queue read is refused', async () => {
-    listBody = () =>
-      HttpResponse.json({ error: 'failed to read app requests' }, { status: 500 });
+    listBody = () => HttpResponse.json({ error: 'failed to read app requests' }, { status: 500 });
     renderAdminRoute(<AdminAppRequests />);
 
-    const alert = await screen.findByTestId('admin-app-requests-unavailable');
+    const alert = await screen.findByTestId('admin-app-requests-table-error');
     // Not "Failed to load": the generic sentence would hide the only line that
     // says which of several refusals this was.
     expect(alert).toHaveTextContent('failed to read app requests');
@@ -353,7 +351,7 @@ describe('AdminAppRequests — the decision', () => {
     renderAdminRoute(<AdminAppRequests />);
     await waitForQueue();
 
-    await user.click(screen.getByRole('button', { name: 'Approve request: Wikis' }));
+    await user.click(screen.getByRole('button', { name: /^Approve request: Wikis/ }));
     await waitFor(() => expect(writes()).toHaveLength(1));
 
     const body = writes()[0]!.body as Record<string, unknown>;
@@ -377,12 +375,17 @@ describe('AdminAppRequests — the decision', () => {
 
   it('asks before approving a project request, and says what it creates', async () => {
     const user = userEvent.setup();
-    const pending = { ...REQUESTS[3]!, id: '00000505-0000-4000-8001-000000000000', status: 'pending', created_project_id: undefined };
+    const pending = {
+      ...REQUESTS[3]!,
+      id: '00000505-0000-4000-8001-000000000000',
+      status: 'pending',
+      created_project_id: undefined,
+    };
     listBody = () => HttpResponse.json({ rows: [REQUESTS[0], pending], total: 2 });
     renderAdminRoute(<AdminAppRequests />);
     await waitForQueue();
 
-    await user.click(screen.getByRole('button', { name: 'Approve request: Project Request' }));
+    await user.click(screen.getByRole('button', { name: /^Approve request: Project Request/ }));
     const dialog = await screen.findByTestId('admin-app-requests-approve-project');
     expect(dialog).toHaveTextContent('creates a project named “Marketing Automation”');
     expect(dialog).toHaveTextContent('alice@example.com becomes its administrator');
@@ -395,12 +398,17 @@ describe('AdminAppRequests — the decision', () => {
 
   it('cancelling the project request confirmation sends nothing', async () => {
     const user = userEvent.setup();
-    const pending = { ...REQUESTS[3]!, id: '00000505-0000-4000-8001-000000000000', status: 'pending', created_project_id: undefined };
+    const pending = {
+      ...REQUESTS[3]!,
+      id: '00000505-0000-4000-8001-000000000000',
+      status: 'pending',
+      created_project_id: undefined,
+    };
     listBody = () => HttpResponse.json({ rows: [REQUESTS[0], pending], total: 2 });
     renderAdminRoute(<AdminAppRequests />);
     await waitForQueue();
 
-    await user.click(screen.getByRole('button', { name: 'Approve request: Project Request' }));
+    await user.click(screen.getByRole('button', { name: /^Approve request: Project Request/ }));
     await user.click(await screen.findByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByTestId('admin-app-requests-approve-project')).not.toBeInTheDocument());
     expect(writes()).toHaveLength(0);
@@ -411,7 +419,7 @@ describe('AdminAppRequests — the decision', () => {
     renderAdminRoute(<AdminAppRequests />);
     await waitForQueue();
 
-    await user.click(screen.getByRole('button', { name: 'Approve request: Wikis' }));
+    await user.click(screen.getByRole('button', { name: /^Approve request: Wikis/ }));
     const saved = await screen.findByTestId('admin-app-requests-saved');
     expect(saved).toHaveTextContent('notified');
   });
@@ -421,7 +429,7 @@ describe('AdminAppRequests — the decision', () => {
     renderAdminRoute(<AdminAppRequests />);
     await waitForQueue();
 
-    await user.click(screen.getByRole('button', { name: 'Reject request: Wikis' }));
+    await user.click(screen.getByRole('button', { name: /^Reject request: Wikis/ }));
     await user.click(screen.getByTestId('admin-app-requests-reject-confirm'));
 
     expect(await screen.findByText('A reason is required.')).toBeInTheDocument();
@@ -436,18 +444,13 @@ describe('AdminAppRequests — the decision', () => {
     renderAdminRoute(<AdminAppRequests />);
     await waitForQueue();
 
-    await user.click(screen.getByRole('button', { name: 'Reject request: Wikis' }));
+    await user.click(screen.getByRole('button', { name: /^Reject request: Wikis/ }));
     // The dialog names the row being rejected. The reference dialog shows only
     // the words "Reject Request", so an operator working a queue confirms
     // without seeing which one.
-    expect(screen.getByTestId('admin-app-requests-reject-subject')).toHaveTextContent(
-      'ada@example.com',
-    );
+    expect(screen.getByTestId('admin-app-requests-reject-subject')).toHaveTextContent('ada@example.com');
 
-    await user.type(
-      screen.getByTestId('admin-app-requests-reject-reason'),
-      '  Not licensed for this tenant.  ',
-    );
+    await user.type(screen.getByTestId('admin-app-requests-reject-reason'), '  Not licensed for this tenant.  ');
     await user.click(screen.getByTestId('admin-app-requests-reject-confirm'));
 
     await waitFor(() => expect(writes()).toHaveLength(1));
@@ -461,9 +464,7 @@ describe('AdminAppRequests — the decision', () => {
     // The banner reports the decision that was actually taken. Reporting
     // "approved" after a rejection would tell the operator the opposite of what
     // the requester was just sent.
-    expect(await screen.findByTestId('admin-app-requests-saved')).toHaveTextContent(
-      'Request rejected',
-    );
+    expect(await screen.findByTestId('admin-app-requests-saved')).toHaveTextContent('Request rejected');
   });
 
   it('does not send a rejection whose reason is only whitespace, even if the dialog let it through', async () => {
@@ -472,9 +473,7 @@ describe('AdminAppRequests — the decision', () => {
     // two guards masking each other, so each is pinned where it lives.
     const client = createHookQueryClient();
     const { result } = renderHook(() => useAdminAppRequestsPage(), {
-      wrapper: ({ children }) => (
-        <QueryClientProvider client={client}>{children}</QueryClientProvider>
-      ),
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
     });
     await waitFor(() => expect(result.current.rows).toHaveLength(REQUESTS.length));
 
@@ -491,15 +490,12 @@ describe('AdminAppRequests — the decision', () => {
 
   it('shows the server own refusal instead of a generic failure', async () => {
     decisionBody = () =>
-      HttpResponse.json(
-        { error: 'rejection_comment is required when rejecting a request' },
-        { status: 400 },
-      );
+      HttpResponse.json({ error: 'rejection_comment is required when rejecting a request' }, { status: 400 });
     const user = userEvent.setup();
     renderAdminRoute(<AdminAppRequests />);
     await waitForQueue();
 
-    await user.click(screen.getByRole('button', { name: 'Approve request: Wikis' }));
+    await user.click(screen.getByRole('button', { name: /^Approve request: Wikis/ }));
     const alert = await screen.findByTestId('admin-app-requests-error');
     expect(alert).toHaveTextContent('rejection_comment is required');
   });
@@ -508,8 +504,8 @@ describe('AdminAppRequests — the decision', () => {
     renderAdminRoute(<AdminAppRequests />);
     await waitForQueue();
 
-    const table = screen.getByRole('grid');
-    const decided = within(table).getByText('Asset tracking for the hardware lab.').closest('[role="row"]');
+    const table = screen.getByRole('table');
+    const decided = within(table).getByText('Asset tracking for the hardware lab.').closest('tr');
     expect(decided).not.toBeNull();
     expect(within(decided as HTMLElement).queryByRole('button')).toBeNull();
   });

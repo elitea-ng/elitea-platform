@@ -24,7 +24,7 @@ const videoLibraryConfig = RESOURCE_CARD_CONFIGS[2]!;
 
 /**
  * The Help Center now READS its cards from
- * `GET /admin/plugin_config_values/prompt_lib/resources` — the section the admin
+ * `GET /console/plugin_config_values/prompt_lib/resources` — the section the admin
  * Configuration page writes (unit A14, issue #200). Before that the hook made no
  * request at all, and the endpoint it would have called returned chat and upload
  * limits, which is why every card rendered an empty state.
@@ -54,7 +54,7 @@ afterEach(() => {
 function serveResourceValues(values: Record<string, unknown>): void {
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/plugin_config_values/prompt_lib/resources', () =>
+    http.get('*/console/plugin_config_values/prompt_lib/resources', () =>
       HttpResponse.json({ values }),
     ),
   );
@@ -94,7 +94,7 @@ describe('resolveLinks (finding #3 regression)', () => {
   });
 
   /*
-   * The real shape on the wire: `GET /admin/plugin_config_values/prompt_lib/
+   * The real shape on the wire: `GET /console/plugin_config_values/prompt_lib/
    * resources` answers every card's `linksKey` as `[]`, not an absent key,
    * on a fresh deployment (confirmed live) — an empty array must fall back
    * to defaultLinks too, or #891's fix never actually applies in production.
@@ -210,7 +210,7 @@ describe('HelpCenterPage', () => {
   it('falls back to every card enabled with no links when the read fails', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     server.use(
-      http.get('*/admin/plugin_config_values/prompt_lib/resources', () =>
+      http.get('*/console/plugin_config_values/prompt_lib/resources', () =>
         HttpResponse.json({ error: 'boom' }, { status: 500 }),
       ),
     );
@@ -229,7 +229,7 @@ describe('HelpCenterPage', () => {
     // still show it. The empty state names the state and the place where an
     // administrator adds the links.
     const cardsWithNoDefault = RESOURCE_CARD_CONFIGS.filter((config) => config.defaultLinks === undefined);
-    expect(screen.getAllByText(/An administrator can add links in Admin › Configuration › Help Center\./)).toHaveLength(
+    expect(screen.getAllByText(/An administrator can add links in Console › Configuration › Help center\./)).toHaveLength(
       cardsWithNoDefault.length,
     );
     expect(screen.getByText(/^No videos yet\./)).toBeInTheDocument();

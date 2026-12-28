@@ -53,7 +53,7 @@ export const ModeRoleAssignRequest = zod
     mode: zod
       .string()
       .describe(
-        "Any mode except `default`: default-mode roles are project membership and are written through /admin/users/{mode}/{project_id}.\n",
+        "Any mode except `default`: default-mode roles are project membership and are written through /console/users/{mode}/{project_id}.\n",
       ),
     role: zod.string(),
     reason_code: ActionReasonCode.optional(),

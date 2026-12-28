@@ -1,39 +1,28 @@
 /**
  * The Schedules tab's table (issue #1369).
  *
- * MUI `Table` rather than a DataGrid: two columns are interactive controls (a
- * switch and an inline text editor) bound to a write, and the row count is a
- * dozen, not pages.
- *
- * `SortableHeaderCell` comes from `./AuditTableParts` unchanged — the Audit
- * Trail port left it behind and the sort affordance is identical.
+ * The console's shared `DataTable` (issue 4789): two columns are interactive
+ * controls (a switch and an inline text editor) bound to a write, and the row
+ * count is a dozen, not pages. The order is the page's: a click on a header
+ * asks the page to sort.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import Link from '@mui/material/Link';
 import Switch from '@mui/material/Switch';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableContainer from '@mui/material/TableContainer';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
 
+import { monoFontFamily } from '@/shared/brand/typeScale';
 import { t } from '@/shared/i18n';
+import { DataTable, formatDateTime, type GridTableColumn } from '@/shared/ui/grid-table';
 
-import { SortableHeaderCell } from './AuditTableParts';
 import type { AdminRoutineRow } from './api/adminSchedulesApi';
 import type { ScheduleSort, ScheduleSortField } from './useAdminSchedulesPage';
-import { monoFontFamily } from '@/shared/brand/typeScale';
 
 function formatTime(value: string | null, absent: string): string {
-  if (value === null) return absent;
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  return parsed.toLocaleString();
+  return value === null ? absent : formatDateTime(value);
 }
 
 /** `null` is "Never", not an em dash: a routine that has never run is a fact an operator looks for. */
@@ -92,13 +81,7 @@ function ScheduleCell({
       {row.schedule}
     </Typography>
   ) : draft === null ? (
-    <Link
-      component="button"
-      type="button"
-      underline="hover"
-      onClick={() => open(row.schedule)}
-      sx={SCHEDULE_TEXT_SX}
-    >
+    <Link component="button" type="button" underline="hover" onClick={() => open(row.schedule)} sx={SCHEDULE_TEXT_SX}>
       {row.schedule}
     </Link>
   ) : (
@@ -132,12 +115,12 @@ function ScheduleCell({
   );
 
   return (
-    <>
+    <div>
       {value}
-      <Typography variant="bodySmall" color="text.secondary" component="div">
+      <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }} component="div">
         {label}
       </Typography>
-    </>
+    </div>
   );
 }
 
@@ -152,6 +135,14 @@ export interface SchedulesTableProps {
   readonly isSaving: boolean;
 }
 
+const SORT_FIELDS: readonly ScheduleSortField[] = ['id', 'last_run_at', 'next_run_at'];
+
+function sortFieldOf(field: string): ScheduleSortField | undefined {
+  return SORT_FIELDS.find((candidate) => candidate === field);
+}
+
+const routineKey = (row: AdminRoutineRow): string => row.id;
+
 export function SchedulesTable({
   rows,
   sort,
@@ -160,89 +151,89 @@ export function SchedulesTable({
   onScheduleChange,
   isSaving,
 }: SchedulesTableProps) {
-  if (rows.length === 0) {
-    return (
-      <Typography variant="bodyMedium" color="text.secondary" data-testid="admin-schedules-empty">
-        {t('pages.admin.schedules.empty', 'No schedules match this search.')}
-      </Typography>
-    );
-  }
+  const columns: GridTableColumn<AdminRoutineRow>[] = [
+    {
+      field: 'id',
+      label: t('pages.admin.schedules.column.name', 'Name'),
+      width: 'minmax(10rem, 1.2fr)',
+      sortable: true,
+      render: (row) => (
+        <div>
+          <Typography component="span" variant="bodySmall" sx={{ fontFamily: monoFontFamily }}>
+            {row.id}
+          </Typography>
+          <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }} component="div">
+            {row.description}
+          </Typography>
+        </div>
+      ),
+    },
+    {
+      field: 'schedule',
+      label: t('pages.admin.schedules.column.schedule', 'Schedule'),
+      width: 'minmax(12rem, 1.4fr)',
+      render: (row) => <ScheduleCell row={row} onScheduleChange={onScheduleChange} isSaving={isSaving} />,
+    },
+    {
+      field: 'active',
+      label: t('pages.admin.schedules.column.active', 'Active'),
+      width: '6rem',
+      render: (row) => (
+        <Switch
+          size="small"
+          checked={row.enabled}
+          disabled={!onToggleEnabled || isSaving}
+          onChange={() => onToggleEnabled?.(row)}
+          slotProps={{
+            input: {
+              // i18next interpolation, NOT a template literal: a bundle
+              // value carrying `{{name}}` beats the fallback.
+              'aria-label': t('pages.admin.schedules.toggleLabel', 'Schedule enabled: {{name}}', { name: row.id }),
+            },
+          }}
+        />
+      ),
+    },
+    {
+      field: 'last_run_at',
+      label: t('pages.admin.schedules.column.lastRun', 'Last run'),
+      width: 'minmax(10rem, 1fr)',
+      sortable: true,
+      hideBelow: 760,
+      render: (row) => <span data-testid="admin-schedules-time">{formatLastRun(row)}</span>,
+    },
+    {
+      field: 'next_run_at',
+      label: t('pages.admin.schedules.column.nextRun', 'Next run'),
+      width: 'minmax(10rem, 1fr)',
+      sortable: true,
+      hideBelow: 640,
+      render: (row) => (
+        <span data-testid="admin-schedules-time">
+          {row.enabled
+            ? formatTime(row.next_run_at, t('pages.admin.schedules.notPlanned', 'Not planned yet'))
+            : t('pages.admin.schedules.off', 'Off')}
+        </span>
+      ),
+    },
+  ];
 
   return (
-    <TableContainer>
-      <Table size="small" aria-label={t('pages.admin.schedules.tableLabel', 'Schedules')}>
-        <TableHead>
-          <TableRow>
-            <SortableHeaderCell
-              label={t('pages.admin.schedules.column.name', 'Name')}
-              field="id"
-              sortField={sort.field}
-              sortDirection={sort.direction}
-              onSort={() => onSort('id')}
-            />
-            <TableCell>{t('pages.admin.schedules.column.schedule', 'Schedule')}</TableCell>
-            <TableCell>{t('pages.admin.schedules.column.active', 'Active')}</TableCell>
-            <SortableHeaderCell
-              label={t('pages.admin.schedules.column.lastRun', 'Last run')}
-              field="last_run_at"
-              sortField={sort.field}
-              sortDirection={sort.direction}
-              onSort={() => onSort('last_run_at')}
-            />
-            <SortableHeaderCell
-              label={t('pages.admin.schedules.column.nextRun', 'Next run')}
-              field="next_run_at"
-              sortField={sort.field}
-              sortDirection={sort.direction}
-              onSort={() => onSort('next_run_at')}
-            />
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {rows.map((row) => (
-            // A switched-off routine is dimmed but never hidden: it is exactly
-            // what an operator comes to this page to find.
-            <TableRow key={row.id} sx={row.enabled ? undefined : { opacity: 0.6 }}>
-              <TableCell>
-                <Typography component="span" variant="bodySmall" sx={{ fontFamily: monoFontFamily }}>
-                  {row.id}
-                </Typography>
-                <Typography variant="bodySmall" color="text.secondary" component="div">
-                  {row.description}
-                </Typography>
-              </TableCell>
-              <TableCell>
-                <ScheduleCell row={row} onScheduleChange={onScheduleChange} isSaving={isSaving} />
-              </TableCell>
-              <TableCell>
-                <Switch
-                  size="small"
-                  checked={row.enabled}
-                  disabled={!onToggleEnabled || isSaving}
-                  onChange={() => onToggleEnabled?.(row)}
-                  slotProps={{
-                    input: {
-                      // i18next interpolation, NOT a template literal: a bundle
-                      // value carrying `{{name}}` beats the fallback.
-                      'aria-label': t(
-                        'pages.admin.schedules.toggleLabel',
-                        'Schedule enabled: {{name}}',
-                        { name: row.id },
-                      ),
-                    },
-                  }}
-                />
-              </TableCell>
-              <TableCell data-testid="admin-schedules-time">{formatLastRun(row)}</TableCell>
-              <TableCell data-testid="admin-schedules-time">
-                {row.enabled
-                  ? formatTime(row.next_run_at, t('pages.admin.schedules.notPlanned', 'Not planned yet'))
-                  : t('pages.admin.schedules.off', 'Off')}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
+    <DataTable
+      label={t('pages.admin.schedules.tableLabel', 'Schedules')}
+      columns={columns}
+      rows={rows}
+      getRowKey={routineKey}
+      // A switched-off routine is dimmed but never hidden: it is exactly what
+      // an operator comes to this page to find.
+      isRowMuted={(row) => !row.enabled}
+      sort={sort}
+      onSort={(field) => {
+        const known = sortFieldOf(field);
+        if (known !== undefined) onSort(known);
+      }}
+      emptyMessage={t('pages.admin.schedules.empty', 'No schedules match this search.')}
+      data-testid="admin-schedules-table"
+    />
   );
 }

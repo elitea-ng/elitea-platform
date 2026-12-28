@@ -32,7 +32,7 @@ func TestNoticeNoApprover(t *testing.T) {
 
 func TestElevationApprovalPath(t *testing.T) {
 	id := uuid.MustParse("0b5a1c8e-2f41-4c55-9a7e-2d1f3e4a5b6c")
-	if got := adminaccess.ElevationApprovalPath(id); got != "/admin/app/break-glass/requests/"+id.String() {
+	if got := adminaccess.ElevationApprovalPath(id); got != "/console/break-glass/requests/"+id.String() {
 		t.Fatalf("path = %q", got)
 	}
 }

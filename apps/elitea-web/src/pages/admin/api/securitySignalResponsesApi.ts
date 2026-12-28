@@ -3,8 +3,8 @@
  * issue 2677). Every call goes through the GENERATED fetchers; this module
  * peels the transport envelope.
  *
- *   GET  /admin/security_signal_responses                     security.signals.review
- *   POST /admin/security_signal_responses/{response_id}:end   security.signals.review
+ *   GET  /console/security_signal_responses                     security.signals.review
+ *   POST /console/security_signal_responses/{response_id}:end   security.signals.review
  *
  * Throttle user (`POST .../actions/throttle_user`) is a signal action, so it
  * lives with the other actions in `./securitySignalTriageApi` (`useThrottleUser`).
@@ -25,7 +25,7 @@ import { unwrapBody } from '@/shared/api/unwrap';
 export type { SecuritySignalResponse };
 
 /** Every response list and every signal read: a start or an end changes them. */
-const READS = ['/admin/security_signal_responses', '/admin/security_signals', '/elitea_core/security_signals/'] as const;
+const READS = ['/console/security_signal_responses', '/console/security_signals', '/elitea_core/security_signals/'] as const;
 
 function useRefresh(): () => void {
   const queryClient = useQueryClient();
@@ -39,7 +39,7 @@ function useRefresh(): () => void {
   };
 }
 
-/** `GET /admin/security_signal_responses`: active first, then those ended in the last 7 days. */
+/** `GET /console/security_signal_responses`: active first, then those ended in the last 7 days. */
 export function useSecuritySignalResponses(): UseQueryResult<readonly SecuritySignalResponse[], Error> {
   return useQuery({
     queryKey: getListSecuritySignalResponsesQueryKey(),

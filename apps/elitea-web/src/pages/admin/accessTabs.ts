@@ -10,6 +10,7 @@
 import { t } from '@/shared/i18n';
 
 import type { HoldsAction } from './breakGlassPermissions';
+import { CONSOLE_BASE_PATH } from '@/shared/config/consoleBase';
 
 const ACCESS_TABS = [
   'administrators',
@@ -18,6 +19,8 @@ const ACCESS_TABS = [
   'tokens',
   'posture',
   'matrix',
+  // The session policy and the entitlement export (issue 4788).
+  'settings',
 ] as const;
 
 export type AccessTab = (typeof ACCESS_TABS)[number];
@@ -26,8 +29,10 @@ export type AccessTab = (typeof ACCESS_TABS)[number];
  * Whether the caller is shown a tab, from the capability document's actions.
  * While the document is unknown a tab shows and the server decides.
  */
-function showsTab(tab: AccessTab, holds: HoldsAction): boolean {
+function showsTab(tab: AccessTab, holds: HoldsAction, hasSettings: boolean): boolean {
   switch (tab) {
+    case 'settings':
+      return hasSettings;
     case 'matrix':
       return holds('role_permissions_view') !== false;
     case 'administrators':
@@ -42,8 +47,8 @@ function showsTab(tab: AccessTab, holds: HoldsAction): boolean {
 /** The tab the old `/roles` address opens. */
 export const MATRIX_TAB: AccessTab = 'matrix';
 
-export function visibleAccessTabs(holds: HoldsAction): AccessTab[] {
-  return ACCESS_TABS.filter((tab) => showsTab(tab, holds));
+export function visibleAccessTabs(holds: HoldsAction, hasSettings = false): AccessTab[] {
+  return ACCESS_TABS.filter((tab) => showsTab(tab, holds, hasSettings));
 }
 
 export function accessTabLabel(tab: AccessTab): string {
@@ -60,6 +65,8 @@ export function accessTabLabel(tab: AccessTab): string {
       return t('pages.admin.access.tab.posture', 'Posture');
     case 'matrix':
       return t('pages.admin.access.tab.matrix', 'Matrix');
+    case 'settings':
+      return t('pages.admin.access.tab.settings', 'Settings');
   }
 }
 
@@ -79,5 +86,5 @@ export function accessTabLocation(tab: AccessTab, replace = false): { to: string
  * (Users). It is a full navigation inside the console's base path.
  */
 export function accessTabHref(tab: AccessTab): string {
-  return `/admin/app/access?tab=${tab}`;
+  return `${CONSOLE_BASE_PATH}/access?tab=${tab}`;
 }

@@ -239,7 +239,7 @@ func TestNewCurrentAuthorsRouteRejectsIncompleteSecurityAndUnsupportedOperations
 	route := newAuthorizedCurrentAuthorsRoute(t, reader)
 	for name, request := range map[string]*http.Request{
 		"post":           currentAuthorsRequest("/api/v2/social/authors/" + testProjectGUID),
-		"administration": currentAuthorsRequest("/api/v2/social/authors/administration/" + testProjectGUID),
+		"administration": currentAuthorsRequest("/api/v2/social/authors/console/" + testProjectGUID),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if name == "post" {

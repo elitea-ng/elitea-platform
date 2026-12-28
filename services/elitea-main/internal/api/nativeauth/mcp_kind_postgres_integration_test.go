@@ -236,6 +236,7 @@ func TestTheTokenEndpointHoldsTheResource(t *testing.T) {
 	s := agentStack(t, nil)
 	userID := s.seedUser("agent-resource@autotest.local")
 	wrong := []string{"-", "", testOrigin, testOrigin + "/app/1/mcp", testOrigin + "/llm",
+		testOrigin + "/mcp/admin", // Until 9.x: the address the endpoint had before
 		"https://other.example.test" + domain.AdminMCPPath, agentResource + "/../mcp/admin", agentResource + "/extra"}
 
 	code := s.approve(userID, agentClientID, agentRedirect, agentResource, agentScope)

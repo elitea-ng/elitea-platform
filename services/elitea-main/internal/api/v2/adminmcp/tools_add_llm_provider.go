@@ -59,11 +59,11 @@ const (
 
 // The routes of the tool, as the action table lists them.
 const (
-	providersRoute      = "/api/v2/admin/gateway/providers"
-	providerCheckRoute  = "/api/v2/admin/gateway/providers/{configID}/check"
-	platformModelsRoute = "/api/v2/admin/gateway/platform_models"
-	modelPricesRoute    = "/api/v2/admin/gateway/models"
-	defaultModelRoute   = "/api/v2/admin/gateway/default_model"
+	providersRoute      = "/api/v2/console/gateway/providers"
+	providerCheckRoute  = "/api/v2/console/gateway/providers/{configID}/check"
+	platformModelsRoute = "/api/v2/console/gateway/platform_models"
+	modelPricesRoute    = "/api/v2/console/gateway/models"
+	defaultModelRoute   = "/api/v2/console/gateway/default_model"
 )
 
 const (

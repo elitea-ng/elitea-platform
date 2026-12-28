@@ -17,7 +17,8 @@ import { HttpResponse, http } from 'msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
-import { AdminConfiguration } from './Configuration';
+import { AdminConfigurationOf } from './Configuration';
+import { ALL_HOMES } from './configurationPlacement';
 import { renderAdminRoute } from './__tests__/testRouter';
 
 const SECTION = 'native_client_policy';
@@ -72,9 +73,9 @@ beforeEach(() => {
   writes = [];
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/plugin_config_schemas/administration', () => HttpResponse.json({ sections: [POLICY_SECTION] })),
-    http.get('*/admin/plugin_config_values/administration/:section', () => HttpResponse.json({ values: STORED })),
-    http.put('*/admin/plugin_config_values/administration/:section', async ({ request }) => {
+    http.get('*/console/plugin_config_schemas/console', () => HttpResponse.json({ sections: [POLICY_SECTION] })),
+    http.get('*/console/plugin_config_values/console/:section', () => HttpResponse.json({ values: STORED })),
+    http.put('*/console/plugin_config_values/console/:section', async ({ request }) => {
       const body = await request.json();
       writes.push({ url: request.url, body });
       return HttpResponse.json({ saved: true, values: { ...STORED, ...(body as { values: object }).values } });
@@ -89,7 +90,7 @@ afterEach(() => {
 describe('AdminConfiguration — native client local work (client contract 1.5)', () => {
   it('hides the local work fields until local work is allowed', async () => {
     const user = userEvent.setup();
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
 
     const allowed = await screen.findByRole('switch', { name: 'Allow Local Work' });
     expect(allowed).not.toBeChecked();
@@ -104,13 +105,13 @@ describe('AdminConfiguration — native client local work (client contract 1.5)'
 
   it('offers exactly the three sandbox modes and saves a deny list as strings', async () => {
     const user = userEvent.setup();
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
 
     await user.click(await screen.findByRole('switch', { name: 'Allow Local Work' }));
     await user.click(await screen.findByRole('combobox', { name: 'Widest Sandbox Mode' }));
     const options = within(screen.getByRole('listbox')).getAllByRole('option');
-    expect(options.map((option) => option.textContent)).toEqual(['read-only', 'workspace-write', 'full-access']);
-    await user.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'read-only' }));
+    expect(options.map((option) => option.textContent)).toEqual(['Read only', 'Workspace write', 'Full access']);
+    await user.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'Read only' }));
 
     const addDeny = screen.getByRole('button', { name: /Denied Commands$/ });
     await user.click(addDeny);
@@ -118,12 +119,12 @@ describe('AdminConfiguration — native client local work (client contract 1.5)'
     // A row added and left blank is dropped at save.
     await user.click(addDeny);
 
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
 
     await waitFor(() => {
       expect(writes).toHaveLength(1);
     });
-    expect(writes[0]?.url).toContain(`/administration/${SECTION}`);
+    expect(writes[0]?.url).toContain(`/console/${SECTION}`);
     const saved = writes[0]?.body as { values: Record<string, unknown> } | undefined;
     expect(saved?.values).toEqual({
       local_work_allowed: true,

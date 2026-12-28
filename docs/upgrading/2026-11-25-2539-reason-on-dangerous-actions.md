@@ -10,7 +10,7 @@ period of ADR-0059 decision 6: a missing reason is not refused yet.
   over its header; an empty one falls back to the header. The server takes both fields out of the body before the handler
   reads it, except `reason` on a route whose own request already has one (a
   credential revoke, a suspension, a legal hold release). The permission
-  matrix save (`PUT /api/v2/admin/user_project_permissions/administration`)
+  matrix save (`PUT /api/v2/console/user_project_permissions/console`)
   reads the headers only, because its body keys are role names.
 - `reason_code` is one of `incident`, `request`, `maintenance`,
   `correction`, `offboarding` or `other`. `other` needs a `reason` text.
@@ -46,8 +46,8 @@ with the code `reason_required` (story R4.8, issue 2554).
    record the `Elitea-Reason` request header. The text can hold personal data.
    See the deployment hardening checklist.
 
-**The marked actions.** A route that carries several actions is marked per
-action; a `{mode}` route is marked in the `administration` mode only. An
+**The marked actions.** Until 9.x these addresses start with `/api/v2/admin/`. A route that carries several actions is marked per
+action; a `{mode}` route is marked in the `console` mode only. An
 unsuspend and a project, agent or toolkit suspension take no reason: the
 server reads the body to tell them apart. A retention write that may shorten
 the policy is marked as a whole, because only the stored row tells: send a
@@ -55,55 +55,55 @@ reason on every write of it.
 
 | Route | Action | Danger |
 |---|---|---|
-| `POST /api/v2/admin/access/legacy_permissions/{role}/replace` | whole route | critical |
-| `POST /api/v2/admin/auth_users/{mode}` | `delete` | dangerous |
-| `POST /api/v2/admin/auth_users/{mode}` | `set_admin_role` | critical |
-| `DELETE /api/v2/admin/branding/administration` | whole route | dangerous |
-| `POST /api/v2/admin/credential_governance/changes/{id}:cancel` | whole route | dangerous |
-| `POST /api/v2/admin/credential_governance/changes/{id}:confirm` | whole route | critical |
-| `POST /api/v2/admin/credential_governance/changes/{id}:decline` | whole route | dangerous |
-| `POST /api/v2/admin/credential_governance/changes` | whole route | dangerous |
-| `POST /api/v2/admin/credential_inventory/revoke` | whole route | dangerous |
-| `POST /api/v2/admin/execution_suspensions` | `platform` | dangerous |
-| `POST /api/v2/admin/gateway/governance` | `guardrail` | critical |
-| `DELETE /api/v2/admin/gateway/governance/{id}` | `guardrail` | critical |
-| `PUT /api/v2/admin/gateway/governance/{id}` | `guardrail` | critical |
-| `DELETE /api/v2/admin/gateway/platform_models/{configID}` | whole route | dangerous |
-| `POST /api/v2/admin/gateway/providers` | whole route | critical |
-| `DELETE /api/v2/admin/gateway/providers/{configID}` | whole route | dangerous |
-| `PUT /api/v2/admin/gateway/providers/{configID}` | `route` | critical |
-| `DELETE /api/v2/admin/identity_providers/administration/{key}` | whole route | critical |
-| `PUT /api/v2/admin/identity_providers/administration/{key}` | `disable` | critical |
-| `PUT /api/v2/admin/identity_providers/administration/{key}` | `trust` | critical |
-| `POST /api/v2/admin/identity_providers/administration/{key}/rebind` | whole route | critical |
-| `POST /api/v2/admin/invites_bulk/administration` | whole route | dangerous |
-| `POST /api/v2/admin/legal_holds/{id}/release` | whole route | critical |
-| `DELETE /api/v2/admin/modes/administration` | whole route | critical |
-| `POST /api/v2/admin/modes/administration` | whole route | critical |
-| `PUT /api/v2/admin/native_clients/administration/{clientID}` | `widen` | dangerous |
-| `POST /api/v2/admin/permissions/{scope}/{mode}` | whole route | critical |
-| `PUT /api/v2/admin/permissions/{scope}/{mode}` | whole route | critical |
-| `POST /api/v2/admin/plans/{planID}/apply` | whole route | critical |
-| `POST /api/v2/admin/plans/{planID}/approval` | whole route | dangerous |
-| `POST /api/v2/admin/plans/{planID}/confirm` | whole route | dangerous |
-| `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | `agentic_administration:widen` | dangerous |
-| `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | `agentic_administration:widen_critical` | critical |
-| `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | `break_glass` | critical |
-| `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | `coding_clients:widen` | dangerous |
-| `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | `maintenance:on` | dangerous |
-| `PUT /api/v2/admin/retention/policies/{dataClass}` | `shorten` | critical |
-| `DELETE /api/v2/admin/retention/policies/{dataClass}/projects/{projectID}` | `shorten` | critical |
-| `PUT /api/v2/admin/retention/policies/{dataClass}/projects/{projectID}` | `shorten` | critical |
-| `DELETE /api/v2/admin/roles/{scope}/{mode}` | whole route | critical |
-| `POST /api/v2/admin/scim_clients/administration` | whole route | critical |
-| `DELETE /api/v2/admin/scim_clients/administration/{id}` | whole route | dangerous |
-| `POST /api/v2/admin/scim_clients/administration/{id}/revoke` | whole route | dangerous |
-| `POST /api/v2/admin/scim_clients/administration/{id}/rotate` | whole route | critical |
-| `POST /api/v2/admin/scim_group_bindings/administration` | whole route | critical |
-| `DELETE /api/v2/admin/scim_group_bindings/administration/{id}` | whole route | critical |
-| `PUT /api/v2/admin/scim_group_bindings/administration/{id}` | whole route | critical |
-| `PUT /api/v2/admin/user_project_permissions/administration` | whole route | critical |
-| `PUT /api/v2/admin/user_suspend/{mode}/{userID}` | `suspend` | dangerous |
-| `DELETE /api/v2/admin/web-providers/{provider}` | whole route | dangerous |
-| `PUT /api/v2/admin/web-providers/{provider}` | whole route | critical |
+| `POST /api/v2/console/access/legacy_permissions/{role}/replace` | whole route | critical |
+| `POST /api/v2/console/auth_users/{mode}` | `delete` | dangerous |
+| `POST /api/v2/console/auth_users/{mode}` | `set_admin_role` | critical |
+| `DELETE /api/v2/console/branding/console` | whole route | dangerous |
+| `POST /api/v2/console/credential_governance/changes/{id}:cancel` | whole route | dangerous |
+| `POST /api/v2/console/credential_governance/changes/{id}:confirm` | whole route | critical |
+| `POST /api/v2/console/credential_governance/changes/{id}:decline` | whole route | dangerous |
+| `POST /api/v2/console/credential_governance/changes` | whole route | dangerous |
+| `POST /api/v2/console/credential_inventory/revoke` | whole route | dangerous |
+| `POST /api/v2/console/execution_suspensions` | `platform` | dangerous |
+| `POST /api/v2/console/gateway/governance` | `guardrail` | critical |
+| `DELETE /api/v2/console/gateway/governance/{id}` | `guardrail` | critical |
+| `PUT /api/v2/console/gateway/governance/{id}` | `guardrail` | critical |
+| `DELETE /api/v2/console/gateway/platform_models/{configID}` | whole route | dangerous |
+| `POST /api/v2/console/gateway/providers` | whole route | critical |
+| `DELETE /api/v2/console/gateway/providers/{configID}` | whole route | dangerous |
+| `PUT /api/v2/console/gateway/providers/{configID}` | `route` | critical |
+| `DELETE /api/v2/console/identity_providers/console/{key}` | whole route | critical |
+| `PUT /api/v2/console/identity_providers/console/{key}` | `disable` | critical |
+| `PUT /api/v2/console/identity_providers/console/{key}` | `trust` | critical |
+| `POST /api/v2/console/identity_providers/console/{key}/rebind` | whole route | critical |
+| `POST /api/v2/console/invites_bulk/console` | whole route | dangerous |
+| `POST /api/v2/console/legal_holds/{id}/release` | whole route | critical |
+| `DELETE /api/v2/console/modes/console` | whole route | critical |
+| `POST /api/v2/console/modes/console` | whole route | critical |
+| `PUT /api/v2/console/native_clients/console/{clientID}` | `widen` | dangerous |
+| `POST /api/v2/console/permissions/{scope}/{mode}` | whole route | critical |
+| `PUT /api/v2/console/permissions/{scope}/{mode}` | whole route | critical |
+| `POST /api/v2/console/plans/{planID}/apply` | whole route | critical |
+| `POST /api/v2/console/plans/{planID}/approval` | whole route | dangerous |
+| `POST /api/v2/console/plans/{planID}/confirm` | whole route | dangerous |
+| `PUT /api/v2/console/plugin_config_values/console/{plugin}` | `agentic_administration:widen` | dangerous |
+| `PUT /api/v2/console/plugin_config_values/console/{plugin}` | `agentic_administration:widen_critical` | critical |
+| `PUT /api/v2/console/plugin_config_values/console/{plugin}` | `break_glass` | critical |
+| `PUT /api/v2/console/plugin_config_values/console/{plugin}` | `coding_clients:widen` | dangerous |
+| `PUT /api/v2/console/plugin_config_values/console/{plugin}` | `maintenance:on` | dangerous |
+| `PUT /api/v2/console/retention/policies/{dataClass}` | `shorten` | critical |
+| `DELETE /api/v2/console/retention/policies/{dataClass}/projects/{projectID}` | `shorten` | critical |
+| `PUT /api/v2/console/retention/policies/{dataClass}/projects/{projectID}` | `shorten` | critical |
+| `DELETE /api/v2/console/roles/{scope}/{mode}` | whole route | critical |
+| `POST /api/v2/console/scim_clients/console` | whole route | critical |
+| `DELETE /api/v2/console/scim_clients/console/{id}` | whole route | dangerous |
+| `POST /api/v2/console/scim_clients/console/{id}/revoke` | whole route | dangerous |
+| `POST /api/v2/console/scim_clients/console/{id}/rotate` | whole route | critical |
+| `POST /api/v2/console/scim_group_bindings/console` | whole route | critical |
+| `DELETE /api/v2/console/scim_group_bindings/console/{id}` | whole route | critical |
+| `PUT /api/v2/console/scim_group_bindings/console/{id}` | whole route | critical |
+| `PUT /api/v2/console/user_project_permissions/console` | whole route | critical |
+| `PUT /api/v2/console/user_suspend/{mode}/{userID}` | `suspend` | dangerous |
+| `DELETE /api/v2/console/web-providers/{provider}` | whole route | dangerous |
+| `PUT /api/v2/console/web-providers/{provider}` | whole route | critical |
 | `DELETE /api/v2/projects/project/{mode}/{projectID}` | whole route | critical |

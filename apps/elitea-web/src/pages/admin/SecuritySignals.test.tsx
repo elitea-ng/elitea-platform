@@ -1,5 +1,5 @@
 /**
- * Admin › Security signals › Signals (ADR-0058 E5.4a, issue 2406) through
+ * Console › Security signals › Signals (ADR-0058 E5.4a, issue 2406) through
  * the REAL admin router: the filters change the request, the list pages by
  * cursor, the actor-role and origin labels, the drawer of a derived signal
  * and its Audit Trail link, and the project mode that never calls a central
@@ -27,7 +27,7 @@ import { mountAdmin, setUpAccess } from './__tests__/accessHarness';
 import { renderAdminRoute } from './__tests__/testRouter';
 import { SecuritySignalList } from './SecuritySignalList';
 
-const LIST = '*/admin/security_signals';
+const LIST = '*/console/security_signals';
 const [AFFECTED, OTHER] = getListSecuritySignalsResponseMock().signals as [SecuritySignalSummary, SecuritySignalSummary];
 // The platform partition has no project: null.
 const PLATFORM: SecuritySignalSummary = { ...OTHER, project_id: null };
@@ -196,7 +196,7 @@ describe('the Signals tab', () => {
     const view = renderAdminRoute(<SecuritySignalList selectedId={null} onSelect={() => undefined} />);
     await screen.findByTestId('security-signals-table');
     const keys = view.queryClient.getQueryCache().getAll().map((query) => query.queryKey);
-    const list = keys.find((key) => key[0] === '/admin/security_signals');
+    const list = keys.find((key) => key[0] === '/console/security_signals');
     expect(list?.at(-1)).toBe('pages');
   }, testTimeout(30_000));
 
@@ -321,7 +321,7 @@ describe('the signal drawer', () => {
     expect(within(drawer).getByTestId('security-signal-triage-state')).toHaveAttribute('data-state', 'new');
     // No trace id: the project and the hour either side of the signal.
     const href = new URL(within(drawer).getByTestId('security-signal-audit-link').getAttribute('href')!, 'https://x');
-    expect(href.pathname).toBe('/admin/app/audit');
+    expect(href.pathname).toBe('/console/audit');
     expect(href.searchParams.get('trace_id')).toBeNull();
     expect(href.searchParams.get('project_id')).toBe(DERIVED.project_id);
     expect(href.searchParams.get('date_from')).toBe('2026-12-07T08:45:00.000Z');
@@ -413,7 +413,7 @@ describe('the signal drawer', () => {
     await mountAdmin(`/security/signals/${DERIVED.signal_id}`);
     const drawer = await screen.findByTestId('security-signal-drawer', undefined, { timeout: 15_000 });
     expect(drawer).toHaveAttribute('data-signal-id', DERIVED.signal_id);
-    await waitFor(() => expect(window.location.pathname).toBe('/admin/app/security/signals/list'));
+    await waitFor(() => expect(window.location.pathname).toBe('/console/security/signals/list'));
   }, testTimeout(30_000));
 });
 
@@ -435,7 +435,7 @@ describe('the project mode', () => {
     fireEvent.click(await screen.findByTestId(`security-signal-open-${AFFECTED.signal_id}`));
     await screen.findByTestId('security-signal-contributing');
     expect(screen.queryByTestId('security-signals-project')).toBeNull();
-    expect(paths.filter((path) => path.includes('/admin/'))).toEqual([]);
+    expect(paths.filter((path) => path.includes('/console/'))).toEqual([]);
     expect(paths.some((path) => path.endsWith(`/elitea_core/security_signals/prompt_lib/00000007-0000-4000-8001-000000000000/${AFFECTED.signal_id}`))).toBe(true);
     server.events.removeAllListeners();
   }, testTimeout(30_000));

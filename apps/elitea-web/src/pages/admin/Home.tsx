@@ -1,5 +1,5 @@
 /**
- * Admin › Home (ADR-0059 decision 6, "Home" and the failure states; R3.3a,
+ * Console › Home (ADR-0059 decision 6, "Home" and the failure states; R3.3a,
  * issue 2533): the index of the console under the work-view navigation.
  *
  *  - One card per work view the capability document opens something in, with

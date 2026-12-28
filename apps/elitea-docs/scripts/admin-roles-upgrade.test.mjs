@@ -156,13 +156,13 @@ describe('the administrative roles upgrade page (ADR-0059 R3.14)', () => {
 
 describe('the role pages (ADR-0059 R3.14)', () => {
   const ROLES = ['global-administrator', 'platform-administrator', 'llm-manager', 'project-administrator', 'security-auditor', 'emergency-access'];
-  const read = (slug) => readFileSync(new URL(`admin/roles/${slug}.mdx`, DOCS), 'utf8');
+  const read = (slug) => readFileSync(new URL(`console/roles/${slug}.mdx`, DOCS), 'utf8');
 
   it('has one page per built-in role, each saying what it can do, what it cannot and how to assign it', () => {
     for (const slug of ROLES) {
       const headings = [...sections(read(slug)).keys()];
       for (const heading of ['What it can do', 'What it cannot do', 'How to assign it']) {
-        assert.ok(headings.includes(heading), `admin/roles/${slug}: no "## ${heading}"`);
+        assert.ok(headings.includes(heading), `console/roles/${slug}: no "## ${heading}"`);
       }
     }
   });
@@ -178,7 +178,7 @@ describe('the role pages (ADR-0059 R3.14)', () => {
   });
 
   it('the break-glass page links the drill runbook', () => {
-    const text = readFileSync(new URL('admin/break-glass.mdx', DOCS), 'utf8');
+    const text = readFileSync(new URL("console/break-glass.mdx", DOCS), 'utf8');
     assert.match(sections(text).get('For operators') ?? '', /\/deployment\/break-glass-runbook#quarterly-drill/);
   });
 });
@@ -186,7 +186,7 @@ describe('the role pages (ADR-0059 R3.14)', () => {
 describe('the parity rows of ADR-0059 decision 9', () => {
   const PARITY = fileURLToPath(new URL('docs/client-feature-parity.md', REPO));
   const FEATURES = [
-    'Admin console with areas and a home per role (ADR-0059)',
+    'Console with areas and a home per role (ADR-0059)',
     'Administration role assignment and the Access page (ADR-0059)',
     'Break-glass request, approval and review (ADR-0059)',
     'Sealed break-glass sign-in (ADR-0059)',

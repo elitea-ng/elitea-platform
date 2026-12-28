@@ -31,6 +31,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -164,12 +165,12 @@ func withSeedWindow(query string) string {
 
 func readSpans(t *testing.T, router chi.Router, query string) auditSpanListing {
 	t.Helper()
-	return decodeOK[auditSpanListing](t, auditGet(t, router, "/elitea_core/audit/administration?"+withSeedWindow(query)), "GET audit")
+	return decodeOK[auditSpanListing](t, auditGet(t, router, "/elitea_core/audit/console?"+withSeedWindow(query)), "GET audit")
 }
 
 func readTraces(t *testing.T, router chi.Router, query string) auditTraceListing {
 	t.Helper()
-	return decodeOK[auditTraceListing](t, auditGet(t, router, "/elitea_core/audit_traces/administration?"+withSeedWindow(query)), "GET audit_traces")
+	return decodeOK[auditTraceListing](t, auditGet(t, router, "/elitea_core/audit_traces/console?"+withSeedWindow(query)), "GET audit_traces")
 }
 
 /* ── fixture ───────────────────────────────────────────────────────────── */
@@ -704,7 +705,7 @@ func TestAuditTraceReadFiltersByEventTypeAndRefusesAnUnknownOne(t *testing.T) {
 	}
 
 	for _, query := range []string{"event_type=retentions", "event_type=retention,unknown_type"} {
-		recorder := auditGet(t, router, "/elitea_core/audit_traces/administration?"+withSeedWindow("limit=50&"+query))
+		recorder := auditGet(t, router, "/elitea_core/audit_traces/console?"+withSeedWindow("limit=50&"+query))
 		if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "audit.event_type_unknown") {
 			t.Errorf("%s: status %d body %s, want 400 audit.event_type_unknown", query, recorder.Code, recorder.Body.String())
 		}
@@ -714,7 +715,7 @@ func TestAuditTraceReadFiltersByEventTypeAndRefusesAnUnknownOne(t *testing.T) {
 /* ── heatmaps ──────────────────────────────────────────────────────────── */
 
 func heatmapURL(path string, from, to time.Time, extra string) string {
-	target := fmt.Sprintf("/elitea_core/%s/administration?date_from=%s&date_to=%s",
+	target := fmt.Sprintf("/elitea_core/%s/"+consolemode.URLModeAdministration+"?date_from=%s&date_to=%s",
 		path, from.Format(time.RFC3339), to.Format(time.RFC3339))
 	if extra != "" {
 		target += "&" + extra
@@ -882,11 +883,11 @@ func TestHeatmapRejectsAnUnusableDateRange(t *testing.T) {
 		name   string
 		target string
 	}{
-		{"no bounds at all", "/elitea_core/audit_heatmap/administration"},
-		{"only date_from", "/elitea_core/audit_heatmap/administration?date_from=" + baseInstant.Format(time.RFC3339)},
+		{"no bounds at all", "/elitea_core/audit_heatmap/console"},
+		{"only date_from", "/elitea_core/audit_heatmap/console?date_from=" + baseInstant.Format(time.RFC3339)},
 		{"inverted range", heatmapURL("audit_heatmap", baseInstant.Add(time.Hour), baseInstant, "")},
 		{"a range too wide to chart", heatmapURL("audit_heatmap", baseInstant.AddDate(-200, 0, 0), baseInstant, "")},
-		{"trace heatmap, same rule", "/elitea_core/audit_trace_heatmap/administration"},
+		{"trace heatmap, same rule", "/elitea_core/audit_trace_heatmap/console"},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			// 400, not an empty 200: an unusable range is the caller's mistake,
@@ -1013,9 +1014,9 @@ VALUES ($1, '00000000-0000-0000-0000-000000000007', $3, 'api', $2, false)`, row.
 	router.Get("/elitea_core/project_user_activity/{mode}", eliteacore.NewHandler(pool).ProjectUserActivity)
 
 	for _, path := range []string{
-		"/elitea_core/audit/administration?limit=50&project_id=" + projectOf(8801).String(),
-		"/elitea_core/audit_traces/administration?limit=50&project_id=" + projectOf(8801).String(),
-		"/elitea_core/project_user_activity/administration?project_id=" + projectOf(8801).String(),
+		"/elitea_core/audit/console?limit=50&project_id=" + projectOf(8801).String(),
+		"/elitea_core/audit_traces/console?limit=50&project_id=" + projectOf(8801).String(),
+		"/elitea_core/project_user_activity/console?project_id=" + projectOf(8801).String(),
 	} {
 		before := time.Now().UTC()
 		body := decodeOK[auditWindowBody](t, auditGet(t, router, path), path)
@@ -1040,9 +1041,9 @@ VALUES ($1, '00000000-0000-0000-0000-000000000007', $3, 'api', $2, false)`, row.
 
 	from, to := "2025-01-02T03:04:05Z", "2025-02-03T04:05:06Z"
 	for _, path := range []string{
-		"/elitea_core/audit/administration?limit=50&date_from=" + from + "&date_to=" + to,
-		"/elitea_core/audit_traces/administration?limit=50&date_from=" + from + "&date_to=" + to,
-		"/elitea_core/project_user_activity/administration?project_id=" + projectOf(8801).String() + "&date_from=" + from + "&date_to=" + to,
+		"/elitea_core/audit/console?limit=50&date_from=" + from + "&date_to=" + to,
+		"/elitea_core/audit_traces/console?limit=50&date_from=" + from + "&date_to=" + to,
+		"/elitea_core/project_user_activity/console?project_id=" + projectOf(8801).String() + "&date_from=" + from + "&date_to=" + to,
 	} {
 		body := decodeOK[auditWindowBody](t, auditGet(t, router, path), path)
 		if body.DateFrom == nil || body.DateTo == nil ||
@@ -1051,7 +1052,7 @@ VALUES ($1, '00000000-0000-0000-0000-000000000007', $3, 'api', $2, false)`, row.
 		}
 	}
 	// One date given: the other side stays open.
-	body := decodeOK[auditWindowBody](t, auditGet(t, router, "/elitea_core/audit/administration?project_id="+projectOf(8801).String()+"&date_from="+from), "one-sided")
+	body := decodeOK[auditWindowBody](t, auditGet(t, router, "/elitea_core/audit/console?project_id="+projectOf(8801).String()+"&date_from="+from), "one-sided")
 	if body.DateTo != nil || body.Total != 2 {
 		t.Fatalf("one-sided window: date_to %v, total %d; want an open end and both rows", body.DateTo, body.Total)
 	}
@@ -1172,9 +1173,9 @@ SELECT now() - (g % 365) * interval '1 day' - (g % 86400) * interval '1 second',
 		path  string
 		index string
 	}{
-		{"/elitea_core/project_user_activity/administration?project_id=" + projectOf(7).String(), "audit_events_project_guid_ix"},
-		{"/elitea_core/audit/administration?limit=50&project_id=" + projectOf(7).String(), "audit_events_project_guid_ix"},
-		{"/elitea_core/audit/administration?limit=50&user_id=00000000-0000-0000-0000-000000000042", "audit_events_user_guid_ix"},
+		{"/elitea_core/project_user_activity/console?project_id=" + projectOf(7).String(), "audit_events_project_guid_ix"},
+		{"/elitea_core/audit/console?limit=50&project_id=" + projectOf(7).String(), "audit_events_project_guid_ix"},
+		{"/elitea_core/audit/console?limit=50&user_id=00000000-0000-0000-0000-000000000042", "audit_events_user_guid_ix"},
 	} {
 		if recorder := auditGet(t, router, read.path); recorder.Code != http.StatusOK {
 			t.Fatalf("%s: status %d", read.path, recorder.Code)
@@ -1226,10 +1227,10 @@ VALUES ($1, $2, $3, '00000000-0000-0000-0000-000000008801', 'api', 'act', false,
 	router := auditRouter(eliteacore.NewHandler(pool))
 	router.Get("/elitea_core/project_user_activity/{mode}", eliteacore.NewHandler(pool).ProjectUserActivity)
 	paths := []string{
-		"/elitea_core/audit/administration?limit=50",
-		fmt.Sprintf("/elitea_core/audit/administration?limit=50&user_id=%s", gone),
-		"/elitea_core/audit_traces/administration?limit=50",
-		"/elitea_core/project_user_activity/administration?project_id=" + projectOf(8801).String(),
+		"/elitea_core/audit/console?limit=50",
+		fmt.Sprintf("/elitea_core/audit/console?limit=50&user_id=%s", gone),
+		"/elitea_core/audit_traces/console?limit=50",
+		"/elitea_core/project_user_activity/console?project_id=" + projectOf(8801).String(),
 	}
 	if body := auditGet(t, router, paths[0]).Body.String(); !strings.Contains(body, email) {
 		t.Fatal("the fixture's target row does not show the email before the delete")
@@ -1387,7 +1388,7 @@ SELECT $1::timestamptz + n * interval '1 millisecond', '00000000-0000-0000-0000-
 	if narrow.TotalCapped || narrow.Total < 1 {
 		t.Fatalf("a narrow filter: total %d capped=%v, want an exact count", narrow.Total, narrow.TotalCapped)
 	}
-	recorder := auditGet(t, router, "/elitea_core/audit/administration?limit=5&include_total=false&"+withSeedWindow(""))
+	recorder := auditGet(t, router, "/elitea_core/audit/console?limit=5&include_total=false&"+withSeedWindow(""))
 	var body map[string]any
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil || recorder.Code != http.StatusOK {
 		t.Fatalf("include_total=false: %d %v", recorder.Code, err)
@@ -1418,7 +1419,7 @@ func TestAuditTrailRefusesACursorItCannotPage(t *testing.T) {
 		"not a cursor":    "limit=2&cursor=bm90LWEtY3Vyc29y",
 		"not base64":      "limit=2&cursor=%25%25%25",
 	} {
-		recorder := auditGet(t, router, "/elitea_core/audit/administration?"+withSeedWindow(query))
+		recorder := auditGet(t, router, "/elitea_core/audit/console?"+withSeedWindow(query))
 		if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "audit.cursor_invalid") {
 			t.Errorf("%s: status %d body %s, want 400 audit.cursor_invalid", name, recorder.Code, recorder.Body.String())
 		}

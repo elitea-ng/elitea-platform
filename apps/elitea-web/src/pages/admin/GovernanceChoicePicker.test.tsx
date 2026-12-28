@@ -14,7 +14,7 @@ import type { ChoiceSource, GovernanceChoice } from './api/governanceChoicesApi'
 import { pick, serveChoices, type ChoiceRow } from './__tests__/agentGovernance';
 import { renderAdminRoute } from './__tests__/testRouter';
 
-const CHOICES = '*/admin/agent_identities/choices';
+const CHOICES = '*/console/agent_identities/choices';
 const ID = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
 
 /** Holds the chosen row, so the test sees what the form would send. */

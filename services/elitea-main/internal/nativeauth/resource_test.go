@@ -31,7 +31,7 @@ func TestTheTableHoldsTheThreeResourcesWithTheirLifetimes(t *testing.T) {
 		lifetimes ResourceLifetimes
 	}{
 		// The administration lifetimes are the ones of before this table grew.
-		{tableOrigin + "/mcp/admin", ResourceAdminMCP, objectids.ProjectID{}, ResourceLifetimes{Access: 10 * time.Minute, Idle: 8 * time.Hour, Session: 8 * time.Hour}},
+		{tableOrigin + "/mcp/console", ResourceAdminMCP, objectids.ProjectID{}, ResourceLifetimes{Access: 10 * time.Minute, Idle: 8 * time.Hour, Session: 8 * time.Hour}},
 		{tableOrigin + "/app/" + project42.String() + "/mcp", ResourceProjectMCP, project42, coding},
 		{tableOrigin + "/llm", ResourceModel, objectids.ProjectID{}, coding},
 	} {
@@ -45,15 +45,15 @@ func TestTheTableHoldsTheThreeResourcesWithTheirLifetimes(t *testing.T) {
 func TestEveryWritingOfOneResourceIsTheSameResource(t *testing.T) {
 	resources := NewResources(tableOrigin)
 	for resource, spellings := range map[string][]string{
-		tableOrigin + "/mcp/admin": {
+		tableOrigin + "/mcp/console": {
 			// trailing slash
-			tableOrigin + "/mcp/admin/",
+			tableOrigin + "/mcp/console/",
 			// case of scheme and host
-			"HTTPS://Elitea.Example.TEST/mcp/admin", "https://ELITEA.example.test/mcp/admin",
+			"HTTPS://Elitea.Example.TEST/mcp/console", "https://ELITEA.example.test/mcp/console",
 			// default port
-			"https://elitea.example.test:443/mcp/admin",
+			"https://elitea.example.test:443/mcp/console",
 			// percent-encoding of unreserved characters, in either case of the digits
-			tableOrigin + "/%6dcp/admin", tableOrigin + "/mcp/%61dmin", tableOrigin + "/m%63p/admin",
+			tableOrigin + "/%6dcp/console", tableOrigin + "/mcp/%63onsole", tableOrigin + "/m%63p/console",
 		},
 		tableOrigin + "/app/" + project7.String() + "/mcp": {
 			// trailing slash, the first digit of the GUID encoded, the first letter of the path encoded
@@ -88,11 +88,11 @@ func TestNoOtherWritingNamesAResource(t *testing.T) {
 	}
 	for name, uri := range map[string]string{
 		"empty":                    "",
-		"a path only":              "/mcp/admin",
+		"a path only":              "/mcp/console",
 		"the origin only":          tableOrigin,
 		"the origin and a slash":   tableOrigin + "/",
-		"another scheme":           "http://elitea.example.test/mcp/admin",
-		"another host":             "https://other.example.test/mcp/admin",
+		"another scheme":           "http://elitea.example.test/mcp/console",
+		"another host":             "https://other.example.test/mcp/console",
 		"a subdomain":              "https://a.elitea.example.test/llm",
 		"a host with a dot at end": "https://elitea.example.test./llm",
 		"another port":             "https://elitea.example.test:8443/llm",
@@ -121,8 +121,8 @@ func TestNoOtherWritingNamesAResource(t *testing.T) {
 		"a bad hex digit":          tableOrigin + "/ll%zz",
 		"a non-ASCII letter":       tableOrigin + "/llm\u00e9",
 		"a prefix":                 tableOrigin + "/llm/v1",
-		"a suffix":                 tableOrigin + "/mcp/admin/extra",
-		"the admin of a project":   tableOrigin + "/app/" + project1.String() + "/mcp/admin",
+		"a suffix":                 tableOrigin + "/mcp/console/extra",
+		"the admin of a project":   tableOrigin + "/app/" + project1.String() + "/mcp/console",
 		"a tool path":              tableOrigin + "/app/" + project1.String() + "/mcp/tools",
 		"the nil GUID":             tableOrigin + "/app/00000000-0000-0000-0000-000000000000/mcp",
 		"an old number":            tableOrigin + "/app/1/mcp",
@@ -196,7 +196,7 @@ func TestConfiguredLifetimesUpToTheCeilingAndNeverCut(t *testing.T) {
 	if want := (ResourceLifetimes{Access: 30 * time.Minute, Idle: 14 * 24 * time.Hour, Session: 30 * 24 * time.Hour}); model.Lifetimes != want {
 		t.Errorf("model = %+v, want %+v", model.Lifetimes, want)
 	}
-	admin, _ := configured.Lookup(tableOrigin + "/mcp/admin")
+	admin, _ := configured.Lookup(tableOrigin + "/mcp/console")
 	if want := (ResourceLifetimes{Access: 10 * time.Minute, Idle: 8 * time.Hour, Session: 8 * time.Hour}); admin.Lifetimes != want {
 		t.Errorf("a setting of the others changed the administration lifetimes: %+v", admin.Lifetimes)
 	}
@@ -266,7 +266,7 @@ func TestAudienceOfKindProjectMCPMatchesTheGUIDPath(t *testing.T) {
 	if _, ok := projectOfPath(path); !ok {
 		t.Fatalf("projectOfPath does not read %q", path)
 	}
-	for _, bad := range []string{"/app/12/mcp", "/app/" + guid + "/mcp/admin", "/app/" + strings.ToUpper(guid) + "/mcp", "/mcp/admin"} {
+	for _, bad := range []string{"/app/12/mcp", "/app/" + guid + "/mcp/console", "/app/" + strings.ToUpper(guid) + "/mcp", "/mcp/console"} {
 		if re.MatchString(bad) {
 			t.Errorf("revocation SQL matches %q", bad)
 		}

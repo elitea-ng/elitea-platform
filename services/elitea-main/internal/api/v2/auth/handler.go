@@ -48,7 +48,7 @@ func (h *Handler) Routes() chi.Router {
 	r := chi.NewRouter()
 	r.Use(noStore)
 	r.Get("/permissions/prompt_lib/{projectID}", h.PermissionList)
-	r.Get("/permissions/administration", h.AdministrationPermissionList)
+	r.Get("/permissions/console", h.AdministrationPermissionList)
 	r.Get("/token/", h.TokenList)
 	// Static, so it wins over the {tokenID} pattern below; a UUID is never
 	// the word "admin_scopes".

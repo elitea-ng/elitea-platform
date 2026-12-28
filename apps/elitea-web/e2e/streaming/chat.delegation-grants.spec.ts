@@ -87,7 +87,7 @@ import {
 const API = `${BASE_URL}/api/v2`;
 const APPLICATION_CONTRACT = 'agent.execute.application.v1';
 const MOCK_MODEL = process.env['E2E_MOCK_MODEL'] ?? 'vllm/E2E-MOCK-MODEL';
-const DELEGATION_SECTION = `${API}/admin/plugin_config_values/administration/delegation`;
+const DELEGATION_SECTION = `${API}/console/plugin_config_values/console/delegation`;
 const REFUSAL_CODE = 'DELEGATION_GRANT_MISSING';
 
 interface Agent {

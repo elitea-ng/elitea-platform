@@ -10,7 +10,7 @@
  *
  *  - the queue read was a `_ *http.Request` stub returning a fixed empty page,
  *    mounted UNGATED;
- *  - the decision (`PUT /admin/moderation_status/administration`) had no route
+ *  - the decision (`PUT /console/moderation_status/console`) had no route
  *    at all, so approve and reject were buttons with nothing behind them;
  *  - the product-side pair that FILLS the queue answered `{"status":"approved"}`
  *    to every caller for every entity, and its POST created nothing.
@@ -30,7 +30,7 @@
  *    to file an already-approved request, and a moderator must not be able to
  *    rewrite what was asked while answering it.
  *  - The product side is driven end to end: a request filed through
- *    `POST /admin/moderation_status/default/1/{entity}` must appear in the
+ *    `POST /console/moderation_status/default/1/{entity}` must appear in the
  *    operator's queue. That is the connection the two stubs used to hide.
  *
  * ## How this stays re-runnable
@@ -58,7 +58,7 @@
  *    assertion said "must be present in the queue" and meant "is on page one".
  *    A read that names the row cannot be beaten by the size of the table.
  *  - `afterAll` DELETES every row this run filed, through
- *    `DELETE /admin/moderation_status/default/1/{entity}` — the withdraw route,
+ *    `DELETE /console/moderation_status/default/1/{entity}` — the withdraw route,
  *    added for this issue beside the POST that files a request
  *    (services/elitea-main/internal/api/v2/moderation/requests.go). The delete
  *    is scoped to the AUTHOR's own rows in SQL, so each row is withdrawn through
@@ -110,8 +110,8 @@ function runEntity(projectName: string, suffix: string): string {
 }
 
 const REQUESTER = 'e2e-member@autotest.local';
-const QUEUE_URL = '/api/v2/admin/moderation_statuses/administration';
-const DECISION_URL = '/api/v2/admin/moderation_status/administration';
+const QUEUE_URL = '/api/v2/console/moderation_statuses/console';
+const DECISION_URL = '/api/v2/console/moderation_status/console';
 
 /**
  * One request this run filed, and the session that filed it.
@@ -136,12 +136,12 @@ interface FiledRequest {
 const filedEntities: FiledRequest[] = [];
 
 /** The moderation route of the working project, and the route of one entity in it. */
-const MODERATION_BASE = `/api/v2/admin/moderation_status/default/${DEFAULT_PROJECT_ID}`;
+const MODERATION_BASE = `/api/v2/console/moderation_status/default/${DEFAULT_PROJECT_ID}`;
 function moderationURL(entity: string): string {
   return `${MODERATION_BASE}/${entity}`;
 }
 
-/** `DELETE /admin/moderation_status/default/{project}/{entity}` — the withdraw (#544). */
+/** `DELETE /console/moderation_status/default/{project}/{entity}` — the withdraw (#544). */
 function withdrawURL(entity: string): string {
   return moderationURL(entity);
 }
@@ -217,14 +217,14 @@ adminTest.afterAll(async () => {
 });
 
 async function openAppRequests(page: Page): Promise<void> {
-  const response = await page.goto(BASE_URL + '/admin/app/app-requests', {
+  const response = await page.goto(BASE_URL + '/console/app-requests', {
     waitUntil: 'domcontentloaded',
   });
   expect(
     response?.status(),
     'the admin SPA must serve the app-requests route, not 404',
   ).toBeLessThan(400);
-  await expect(page.getByRole('grid')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('table')).toBeVisible({ timeout: 20_000 });
 }
 
 /** The POST the application catalogue's "Request Access" button makes. */
@@ -330,7 +330,7 @@ adminTest('J34: the queue is the moderation table, read from the database', asyn
 
   // The read is gated on `admin.moderation`; the admin persona holds it via the
   // seed, so this banner appearing would mean the gate and the seed drifted.
-  await expect(page.getByTestId('admin-app-requests-unavailable')).toHaveCount(0);
+  await expect(page.getByTestId('admin-app-requests-table-error')).toHaveCount(0);
 
   const row = page.getByRole('row').filter({ hasText: entity });
   await expect(row).toHaveCount(1, { timeout: 20_000 });
@@ -381,7 +381,7 @@ adminTest('J34b: a request filed through the PRODUCT endpoint reaches the queue'
 
   // Leave the queue as it was found: decided, so the Pending tab does not grow
   // by one row per run.
-  await row.getByRole('button', { name: 'Approve request: E2E Filed Probe' }).click();
+  await row.getByRole('button', { name: /^Approve request: E2E Filed Probe/ }).click();
   await expect(page.getByTestId('admin-app-requests-saved')).toBeVisible();
 });
 
@@ -483,7 +483,7 @@ adminTest('J34d: approving reaches the server and survives a full reload', async
   const [decision] = await Promise.all([
     page.waitForResponse(
       (r) =>
-        r.url().includes('/admin/moderation_status/administration') && r.request().method() === 'PUT',
+        r.url().includes('/console/moderation_status/console') && r.request().method() === 'PUT',
     ),
     row.getByRole('button', { name: `Approve request: ${label}` }).click(),
   ]);
@@ -534,7 +534,7 @@ adminTest('J34e: rejecting requires a reason, and the reason is rendered back', 
   const [decision] = await Promise.all([
     page.waitForResponse(
       (r) =>
-        r.url().includes('/admin/moderation_status/administration') && r.request().method() === 'PUT',
+        r.url().includes('/console/moderation_status/console') && r.request().method() === 'PUT',
     ),
     page.getByTestId('admin-app-requests-reject-confirm').click(),
   ]);
@@ -711,7 +711,7 @@ async function selectIssueType(page: Page, issueType: string) {
   const [response] = await Promise.all([
     page.waitForResponse(
       (candidate) =>
-        candidate.url().includes('/admin/moderation_statuses/administration') &&
+        candidate.url().includes('/console/moderation_statuses/console') &&
         candidate.url().includes('issue_type='),
       { timeout: 20_000 },
     ),
@@ -788,7 +788,7 @@ adminTest('J34f: a model-connection request is isolated by issue type, approved,
     const [decision] = await Promise.all([
       page.waitForResponse(
         (candidate) =>
-          candidate.url().includes('/admin/moderation_status/administration') &&
+          candidate.url().includes('/console/moderation_status/console') &&
           candidate.request().method() === 'PUT',
       ),
       row.getByRole('button', { name: `Approve request: ${MODEL_CONNECTION_ISSUE_TYPE}` }).click(),

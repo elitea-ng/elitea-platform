@@ -43,7 +43,7 @@ func TestTheReservedAccountIsNotListedAndTakesNoRole(t *testing.T) {
 	}
 
 	for _, role := range []string{"admin", "super_admin", "editor"} {
-		recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration",
+		recorder := adminDo(t, router, http.MethodPost, "/console/auth_users/console",
 			map[string]any{"action": "set_admin_role", "user_id": id, "role_name": role})
 		if recorder.Code != http.StatusForbidden ||
 			!strings.Contains(recorder.Body.String(), adminaccess.CodeReservedAccount) {
@@ -60,12 +60,12 @@ func TestTheReservedAccountIsNotListedAndTakesNoRole(t *testing.T) {
 	// suspension is not refused.
 	for name, send := range map[string]func() (int, string){
 		"suspend": func() (int, string) {
-			rec := adminDo(t, router, http.MethodPut, "/admin/user_suspend/administration/"+id.String(),
+			rec := adminDo(t, router, http.MethodPut, "/console/user_suspend/console/"+id.String(),
 				map[string]any{"suspended": true})
 			return rec.Code, rec.Body.String()
 		},
 		"delete": func() (int, string) {
-			rec := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration",
+			rec := adminDo(t, router, http.MethodPost, "/console/auth_users/console",
 				map[string]any{"action": "delete", "users": []map[string]any{{"id": id}}})
 			return rec.Code, rec.Body.String()
 		},
@@ -79,7 +79,7 @@ func TestTheReservedAccountIsNotListedAndTakesNoRole(t *testing.T) {
 		Scan(&suspended); err != nil || suspended {
 		t.Fatalf("the reserved account: suspended %v (%v), want present and not suspended", suspended, err)
 	}
-	if rec := adminDo(t, router, http.MethodPut, "/admin/user_suspend/administration/"+id.String(),
+	if rec := adminDo(t, router, http.MethodPut, "/console/user_suspend/console/"+id.String(),
 		map[string]any{"suspended": false}); rec.Code != http.StatusOK {
 		t.Fatalf("lifting a suspension: %d %s, want 200", rec.Code, rec.Body.String())
 	}

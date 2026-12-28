@@ -149,7 +149,7 @@ func TestWidenedFindsAGainInOneProjectThatAnotherProjectHides(t *testing.T) {
 
 func TestWriteAnswers403WithTheCodeAndAnnotatesTheAuditRow(t *testing.T) {
 	ctx, slot := audit.ContextWithAnnotationSlot(context.Background())
-	request := httptest.NewRequest(http.MethodPut, "/api/v2/admin/permissions/administration/administration", nil).WithContext(ctx)
+	request := httptest.NewRequest(http.MethodPut, "/api/v2/console/permissions/console/console", nil).WithContext(ctx)
 	recorder := httptest.NewRecorder()
 	Write(recorder, request, NotHeld("you can grant only permissions that you hold", "editor", []string{"admin.auth.users"}))
 

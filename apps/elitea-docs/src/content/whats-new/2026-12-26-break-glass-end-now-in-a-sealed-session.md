@@ -8,4 +8,4 @@ In a break-glass session opened at `/auth/break-glass`, the **End now** button o
 - A break-glass session can end only its own elevation. Every other elevation route still refuses it, and the console no longer offers it the break-glass controls it cannot use.
 - When **End now** fails in any session, the reason now stays under the text of the banner until you try again.
 
-See [break-glass sessions](/admin/break-glass#sealed-sessions).
+See [break-glass sessions](/console/break-glass#sealed-sessions).

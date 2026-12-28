@@ -55,7 +55,7 @@ describe('Access › Roles', () => {
 
   it('tells a matrix-only holder the definitions are not theirs to read', async () => {
     server.use(
-      http.get('*/admin/access/role-definitions', () => HttpResponse.json({ error: 'forbidden' }, { status: 403 })),
+      http.get('*/console/access/role-definitions', () => HttpResponse.json({ error: 'forbidden' }, { status: 403 })),
     );
     await mountAdmin('/access?tab=roles');
     expect(await screen.findByTestId('admin-access-definitions-refused')).toBeInTheDocument();
@@ -64,7 +64,7 @@ describe('Access › Roles', () => {
 
   it('says so when the role definitions cannot be read', async () => {
     server.use(
-      http.get('*/admin/access/role-definitions', () => HttpResponse.json({ error: 'down' }, { status: 503 })),
+      http.get('*/console/access/role-definitions', () => HttpResponse.json({ error: 'down' }, { status: 503 })),
     );
     await mountAdmin('/access?tab=roles');
     expect(await screen.findByTestId('admin-access-definitions-error')).toBeInTheDocument();
@@ -77,7 +77,7 @@ describe('Access › Compare', () => {
     const example = getCompareAccessRoleDefinitionsResponseMock();
     let asked = '';
     server.use(
-      http.get('*/admin/access/role-definitions/compare', ({ request }) => {
+      http.get('*/console/access/role-definitions/compare', ({ request }) => {
         asked = new URL(request.url).search;
         return HttpResponse.json(example);
       }),
@@ -95,8 +95,8 @@ describe('Access › Compare', () => {
     for (const entry of example.items) {
       const row = screen.getByTestId(`admin-access-compare-item-${entry.id}`);
       const [, levelA, levelB] = within(row).getAllByRole('cell');
-      expect(levelA).toHaveAttribute('data-level', entry.level_a);
-      expect(levelB).toHaveAttribute('data-level', entry.level_b);
+      expect(levelA?.querySelector('[data-level]')).toHaveAttribute('data-level', entry.level_a);
+      expect(levelB?.querySelector('[data-level]')).toHaveAttribute('data-level', entry.level_b);
     }
     expect(screen.getByTestId('admin-access-compare-both')).toHaveTextContent(example.permissions.both.join(', '));
     expect(screen.getByTestId('admin-access-compare-only-a')).toHaveTextContent(example.permissions.only_a.join(', '));

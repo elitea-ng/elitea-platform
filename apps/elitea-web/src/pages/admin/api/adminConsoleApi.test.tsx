@@ -2,7 +2,7 @@
  * The console capability document's client (ADR-0059 R3.1b, issue 2611):
  * the selectors, the 403 refetch and the focus refetch.
  *
- * The document comes from the `v2.yaml` example of `GET /admin/console`
+ * The document comes from the `v2.yaml` example of `GET /console/capabilities`
  * (orval's generated mock), never a hand-written fixture.
  *
  * The 403 test drives a real admin save (`createExecutionSuspension`, the
@@ -91,7 +91,7 @@ describe('useAdminConsole', () => {
   });
 
   it('reports a failed read as an error, not as an empty document', async () => {
-    server.use(http.get('*/admin/console', () => new HttpResponse(null, { status: 503 })));
+    server.use(http.get('*/console/capabilities', () => new HttpResponse(null, { status: 503 })));
     const { result } = renderConsole();
 
     await waitFor(() => expect(result.current.console.status).toBe('error'));
@@ -100,7 +100,7 @@ describe('useAdminConsole', () => {
   });
 
   it('reports a read refused with 403 as refused, which a retry cannot change', async () => {
-    server.use(http.get('*/admin/console', () => new HttpResponse(null, { status: 403 })));
+    server.use(http.get('*/console/capabilities', () => new HttpResponse(null, { status: 403 })));
     const { result } = renderConsole();
 
     await waitFor(() => expect(result.current.console.status).toBe('refused'));
@@ -128,7 +128,7 @@ describe('useAdminConsole', () => {
 
 describe('useAdminConsoleRefresh', () => {
   it('fetches the document again after a save answers 403, once per burst of refusals', async () => {
-    server.use(http.post('*/admin/execution_suspensions', () => new HttpResponse(null, { status: 403 })));
+    server.use(http.post('*/console/execution_suspensions', () => new HttpResponse(null, { status: 403 })));
     const { result } = renderConsole();
     await waitFor(() => expect(result.current.console.status).toBe('success'));
     expect(consoleReads).toBe(1);
@@ -145,7 +145,7 @@ describe('useAdminConsoleRefresh', () => {
   });
 
   it('does not refetch on an error other than 403', async () => {
-    server.use(http.post('*/admin/execution_suspensions', () => new HttpResponse(null, { status: 409 })));
+    server.use(http.post('*/console/execution_suspensions', () => new HttpResponse(null, { status: 409 })));
     const { result } = renderConsole();
     await waitFor(() => expect(result.current.console.status).toBe('success'));
 
@@ -168,7 +168,7 @@ describe('useAdminConsoleRefresh', () => {
   });
 
   it('leaves a failed read to the retry control on focus, so the error panel does not flash', async () => {
-    server.use(http.get('*/admin/console', () => new HttpResponse(null, { status: 503 })));
+    server.use(http.get('*/console/capabilities', () => new HttpResponse(null, { status: 503 })));
     const { result } = renderConsole();
     await waitFor(() => expect(result.current.console.status).toBe('error'));
 

@@ -50,7 +50,7 @@ import (
 /* ── harness ───────────────────────────────────────────────────────────── */
 
 const (
-	descriptorListingPath  = "/api/v2/elitea_core/admin/administration"
+	descriptorListingPath  = "/api/v2/elitea_core/console/console"
 	descriptorRegisterPath = "/api/v2/elitea_core/register_descriptor/00000000-0000-0000-0000-000000000017"
 )
 
@@ -87,7 +87,7 @@ func descriptorRouter(t *testing.T, pool *pgxpool.Pool, principal auth.User) chi
 		resolver, auth.PermissionModeAdministration, eliteacore.ServiceDescriptorRegisterPermission)
 
 	router.Route("/api/v2/elitea_core", func(r chi.Router) {
-		r.With(listing).Get("/admin/administration", handler.ServiceDescriptors)
+		r.With(listing).Get("/console/console", handler.ServiceDescriptors)
 		r.With(register).Post("/register_descriptor/{projectID}", handler.RegisterDescriptor)
 		r.With(register).Delete("/register_descriptor/{projectID}", handler.RegisterDescriptor)
 	})
@@ -401,9 +401,9 @@ func TestConfigurationSectionDefersToTheDescriptorsPage(t *testing.T) {
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), principal)))
 		})
 	})
-	router.Get("/admin/plugin_config_schemas/{mode}", handler.PluginConfigSchemas)
+	router.Get("/console/plugin_config_schemas/{mode}", handler.PluginConfigSchemas)
 
-	recorder := descriptorDo(t, router, http.MethodGet, "/admin/plugin_config_schemas/administration", nil)
+	recorder := descriptorDo(t, router, http.MethodGet, "/console/plugin_config_schemas/console", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("schemas status = %d, want 200", recorder.Code)
 	}
@@ -428,7 +428,7 @@ func TestConfigurationSectionDefersToTheDescriptorsPage(t *testing.T) {
 			t.Fatal("the Configuration section still carries the endpoints' REFUSAL. That sentence says this " +
 				"deployment has no descriptor store, and since migration 0107 the page it points at lists one.")
 		}
-		if !strings.Contains(section.UnavailableReason, "Admin › Platform › Service Descriptors") {
+		if !strings.Contains(section.UnavailableReason, "Console › Platform › Service Descriptors") {
 			t.Fatalf("the Configuration section does not name the page that administers this:\n  %q",
 				section.UnavailableReason)
 		}

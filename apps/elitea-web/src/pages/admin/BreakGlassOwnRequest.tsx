@@ -3,7 +3,7 @@
  * issue 2541): the request form, the request that waits for an answer, the
  * start step of an approved one, and the elevation that runs.
  *
- * It reads the caller's latest request (`GET /admin/access/elevations/mine`)
+ * It reads the caller's latest request (`GET /console/access/elevations/mine`)
  * and shows the step that request is at. A denied or expired request shows
  * its outcome above a new form. Home (R3.3b, `./HomeBreakGlass`) shows the
  * same steps, with a link to this page in place of the form.
@@ -24,13 +24,22 @@ import { BreakGlassStartStep } from './BreakGlassStartStep';
 import { elevationFailureReason, useOwnElevationRequest } from './api/adminBreakGlassApi';
 import { elevationDenialLabel, elevationLevelLabel, formatTimeLeft } from './breakGlassCopy';
 
-export function BreakGlassOwnWaiting({ request, roles }: { readonly request: Elevation; readonly roles: readonly string[] }) {
+export function BreakGlassOwnWaiting({
+  request,
+  roles,
+}: {
+  readonly request: Elevation;
+  readonly roles: readonly string[];
+}) {
   return (
     <Alert severity="info" data-testid="break-glass-own-waiting">
       {t(
         'pages.admin.breakGlass.own.waiting',
         'Your request waits for a second person to approve it: {{left}} left. These roles can approve it: {{roles}}.',
-        { left: formatTimeLeft(request.time_left_seconds), roles: roles.map((name) => adminRoleLabel(name)).join(', ') },
+        {
+          left: formatTimeLeft(request.time_left_seconds),
+          roles: roles.map((name) => adminRoleLabel(name)).join(', '),
+        },
       )}
     </Alert>
   );
@@ -86,7 +95,10 @@ function Step({ mine }: { readonly mine: OwnElevationRequest }): ReactNode {
       return (
         <Stack spacing={2}>
           <BreakGlassOwnOutcome request={request ?? null} />
-          <BreakGlassRequestForm defaultMinutes={mine.default_duration_minutes} maxMinutes={mine.max_duration_minutes} />
+          <BreakGlassRequestForm
+            defaultMinutes={mine.default_duration_minutes}
+            maxMinutes={mine.max_duration_minutes}
+          />
         </Stack>
       );
   }

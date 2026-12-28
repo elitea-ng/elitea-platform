@@ -12,17 +12,10 @@ import Typography from '@mui/material/Typography';
 
 import type { AgentPlan, AgentPlanChange } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
-import { GridTable, GridTableBody, GridTableHeader, GridTableRow, type GridTableColumn } from '@/shared/ui/grid-table';
+import { DataTable, type GridTableColumn } from '@/shared/ui/grid-table';
 import { StatusChip } from '@/shared/ui/status-chip';
 
-import {
-  planNotice,
-  planStateLabel,
-  planStateTone,
-  stepMarks,
-  stepStatusLabel,
-  stepStatusTone,
-} from './agentPlanCopy';
+import { planNotice, planStateLabel, planStateTone, stepMarks, stepStatusLabel, stepStatusTone } from './agentPlanCopy';
 import { formatTimestamp } from './auditFormat';
 
 function Fact({ label, value, testId }: { readonly label: string; readonly value: string; readonly testId?: string }) {
@@ -70,11 +63,23 @@ export function AgentPlanSummary({ plan }: { readonly plan: AgentPlan }) {
         </Alert>
         <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(12rem, 1fr))', gap: 1.5 }}>
           {plan.target === '' ? null : (
-            <Fact label={t('pages.admin.agentPlan.target', 'What it changes')} value={plan.target} testId="agent-plan-target" />
+            <Fact
+              label={t('pages.admin.agentPlan.target', 'What it changes')}
+              value={plan.target}
+              testId="agent-plan-target"
+            />
           )}
           <Fact label={t('pages.admin.agentPlan.client', 'Made by the client')} value={plan.client} />
-          <Fact label={t('pages.admin.agentPlan.people', 'People reached')} value={reached(plan.people)} testId="agent-plan-people" />
-          <Fact label={t('pages.admin.agentPlan.projects', 'Projects reached')} value={reached(plan.projects)} testId="agent-plan-projects" />
+          <Fact
+            label={t('pages.admin.agentPlan.people', 'People reached')}
+            value={reached(plan.people)}
+            testId="agent-plan-people"
+          />
+          <Fact
+            label={t('pages.admin.agentPlan.projects', 'Projects reached')}
+            value={reached(plan.projects)}
+            testId="agent-plan-projects"
+          />
           <Fact label={t('pages.admin.agentPlan.created', 'Made')} value={formatTimestamp(plan.created_at)} />
           {plan.closed_at === null ? (
             <Fact label={t('pages.admin.agentPlan.expires', 'Expires')} value={formatTimestamp(plan.expires_at)} />
@@ -90,7 +95,14 @@ export function AgentPlanSummary({ plan }: { readonly plan: AgentPlan }) {
 type PlanStep = AgentPlan['steps'][number];
 
 /** One table of the plan: the label of the section also names the table. */
-function PlanTable<Row>({ label, columns, rows, rowKey, rowTestId, testId }: {
+function PlanTable<Row>({
+  label,
+  columns,
+  rows,
+  rowKey,
+  rowTestId,
+  testId,
+}: {
   readonly label: string;
   readonly columns: readonly GridTableColumn<Row>[];
   readonly rows: readonly Row[];
@@ -98,42 +110,40 @@ function PlanTable<Row>({ label, columns, rows, rowKey, rowTestId, testId }: {
   readonly rowTestId?: (row: Row) => string;
   readonly testId?: string;
 }) {
-  const template = columns.map((column) => column.width ?? '1fr').join(' ');
   return (
     <Stack spacing={1}>
       <Typography variant="headingSmall" component="h2">
         {label}
       </Typography>
-      <Box component="section" tabIndex={0} aria-label={label} sx={{ overflowX: 'auto' }}>
-        <GridTable data-testid={testId}>
-          <GridTableHeader columns={columns} gridTemplateColumns={template} />
-          <GridTableBody>
-            {rows.map((row) => (
-              <GridTableRow
-                key={rowKey(row)}
-                row={row}
-                columns={columns}
-                gridTemplateColumns={template}
-                data-testid={rowTestId?.(row)}
-              />
-            ))}
-          </GridTableBody>
-        </GridTable>
-      </Box>
+      <DataTable
+        label={label}
+        columns={columns}
+        rows={rows}
+        getRowKey={rowKey}
+        getRowTestId={rowTestId}
+        data-testid={testId}
+      />
     </Stack>
   );
 }
 
 function stepColumns(): readonly GridTableColumn<PlanStep>[] {
   return [
-    { field: 'index', label: t('pages.admin.agentPlan.column.number', 'No.'), width: '3rem', render: (step) => step.index + 1 },
+    {
+      field: 'index',
+      label: t('pages.admin.agentPlan.column.number', 'No.'),
+      width: '4.5rem',
+      render: (step) => step.index + 1,
+    },
     {
       field: 'summary',
       label: t('pages.admin.agentPlan.column.step', 'Step'),
       width: 'minmax(10rem, 2fr)',
       render: (step) => (
         <Box sx={{ overflowWrap: 'anywhere', minWidth: 0 }}>
-          <Typography variant="bodyMedium" component="p">{step.summary}</Typography>
+          <Typography variant="bodyMedium" component="p">
+            {step.summary}
+          </Typography>
           {step.error_code === '' ? null : (
             <Typography variant="bodySmall" component="p" sx={{ color: 'role.text' }}>
               {t('pages.admin.agentPlan.step.error', 'Error: {{code}}', { code: step.error_code })}
@@ -190,13 +200,19 @@ function afterText(change: AgentPlanChange): string {
   if (change.redacted === undefined || change.redacted === '') return valueText(change.after);
   return change.fingerprint === undefined || change.fingerprint === ''
     ? t('pages.admin.agentPlan.hidden', 'Hidden')
-    : t('pages.admin.agentPlan.hiddenFingerprint', 'Hidden (fingerprint {{fingerprint}})', { fingerprint: change.fingerprint });
+    : t('pages.admin.agentPlan.hiddenFingerprint', 'Hidden (fingerprint {{fingerprint}})', {
+        fingerprint: change.fingerprint,
+      });
 }
 
 /** The whole value, wrapped: the reader decides on it, so it is never cut to one line. */
 function ValueCell({ children }: { readonly children: string }) {
   return (
-    <Typography variant="bodyMedium" component="p" sx={{ overflowWrap: 'anywhere', whiteSpace: 'pre-wrap', minWidth: 0 }}>
+    <Typography
+      variant="bodyMedium"
+      component="p"
+      sx={{ overflowWrap: 'anywhere', whiteSpace: 'pre-wrap', minWidth: 0 }}
+    >
       {children}
     </Typography>
   );
@@ -207,10 +223,30 @@ export const STEP_NUMBER_WIDTH = '4.5rem';
 
 export function changeColumns(): readonly GridTableColumn<AgentPlanChange>[] {
   return [
-    { field: 'step', label: t('pages.admin.agentPlan.column.step', 'Step'), width: STEP_NUMBER_WIDTH, render: (change) => change.step + 1 },
-    { field: 'field', label: t('pages.admin.agentPlan.column.field', 'Field'), width: 'minmax(8rem, 1fr)', render: (change) => <ValueCell>{change.field}</ValueCell> },
-    { field: 'before', label: t('pages.admin.agentPlan.column.now', 'Now'), width: 'minmax(6rem, 1fr)', render: (change) => <ValueCell>{beforeText(change)}</ValueCell> },
-    { field: 'after', label: t('pages.admin.agentPlan.column.after', 'After'), width: 'minmax(6rem, 1fr)', render: (change) => <ValueCell>{afterText(change)}</ValueCell> },
+    {
+      field: 'step',
+      label: t('pages.admin.agentPlan.column.step', 'Step'),
+      width: STEP_NUMBER_WIDTH,
+      render: (change) => change.step + 1,
+    },
+    {
+      field: 'field',
+      label: t('pages.admin.agentPlan.column.field', 'Field'),
+      width: 'minmax(8rem, 1fr)',
+      render: (change) => <ValueCell>{change.field}</ValueCell>,
+    },
+    {
+      field: 'before',
+      label: t('pages.admin.agentPlan.column.now', 'Now'),
+      width: 'minmax(6rem, 1fr)',
+      render: (change) => <ValueCell>{beforeText(change)}</ValueCell>,
+    },
+    {
+      field: 'after',
+      label: t('pages.admin.agentPlan.column.after', 'After'),
+      width: 'minmax(6rem, 1fr)',
+      render: (change) => <ValueCell>{afterText(change)}</ValueCell>,
+    },
   ];
 }
 

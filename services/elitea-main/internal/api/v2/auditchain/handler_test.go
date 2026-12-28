@@ -35,7 +35,7 @@ func (f *fakeService) ChainState(context.Context) ([]auditexport.ChainBreak, err
 
 func post(t *testing.T, h *Handler, body string, user bool) *httptest.ResponseRecorder {
 	t.Helper()
-	r := httptest.NewRequest(http.MethodPost, "/api/v2/admin"+ReanchorPath, strings.NewReader(body))
+	r := httptest.NewRequest(http.MethodPost, "/api/v2/console"+ReanchorPath, strings.NewReader(body))
 	if user {
 		r = r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000012", UserID: "00000000-0000-0000-0000-000000000012", CredentialKind: auth.CredentialKindSession}))
 	}
@@ -98,7 +98,7 @@ func TestChainStateRouteListsTheBreaks(t *testing.T) {
 	svc := &fakeService{state: []auditexport.ChainBreak{{Stream: "admin_audit", Partition: "0", Status: "broken",
 		BrokenSinceSequence: 4, AcknowledgedAtSequence: &ack}}}
 	w := httptest.NewRecorder()
-	NewHandler(svc).State(w, httptest.NewRequest(http.MethodGet, "/api/v2/admin"+StatePath, nil))
+	NewHandler(svc).State(w, httptest.NewRequest(http.MethodGet, "/api/v2/console"+StatePath, nil))
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d", w.Code)
 	}

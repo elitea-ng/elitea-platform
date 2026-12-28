@@ -2,8 +2,8 @@
 // (ADR-0058 decision 8 and decision 9, story E5.2a, issue 2404) on two
 // browser-facing surfaces that share one handler:
 //
-//	GET /api/v2/admin/security_signals
-//	GET /api/v2/admin/security_signals/{signal_id}
+//	GET /api/v2/console/security_signals
+//	GET /api/v2/console/security_signals/{signal_id}
 //	    the admin console: every project and the platform partition;
 //	    central security.signals.view (administration mode)
 //	GET /api/v2/elitea_core/security_signals/prompt_lib/{projectID}
@@ -46,7 +46,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The route patterns, relative to their /api/v2/admin and
+// The route patterns, relative to their /api/v2/console and
 // /api/v2/elitea_core groups.
 const (
 	AdminListPath   = "/security_signals"

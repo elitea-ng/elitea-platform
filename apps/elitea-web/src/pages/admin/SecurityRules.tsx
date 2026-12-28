@@ -1,5 +1,5 @@
 /**
- * Admin › Security signals › Rules (ADR-0058 decisions 5 and 9, E5.13c,
+ * Console › Security signals › Rules (ADR-0058 decisions 5 and 9, E5.13c,
  * issue 2675), at `/security/signals/rules`: the correlation rules with their
  * state, and a drawer per rule with the editor and Reset to default. Rules
  * are defined in code: none can be added or deleted here.

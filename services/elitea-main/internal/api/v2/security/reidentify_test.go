@@ -75,7 +75,7 @@ func newFakeReidentify(outcome string) *fakeReidentify {
 func postReidentify(t *testing.T, h *ReidentifyHandler, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	ctx := auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000005", UserID: "00000000-0000-0000-0000-000000000005"})
-	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/admin"+AdminReidentifyPath, strings.NewReader(body))
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/console"+AdminReidentifyPath, strings.NewReader(body))
 	rec := httptest.NewRecorder()
 	h.Reidentify(rec, req)
 	return rec

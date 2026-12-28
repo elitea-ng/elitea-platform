@@ -5,14 +5,14 @@
  *
  * It says three things: the item, the roles that grant it, and whom to ask.
  *
- *  - The roles come from `GET /admin/console/items/{item_id}` (R3.1a), the
+ *  - The roles come from `GET /console/capabilities/items/{item_id}` (R3.1a), the
  *    server's own answer, never a client-side map. They are named by role,
  *    never by person.
  *  - Whom to ask is the deployment's IT support line (ADR-0052,
  *    `client_policy.support_contact` of the discovery document), shown as
  *    written with at most one link made from it; without one, a fixed text.
  *
- * Any signed-in user can open `/admin`, and a list of administrators by name
+ * Any signed-in user can open `/console`, and a list of administrators by name
  * is a target list for phishing, so this page names no administrator for any
  * caller. Hiding is not enforcement: the server refuses the item's routes on
  * its own account, this page only says so before the first refusal.

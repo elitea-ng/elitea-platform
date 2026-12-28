@@ -1,5 +1,5 @@
 /**
- * Admin › Permission trimming (ADR-0044 decision 5, #1501): the report across
+ * Console › Permission trimming (ADR-0044 decision 5, #1501): the report across
  * projects with project and agent columns, the platform egress entry, and a
  * removal's body carrying the project id the admin route needs.
  */
@@ -60,11 +60,11 @@ beforeEach(() => {
   removals = [];
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/permission_trimming', ({ request }) => {
+    http.get('*/console/permission_trimming', ({ request }) => {
       queries.push(new URL(request.url).searchParams);
       return HttpResponse.json(REPORT);
     }),
-    http.post('*/admin/permission_trimming/remove', async ({ request }) => {
+    http.post('*/console/permission_trimming/remove', async ({ request }) => {
       removals.push(await request.json());
       return HttpResponse.json({
         kind: 'toolkit',

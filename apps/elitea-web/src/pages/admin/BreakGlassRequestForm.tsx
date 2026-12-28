@@ -83,7 +83,8 @@ export function BreakGlassRequestForm({ defaultMinutes, maxMinutes }: BreakGlass
           label={t('pages.admin.breakGlass.form.reasonCode', 'Reason code')}
           value={reasonCode}
           onChange={(event) => setReasonCode(event.target.value)}
-          data-testid="break-glass-reason-code">
+          data-testid="break-glass-reason-code"
+        >
           {ELEVATION_REASON_CODES.map((code) => (
             <MenuItem key={code} value={code}>
               {elevationReasonLabel(code)}
@@ -136,7 +137,8 @@ export function BreakGlassRequestForm({ defaultMinutes, maxMinutes }: BreakGlass
             color="primary"
             disabled={!ready}
             title={control.reason}
-            data-testid="break-glass-request-submit">
+            data-testid="break-glass-request-submit"
+          >
             {t('pages.admin.breakGlass.form.submit', 'Request elevation')}
           </Button>
         </Box>

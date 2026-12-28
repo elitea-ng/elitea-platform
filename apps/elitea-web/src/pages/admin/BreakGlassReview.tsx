@@ -1,5 +1,5 @@
 /**
- * Admin › Security › Break-glass › one review (ADR-0059 decision 5, "Review
+ * Console › Security › Break-glass › one review (ADR-0059 decision 5, "Review
  * after use"; R3.11, issue 2542), at `/break-glass/reviews/$elevationId`.
  *
  * Every ended elevation is reviewed by a person who was not involved. The
@@ -42,7 +42,10 @@ import { useElevationReview, useRecordElevationReview } from './api/adminBreakGl
 function blockedReason(review: ElevationReview): string | undefined {
   if (review.can_review) return undefined;
   if (review.review !== null) {
-    return t('pages.admin.breakGlass.review.blocked.reviewed', 'This elevation is reviewed. The outcome cannot change.');
+    return t(
+      'pages.admin.breakGlass.review.blocked.reviewed',
+      'This elevation is reviewed. The outcome cannot change.',
+    );
   }
   if (review.elevation.state !== 'review_pending') {
     return t('pages.admin.breakGlass.review.blocked.notPending', 'This elevation does not wait for a review.');

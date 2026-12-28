@@ -1,6 +1,6 @@
 /**
  * The responses the visual spec and the journey serve on
- * `GET /admin/security_signal_responses` (ADR-0058 E5.14c, issue 2677),
+ * `GET /console/security_signal_responses` (ADR-0058 E5.14c, issue 2677),
  * from the `v2.yaml` `SecuritySignalResponseList` example: one active
  * throttle a rule started. The pinned container mounts only this app, not
  * the contract; `src/pages/admin/SecurityResponses.test.tsx` asserts this

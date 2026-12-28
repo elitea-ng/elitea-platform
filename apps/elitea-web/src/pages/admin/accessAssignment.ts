@@ -1,6 +1,6 @@
 /**
  * The assignment control of the Access page (R3.9b, issue 2615), from the
- * server's role definitions (`GET /admin/access/role-definitions`).
+ * server's role definitions (`GET /console/access/role-definitions`).
  *
  * The page re-implements no role rule. Each definition carries the server's
  * answer for a write that gives the role to another person

@@ -69,7 +69,7 @@ func refuse(t *testing.T, decorate func(*http.Request)) (int, bool, string) {
 	handler := apimw.Auth(refusalConfig())(
 		http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
 
-	request := httptest.NewRequest(http.MethodGet, "/api/v2/admin/users/default/1", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/v2/console/users/default/1", nil)
 	if decorate != nil {
 		decorate(request)
 	}
@@ -94,7 +94,7 @@ func mustRefuseWithReason(t *testing.T, logged string, status int, reached bool,
 	if !strings.Contains(logged, `"source":"session_cookie"`) {
 		t.Fatalf("log does not name the credential source:\n%s", logged)
 	}
-	if !strings.Contains(logged, `"path":"/api/v2/admin/users/default/1"`) {
+	if !strings.Contains(logged, `"path":"/api/v2/console/users/default/1"`) {
 		t.Fatalf("log does not name the route:\n%s", logged)
 	}
 }
@@ -176,7 +176,7 @@ func TestCredentialRefusalNamesAnAbsentSessionSecret(t *testing.T) {
 	cookie := refusalCookie(t, refusalLogSecret, map[string]any{
 		"uid": "6", "exp": time.Now().Add(time.Hour).Unix(),
 	})
-	request := httptest.NewRequest(http.MethodGet, "/api/v2/admin/users/default/1", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/v2/console/users/default/1", nil)
 	request.AddCookie(&http.Cookie{Name: "elitea_session", Value: cookie})
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, request)

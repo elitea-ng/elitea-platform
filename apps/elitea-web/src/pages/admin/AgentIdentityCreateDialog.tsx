@@ -4,7 +4,7 @@
  * version's definition.
  *
  * "Fill from the agent version" reads the digest of the stored definition
- * (`GET /admin/agent_identities/definition_digest`), so a person does not have
+ * (`GET /console/agent_identities/definition_digest`), so a person does not have
  * to compute it. The three are chosen by name with a search; the agents and
  * versions listed are those of the project and agent above them. The server takes a digest
  * that is not the version's own and then gives its runs no identity, so the

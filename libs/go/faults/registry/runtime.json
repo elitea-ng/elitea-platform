@@ -154,7 +154,7 @@
     {
       "code": "runtime.code_package_not_allowed",
       "sentence": "The Code node did not run because it declares a package that the platform's Code package allowlist does not name.",
-      "action": "Add the package to the Code package allowlist (Configuration, Code Packages), or remove it from the node.",
+      "action": "Add the package to the Code package allowlist (Agent rules, Toolkits and runtime, Code packages), or remove it from the node.",
       "audience": "user",
       "retryable": "no",
       "owner": "elitea-worker-rust",

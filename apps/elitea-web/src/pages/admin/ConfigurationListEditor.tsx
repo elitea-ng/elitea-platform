@@ -30,6 +30,7 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import TextField from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
 
 import { parseObjectId } from '@elitea/client-core/ids';
 
@@ -140,6 +141,11 @@ export function ConfigurationListEditor({
       data-testid={`admin-config-list-${fieldKey}`}
       sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}
     >
+      {rows.length === 0 ? (
+        <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }}>
+          {t('pages.admin.configuration.list.empty', 'Nothing added yet.')}
+        </Typography>
+      ) : null}
       {rows.map((row, index) => {
         const error = listRowError(row, itemType);
         return (
@@ -182,12 +188,13 @@ export function ConfigurationListEditor({
           size="small"
           variant="secondary"
           disabled={disabled}
+          aria-label={`${t('pages.admin.features.list.add', 'Add entry')} — ${label}`}
           onClick={() => {
             onChange([...rows, '']);
           }}
           sx={{ textTransform: 'none' }}
         >
-          {`${t('pages.admin.features.list.add', 'Add entry')} — ${label}`}
+          {t('pages.admin.configuration.list.add', 'Add')}
         </Button>
       </Box>
     </Box>

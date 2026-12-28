@@ -14,7 +14,7 @@ import { t } from '@/shared/i18n';
 import { useSecuritySignalLive } from './api/securitySignalLiveApi';
 import type { SecuritySignalFilters } from './api/securitySignalListApi';
 
-/** The bar of the administration console's list only: a project view never opens the feed. */
+/** The bar of the console's list only: a project view never opens the feed. */
 interface SecuritySignalLiveBarProps {
   /** The filters the list was read under: only matching frames count. */
   readonly filters?: SecuritySignalFilters | undefined;

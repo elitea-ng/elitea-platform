@@ -1,5 +1,5 @@
 /**
- * Admin › Branding — colour, typography, shape and density (ADR-0024 WP4).
+ * Console › Branding — colour, typography, shape and density (ADR-0024 WP4).
  *
  * The brand colour is the one input the whole derivation hangs from
  * (`shared/brand/color.ts`): every accent, surface tint and neutral is

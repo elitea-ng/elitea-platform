@@ -13,7 +13,7 @@ const OTHER = 'd5397d9d-f2cd-4809-9f6a-aae5a39dfb61';
 
 function listing(): void {
   server.use(
-    http.get('*/admin/projects/administration', () =>
+    http.get('*/console/projects/console', () =>
       HttpResponse.json({
         rows: [{ id: ID, name: 'Default Project', owner_id: '00000001-0000-4000-8001-000000000000', owner_name: 'Ada', admin_names: [], status: 'active', suspended: false, create_success: true, is_personal: false }],
         total: 1,
@@ -40,7 +40,7 @@ describe('ProjectRef', () => {
   });
 
   it('falls back to the short id when the list is refused', async () => {
-    server.use(http.get('*/admin/projects/administration', () => HttpResponse.json({ error: 'forbidden' }, { status: 403 })));
+    server.use(http.get('*/console/projects/console', () => HttpResponse.json({ error: 'forbidden' }, { status: 403 })));
     renderAdminRoute(<ProjectRef projectId={ID} />);
     expect(await screen.findByText('254d24d7…')).toBeInTheDocument();
   });
@@ -50,7 +50,7 @@ describe('ProjectRef', () => {
     server.events.on('request:start', ({ request }) => paths.push(new URL(request.url).pathname));
     renderAdminRoute(<ProjectRef projectId={ID} named={false} />);
     expect(await screen.findByText('254d24d7…')).toBeInTheDocument();
-    expect(paths.filter((path) => path.includes('/admin/projects'))).toEqual([]);
+    expect(paths.filter((path) => path.includes('/console/projects'))).toEqual([]);
     server.events.removeAllListeners();
   });
 

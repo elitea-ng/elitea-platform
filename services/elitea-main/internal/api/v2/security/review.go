@@ -3,10 +3,10 @@ package security
 // The triage of a security signal (ADR-0058 decision 9, story E5.5a, issue
 // 2407): its review state and the responses a reviewer can take from it.
 //
-//	PUT  /api/v2/admin/security_signals/{signal_id}/review
+//	PUT  /api/v2/console/security_signals/{signal_id}/review
 //	     set the state (acknowledged, resolved, false_positive) with a
 //	     reason code and an optional note
-//	POST /api/v2/admin/security_signals/{signal_id}/actions/{action}
+//	POST /api/v2/console/security_signals/{signal_id}/actions/{action}
 //	     suspend_agent, open_user, false_positive or throttle_user
 //
 // Both are central: security.signals.review in the administration mode
@@ -55,7 +55,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The triage routes, relative to /api/v2/admin.
+// The triage routes, relative to /api/v2/console.
 const (
 	AdminReviewPath = "/security_signals/{signal_id}/review"
 	AdminActionPath = "/security_signals/{signal_id}/actions/{action}"

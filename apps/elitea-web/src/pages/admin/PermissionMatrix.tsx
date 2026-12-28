@@ -33,6 +33,8 @@ import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { useScrollAccess } from '@/shared/ui/lib/useScrollAccess';
+import { plainTableSx } from '@/shared/ui/grid-table';
 
 import type { PermissionMatrixRow } from './api/adminRolesApi';
 import { PermissionCellRow, PermissionGroupRow, humaniseRole } from './PermissionMatrixRows';
@@ -112,15 +114,13 @@ export const PermissionMatrix = memo(function PermissionMatrix({
   renameHandlerFor,
   deleteHandlerFor,
 }: PermissionMatrixProps) {
+  const scroll = useScrollAccess(t('pages.admin.roles.table', 'Permission matrix'), true);
   const [expansion, setExpansion] = useState<ExpansionState>({ search: '', groups: new Set() });
   const renameControl = useAdminActionControl(ADMIN_ACTION.roleRename);
   const deleteControl = useAdminActionControl(ADMIN_ACTION.roleDelete);
 
   const grouped = useMemo(() => groupRows(rows, search), [rows, search]);
-  const expanded = useMemo(
-    () => resolveExpanded(expansion, search, grouped),
-    [expansion, search, grouped],
-  );
+  const expanded = useMemo(() => resolveExpanded(expansion, search, grouped), [expansion, search, grouped]);
 
   const onToggleExpand = useCallback(
     (groupName: string) => {
@@ -134,9 +134,7 @@ export const PermissionMatrix = memo(function PermissionMatrix({
 
   const onToggle = useCallback(
     (permissionName: string, role: string, value: boolean) => {
-      onChange((current) =>
-        current.map((row) => (row.name === permissionName ? { ...row, [role]: value } : row)),
-      );
+      onChange((current) => current.map((row) => (row.name === permissionName ? { ...row, [role]: value } : row)));
     },
     [onChange],
   );
@@ -173,15 +171,13 @@ export const PermissionMatrix = memo(function PermissionMatrix({
   }
 
   return (
-    <TableContainer sx={{ flex: 1, minHeight: 0, overflowX: 'auto' }}>
-      <Table size="small" stickyHeader aria-label={t('pages.admin.roles.table', 'Permission matrix')}>
+    <TableContainer ref={scroll.ref} {...scroll.props} sx={{ flex: 1, minHeight: 0, overflowX: 'auto' }}>
+      <Table sx={plainTableSx} size="small" stickyHeader aria-label={t('pages.admin.roles.table', 'Permission matrix')}>
         <TableHead>
           <TableRow>
             <TableCell>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <Typography variant="labelMedium">
-                  {t('pages.admin.roles.column.permission', 'Permission')}
-                </Typography>
+                <Typography variant="labelMedium">{t('pages.admin.roles.column.permission', 'Permission')}</Typography>
                 <Button size="small" variant="text" onClick={expandAll}>
                   {t('pages.admin.roles.action.expandAll', 'Expand all')}
                 </Button>

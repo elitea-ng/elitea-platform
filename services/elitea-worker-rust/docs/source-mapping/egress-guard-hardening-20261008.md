@@ -47,7 +47,7 @@ destination in Main:
 
 Three behaviour changes can reach a running deployment after upgrading past #1149, and two more after #1192
 (private entries permit only their own range; toolkit connection checks go through the guard). None is configured
-from the Admin UI: the Admin **Egress Allowlist** governs only the LLM gateway's provider endpoints. Main's outbound
+from the Console: the Admin **Egress Allowlist** governs only the LLM gateway's provider endpoints. Main's outbound
 paths are configured in the chart or the Main config.
 
 | Outbound path | Setting |

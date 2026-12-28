@@ -1,6 +1,6 @@
 /**
  * USD display formatting shared by every screen that shows spend: the
- * Analytics KPI tiles and cost tables, Settings › Usage, and Admin › Budgets
+ * Analytics KPI tiles and cost tables, Settings › Usage, and Console › Budgets
  * (#6682).
  *
  * Two fraction digits are not enough for an LLM bill. One embedding call costs
@@ -15,7 +15,7 @@
  *
  * This is a DISPLAY conversion. The exact decimal stays on the wire.
  *
- * ## Deliberate exemption: Admin › LLM Proxy usage and models panels
+ * ## Deliberate exemption: Console › LLM Proxy usage and models panels
  *
  * `pages/admin/LlmProxyUsagePanel.tsx` and `LlmProxyModelsPanel.tsx` keep their
  * own fixed-precision `costLabel` (`$0.0042`, four digits, `<$0.0001` below

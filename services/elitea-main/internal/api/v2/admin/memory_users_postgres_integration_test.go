@@ -47,7 +47,7 @@ func TestDeletingAUserJournalsTheirMemoryCleanupForEveryProject(t *testing.T) {
 	const victim = "a14-editor@autotest.local"
 	id := userID(t, pool, victim)
 
-	recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration",
+	recorder := adminDo(t, router, http.MethodPost, "/console/auth_users/console",
 		map[string]any{"action": "delete", "users": []map[string]any{{"id": id}}})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("POST delete status = %d (body %s)", recorder.Code, recorder.Body.String())
@@ -70,7 +70,7 @@ func TestAUserIsNotDeletedWhenTheirMemoryCleanupCannotBeJournaled(t *testing.T) 
 	const victim = "a14-editor@autotest.local"
 	id := userID(t, pool, victim)
 
-	recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration",
+	recorder := adminDo(t, router, http.MethodPost, "/console/auth_users/console",
 		map[string]any{"action": "delete", "users": []map[string]any{{"id": id}}})
 	if recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("POST delete status = %d, want 500 (body %s)", recorder.Code, recorder.Body.String())

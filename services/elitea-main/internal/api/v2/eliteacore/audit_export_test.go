@@ -28,7 +28,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
-const auditExportTarget = "/elitea_core/audit_export/administration"
+const auditExportTarget = "/elitea_core/audit_export/console"
 
 func exportSpans() []auditSpan {
 	at := time.Date(2026, 3, 4, 10, 0, 0, 0, time.UTC)

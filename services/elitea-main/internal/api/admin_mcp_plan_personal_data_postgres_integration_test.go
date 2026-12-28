@@ -43,7 +43,7 @@ func TestTheAnswerToAnEmailPlanCarriesAddressesOnlyForAClientThatMayBeShownThem(
 	}
 	// The page of the person has it too.
 	planID, _ := shown.StructuredContent["plan_id"].(string)
-	if _, page := j.console(http.MethodGet, "/api/v2/admin/plans/"+planID, nil, true); !strings.Contains(toJSON(t, page["diff"]), address) {
+	if _, page := j.console(http.MethodGet, "/api/v2/console/plans/"+planID, nil, true); !strings.Contains(toJSON(t, page["diff"]), address) {
 		t.Fatalf("the page of the person lost the address: %v", page["diff"])
 	}
 	// A later read of the plan by the same decision: open for this client, recorded

@@ -5,7 +5,7 @@
  * Split from `./adminProjectsApi.ts`, which owns the listing and the three
  * writes that came with the original port of this page. The split is not
  * arbitrary: these two are the only writes on the page that do NOT belong to
- * the `/admin/...` family. Creation and deletion belong to the projects handler
+ * the `/console/...` family. Creation and deletion belong to the projects handler
  * (`services/elitea-main/internal/api/v2/projects/create.go`), which drives
  * `internal/application/projectprovisioning` — ordered steps forward, and the
  * same steps compensated in reverse when one fails.
@@ -47,7 +47,7 @@ export interface ProvisioningStep {
   readonly msg: string;
 }
 
-/** `POST /projects/project/administration`'s body, on both branches. */
+/** `POST /projects/project/console`'s body, on both branches. */
 export interface CreateProjectResult {
   readonly steps: readonly ProvisioningStep[];
   readonly rollback_steps: readonly ProvisioningStep[];
@@ -127,9 +127,9 @@ export function failedProvisioningSteps(failure: ProvisioningFailure): Provision
 }
 
 /**
- * `POST /projects/project/administration` — provision a project.
+ * `POST /projects/project/console` — provision a project.
  *
- * NOT `/admin/...`: creation lives on the projects handler, gated on
+ * NOT `/console/...`: creation lives on the projects handler, gated on
  * `projects.projects.project.create`, and answers only on the `administration`
  * mode (any other mode is a 404 there, as it is in the legacy runtime).
  *
@@ -165,7 +165,7 @@ export function useCreateAdminProject(): UseMutationResult<
 }
 
 /**
- * `DELETE /projects/project/administration/{id}` — deprovision a project.
+ * `DELETE /projects/project/console/{id}` — deprovision a project.
  *
  * IRREVERSIBLE. The server drops `p_<id> CASCADE`, which takes every prompt,
  * agent, conversation, artifact and audit row in the tenant with it. There is

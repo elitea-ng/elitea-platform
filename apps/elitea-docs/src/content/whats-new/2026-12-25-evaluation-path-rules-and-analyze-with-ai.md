@@ -9,4 +9,4 @@ In Settings > Monitoring, a project admin can open a run that was scored from ch
 
 After you save the proposed instructions, **Evaluate the new version now** opens the agent's evaluation on that version, and you start the run yourself. **Update in place** is offered only for a draft version that is not released. Analyze is offered on the newest run on chat history only, and only while the instructions are still the ones that run judged. A proposed text that adds a web address, e-mail address or domain that the instructions do not have is not shown. A save that would overwrite a newer edit is refused, and the page shows the new text.
 
-In the admin console, the dialogs for agent identities, credential grants and mandates now choose the project, agent, version and toolkit by name, with a search, instead of asking you to type ids. See [Governed agents](/admin/enterprise-controls/governed-agents).
+In the admin console, the dialogs for agent identities, credential grants and mandates now choose the project, agent, version and toolkit by name, with a search, instead of asking you to type ids. See [Governed agents](/console/enterprise-controls/governed-agents).

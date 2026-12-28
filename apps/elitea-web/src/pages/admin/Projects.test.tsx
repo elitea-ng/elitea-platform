@@ -103,44 +103,44 @@ let recorded: RecordedRequest[] = [];
 /** The full admin-panel surface this page touches: two reads plus three writes. */
 function useAdminProjectHandlers(): void {
   server.use(
-    http.get('*/admin/projects/administration', ({ request }) => {
+    http.get('*/console/projects/console', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return HttpResponse.json(PROJECTS_BODY);
     }),
-    http.put('*/admin/project_suspend/administration/*', async ({ request }) => {
+    http.put('*/console/project_suspend/console/*', async ({ request }) => {
       recorded.push({ method: 'PUT-suspend', url: request.url, body: await request.json() });
       return HttpResponse.json({ id: '00000041-0000-4000-8001-000000000000', suspended: true });
     }),
-    http.get('*/admin/roles/administration/*', ({ request }) => {
+    http.get('*/console/roles/console/*', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return HttpResponse.json(PROJECT_ROLES);
     }),
-    http.get('*/admin/users/administration/*', ({ request }) => {
+    http.get('*/console/users/console/*', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return HttpResponse.json(PROJECT_MEMBERS);
     }),
-    http.post('*/admin/users/administration/*', async ({ request }) => {
+    http.post('*/console/users/console/*', async ({ request }) => {
       recorded.push({ method: 'POST-member', url: request.url, body: await request.json() });
       return HttpResponse.json([{ status: 'ok', msg: 'added', email: 'new@example.com' }]);
     }),
-    http.put('*/admin/users/administration/*', async ({ request }) => {
+    http.put('*/console/users/console/*', async ({ request }) => {
       recorded.push({ method: 'PUT-member', url: request.url, body: await request.json() });
       return HttpResponse.json({ msg: 'roles updated' });
     }),
-    http.delete('*/admin/users/administration/*', ({ request }) => {
+    http.delete('*/console/users/console/*', ({ request }) => {
       recorded.push({ method: 'DELETE-member', url: request.url, body: null });
       return HttpResponse.json({ msg: 'users successfully removed' });
     }),
-    // Provisioning. NOT on the `/admin/...` family: create and delete belong to
+    // Provisioning. NOT on the `/console/...` family: create and delete belong to
     // the projects handler, which drives the step pipeline.
-    http.post('*/projects/project/administration', async ({ request }) => {
+    http.post('*/projects/project/console', async ({ request }) => {
       recorded.push({ method: 'POST-create', url: request.url, body: await request.json() });
       return HttpResponse.json(
         { id: '00000099-0000-4000-8001-000000000000', steps: [{ step: 'project_model', initialized: true, ok: true, msg: '' }], rollback_steps: [] },
         { status: 201 },
       );
     }),
-    http.delete('*/projects/project/administration/*', ({ request }) => {
+    http.delete('*/projects/project/console/*', ({ request }) => {
       recorded.push({
         method: 'DELETE-project',
         url: request.url,
@@ -165,9 +165,9 @@ function writes(): RecordedRequest[] {
 }
 
 function dataRows(): HTMLElement[] {
-  return within(screen.getByRole('grid'))
+  return within(screen.getByRole('table'))
     .getAllByRole('row')
-    .filter((row) => row.getAttribute('data-id'));
+    .filter((row) => row.getAttribute('data-row-key'));
 }
 
 beforeEach(() => {
@@ -183,14 +183,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('Admin › Projects', () => {
+describe('Console › Projects', () => {
   it('renders one row per project, with owner, admins and status from the response', async () => {
     renderAdminRoute(<AdminProjects />);
 
     expect(await screen.findByText('atlas')).toBeInTheDocument();
     expect(dataRows()).toHaveLength(3);
 
-    const grid = screen.getByRole('grid');
+    const grid = screen.getByRole('table');
     // `owner_name` and `admin_names` are the two fields the pre-A14 server did
     // not send at all — it emitted a bare `owner_id`. If either were dropped,
     // the columns would render blank and the row count alone would not notice.
@@ -245,14 +245,14 @@ describe('Admin › Projects', () => {
     renderAdminRoute(<AdminProjects />);
     await screen.findByText('atlas');
 
-    await user.click(screen.getAllByRole('button', { name: 'Suspend project' })[0]!);
+    await user.click(screen.getAllByRole('button', { name: /^Suspend project:/ })[0]!);
 
     await waitFor(() => expect(writes()).toHaveLength(1));
     const request = writes()[0]!;
     expect(request.method).toBe('PUT-suspend');
     // The id is in the PATH, mirroring the legacy
     // `project_suspend/<mode>/<project_id>`.
-    expect(request.url).toContain('/admin/project_suspend/administration/00000041-0000-4000-8001-000000000000');
+    expect(request.url).toContain('/console/project_suspend/console/00000041-0000-4000-8001-000000000000');
     expect(request.body).toEqual({ suspended: true });
   });
 
@@ -261,16 +261,16 @@ describe('Admin › Projects', () => {
     renderAdminRoute(<AdminProjects />);
     await screen.findByText('borealis');
 
-    await user.click(screen.getByRole('button', { name: 'Unsuspend project' }));
+    await user.click(screen.getByRole('button', { name: /^Unsuspend project:/ }));
 
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]!.body).toEqual({ suspended: false });
-    expect(writes()[0]!.url).toContain('/admin/project_suspend/administration/00000042-0000-4000-8001-000000000000');
+    expect(writes()[0]!.url).toContain('/console/project_suspend/console/00000042-0000-4000-8001-000000000000');
   });
 
   it('reports a refused suspend instead of leaving the row unchanged and silent', async () => {
     server.use(
-      http.put('*/admin/project_suspend/administration/*', () =>
+      http.put('*/console/project_suspend/console/*', () =>
         HttpResponse.json({ error: 'insufficient permissions' }, { status: 403 }),
       ),
     );
@@ -278,7 +278,7 @@ describe('Admin › Projects', () => {
     renderAdminRoute(<AdminProjects />);
     await screen.findByText('atlas');
 
-    await user.click(screen.getAllByRole('button', { name: 'Suspend project' })[0]!);
+    await user.click(screen.getAllByRole('button', { name: /^Suspend project:/ })[0]!);
 
     // The reference swallows every failure, so a 403 there is indistinguishable
     // from "nothing happened" — and suspension's whole feedback is a row's
@@ -298,7 +298,7 @@ describe('Admin › Projects', () => {
 
       await waitFor(() => expect(writes()).toHaveLength(1));
       expect(writes()[0]!.method).toBe('POST-create');
-      expect(writes()[0]!.url).toContain('/projects/project/administration');
+      expect(writes()[0]!.url).toContain('/projects/project/console');
       // Owner and role are server-side facts. A body carrying either would be a
       // privilege decision made in a form — the server ignores both, and this
       // asserts the client does not try.
@@ -319,7 +319,7 @@ describe('Admin › Projects', () => {
 
     it('names the STEP that failed, not just that something did', async () => {
       server.use(
-        http.post('*/projects/project/administration', () =>
+        http.post('*/projects/project/console', () =>
           HttpResponse.json(
             {
               steps: [
@@ -356,7 +356,7 @@ describe('Admin › Projects', () => {
 
     it('separates a failed ROLLBACK from a failed forward step', async () => {
       server.use(
-        http.post('*/projects/project/administration', () =>
+        http.post('*/projects/project/console', () =>
           HttpResponse.json(
             {
               // The SAME step name in both lists, which is what the server
@@ -417,7 +417,7 @@ describe('Admin › Projects', () => {
     it('puts the created project on screen, because the create refreshes the listing', async () => {
       let listings = 0;
       server.use(
-        http.get('*/admin/projects/administration', () => {
+        http.get('*/console/projects/console', () => {
           listings += 1;
           if (listings === 1) return HttpResponse.json(PROJECTS_BODY);
           return HttpResponse.json({
@@ -495,8 +495,8 @@ describe('Admin › Projects', () => {
       // One request per project: there is no batch route.
       await waitFor(() => expect(writes()).toHaveLength(2));
       expect(writes().map((entry) => entry.method)).toEqual(['DELETE-project', 'DELETE-project']);
-      expect(writes()[0]!.url).toContain('/projects/project/administration/00000041-0000-4000-8001-000000000000');
-      expect(writes()[1]!.url).toContain('/projects/project/administration/00000042-0000-4000-8001-000000000000');
+      expect(writes()[0]!.url).toContain('/projects/project/console/00000041-0000-4000-8001-000000000000');
+      expect(writes()[1]!.url).toContain('/projects/project/console/00000042-0000-4000-8001-000000000000');
       // A critical action (ADR-0059 R3.8b): the reason code travels in the
       // DELETE's header on every request of the loop.
       expect(writes().map((entry) => entry.body)).toEqual([{ reasonCode: 'incident' }, { reasonCode: 'incident' }]);
@@ -504,7 +504,7 @@ describe('Admin › Projects', () => {
 
     it('reports the projects it could not delete, by name', async () => {
       server.use(
-        http.delete('*/projects/project/administration/00000042-0000-4000-8001-000000000000', () =>
+        http.delete('*/projects/project/console/00000042-0000-4000-8001-000000000000', () =>
           HttpResponse.json({ steps: [] }, { status: 500 }),
         ),
       );
@@ -539,7 +539,7 @@ describe('Admin › Projects', () => {
     it('takes the deleted project off screen, because the delete refreshes the listing', async () => {
       let listings = 0;
       server.use(
-        http.get('*/admin/projects/administration', () => {
+        http.get('*/console/projects/console', () => {
           listings += 1;
           if (listings === 1) return HttpResponse.json(PROJECTS_BODY);
           return HttpResponse.json({
@@ -603,7 +603,7 @@ describe('Admin › Projects', () => {
     expect(lines[3]).toBe('cirrus,00000043-0000-4000-8001-000000000000,,,Failed');
 
     // The export walks the LIST endpoint, filtered by the active tab.
-    const exportRead = recorded.filter((entry) => entry.url.includes('/admin/projects/')).at(-1)!;
+    const exportRead = recorded.filter((entry) => entry.url.includes('/console/projects/')).at(-1)!;
     expect(exportRead.url).toContain('project_type=team');
     // 100, not a bigger number: the admin handler ignores a `limit` above 100
     // and silently serves 20, which the walk would read as the last page.
@@ -617,7 +617,7 @@ describe('Admin › Projects', () => {
     await screen.findByText('atlas');
 
     server.use(
-      http.get('*/admin/projects/administration', () =>
+      http.get('*/console/projects/console', () =>
         HttpResponse.json({ error: 'insufficient permissions' }, { status: 403 }),
       ),
     );
@@ -643,12 +643,12 @@ describe('Admin › Projects', () => {
       await findViewOnlyNotice();
       await waitFor(() => expect(screen.getByRole('button', { name: 'Create project' })).toBeDisabled());
       expect(screen.getByRole('button', { name: 'Delete projects' })).toBeDisabled();
-      expect(screen.getAllByRole('button', { name: 'Suspend project' })[0]).toBeDisabled();
-      expect(screen.getAllByRole('button', { name: 'Manage project member' })[0]).toBeDisabled();
+      expect(screen.getAllByRole('button', { name: /^Suspend project:/ })[0]).toBeDisabled();
+      expect(screen.getAllByRole('button', { name: /^Manage project member:/ })[0]).toBeDisabled();
       expect(enabledWriteControls()).toEqual([]);
 
       // Reading is still reading: the activity drawer and the tabs work.
-      expect(screen.getAllByRole('button', { name: 'Project activity' })[0]).toBeEnabled();
+      expect(screen.getAllByRole('button', { name: /^Project activity:/ })[0]).toBeEnabled();
       await user.click(screen.getByRole('tab', { name: /Personal/ }));
       expect(recorded.filter((entry) => entry.method !== 'GET')).toEqual([]);
     });
@@ -663,8 +663,8 @@ describe('Admin › Projects', () => {
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Create project' })).toBeEnabled());
     expect(screen.getByRole('button', { name: 'Delete projects' })).toBeDisabled();
-    expect(screen.getAllByRole('button', { name: 'Suspend project' })[0]).toBeDisabled();
-    expect(screen.getAllByRole('button', { name: 'Manage project member' })[0]).toBeDisabled();
+    expect(screen.getAllByRole('button', { name: /^Suspend project:/ })[0]).toBeDisabled();
+    expect(screen.getAllByRole('button', { name: /^Manage project member:/ })[0]).toBeDisabled();
     expect(screen.queryByTestId('admin-view-only')).toBeNull();
   });
 
@@ -674,10 +674,10 @@ describe('Admin › Projects', () => {
       renderAdminRoute(<AdminProjects />);
       await screen.findByText('atlas');
 
-      await user.click(screen.getAllByRole('button', { name: 'Manage project member' })[0]!);
+      await user.click(screen.getAllByRole('button', { name: /^Manage project member:/ })[0]!);
 
       await waitFor(() =>
-        expect(recorded.some((entry) => entry.url.includes('/admin/roles/administration/00000041-0000-4000-8001-000000000000'))).toBe(
+        expect(recorded.some((entry) => entry.url.includes('/console/roles/console/00000041-0000-4000-8001-000000000000'))).toBe(
           true,
         ),
       );
@@ -689,7 +689,7 @@ describe('Admin › Projects', () => {
       const user = userEvent.setup();
       renderAdminRoute(<AdminProjects />);
       await screen.findByText('atlas');
-      await user.click(screen.getAllByRole('button', { name: 'Manage project member' })[0]!);
+      await user.click(screen.getAllByRole('button', { name: /^Manage project member:/ })[0]!);
 
       await user.type(await screen.findByRole('textbox', { name: 'User email' }), 'new@example.com');
       await waitFor(() =>
@@ -699,7 +699,7 @@ describe('Admin › Projects', () => {
 
       await waitFor(() => expect(writes()).toHaveLength(1));
       expect(writes()[0]!.method).toBe('POST-member');
-      expect(writes()[0]!.url).toContain('/admin/users/administration/00000041-0000-4000-8001-000000000000');
+      expect(writes()[0]!.url).toContain('/console/users/console/00000041-0000-4000-8001-000000000000');
       expect(writes()[0]!.body).toEqual({ emails: ['new@example.com'], roles: ['admin'] });
     });
 
@@ -707,7 +707,7 @@ describe('Admin › Projects', () => {
       const user = userEvent.setup();
       renderAdminRoute(<AdminProjects />);
       await screen.findByText('atlas');
-      await user.click(screen.getAllByRole('button', { name: 'Manage project member' })[0]!);
+      await user.click(screen.getAllByRole('button', { name: /^Manage project member:/ })[0]!);
 
       // Deliberately a different case from the seeded member: the server
       // lower-cases before comparing, so this IS the same person and an "Add"
@@ -730,7 +730,7 @@ describe('Admin › Projects', () => {
       const user = userEvent.setup();
       renderAdminRoute(<AdminProjects />);
       await screen.findByText('atlas');
-      await user.click(screen.getAllByRole('button', { name: 'Manage project member' })[0]!);
+      await user.click(screen.getAllByRole('button', { name: /^Manage project member:/ })[0]!);
 
       // No Remove for an address that names no member.
       await user.type(await screen.findByRole('textbox', { name: 'User email' }), 'new@example.com');
@@ -746,7 +746,7 @@ describe('Admin › Projects', () => {
       await waitFor(() => expect(writes()).toHaveLength(1));
       expect(writes()[0]!.method).toBe('DELETE-member');
       const url = new URL(writes()[0]!.url);
-      expect(url.pathname).toMatch(/\/admin\/users\/administration\/00000041-0000-4000-8001-000000000000$/);
+      expect(url.pathname).toMatch(/\/console\/users\/console\/00000041-0000-4000-8001-000000000000$/);
       expect(url.searchParams.get('id[]')).toBe('77');
       expect(await screen.findByText('User removed from the project.')).toBeInTheDocument();
     });
@@ -755,7 +755,7 @@ describe('Admin › Projects', () => {
       const user = userEvent.setup();
       renderAdminRoute(<AdminProjects />);
       await screen.findByText('atlas');
-      await user.click(screen.getAllByRole('button', { name: 'Manage project member' })[0]!);
+      await user.click(screen.getAllByRole('button', { name: /^Manage project member:/ })[0]!);
 
       await user.type(await screen.findByRole('textbox', { name: 'User email' }), 'not-an-address');
 
@@ -765,14 +765,14 @@ describe('Admin › Projects', () => {
 
     it('reports a rejected write instead of showing a success banner', async () => {
       server.use(
-        http.post('*/admin/users/administration/*', () =>
+        http.post('*/console/users/console/*', () =>
           HttpResponse.json({ error: 'unknown role(s) for this project: admin' }, { status: 400 }),
         ),
       );
       const user = userEvent.setup();
       renderAdminRoute(<AdminProjects />);
       await screen.findByText('atlas');
-      await user.click(screen.getAllByRole('button', { name: 'Manage project member' })[0]!);
+      await user.click(screen.getAllByRole('button', { name: /^Manage project member:/ })[0]!);
 
       await user.type(await screen.findByRole('textbox', { name: 'User email' }), 'new@example.com');
       await waitFor(() => expect(screen.getByRole('button', { name: 'Add user' })).toBeEnabled());
@@ -788,7 +788,7 @@ describe('Admin › Projects', () => {
 
   it('renders the empty state rather than a blank grid when there are no projects', async () => {
     server.use(
-      http.get('*/admin/projects/administration', () =>
+      http.get('*/console/projects/console', () =>
         HttpResponse.json({ rows: [], total: 0, counts: { team: 0, personal: 0 } }),
       ),
     );
@@ -799,7 +799,7 @@ describe('Admin › Projects', () => {
 
   it('reports a failed listing instead of rendering it as an empty deployment', async () => {
     server.use(
-      http.get('*/admin/projects/administration', () =>
+      http.get('*/console/projects/console', () =>
         HttpResponse.json({ error: 'failed to list projects' }, { status: 500 }),
       ),
     );

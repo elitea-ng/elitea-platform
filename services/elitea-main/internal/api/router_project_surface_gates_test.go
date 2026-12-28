@@ -70,36 +70,36 @@ const (
 var projectSurfaceRoutes = []projectSurfaceRoute{
 	// ── /configurations ────────────────────────────────────────────────────
 	{http.MethodGet, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000008", configurationListPermission},
-	{http.MethodGet, "/api/v2/configurations/configurations/administration/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/configurations/administration/00000000-0000-0000-0000-000000000008", configurationListPermission},
+	{http.MethodGet, "/api/v2/configurations/configurations/console/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/configurations/console/00000000-0000-0000-0000-000000000008", configurationListPermission},
 	{http.MethodPost, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000008", configurationCreatePermission},
-	{http.MethodPost, "/api/v2/configurations/configurations/administration/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/configurations/administration/00000000-0000-0000-0000-000000000008", configurationCreatePermission},
+	{http.MethodPost, "/api/v2/configurations/configurations/console/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/configurations/console/00000000-0000-0000-0000-000000000008", configurationCreatePermission},
 	{http.MethodGet, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000008/11", configurationGetPermission},
-	{http.MethodGet, "/api/v2/configurations/configuration/administration/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/configuration/administration/00000000-0000-0000-0000-000000000008/11", configurationGetPermission},
+	{http.MethodGet, "/api/v2/configurations/configuration/console/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/configuration/console/00000000-0000-0000-0000-000000000008/11", configurationGetPermission},
 	{http.MethodPut, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000008/11", configurationUpdatePermission},
-	{http.MethodPut, "/api/v2/configurations/configuration/administration/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/configuration/administration/00000000-0000-0000-0000-000000000008/11", configurationUpdatePermission},
+	{http.MethodPut, "/api/v2/configurations/configuration/console/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/configuration/console/00000000-0000-0000-0000-000000000008/11", configurationUpdatePermission},
 	{http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000008/11", configurationDeletePermission},
-	{http.MethodDelete, "/api/v2/configurations/configuration/administration/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/configuration/administration/00000000-0000-0000-0000-000000000008/11", configurationDeletePermission},
+	{http.MethodDelete, "/api/v2/configurations/configuration/console/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/configuration/console/00000000-0000-0000-0000-000000000008/11", configurationDeletePermission},
 	{http.MethodPost, "/api/v2/configurations/check_connection/00000000-0000-0000-0000-000000000007/open_ai", "/api/v2/configurations/check_connection/00000000-0000-0000-0000-000000000008/open_ai", configurationCreatePermission},
-	{http.MethodPost, "/api/v2/configurations/check_connection/administration/00000000-0000-0000-0000-000000000007/open_ai", "/api/v2/configurations/check_connection/administration/00000000-0000-0000-0000-000000000008/open_ai", configurationCreatePermission},
+	{http.MethodPost, "/api/v2/configurations/check_connection/console/00000000-0000-0000-0000-000000000007/open_ai", "/api/v2/configurations/check_connection/console/00000000-0000-0000-0000-000000000008/open_ai", configurationCreatePermission},
 	{http.MethodPost, "/api/v2/configurations/check_connections/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/check_connections/00000000-0000-0000-0000-000000000008", configurationCreatePermission},
-	{http.MethodPost, "/api/v2/configurations/check_connections/administration/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/check_connections/administration/00000000-0000-0000-0000-000000000008", configurationCreatePermission},
+	{http.MethodPost, "/api/v2/configurations/check_connections/console/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/check_connections/console/00000000-0000-0000-0000-000000000008", configurationCreatePermission},
 	// The STORED checks and the revalidation address an existing row, so they
 	// gate on the UPDATE string — see the comment beside their registration in
 	// the configurations handler's Routes().
 	{http.MethodPost, "/api/v2/configurations/check_stored_connection/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/check_stored_connection/00000000-0000-0000-0000-000000000008/11", configurationUpdatePermission},
-	{http.MethodPost, "/api/v2/configurations/check_stored_connection/administration/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/check_stored_connection/administration/00000000-0000-0000-0000-000000000008/11", configurationUpdatePermission},
+	{http.MethodPost, "/api/v2/configurations/check_stored_connection/console/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/check_stored_connection/console/00000000-0000-0000-0000-000000000008/11", configurationUpdatePermission},
 	{http.MethodPost, "/api/v2/configurations/check_stored_connections/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/check_stored_connections/00000000-0000-0000-0000-000000000008", configurationUpdatePermission},
-	{http.MethodPost, "/api/v2/configurations/check_stored_connections/administration/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/check_stored_connections/administration/00000000-0000-0000-0000-000000000008", configurationUpdatePermission},
+	{http.MethodPost, "/api/v2/configurations/check_stored_connections/console/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/check_stored_connections/console/00000000-0000-0000-0000-000000000008", configurationUpdatePermission},
 	{http.MethodPost, "/api/v2/configurations/revalidate/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/revalidate/00000000-0000-0000-0000-000000000008/11", configurationUpdatePermission},
-	{http.MethodPost, "/api/v2/configurations/revalidate/administration/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/revalidate/administration/00000000-0000-0000-0000-000000000008/11", configurationUpdatePermission},
+	{http.MethodPost, "/api/v2/configurations/revalidate/console/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/revalidate/console/00000000-0000-0000-0000-000000000008/11", configurationUpdatePermission},
 	{http.MethodGet, "/api/v2/configurations/models/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/models/00000000-0000-0000-0000-000000000008", configurationListPermission},
-	{http.MethodGet, "/api/v2/configurations/models/administration/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/models/administration/00000000-0000-0000-0000-000000000008", configurationListPermission},
+	{http.MethodGet, "/api/v2/configurations/models/console/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/models/console/00000000-0000-0000-0000-000000000008", configurationListPermission},
 	{http.MethodPost, "/api/v2/configurations/models/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/models/00000000-0000-0000-0000-000000000008", configurationUpdatePermission},
-	{http.MethodPost, "/api/v2/configurations/models/administration/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/models/administration/00000000-0000-0000-0000-000000000008", configurationUpdatePermission},
+	{http.MethodPost, "/api/v2/configurations/models/console/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/models/console/00000000-0000-0000-0000-000000000008", configurationUpdatePermission},
 	{http.MethodGet, "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/types/00000000-0000-0000-0000-000000000008", configurationListPermission},
-	{http.MethodGet, "/api/v2/configurations/types/administration/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/types/administration/00000000-0000-0000-0000-000000000008", configurationListPermission},
+	{http.MethodGet, "/api/v2/configurations/types/console/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/types/console/00000000-0000-0000-0000-000000000008", configurationListPermission},
 	{http.MethodGet, "/api/v2/configurations/tts_voices/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/tts_voices/00000000-0000-0000-0000-000000000008", configurationListPermission},
-	{http.MethodGet, "/api/v2/configurations/tts_voices/administration/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/tts_voices/administration/00000000-0000-0000-0000-000000000008", configurationListPermission},
+	{http.MethodGet, "/api/v2/configurations/tts_voices/console/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/tts_voices/console/00000000-0000-0000-0000-000000000008", configurationListPermission},
 	// ── /webhooks ──────────────────────────────────────────────────────────
 	{http.MethodGet, "/api/v2/webhooks/prompt_lib/00000000-0000-0000-0000-000000000007/", "/api/v2/webhooks/prompt_lib/00000000-0000-0000-0000-000000000008/", configurationListPermission},
 	{http.MethodPost, "/api/v2/webhooks/prompt_lib/00000000-0000-0000-0000-000000000007/", "/api/v2/webhooks/prompt_lib/00000000-0000-0000-0000-000000000008/", configurationCreatePermission},
@@ -401,7 +401,7 @@ func assertSubscribedToOwnProject(t *testing.T, source closedEventSource, projec
 //
 // chi does not stop at a node whose method set misses: it keeps searching, so
 // the POST, PUT and DELETE on those paths fall through to the mount. That is
-// the shape #495 recorded on `/admin/users/administration/{projectID}`, and it
+// the shape #495 recorded on `/console/users/console/{projectID}`, and it
 // is why gating the mount is not optional in the profile that composes the
 // reviewed reads. deploy/README.md records
 // ELITEA_CONFIGURATIONS_MUTATION_ENABLED as off in BOTH deployment profiles, so

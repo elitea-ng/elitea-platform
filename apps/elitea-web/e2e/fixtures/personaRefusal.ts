@@ -25,11 +25,11 @@ export async function expectTypedUrlRefused(
   itemId: string,
   grantingRole: string,
 ): Promise<void> {
-  await page.goto(`${BASE_URL}/admin/app${path}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console${path}`, { waitUntil: 'domcontentloaded' });
   const denied = page.getByTestId('admin-item-denied');
   await expect(denied).toHaveAttribute('data-item-id', itemId, { timeout: 30_000 });
   // The page names a role that grants the item: it is the server's item
-  // detail (`GET /admin/console/items/{id}`), not a page left empty.
+  // detail (`GET /console/capabilities/items/{id}`), not a page left empty.
   await expect(page.getByTestId('admin-item-denied-roles')).toContainText(grantingRole, { timeout: 20_000 });
 }
 

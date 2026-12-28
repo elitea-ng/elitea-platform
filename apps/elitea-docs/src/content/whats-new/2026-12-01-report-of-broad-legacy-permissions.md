@@ -8,4 +8,4 @@ date: 2026-12-01
 - **Replace now** takes the narrow set before the sunset date, so you can check the result while the old names still exist. It is one edit of the role matrix, confirmed with the role name and a reason, and recorded like any other.
 - You must hold every permission the replacement removes or adds. A role you hold stays locked unless you are a global administrator.
 
-See [Replace them early in a custom role](/admin/users-and-roles#replace-them-early-in-a-custom-role).
+See [Replace them early in a custom role](/console/users-and-roles#replace-them-early-in-a-custom-role).

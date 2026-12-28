@@ -147,9 +147,9 @@ var piNativeRoutes = []piNativeRoute{
 
 // piAdministrationRoutes are refused to a native device whoever holds it.
 var piAdministrationRoutes = []string{
-	"/api/v2/admin/identity_providers/administration",
-	"/api/v2/admin/user_project_permissions/administration",
-	"/api/v2/admin/gateway/logs",
+	"/api/v2/console/identity_providers/console",
+	"/api/v2/console/user_project_permissions/console",
+	"/api/v2/console/gateway/logs",
 }
 
 func TestPiRoutesAdmitANativeDeviceAsABrowserSession(t *testing.T) {

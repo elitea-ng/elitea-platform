@@ -56,9 +56,9 @@ func router(t *testing.T, service Service) http.Handler {
 		t.Fatal(err)
 	}
 	r := chi.NewRouter()
-	r.Get("/admin"+AdminPath, handler.AdminList)
-	r.Post("/admin"+AdminPath, handler.AdminCreate)
-	r.Post("/admin"+AdminResumePath, handler.AdminResume)
+	r.Get("/console"+AdminPath, handler.AdminList)
+	r.Post("/console"+AdminPath, handler.AdminCreate)
+	r.Post("/console"+AdminResumePath, handler.AdminResume)
 	r.Post("/core"+ProjectPath, handler.ProjectCreate)
 	r.Post("/core"+ProjectResumePath, handler.ProjectResume)
 	return r
@@ -78,7 +78,7 @@ func do(t *testing.T, h http.Handler, method, path, body string) (*httptest.Resp
 func TestAdminCreateAnnotatesTheAuditRecordAndPassesTheConfirmation(t *testing.T) {
 	t.Parallel()
 	service := &fakeService{}
-	recorder, annotation := do(t, router(t, service), http.MethodPost, "/admin/execution_suspensions",
+	recorder, annotation := do(t, router(t, service), http.MethodPost, "/console/execution_suspensions",
 		`{"scope":"platform","reason":"incident","confirm":"STOP","resume_requires":"two_person"}`)
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("status = %d %s", recorder.Code, recorder.Body)
@@ -144,7 +144,7 @@ func TestErrorsMapToTypedAnswers(t *testing.T) {
 	}
 	for _, tc := range cases {
 		recorder, annotation := do(t, router(t, &fakeService{err: tc.err}), http.MethodPost,
-			"/admin/execution_suspensions/"+objectids.V4FromTestNumber[objectids.ObjectID](9).String()+":resume", `{"reason":"fixed"}`)
+			"/console/execution_suspensions/"+objectids.V4FromTestNumber[objectids.ObjectID](9).String()+":resume", `{"reason":"fixed"}`)
 		if recorder.Code != tc.status {
 			t.Errorf("%v: status = %d, want %d", tc.err, recorder.Code, tc.status)
 		}
@@ -155,7 +155,7 @@ func TestErrorsMapToTypedAnswers(t *testing.T) {
 			t.Errorf("%v: a refused resume must not be annotated as a resume", tc.err)
 		}
 	}
-	recorder, annotation := do(t, router(t, &fakeService{}), http.MethodPost, "/admin/execution_suspensions/"+objectids.V4FromTestNumber[objectids.ObjectID](9).String()+":resume", "")
+	recorder, annotation := do(t, router(t, &fakeService{}), http.MethodPost, "/console/execution_suspensions/"+objectids.V4FromTestNumber[objectids.ObjectID](9).String()+":resume", "")
 	if recorder.Code != http.StatusOK || annotation.Action != AuditActionResumed {
 		t.Fatalf("resume with no body: %d %+v", recorder.Code, annotation)
 	}
@@ -167,10 +167,10 @@ func TestNilHandlerAnswersUnavailable(t *testing.T) {
 	t.Parallel()
 	var handler *Handler
 	r := chi.NewRouter()
-	r.Post("/admin"+AdminPath, handler.AdminCreate)
+	r.Post("/console"+AdminPath, handler.AdminCreate)
 	r.Get("/core"+ProjectPath, handler.ProjectList)
 	for _, request := range []*http.Request{
-		httptest.NewRequest(http.MethodPost, "/admin/execution_suspensions", strings.NewReader(`{}`)),
+		httptest.NewRequest(http.MethodPost, "/console/execution_suspensions", strings.NewReader(`{}`)),
 		httptest.NewRequest(http.MethodGet, "/core/execution_suspensions/prompt_lib/00000000-0000-0000-0000-000000000007", nil),
 	} {
 		recorder := httptest.NewRecorder()
@@ -200,7 +200,7 @@ func TestCreateRefusesIDsThatAreNotGUIDs(t *testing.T) {
 		`{"scope":"agent","project_id":"` + G7 + `","application_id":-1,"reason":"x"}`,
 		`{"scope":"agent","project_id":"` + G7 + `","application_id":"9223372036854775807","reason":"x"}`,
 	} {
-		recorder, _ := do(t, h, http.MethodPost, "/admin/execution_suspensions", body)
+		recorder, _ := do(t, h, http.MethodPost, "/console/execution_suspensions", body)
 		if recorder.Code != http.StatusBadRequest {
 			t.Errorf("%s: status = %d %s", body, recorder.Code, recorder.Body)
 		}
@@ -208,7 +208,7 @@ func TestCreateRefusesIDsThatAreNotGUIDs(t *testing.T) {
 	if len(service.requests) != 0 {
 		t.Fatalf("a malformed id reached the service: %+v", service.requests)
 	}
-	recorder, _ := do(t, h, http.MethodPost, "/admin/execution_suspensions",
+	recorder, _ := do(t, h, http.MethodPost, "/console/execution_suspensions",
 		`{"scope":"project","project_id":"`+G7+`","reason":"x"}`)
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("a project GUID: status = %d %s", recorder.Code, recorder.Body)
@@ -254,7 +254,7 @@ func (a *approvingService) Resume(_ context.Context, _ safetyapp.Actor, request 
 func TestResumeOfASystemTwoPersonStop(t *testing.T) {
 	t.Parallel()
 	recorder, annotation := do(t, router(t, &approvingService{err: safetyapp.ErrResumeApprovalRecorded}),
-		http.MethodPost, "/admin/execution_suspensions/"+objectids.V4FromTestNumber[objectids.ObjectID](9).String()+":resume", "")
+		http.MethodPost, "/console/execution_suspensions/"+objectids.V4FromTestNumber[objectids.ObjectID](9).String()+":resume", "")
 	if recorder.Code != http.StatusAccepted || annotation.Action != AuditActionResumeApproved {
 		t.Fatalf("first approval: %d %+v %s", recorder.Code, annotation, recorder.Body)
 	}
@@ -268,7 +268,7 @@ func TestResumeOfASystemTwoPersonStop(t *testing.T) {
 		t.Fatalf("a stop of the circuit breaker names a person: %s", recorder.Body)
 	}
 	recorder, annotation = do(t, router(t, &approvingService{err: safetyapp.ErrSecondPersonRequired}),
-		http.MethodPost, "/admin/execution_suspensions/"+objectids.V4FromTestNumber[objectids.ObjectID](9).String()+":resume", "")
+		http.MethodPost, "/console/execution_suspensions/"+objectids.V4FromTestNumber[objectids.ObjectID](9).String()+":resume", "")
 	if recorder.Code != http.StatusForbidden || !strings.Contains(recorder.Body.String(), `"code":"second_person_required"`) ||
 		annotation.Action != "" {
 		t.Fatalf("same administrator again: %d %+v %s", recorder.Code, annotation, recorder.Body)

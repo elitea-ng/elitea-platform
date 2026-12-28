@@ -22,7 +22,7 @@ package identityrepo
 // provider whose trust is in question, so a verified-email re-link is the
 // takeover again. The links stay bound to the old issuer, every sign-in from
 // the new one is refused with 409, and a super_admin moves them with
-// RebindLinks (POST /api/v2/admin/identity_providers/administration/{key}/rebind),
+// RebindLinks (POST /api/v2/console/identity_providers/console/{key}/rebind),
 // which writes a security audit event.
 
 import (

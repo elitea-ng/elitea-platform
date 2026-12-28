@@ -5,7 +5,7 @@
  * Until R0.16 the navigation showed Configuration and Model limits and rules only to
  * a holder of the legacy `runtime.plugins` and `configuration.governance`, so
  * an LLM manager saw Budgets and Projects and had to type every other URL.
- * Here the person opens `/admin/app/`, reaches Providers and models by
+ * Here the person opens `/console/`, reaches Providers and models by
  * clicking, and adds a platform provider, which
  * the server admits on `llm.catalogue.manage`. A typed URL to Users shows
  * the access-denied page for that item.
@@ -33,8 +33,8 @@ import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
 
-const USERS_URL = `${API_BASE}/admin/auth_users/administration`;
-const PROVIDERS_URL = `${API_BASE}/admin/gateway/providers`;
+const USERS_URL = `${API_BASE}/console/auth_users/console`;
+const PROVIDERS_URL = `${API_BASE}/console/gateway/providers`;
 const PROVIDER_NAME = `${AUTOTEST_PREFIX}llm_manager_provider_${randomBytes(4).toString('hex')}`;
 
 function subjectFor(projectName: string): string {
@@ -81,13 +81,13 @@ adminTest('an LLM manager reaches Providers and models through the navigation an
   try {
     const page = await context.newPage();
     // The round trip lands on the console itself. Signing in to `/app/` and
-    // then navigating to `/admin/app/` fired the second navigation while the
+    // then navigating to `/console/` fired the second navigation while the
     // main app was still importing its route chunks: WebKit cancelled them,
     // the main app's chunk guard reloaded `/app/` over the console navigation
-    // ("Load request cancelled" on `/admin/app/`, then "Importing a module
+    // ("Load request cancelled" on `/console/`, then "Importing a module
     // script failed"), and the page never showed the console (CI run
     // 45478984064, both attempts).
-    await signInThroughOidc(page, subject, '/admin/app/');
+    await signInThroughOidc(page, subject, '/console/');
 
     // The navigation shows the pages the role opens, and no other.
     const nav = page.getByTestId('admin-nav');
@@ -112,12 +112,14 @@ adminTest('an LLM manager reaches Providers and models through the navigation an
         'llm-governance',
         'budgets-alerts',
       ],
+      // Guardrails and the circuit breaker are agent rules, and the role's own permissions open them (#4788).
+      agents: ['agent-policies'],
     });
     await expect(page.getByTestId('admin-nav-open-kill-switch')).toHaveCount(0);
 
     // Models and spend → Providers and models, by clicking.
     await clickNavItem(page, 'providers-models');
-    await page.waitForURL((url) => url.pathname === '/admin/app/models/providers', { timeout: 20_000 });
+    await page.waitForURL((url) => url.pathname === '/console/models/providers', { timeout: 20_000 });
     await expect(page.getByTestId('llm-providers-table').or(page.getByTestId('llm-providers-empty'))).toBeVisible({
       timeout: 20_000,
     });
@@ -127,7 +129,7 @@ adminTest('an LLM manager reaches Providers and models through the navigation an
     await page.getByTestId('llm-provider-api_key').fill('sk-autotest-not-a-real-key');
     await page.getByTestId('llm-provider-api_base').fill('http://autotest.invalid/v1');
     const created = page.waitForResponse(
-      (response) => response.url().endsWith('/admin/gateway/providers') && response.request().method() === 'POST',
+      (response) => response.url().endsWith('/console/gateway/providers') && response.request().method() === 'POST',
     );
     await page.getByTestId('llm-provider-save').click();
     await confirmDangerousAction(page, PROVIDER_NAME);
@@ -136,7 +138,7 @@ adminTest('an LLM manager reaches Providers and models through the navigation an
 
     // A typed URL to an item the role does not open shows that item's
     // access-denied page: the item, the roles that open it, and whom to ask.
-    await page.goto(BASE_URL + '/admin/app/users', { waitUntil: 'domcontentloaded' });
+    await page.goto(BASE_URL + '/console/users', { waitUntil: 'domcontentloaded' });
     const denied = page.getByTestId('admin-item-denied');
     await expect(denied).toHaveAttribute('data-item-id', 'users', { timeout: 20_000 });
     await expect(denied.getByRole('heading', { level: 1 })).toHaveText('You cannot open Users');

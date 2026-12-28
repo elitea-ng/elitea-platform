@@ -1,16 +1,16 @@
 package configurations
 
-// Platform default model — `/api/v2/admin/gateway/default_model` (#6826).
+// Platform default model — `/api/v2/console/gateway/default_model` (#6826).
 //
 // The value, its precedence against a project's own default, and what happens
 // when the model is removed are documented once, in
 // internal/application/configurations/platform_default_model.go. This file is
 // the HTTP surface only:
 //
-//	GET    /admin/gateway/default_model?section=llm   the stored value and the choices
-//	PUT    /admin/gateway/default_model?section=llm   {"model_name": "..."}
-//	DELETE /admin/gateway/default_model?section=llm   clear it
-//	GET    /admin/gateway/platform_models/{configID}/default_usage
+//	GET    /console/gateway/default_model?section=llm   the stored value and the choices
+//	PUT    /console/gateway/default_model?section=llm   {"model_name": "..."}
+//	DELETE /console/gateway/default_model?section=llm   clear it
+//	GET    /console/gateway/platform_models/{configID}/default_usage
 //
 // The last one is what the delete confirmation reads: how many projects name
 // the model as their default, and whether it is the platform default.
@@ -71,7 +71,7 @@ func (h *Handler) PlatformDefaultModelRoutes(gates CatalogueGates) chi.Router {
 	return r
 }
 
-// GetPlatformDefaultModel serves GET /admin/gateway/default_model.
+// GetPlatformDefaultModel serves GET /console/gateway/default_model.
 func (h *Handler) GetPlatformDefaultModel(w http.ResponseWriter, r *http.Request) {
 	section, ok := h.platformDefaultModelRequest(w, r)
 	if !ok {
@@ -85,7 +85,7 @@ func (h *Handler) GetPlatformDefaultModel(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, view)
 }
 
-// SetPlatformDefaultModel serves PUT /admin/gateway/default_model.
+// SetPlatformDefaultModel serves PUT /console/gateway/default_model.
 func (h *Handler) SetPlatformDefaultModel(w http.ResponseWriter, r *http.Request) {
 	section, ok := h.platformDefaultModelRequest(w, r)
 	if !ok {
@@ -107,7 +107,7 @@ func (h *Handler) SetPlatformDefaultModel(w http.ResponseWriter, r *http.Request
 	h.GetPlatformDefaultModel(w, r)
 }
 
-// ClearPlatformDefaultModel serves DELETE /admin/gateway/default_model.
+// ClearPlatformDefaultModel serves DELETE /console/gateway/default_model.
 func (h *Handler) ClearPlatformDefaultModel(w http.ResponseWriter, r *http.Request) {
 	section, ok := h.platformDefaultModelRequest(w, r)
 	if !ok {
@@ -121,7 +121,7 @@ func (h *Handler) ClearPlatformDefaultModel(w http.ResponseWriter, r *http.Reque
 }
 
 // GlobalModelDefaultUsage serves
-// GET /admin/gateway/platform_models/{configID}/default_usage.
+// GET /console/gateway/platform_models/{configID}/default_usage.
 func (h *Handler) GlobalModelDefaultUsage(w http.ResponseWriter, r *http.Request) {
 	if h.modelDefaults == nil {
 		writePlatformDefaultModelUnavailable(w)

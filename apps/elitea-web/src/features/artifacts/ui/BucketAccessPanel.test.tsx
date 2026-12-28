@@ -59,7 +59,7 @@ function seedReads(rows: unknown[]): void {
   server.use(
     http.get(`${BASE}/artifacts/bucket_permissions/00000007-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({ total: rows.length, rows })),
-    http.get(`${BASE}/admin/users/default/00000007-0000-4000-8001-000000000000`, () =>
+    http.get(`${BASE}/console/users/default/00000007-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({
         total: 2,
         rows: [

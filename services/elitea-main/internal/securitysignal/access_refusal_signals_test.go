@@ -21,7 +21,7 @@ import (
 func TestDeriveAuthzDeniedSignal(t *testing.T) {
 	in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{
 		Kind: accesssignal.KindAuthzDenied, ProjectID: objectids.ProjectIDFromTestNumber(uint64(0)), UserGUID: objectids.UserIDFromTestNumber(42),
-		Route: "/api/v2/admin/auth_users/{mode}", Mode: "administration",
+		Route: "/api/v2/console/auth_users/{mode}", Mode: "administration",
 		Permissions: []string{"admin.auth.users.view"}, Code: "permission_not_held",
 		TraceID: "4bf92f3577b34da6a3ce929d0e0e4736", ClientKey: "203.0.113.7",
 	})
@@ -30,7 +30,7 @@ func TestDeriveAuthzDeniedSignal(t *testing.T) {
 	}
 	if in.Type != TypeAuthzDenied || in.Disposition != DispositionRejected || in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(0)) ||
 		in.Actor != (InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(42), Role: "subject"}) || in.EventID == "" ||
-		in.API != "/api/v2/admin/auth_users/{mode}" || in.TraceID != "4bf92f3577b34da6a3ce929d0e0e4736" ||
+		in.API != "/api/v2/console/auth_users/{mode}" || in.TraceID != "4bf92f3577b34da6a3ce929d0e0e4736" ||
 		in.ClientKey != "203.0.113.7" {
 		t.Fatalf("input = %+v", in)
 	}
@@ -94,20 +94,20 @@ func TestEscalationSeverityFollowsTheCode(t *testing.T) {
 
 func TestIngestKeepsOnlyARouteOfTheRoutersTable(t *testing.T) {
 	router := chi.NewRouter()
-	router.Get("/api/v2/admin/auth_users/{mode}", func(http.ResponseWriter, *http.Request) {})
+	router.Get("/api/v2/console/auth_users/{mode}", func(http.ResponseWriter, *http.Request) {})
 	table, err := NewRouteTable(router)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ing := NewIngester(IngesterConfig{})
-	if route, drops := ing.routeOf("/api/v2/admin/auth_users/{mode}"); route != "" || len(drops) != 1 {
+	if route, drops := ing.routeOf("/api/v2/console/auth_users/{mode}"); route != "" || len(drops) != 1 {
 		t.Fatalf("before the table is set: %q %v, want a drop", route, drops)
 	}
 	ing.SetRoutes(table)
-	if route, drops := ing.routeOf("/api/v2/admin/auth_users/{mode}"); route != "/api/v2/admin/auth_users/{mode}" || len(drops) != 0 {
+	if route, drops := ing.routeOf("/api/v2/console/auth_users/{mode}"); route != "/api/v2/console/auth_users/{mode}" || len(drops) != 0 {
 		t.Fatalf("a template of the table: %q %v", route, drops)
 	}
-	for _, raw := range []string{"/api/v2/admin/auth_users/administration", "/api/v2/unknown/{id}"} {
+	for _, raw := range []string{"/api/v2/console/auth_users/console", "/api/v2/unknown/{id}"} {
 		if route, drops := ing.routeOf(raw); route != "" || len(drops) != 1 || drops[0].Field != FieldAPI {
 			t.Fatalf("%q: %q %v, want a drop of api", raw, route, drops)
 		}
@@ -116,7 +116,7 @@ func TestIngestKeepsOnlyARouteOfTheRoutersTable(t *testing.T) {
 	if route, drops := ing.routeOf("mcp.endpoint"); route != "" || drops != nil {
 		t.Fatalf("operation: %q %v", route, drops)
 	}
-	if !RouteShaped("/api/v2/admin/auth_users/{mode}") || RouteShaped("/a b") || RouteShaped("api") {
+	if !RouteShaped("/api/v2/console/auth_users/{mode}") || RouteShaped("/a b") || RouteShaped("api") {
 		t.Fatal("RouteShaped")
 	}
 }
@@ -145,14 +145,14 @@ func TestAuthzRefusalsNeverWaitForAStuckIngester(t *testing.T) {
 		})
 	})
 	router.With(middleware.RequireCentralPermissions(resolver, auth.PermissionModeAdministration, "admin.auth.users.view")).
-		Get("/api/v2/admin/x", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+		Get("/api/v2/console/x", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	srv := httptest.NewServer(http.TimeoutHandler(router, 200*time.Millisecond, "deadline"))
 	defer srv.Close()
 
 	const requests = 1000
 	for n := range requests {
 		started := time.Now()
-		resp, err := srv.Client().Get(srv.URL + "/api/v2/admin/x")
+		resp, err := srv.Client().Get(srv.URL + "/api/v2/console/x")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -328,11 +328,11 @@ func TestRepeatedCandidatesAreOfferedOncePerWindow(t *testing.T) {
 
 func TestDeriveAgentAdminRefused(t *testing.T) {
 	refusal := accesssignal.Refusal{Kind: accesssignal.KindAgentAdminRefused, UserGUID: objectids.UserIDFromTestNumber(7), Reason: "elevation_active",
-		EntityKind: accesssignal.EntityMCPClient, EntityID: "test.agent", Route: "/mcp/admin"}
+		EntityKind: accesssignal.EntityMCPClient, EntityID: "test.agent", Route: "/mcp/console"}
 	in, ok := DeriveAccessRefusalSignal(refusal)
 	if !ok || in.Type != TypeAgentAdminRefused || in.Disposition != DispositionBlocked || in.AttributeValue != "elevation_active" ||
 		in.Actor.UserID != objectids.UserIDFromTestNumber(7) || in.Target == nil || in.Target.Type != TargetTypeMCPClient || in.Target.ID != "test.agent" ||
-		in.API != "/mcp/admin" || !slices.Contains(in.Labels, LabelReason+"elevation_active") {
+		in.API != "/mcp/console" || !slices.Contains(in.Labels, LabelReason+"elevation_active") {
 		t.Fatalf("input %+v", in)
 	}
 	if BudgetOfRefusal(refusal) != BudgetAuthenticated {

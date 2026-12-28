@@ -77,7 +77,7 @@ func bulkInviteRouter(handler *admin.Handler) chi.Router {
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), principal)))
 		})
 	})
-	router.Post("/admin/invites_bulk/administration", handler.BulkInviteMembers)
+	router.Post("/console/invites_bulk/console", handler.BulkInviteMembers)
 	return router
 }
 
@@ -144,7 +144,7 @@ ORDER BY role.name`, projectID, userID)
 
 func postBulkInvite(t *testing.T, router chi.Router, body any) (int, bulkInviteSummaryBody) {
 	t.Helper()
-	recorder := adminDo(t, router, http.MethodPost, "/admin/invites_bulk/administration", body)
+	recorder := adminDo(t, router, http.MethodPost, "/console/invites_bulk/console", body)
 	if recorder.Code != http.StatusOK {
 		return recorder.Code, bulkInviteSummaryBody{}
 	}
@@ -419,7 +419,7 @@ func TestBulkInviteRejectsAnIncompleteRequest(t *testing.T) {
 		"zero ids":    map[string]any{"users": []int64{0}, "projects": projectsOf(1), "role": "editor"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			recorder := adminDo(t, router, http.MethodPost, "/admin/invites_bulk/administration", body)
+			recorder := adminDo(t, router, http.MethodPost, "/console/invites_bulk/console", body)
 			if recorder.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want 400 (body %s)", recorder.Code, recorder.Body.String())
 			}

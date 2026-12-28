@@ -1,5 +1,5 @@
 /**
- * The target report on `Admin › Toolkits`, driven against the real
+ * The target report on `Console › Toolkits`, driven against the real
  * generated-client mutator and MSW: the wire is the point (the envelope, the
  * scope in force, and what an unreadable report says).
  */
@@ -18,7 +18,7 @@ function showReport() {
   fireEvent.click(screen.getByTestId('toolkit-targets-show'));
 }
 
-const REPORT_PATTERN = '*/admin/toolkit_target_report';
+const REPORT_PATTERN = '*/console/toolkit_target_report';
 
 const REPORT = {
   stored_scope: 'open',

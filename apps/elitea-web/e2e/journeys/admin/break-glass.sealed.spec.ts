@@ -44,10 +44,10 @@ import { expect, request, test, type BrowserContext, type Request } from '@playw
 import { DEFAULT_PROJECT_ID } from '../../fixtures/project';
 
 const SIGN_IN = '/auth/break-glass';
-const CONSOLE = '/admin/app/';
+const CONSOLE = '/console/';
 const SEALED_COOKIE = '__Host-elitea_sealed';
 /** On the administration surface: the elevation at the `admin` level reads it. */
-const ADMIN_ROUTE = '/api/v2/admin/auth_users/administration?limit=1';
+const ADMIN_ROUTE = '/api/v2/console/auth_users/console?limit=1';
 /** Project content of the seeded project 1: off the administration surface. */
 const CONTENT_ROUTE = `/api/v2/elitea_core/applications/prompt_lib/${DEFAULT_PROJECT_ID}`;
 const OIDC_PORT = process.env['E2E_OIDC_PORT'] ?? '9400';
@@ -239,7 +239,7 @@ test('End now in the console ends a sealed session: the person is signed out, an
 
   await test.step('End now ends the session: 200, the notice, the cookie dropped', async () => {
     const ended = page.waitForResponse(
-      (res) => /\/api\/v2\/admin\/access\/elevations\/[^/]+\/end$/.test(new URL(res.url()).pathname) &&
+      (res) => /\/api\/v2\/console\/access\/elevations\/[^/]+\/end$/.test(new URL(res.url()).pathname) &&
         res.request().method() === 'POST',
     );
     await page.getByTestId('break-glass-banner-end').click();

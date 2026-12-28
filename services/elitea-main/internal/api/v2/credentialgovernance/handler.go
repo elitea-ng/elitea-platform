@@ -1,12 +1,12 @@
 // Package credentialgovernance serves the runtime mode of credential
 // governance (ADR-0039 Amendment 2, A2.5 to A2.8):
 //
-//	GET  /api/v2/admin/credential_governance
-//	GET  /api/v2/admin/credential_governance/preflight?target_mode=
-//	GET  /api/v2/admin/credential_governance/changes
-//	POST /api/v2/admin/credential_governance/changes
-//	POST /api/v2/admin/credential_governance/changes/{id}:confirm|:decline|:cancel
-//	GET  /api/v2/admin/credential_governance/would_deny
+//	GET  /api/v2/console/credential_governance
+//	GET  /api/v2/console/credential_governance/preflight?target_mode=
+//	GET  /api/v2/console/credential_governance/changes
+//	POST /api/v2/console/credential_governance/changes
+//	POST /api/v2/console/credential_governance/changes/{id}:confirm|:decline|:cancel
+//	GET  /api/v2/console/credential_governance/would_deny
 //
 // router.go mounts these only when RouterConfig.CredentialGovernanceAdmin is
 // set, which the composition root does only with the governance flag on; with

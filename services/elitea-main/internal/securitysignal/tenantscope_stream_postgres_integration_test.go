@@ -1,7 +1,7 @@
 package securitysignal_test
 
 // The tenant-scope property over the security signal live feed (ADR-0058
-// E5.12, issue 2414). GET /admin/security_signals/stream sends only signals
+// E5.12, issue 2414). GET /console/security_signals/stream sends only signals
 // newer than the connection, so its entry in tenantScopeSurfaces names
 // tsLiveFeedProbe: tsStreamProbeWriting opens the stream as each principal,
 // and once it is open one new signal in project A, one in project B and one

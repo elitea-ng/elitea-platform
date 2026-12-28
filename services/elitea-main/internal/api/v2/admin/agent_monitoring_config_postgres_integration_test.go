@@ -36,14 +36,14 @@ func monitoringRouter(t *testing.T, source auth.AuthenticationSource, tokenID st
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	})
-	router.Get("/admin/plugin_config_values/administration/{plugin}", handler.AdministrationPluginConfigValues)
-	router.Put("/admin/plugin_config_values/administration/{plugin}", handler.AdministrationPluginConfigValuesSave)
+	router.Get("/console/plugin_config_values/console/{plugin}", handler.AdministrationPluginConfigValues)
+	router.Put("/console/plugin_config_values/console/{plugin}", handler.AdministrationPluginConfigValuesSave)
 	return pool, router
 }
 
 func saveMonitoring(t *testing.T, router chi.Router, values map[string]any) *httptest.ResponseRecorder {
 	t.Helper()
-	return configDo(t, router, http.MethodPut, "/admin/plugin_config_values/administration/agent_monitoring",
+	return configDo(t, router, http.MethodPut, "/console/plugin_config_values/console/agent_monitoring",
 		map[string]any{"values": values})
 }
 

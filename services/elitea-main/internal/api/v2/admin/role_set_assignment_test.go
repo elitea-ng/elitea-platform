@@ -10,7 +10,7 @@ package admin_test
 //   - Every rule of #2555 and R0.8a applies to each role of the difference:
 //     one role that fails refuses the whole request, the refusal names it,
 //     and nothing is written.
-//   - POST /admin/modes/administration adds one role and keeps the others.
+//   - POST /console/modes/console adds one role and keeps the others.
 //   - The listing returns every administration role (`admin_roles`, by name
 //     since R0.13) beside the kept single `admin_role`.
 //
@@ -328,7 +328,7 @@ type listedAdminUser struct {
 
 func listedUser(t *testing.T, router chi.Router, id objectids.UserID) listedAdminUser {
 	t.Helper()
-	recorder := adminDo(t, router, http.MethodGet, "/u/admin/auth_users/administration?limit=100&offset=0", nil)
+	recorder := adminDo(t, router, http.MethodGet, "/u/console/auth_users/console?limit=100&offset=0", nil)
 	expectStatus(t, recorder, http.StatusOK)
 	var listing struct {
 		Rows []listedAdminUser `json:"rows"`

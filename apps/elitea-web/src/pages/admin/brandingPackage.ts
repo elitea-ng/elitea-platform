@@ -1,6 +1,6 @@
 /**
  * The branding package's presentation helpers (ADR-0024 WP9): how a report
- * from `POST /admin/branding/package/administration` is read and shown.
+ * from `POST /console/branding/package/console` is read and shown.
  *
  * Pure, so the page's rendering of a report is testable without MSW, and so
  * the one non-obvious reading — a refusal is a 400 WITH the report shape, not

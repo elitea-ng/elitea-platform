@@ -170,7 +170,7 @@ images (main 58abb650c differs from c0f2e5f9b only by documentation). Main ran w
   network (`alpine` on `elitea-mh_default` → `elitea-main:8080`) with a valid token and the five forwarded headers:
   `/auth` 200 with no `X-Auth-*`; `/auth?target=rpc` 403, with and without forged headers; a protected API with a
   forged unsigned identity and no credential: 401. Test tokens were deleted (204).
-- SEC-14: project 118 (the admin is a member): social authors and feedback list 200 → admin console › Projects ›
+- SEC-14: project 118 (the admin is a member): social authors and feedback list 200 → console › Projects ›
   Suspend project → authors 403, feedback list 403 `forbidden`, feedback create 403 and no row stored (0 rows) →
   Unsuspend → both 200 after reload.
 - SEC-10: Settings › Webhooks › New webhook: `http://127.0.0.1:8080/hook` 400 and `http://10.0.0.5/hook` 400

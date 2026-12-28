@@ -99,8 +99,8 @@ func cutType(typ string) (string, string, bool) {
 func readRouter(pool *pgxpool.Pool) chi.Router {
 	h := security.NewHandler(security.NewPostgresStore(pool))
 	r := chi.NewRouter()
-	r.Get("/admin"+security.AdminListPath, h.AdminList)
-	r.Get("/admin"+security.AdminDetailPath, h.AdminDetail)
+	r.Get("/console"+security.AdminListPath, h.AdminList)
+	r.Get("/console"+security.AdminDetailPath, h.AdminDetail)
 	r.Get("/elitea_core"+security.ProjectListPath, h.ProjectList)
 	r.Get("/elitea_core"+security.ProjectDetailPath, h.ProjectDetail)
 	return r
@@ -156,26 +156,26 @@ func TestReadAPIScopesFiltersAndPagesAgainstTheLedger(t *testing.T) {
 	r := readRouter(pool)
 
 	// Scope: the central list returns every partition, the project list one.
-	if got := idsOf(list(t, r, "/admin/security_signals", nil)); !slices.Equal(got, pick(ids, 0, 1, 2, 3, 4, 5, 6)) {
+	if got := idsOf(list(t, r, "/console/security_signals", nil)); !slices.Equal(got, pick(ids, 0, 1, 2, 3, 4, 5, 6)) {
 		t.Fatalf("central list = %v", got)
 	}
 	if got := idsOf(list(t, r, "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007", nil)); !slices.Equal(got, pick(ids, 0, 1, 2)) {
 		t.Fatalf("project 7 list = %v", got)
 	}
-	if got := idsOf(list(t, r, "/admin/security_signals", url.Values{"project_id": {objectids.ProjectID{}.String()}})); !slices.Equal(got, pick(ids, 5, 6)) {
+	if got := idsOf(list(t, r, "/console/security_signals", url.Values{"project_id": {objectids.ProjectID{}.String()}})); !slices.Equal(got, pick(ids, 5, 6)) {
 		t.Fatalf("central list of the platform partition = %v", got)
 	}
 	// include_platform: alone it is the platform only; with a project it is the project and the platform.
-	if got := idsOf(list(t, r, "/admin/security_signals", url.Values{"include_platform": {"true"}})); !slices.Equal(got, pick(ids, 5, 6)) {
+	if got := idsOf(list(t, r, "/console/security_signals", url.Values{"include_platform": {"true"}})); !slices.Equal(got, pick(ids, 5, 6)) {
 		t.Fatalf("central list with include_platform alone = %v, want the platform only", got)
 	}
-	if got := idsOf(list(t, r, "/admin/security_signals", url.Values{"project_id": {"00000000-0000-0000-0000-000000000007"}, "include_platform": {"true"}})); !slices.Equal(got, pick(ids, 0, 1, 2, 5, 6)) {
+	if got := idsOf(list(t, r, "/console/security_signals", url.Values{"project_id": {"00000000-0000-0000-0000-000000000007"}, "include_platform": {"true"}})); !slices.Equal(got, pick(ids, 0, 1, 2, 5, 6)) {
 		t.Fatalf("central list of project 7 with include_platform = %v", got)
 	}
-	if got := idsOf(list(t, r, "/admin/security_signals", url.Values{"project_id": {"00000000-0000-0000-0000-000000000007"}, "include_platform": {"false"}})); !slices.Equal(got, pick(ids, 0, 1, 2)) {
+	if got := idsOf(list(t, r, "/console/security_signals", url.Values{"project_id": {"00000000-0000-0000-0000-000000000007"}, "include_platform": {"false"}})); !slices.Equal(got, pick(ids, 0, 1, 2)) {
 		t.Fatalf("central list of project 7 with include_platform=false = %v", got)
 	}
-	if got := idsOf(list(t, r, "/admin/security_signals", url.Values{"project_id": {"7"}, "include_platform": {"true"}})); !slices.Equal(got, pick(ids, 5, 6)) {
+	if got := idsOf(list(t, r, "/console/security_signals", url.Values{"project_id": {"7"}, "include_platform": {"true"}})); !slices.Equal(got, pick(ids, 5, 6)) {
 		t.Fatalf("a project id that is no GUID with include_platform = %v, want the platform only", got)
 	}
 	for _, foreign := range []string{ids[3], ids[5]} {
@@ -209,7 +209,7 @@ func TestReadAPIScopesFiltersAndPagesAgainstTheLedger(t *testing.T) {
 		{"triage state is accepted and ignored", url.Values{"triage_state": {"open"}}, pick(ids, 0, 1, 2, 3, 4, 5, 6)},
 	}
 	for _, tc := range cases {
-		if got := idsOf(list(t, r, "/admin/security_signals", tc.query)); !slices.Equal(got, tc.want) {
+		if got := idsOf(list(t, r, "/console/security_signals", tc.query)); !slices.Equal(got, tc.want) {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
 		}
 	}
@@ -224,7 +224,7 @@ func TestReadAPIScopesFiltersAndPagesAgainstTheLedger(t *testing.T) {
 		if page > 5 {
 			t.Fatal("paging does not end")
 		}
-		l := list(t, r, "/admin/security_signals", query)
+		l := list(t, r, "/console/security_signals", query)
 		walked = append(walked, idsOf(l)...)
 		if l.NextCursor == nil {
 			break

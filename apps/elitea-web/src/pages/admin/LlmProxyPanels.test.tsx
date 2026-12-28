@@ -108,16 +108,16 @@ let recorded: RecordedRequest[] = [];
 
 function useGatewayHandlers(status: object = REACHABLE_STATUS): void {
   server.use(
-    http.get('*/admin/gateway/status', () => HttpResponse.json(status)),
-    http.get('*/admin/gateway/models', ({ request }) => {
+    http.get('*/console/gateway/status', () => HttpResponse.json(status)),
+    http.get('*/console/gateway/models', ({ request }) => {
       recorded.push({ method: 'GET', url: request.url, body: null });
       return HttpResponse.json(CATALOGUE);
     }),
-    http.put('*/admin/gateway/models', async ({ request }) => {
+    http.put('*/console/gateway/models', async ({ request }) => {
       recorded.push({ method: 'PUT', url: request.url, body: await request.json() });
       return HttpResponse.json({ id: 'model-1', price_overridden: true });
     }),
-    http.delete('*/admin/gateway/models/*', ({ request }) => {
+    http.delete('*/console/gateway/models/*', ({ request }) => {
       recorded.push({ method: 'DELETE', url: request.url, body: null });
       return HttpResponse.json({ id: 'model-1', price_overridden: false });
     }),
@@ -156,7 +156,7 @@ function BudgetAlerts() {
   );
 }
 
-describe('Admin › LLM Proxy › Status', () => {
+describe('Console › LLM Proxy › Status', () => {
   it('names a rejected rule with the gateway’s own reason', async () => {
     renderAdminRoute(<LlmProxyStatusPanel />);
 
@@ -202,7 +202,7 @@ describe('Admin › LLM Proxy › Status', () => {
   });
 });
 
-describe('Admin › LLM Proxy › Models', () => {
+describe('Console › LLM Proxy › Models', () => {
   it('surfaces a called-but-unpriced model as an error', async () => {
     renderAdminRoute(<ModelsPricing />);
 
@@ -227,7 +227,7 @@ describe('Admin › LLM Proxy › Models', () => {
     const user = userEvent.setup();
     renderAdminRoute(<ModelsPricing />);
 
-    await user.click(await screen.findByRole('button', { name: 'Edit price' }));
+    await user.click(await screen.findByRole('button', { name: /^Edit:/ }));
     const input = await screen.findByTestId('llm-proxy-price-input_cost_per_1m_tokens');
     await user.clear(input);
     await user.type(input, '2.5');
@@ -266,8 +266,8 @@ describe('Admin › LLM Proxy › Models', () => {
   it('says so when the unpriced check could not run, rather than showing nothing', async () => {
     recorded = [];
     server.use(
-      http.get('*/admin/gateway/status', () => HttpResponse.json(REACHABLE_STATUS)),
-      http.get('*/admin/gateway/models', () =>
+      http.get('*/console/gateway/status', () => HttpResponse.json(REACHABLE_STATUS)),
+      http.get('*/console/gateway/models', () =>
         HttpResponse.json({
           ...CATALOGUE,
           unpriced: [],
@@ -294,7 +294,7 @@ describe('Admin › LLM Proxy › Models', () => {
     // The fixture row tracks upstream, so there is no override to clear. A
     // "Resume sync" button here would report success for a click that changed
     // nothing, which is how an operator concludes a synced row is pinned.
-    expect(screen.queryByRole('button', { name: 'Resume sync' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Resume sync:/ })).not.toBeInTheDocument();
   });
 });
 
@@ -303,7 +303,7 @@ describe('Admin › LLM Proxy › Models', () => {
  * item: at `read` its notice shows, its writes are disabled, and the tab still
  * reads.
  */
-describe('Admin › LLM Proxy › view only', () => {
+describe('Console › LLM Proxy › view only', () => {
   it('disables the catalogue writes at the read level of models-pricing', async () => {
     serveConsoleLevel('read', 'models-pricing');
     renderAdminRoute(<ModelsPricing />);
@@ -317,7 +317,7 @@ describe('Admin › LLM Proxy › view only', () => {
 
   it('disables the alert settings at the read level of budgets-alerts', async () => {
     server.use(
-      http.get('*/admin/gateway/budget-alerts', () => HttpResponse.json({ enabled: true, threshold_pct: 80 })),
+      http.get('*/console/gateway/budget-alerts', () => HttpResponse.json({ enabled: true, threshold_pct: 80 })),
     );
     serveConsoleLevel('read', 'budgets-alerts');
     renderAdminRoute(<BudgetAlerts />);

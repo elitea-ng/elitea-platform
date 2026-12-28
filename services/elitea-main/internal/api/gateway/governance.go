@@ -732,7 +732,7 @@ func validateGovernanceScope(data map[string]any) error {
 // The gateway's budget snapshot casts both keys of this row on EVERY /llm call.
 // The cast is guarded, so a bad value degrades to the shipped default rather
 // than failing the request — but a value that silently does nothing is the
-// defect #322 is about. The dedicated PUT /admin/gateway/budget-alerts surface
+// defect #322 is about. The dedicated PUT /console/gateway/budget-alerts surface
 // validates the range already; this generic path writes the same row and must
 // hold the same rule, or the two disagree about what a valid config is.
 func validateBudgetAlertData(data map[string]any) error {

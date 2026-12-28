@@ -1,6 +1,6 @@
 /**
  * The boot-time admin access gate (smoke finding: a non-admin who opened
- * `/admin/app` saw the full console shell, because `router.tsx` mounted the
+ * `/console` saw the full console shell, because `router.tsx` mounted the
  * route tree unconditionally).
  *
  * This mounts the REAL entry composition — `AdminApp`, which is exactly what
@@ -117,7 +117,7 @@ describe('AdminApp boot gate', () => {
 
     it('"unauthenticated" is a sign-in problem: no hacker copy, no console', async () => {
       // `auth_retry` is the loop guard: it keeps this test from navigating.
-      window.history.replaceState(null, '', '/admin/app/users?auth_retry=1');
+      window.history.replaceState(null, '', '/console/users?auth_retry=1');
       (window as unknown as AdminUiConfigWindow).admin_ui_config = { access: 'unauthenticated' };
       render(<AdminApp />);
 

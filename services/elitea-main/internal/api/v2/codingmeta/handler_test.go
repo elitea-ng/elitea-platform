@@ -139,7 +139,7 @@ func TestPathsThatNameNoResourceAreNotFound(t *testing.T) {
 		"/.well-known/oauth-protected-resource/app/%37/mcp",
 		"/.well-known/oauth-protected-resource/app/99999999999/mcp",
 		"/.well-known/oauth-protected-resource/app/" + strings.Repeat("9", 5000) + "/mcp",
-		"/.well-known/oauth-protected-resource/mcp/admin",
+		"/.well-known/oauth-protected-resource/mcp/console",
 		"/.well-known/oauth-protected-resource/llm/v1",
 	} {
 		if response := get(h.ServeProjectMCP, target); response.Code != http.StatusNotFound {

@@ -83,8 +83,8 @@ func TestEveryRouteGroupAcceptsABearerToken(t *testing.T) {
 		group, method, path string
 	}{
 		// C2: the two calls the regression cleanup could not make with a PAT.
-		{"/api/v2 group: administration project delete", http.MethodDelete, "/api/v2/projects/project/administration/8"},
-		{"/api/v2 group: administration role drop", http.MethodPost, "/api/v2/admin/auth_users/administration"},
+		{"/api/v2 group: administration project delete", http.MethodDelete, "/api/v2/projects/project/console/8"},
+		{"/api/v2 group: administration role drop", http.MethodPost, "/api/v2/console/auth_users/console"},
 		// The call the same PAT passed, as the control C2 was measured against.
 		{"/api/v2 group: social author", http.MethodGet, "/api/v2/social/author/"},
 		{"artifact group", http.MethodGet, "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001"},
@@ -168,7 +168,7 @@ var credentialKindAdminSet = []string{
 // sessions"; R1.2a) keeps exactly the names of the two in-application checks,
 // the maintenance bypass (adminaccess.AdmitsDuringMaintenance) and Marketplace
 // moderation (eliteacore.PublishedAgentsListPermission), and no
-// administration route admits it: GET /admin/identity_providers/administration
+// administration route admits it: GET /console/identity_providers/console
 // accepts identity.sso.view, the native session's owner holds it, and the
 // answer is still 403. A scoped token of the same owner, through the same router, is
 // admitted. internal/api/middleware (maintenance) and
@@ -201,7 +201,7 @@ func TestANativeSessionOfAnAdminKeepsOnlyTheInApplicationChecks(t *testing.T) {
 		return response, seen
 	}
 
-	response, seen := serve(native, http.MethodGet, "/api/v2/auth/permissions/administration")
+	response, seen := serve(native, http.MethodGet, "/api/v2/auth/permissions/console")
 	if response.Code != http.StatusOK {
 		t.Fatalf("the native session's own administration list answered %d (%s)",
 			response.Code, response.Body.String())
@@ -226,7 +226,7 @@ func TestANativeSessionOfAnAdminKeepsOnlyTheInApplicationChecks(t *testing.T) {
 		t.Fatalf("the resolver was asked about %+v, want a native credential", seen)
 	}
 
-	const identityProviders = "/api/v2/admin/identity_providers/administration"
+	const identityProviders = "/api/v2/console/identity_providers/console"
 	if response, _ := serve(native, http.MethodGet, identityProviders); response.Code != http.StatusForbidden {
 		t.Fatalf("a native session of an admin got %d on %s, want 403", response.Code, identityProviders)
 	}

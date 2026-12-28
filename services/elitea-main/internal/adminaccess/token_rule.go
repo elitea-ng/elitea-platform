@@ -179,6 +179,26 @@ func MCPGate(entries []Action, approvalConsumed bool) *Refusal {
 	return nil
 }
 
+// AssistantGate is the gate of the admin assistant's turn (a `run` principal
+// that names its execution grant, ADR-0064 section 4): it reads. It refuses
+// every entry that changes something and every plan step, whatever the person
+// holds, and every entry marked console only. The person applies a plan in the
+// console; the assistant has no plan.
+func AssistantGate(entries []Action, plan bool) *Refusal {
+	for _, entry := range entries {
+		if refusal := ConsoleOnlyRefusal(entry); refusal != nil {
+			return refusal
+		}
+		if plan || mutating(entry.Method) {
+			return &Refusal{
+				Code:    CodeTokenCriticalAction,
+				Message: "the console assistant reads: the person makes a change in the console",
+			}
+		}
+	}
+	return nil
+}
+
 // MCPPlanGate is the gate of a step that is only being planned: a critical
 // entry may be planned (its apply needs the console approval), and so may an
 // entry of the identity setup that is marked console only (ConsoleOnlyPlannable:

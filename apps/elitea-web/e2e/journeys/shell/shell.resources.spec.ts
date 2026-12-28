@@ -4,7 +4,7 @@
  * Ported from the onetest cases in `S/port/pkgs/w1-resources.md`. The page
  * (`src/pages/help-center/HelpCenterPage.tsx`, route `/app/help-center`) was
  * renamed from "Resources" to "Help Center" when its admin config section
- * moved from Admin › Configuration to Admin › Features (`admin.features.spec.ts`'s
+ * moved from Console › Configuration to Console › Features (`admin.features.spec.ts`'s
  * header) — several onetest cases assert the OLD name and an OLD 4-card
  * layout; this file asserts what actually renders (5 cards, "Help Center").
  *

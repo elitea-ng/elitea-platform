@@ -6,7 +6,7 @@
  * has none).
  *
  * NOTE(#130): the router USED TO register GET/POST/PUT/DELETE
- * `/admin/users/{mode}/{projectID}` all onto the same handler, which ignores
+ * `/console/users/{mode}/{projectID}` all onto the same handler, which ignores
  * the method and body — so create/update/delete were list-echo no-ops and
  * `User` was effectively read-only from this app's perspective. That is fixed:
  * the three write verbs have real handlers

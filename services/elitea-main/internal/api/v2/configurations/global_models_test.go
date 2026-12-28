@@ -391,7 +391,7 @@ func modelRowScanUpdated(data string, updated bool) func(...any) error {
 // The same shape, the same consequence: `updated_at` is NULL on a freshly
 // created model, this scanner asked pgx for a `time.Time`, and the resulting
 // `cannot scan NULL into *time.Time` is raised per row — so publishing ONE
-// platform model made GET /admin/gateway/platform_models answer 500 for every
+// platform model made GET /console/gateway/platform_models answer 500 for every
 // row and every operator. Both scanners are asserted because fixing one and
 // reading the other as "the same code, so it must be fine" is how the second
 // half of a paired defect survives.

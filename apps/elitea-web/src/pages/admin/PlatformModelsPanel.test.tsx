@@ -28,13 +28,7 @@ import { PlatformModelsPanel } from './PlatformModelsPanel';
 import { confirmDangerousAction } from './__tests__/dangerousDialog';
 import { renderAdminRoute } from './__tests__/testRouter';
 
-const MODEL_TYPES = [
-  'asr_model',
-  'embedding_model',
-  'image_generation_model',
-  'llm_model',
-  'tts_model',
-];
+const MODEL_TYPES = ['asr_model', 'embedding_model', 'image_generation_model', 'llm_model', 'tts_model'];
 
 const GPT4O = {
   id: '00000011-0000-4000-8001-000000000000',
@@ -54,7 +48,7 @@ const GPT4O = {
 
 function useModels(items: unknown[], extra: Record<string, unknown> = {}): void {
   server.use(
-    http.get('*/admin/gateway/platform_models', () =>
+    http.get('*/console/gateway/platform_models', () =>
       HttpResponse.json({
         items,
         total: items.length,
@@ -77,7 +71,7 @@ function useModels(items: unknown[], extra: Record<string, unknown> = {}): void 
  */
 function useProjects(rows: readonly { id: string; name: string }[]): void {
   server.use(
-    http.get('*/admin/projects/administration', () =>
+    http.get('*/console/projects/console', () =>
       HttpResponse.json({
         rows: rows.map((row) => ({
           ...row,
@@ -107,7 +101,7 @@ async function fillNewModel(): Promise<void> {
 /** Captures the create bodies this panel posts. */
 function captureCreates(bodies: unknown[]): void {
   server.use(
-    http.post('*/admin/gateway/platform_models', async ({ request }) => {
+    http.post('*/console/gateway/platform_models', async ({ request }) => {
       bodies.push(await request.json());
       return HttpResponse.json({ id: '00000012-0000-4000-8001-000000000000' }, { status: 201 });
     }),
@@ -120,10 +114,10 @@ beforeEach(() => {
   // delete confirmation reads who uses the model as a default. Neither is the
   // subject here, so both answer "nothing stored, nobody affected".
   server.use(
-    http.get('*/admin/gateway/default_model', () =>
+    http.get('*/console/gateway/default_model', () =>
       HttpResponse.json({ model_name: '', model_project_id: null, available: true, candidates: [] }),
     ),
-    http.get('*/admin/gateway/platform_models/:id/default_usage', () =>
+    http.get('*/console/gateway/platform_models/:id/default_usage', () =>
       HttpResponse.json({ model_name: '', platform_default: false, projects: 0 }),
     ),
   );
@@ -167,9 +161,7 @@ describe('PlatformModelsPanel', () => {
     useModels([{ ...GPT4O, credential_name: '', credential_resolves: false, status_ok: false }]);
     renderAdminRoute(<PlatformModelsPanel />);
 
-    expect(await screen.findByTestId('platform-models-table')).toHaveTextContent(
-      'no provider linked',
-    );
+    expect(await screen.findByTestId('platform-models-table')).toHaveTextContent('no provider linked');
     // Named in the alert, by its own model id: the table says WHICH column is
     // wrong, and the alert says the row is not being served.
     const warning = screen.getByTestId('platform-models-unresolved');
@@ -180,7 +172,7 @@ describe('PlatformModelsPanel', () => {
     // no provider chosen, so Save waits for one. A form that pre-selected the
     // first published provider would let one click attribute a model to a
     // credential nobody chose for it.
-    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Edit:/ }));
     expect(await screen.findByTestId('platform-model-save')).toBeDisabled();
   });
 
@@ -197,20 +189,16 @@ describe('PlatformModelsPanel', () => {
 
     // Otherwise an empty provider list reads as "no providers are published",
     // which sends an operator to create a duplicate.
-    expect(await screen.findByTestId('platform-models-credential-error')).toHaveTextContent(
-      'timeout',
-    );
+    expect(await screen.findByTestId('platform-models-credential-error')).toHaveTextContent('timeout');
   });
 
   it('does not claim there are no models when the read failed', async () => {
     server.use(
-      http.get('*/admin/gateway/platform_models', () =>
-        HttpResponse.json({ error: 'access_denied' }, { status: 403 }),
-      ),
+      http.get('*/console/gateway/platform_models', () => HttpResponse.json({ error: 'access_denied' }, { status: 403 })),
     );
     renderAdminRoute(<PlatformModelsPanel />);
 
-    expect(await screen.findByTestId('platform-models-load-error')).toBeVisible();
+    expect(await screen.findByTestId('platform-models-table-error')).toBeVisible();
     expect(screen.queryByTestId('platform-models-empty')).toBeNull();
   });
 
@@ -236,7 +224,7 @@ describe('PlatformModelsPanel', () => {
     useModels([]);
     const bodies: unknown[] = [];
     server.use(
-      http.post('*/admin/gateway/platform_models', async ({ request }) => {
+      http.post('*/console/gateway/platform_models', async ({ request }) => {
         bodies.push(await request.json());
         return HttpResponse.json({ id: '00000012-0000-4000-8001-000000000000' }, { status: 201 });
       }),
@@ -273,7 +261,7 @@ describe('PlatformModelsPanel', () => {
     useModels([]);
     const bodies: unknown[] = [];
     server.use(
-      http.post('*/admin/gateway/platform_models', async ({ request }) => {
+      http.post('*/console/gateway/platform_models', async ({ request }) => {
         bodies.push(await request.json());
         return HttpResponse.json({ id: '00000012-0000-4000-8001-000000000000' }, { status: 201 });
       }),
@@ -321,14 +309,14 @@ describe('PlatformModelsPanel', () => {
     useModels([{ ...GPT4O, high_tier: true }]);
     const bodies: unknown[] = [];
     server.use(
-      http.put('*/admin/gateway/platform_models/:id', async ({ request }) => {
+      http.put('*/console/gateway/platform_models/:id', async ({ request }) => {
         bodies.push(await request.json());
         return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000' });
       }),
     );
     renderAdminRoute(<PlatformModelsPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
     // Addressed by ROLE for the checked state: the test id sits on MUI's own
     // root span, and only the input underneath carries `checked`.
     expect(screen.getByRole('checkbox', { name: /high-tier/ })).toBeChecked();
@@ -369,14 +357,14 @@ describe('PlatformModelsPanel', () => {
     ]);
     const bodies: unknown[] = [];
     server.use(
-      http.put('*/admin/gateway/platform_models/:id', async ({ request }) => {
+      http.put('*/console/gateway/platform_models/:id', async ({ request }) => {
         bodies.push(await request.json());
         return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000' });
       }),
     );
     renderAdminRoute(<PlatformModelsPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
     // The stored values are what the form opens on — a form that opened on the
     // registry defaults would write those defaults over the row.
     expect(await screen.findByTestId('platform-model-context-window')).toHaveValue(400000);
@@ -413,14 +401,14 @@ describe('PlatformModelsPanel', () => {
     ]);
     const bodies: unknown[] = [];
     server.use(
-      http.put('*/admin/gateway/platform_models/:id', async ({ request }) => {
+      http.put('*/console/gateway/platform_models/:id', async ({ request }) => {
         bodies.push(await request.json());
         return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000' });
       }),
     );
     renderAdminRoute(<PlatformModelsPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
     await userEvent.click(await screen.findByTestId('platform-model-supports-vision'));
     await userEvent.click(screen.getByTestId('platform-model-save'));
 
@@ -431,7 +419,7 @@ describe('PlatformModelsPanel', () => {
   it("renders the server's own refusal of a bad credential link", async () => {
     useModels([]);
     server.use(
-      http.post('*/admin/gateway/platform_models', () =>
+      http.post('*/console/gateway/platform_models', () =>
         HttpResponse.json(
           { error: 'no platform provider is named ghost. Published providers: platform-openai' },
           { status: 400 },
@@ -467,7 +455,7 @@ describe('PlatformModelsPanel', () => {
     useModels([]);
     const bodies: unknown[] = [];
     server.use(
-      http.post('*/admin/gateway/platform_models', async ({ request }) => {
+      http.post('*/console/gateway/platform_models', async ({ request }) => {
         bodies.push(await request.json());
         return HttpResponse.json({ id: '00000012-0000-4000-8001-000000000000' }, { status: 201 });
       }),
@@ -502,7 +490,6 @@ describe('PlatformModelsPanel', () => {
   });
 });
 
-
 describe('PlatformModelsPanel — deletion', () => {
   // Withdrawing a model from every project at once is not something a single
   // click on a table row should do, and the providers table beside this one
@@ -512,7 +499,7 @@ describe('PlatformModelsPanel — deletion', () => {
     const deletes: string[] = [];
     const codes: Array<string | null> = [];
     server.use(
-      http.delete('*/admin/gateway/platform_models/:id', ({ params, request }) => {
+      http.delete('*/console/gateway/platform_models/:id', ({ params, request }) => {
         deletes.push(String(params.id));
         codes.push(request.headers.get('Elitea-Reason-Code'));
         return new HttpResponse(null, { status: 204 });
@@ -520,7 +507,7 @@ describe('PlatformModelsPanel — deletion', () => {
     );
     renderAdminRoute(<PlatformModelsPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Delete:/ }));
 
     const confirm = await screen.findByTestId('admin-dangerous-dialog');
     expect(confirm).toHaveTextContent('every project at once');
@@ -539,14 +526,14 @@ describe('PlatformModelsPanel — deletion', () => {
     useModels([GPT4O]);
     const reads: string[] = [];
     server.use(
-      http.get('*/admin/gateway/platform_models/:id/default_usage', ({ params }) => {
+      http.get('*/console/gateway/platform_models/:id/default_usage', ({ params }) => {
         reads.push(String(params.id));
         return HttpResponse.json({ model_name: 'gpt-4o', platform_default: true, projects: 3 });
       }),
     );
     renderAdminRoute(<PlatformModelsPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Delete:/ }));
 
     const impact = await screen.findByTestId('platform-models-delete-default-impact');
     expect(impact).toHaveTextContent('platform default');
@@ -557,13 +544,13 @@ describe('PlatformModelsPanel — deletion', () => {
   it('says the impact is unknown when the count fails', async () => {
     useModels([GPT4O]);
     server.use(
-      http.get('*/admin/gateway/platform_models/:id/default_usage', () =>
+      http.get('*/console/gateway/platform_models/:id/default_usage', () =>
         HttpResponse.json({ error: 'too many projects to count' }, { status: 503 }),
       ),
     );
     renderAdminRoute(<PlatformModelsPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Delete:/ }));
 
     const impact = await screen.findByTestId('platform-models-delete-default-impact');
     expect(impact).toHaveTextContent('Could not count');
@@ -573,7 +560,7 @@ describe('PlatformModelsPanel — deletion', () => {
     useModels([GPT4O]);
     renderAdminRoute(<PlatformModelsPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Delete:/ }));
     expect(await screen.findByTestId('admin-dangerous-dialog')).toBeVisible();
     expect(screen.queryByTestId('platform-models-delete-default-impact')).toBeNull();
   });
@@ -582,14 +569,14 @@ describe('PlatformModelsPanel — deletion', () => {
     useModels([GPT4O]);
     const deletes: string[] = [];
     server.use(
-      http.delete('*/admin/gateway/platform_models/:id', ({ params }) => {
+      http.delete('*/console/gateway/platform_models/:id', ({ params }) => {
         deletes.push(String(params.id));
         return new HttpResponse(null, { status: 204 });
       }),
     );
     renderAdminRoute(<PlatformModelsPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Delete:/ }));
     await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
 
     await waitFor(() => {
@@ -598,7 +585,6 @@ describe('PlatformModelsPanel — deletion', () => {
     expect(deletes).toEqual([]);
   });
 });
-
 
 /**
  * The GRANT: which projects a platform model is offered to.
@@ -620,9 +606,7 @@ describe('PlatformModelsPanel — who the model is available to', () => {
     // A NEW model is offered to everyone, which is what publishing one meant
     // before the grant existed. Opening on "no project" would make the ordinary
     // case the one that needs a second decision.
-    expect(await screen.findByRole('combobox', { name: /Available to/ })).toHaveTextContent(
-      'All projects',
-    );
+    expect(await screen.findByRole('combobox', { name: /Available to/ })).toHaveTextContent('All projects');
     await fillNewModel();
     await userEvent.click(screen.getByTestId('platform-model-save'));
 
@@ -687,19 +671,17 @@ describe('PlatformModelsPanel — who the model is available to', () => {
     useProjects([{ id: '00090500-0000-4000-8001-000000000000', name: 'autotest-alpha' }]);
     const bodies: unknown[] = [];
     server.use(
-      http.put('*/admin/gateway/platform_models/:id', async ({ request }) => {
+      http.put('*/console/gateway/platform_models/:id', async ({ request }) => {
         bodies.push(await request.json());
         return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000' });
       }),
     );
     renderAdminRoute(<PlatformModelsPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
     // The `data` column is replaced whole, so a form that opened on the default
     // would write "every project" over a model somebody had restricted.
-    expect(await screen.findByRole('combobox', { name: /Available to/ })).toHaveTextContent(
-      'Selected projects',
-    );
+    expect(await screen.findByRole('combobox', { name: /Available to/ })).toHaveTextContent('Selected projects');
     await userEvent.click(screen.getByTestId('platform-model-save'));
 
     await waitFor(() => expect(bodies).toHaveLength(1));
@@ -713,14 +695,14 @@ describe('PlatformModelsPanel — who the model is available to', () => {
     useProjects([{ id: '00090500-0000-4000-8001-000000000000', name: 'autotest-alpha' }]);
     const bodies: unknown[] = [];
     server.use(
-      http.put('*/admin/gateway/platform_models/:id', async ({ request }) => {
+      http.put('*/console/gateway/platform_models/:id', async ({ request }) => {
         bodies.push(await request.json());
         return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000' });
       }),
     );
     renderAdminRoute(<PlatformModelsPanel />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Edit:/ }));
     await userEvent.click(await screen.findByRole('combobox', { name: /Available to/ }));
     await userEvent.click(await screen.findByRole('option', { name: 'All projects' }));
     await userEvent.click(screen.getByTestId('platform-model-save'));
@@ -737,7 +719,13 @@ describe('PlatformModelsPanel — who the model is available to', () => {
     useModels([
       { ...GPT4O, id: '00000001-0000-4000-8001-000000000000', elitea_title: 'to-all', share_scope: 'all' },
       { ...GPT4O, id: '00000002-0000-4000-8001-000000000000', elitea_title: 'to-none', share_scope: 'none' },
-      { ...GPT4O, id: '00000003-0000-4000-8001-000000000000', elitea_title: 'to-two', share_scope: 'projects', shared_with: ['00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000'] },
+      {
+        ...GPT4O,
+        id: '00000003-0000-4000-8001-000000000000',
+        elitea_title: 'to-two',
+        share_scope: 'projects',
+        shared_with: ['00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000'],
+      },
       // A server that predates the field sends neither. Every such model is
       // offered to every project, so the chip must say so — a blank there reads
       // as "granted to nobody" for the whole deployment.
@@ -747,12 +735,7 @@ describe('PlatformModelsPanel — who the model is available to', () => {
 
     await screen.findByTestId('platform-models-table');
     const chips = screen.getAllByTestId('platform-model-scope');
-    expect(chips.map((chip) => chip.textContent)).toEqual([
-      'All projects',
-      'No project',
-      '2 projects',
-      'All projects',
-    ]);
+    expect(chips.map((chip) => chip.textContent)).toEqual(['All projects', 'No project', '2 projects', 'All projects']);
   });
 });
 

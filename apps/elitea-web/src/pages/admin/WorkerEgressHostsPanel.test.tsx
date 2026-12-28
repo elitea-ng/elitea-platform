@@ -1,5 +1,5 @@
 /**
- * Admin › Configuration › Worker Egress: the hosts reached and refused
+ * Console › Configuration › Worker Egress: the hosts reached and refused
  * (ADR-0044 decision 2, #1490), and "Copy as allowlist".
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -37,7 +37,7 @@ beforeEach(() => {
   queries = [];
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/worker_egress/hosts', ({ request }) => {
+    http.get('*/console/worker_egress/hosts', ({ request }) => {
       queries.push(new URL(request.url).search);
       return HttpResponse.json(BODY);
     }),

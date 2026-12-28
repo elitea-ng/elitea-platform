@@ -113,7 +113,7 @@ RETURNING id`).Scan(&adminUserID); err != nil {
 	}
 
 	// A DEPLOYMENT-DEFINED central role, of the kind
-	// `POST /admin/roles/administration/default` now creates (gap G9). It is
+	// `POST /console/roles/console/default` now creates (gap G9). It is
 	// seeded before provisioning so the RBAC assertion below can state the
 	// second half of that gap's fix: a role added after the platform shipped
 	// reaches projects created AFTERWARDS, because createProjectPermissions

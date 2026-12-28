@@ -1264,7 +1264,7 @@
   "desktop.computerUse.openSettings": "Systeeminstellingen openen",
   "desktop.computerUse.pageTitle": "Computergebruik",
   "desktop.computerUse.permissions": "Machtigingen",
-  "desktop.computerUse.policyOff": "Je organisatie staat computergebruik niet toe. Een beheerder schakelt het in via Admin › Configuratie › Beleid voor native clients.",
+  "desktop.computerUse.policyOff": "Je organisatie staat computergebruik niet toe. Een beheerder schakelt het in via Console › Platform › Clienttoepassingen › Instellingen.",
   "desktop.computerUse.readOnly": "In deze sessie kan de agent je apps zien maar niet gebruiken: {{product}} kan hier je toetsenbord en aanwijzer niet in de gaten houden en zou dus niet kunnen pauzeren als je de computer gebruikt. Meld je aan bij een X11-sessie zodat de agent mag handelen.",
   "desktop.computerUse.rememberedEmpty": "Er is geen app altijd toegestaan. De agent vraagt het telkens.",
   "desktop.computerUse.rememberedTitle": "Altijd toegestane apps",

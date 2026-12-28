@@ -510,7 +510,7 @@ misspelling is visible at boot rather than at somebody's first sign-in.
 `EMAIL_FROM`, `EMAIL_REPLY_TO` and `PUBLIC_BASE_URL` are the DEFAULT layer.
 They are not the whole configuration any more.
 
-The relay is administered at **Admin → E-mail** (`/admin/app/email`, also the
+The relay is administered at **Console → E-mail** (`/console/email`, also the
 Configuration page's "E-mail" section). That page writes the `email` section of
 `centry.platform_config` and seals the SMTP password in the platform vault's
 hidden bucket. `internal/emailsettings` merges the two layers FIELD BY FIELD on
@@ -544,7 +544,7 @@ token carries none; see docs/upgrading/2026-11-23-2506-credential-decides-admini
 
 ```bash
 curl -s -H "Authorization: Bearer $ADMIN_PAT" \
-  https://elitea.example.com/api/v2/admin/email/administration | jq
+  https://elitea.example.com/api/v2/console/email/console | jq
 # .settings  — what the console stored
 # .effective — the merged document the next message uses
 # .sources   — per field: "database" | "environment" | "unset"
@@ -1042,11 +1042,11 @@ is the fallback for a deployment too old to send the key.
 `llmGateway.env.GATEWAY_EGRESS_ALLOWLIST` names the hosts a provider credential's
 `api_base` may point at. It is the FLOOR. The gateway also reads
 `egress_allowlist` rows from `gateway.governance_config`, and it enforces the
-UNION of the two. Edit the rows at runtime in **Admin → LLM Proxy →
+UNION of the two. Edit the rows at runtime in **Console → LLM Proxy →
 Governance**; no chart edit and no pod restart are necessary.
 
 An authored row can only ADD a destination. Nothing an admin authors withdraws a
-host the chart named, because the chart and the admin console are different
+host the chart named, because the chart and the console are different
 authorities: a mistaken admin session must not cut the platform off from its own
 provider, when the recovery would then need a database edit rather than a chart
 rollback.
@@ -1098,7 +1098,7 @@ private destination is reachable at all.
 
 ### `GATEWAY_NATS_URL` — budgets are stored without it and enforced only with it
 
-Admin → Budgets writes `gateway.project_budget` and `gateway.user_budget`.
+Console → Budgets writes `gateway.project_budget` and `gateway.user_budget`.
 The LLM gateway is what enforces those rows, and it enforces them through a
 NATS JetStream counter. `GATEWAY_NATS_URL` names that cluster.
 
@@ -1114,10 +1114,10 @@ That is the failure this key produces. An operator sets a ceiling, sees it on
 the screen, and it stops nothing. Two surfaces report the real state:
 
 - the gateway's `GET /governance/status`, proxied at
-  `GET /api/v2/admin/gateway/status`. Its `rate_limits_enforceable` is false
+  `GET /api/v2/console/gateway/status`. Its `rate_limits_enforceable` is false
   exactly when the gateway holds no counter, and that counter is the one the
   budget path admits against too;
-- Admin → Budgets, which raises a warning banner from that field once any
+- Console → Budgets, which raises a warning banner from that field once any
   budget row exists.
 
 `deploy/docker-compose.standalone-full.yml` runs **no NATS service** and leaves

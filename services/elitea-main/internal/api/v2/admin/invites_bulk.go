@@ -1,7 +1,7 @@
 package admin
 
 // The ADMIN cross-project bulk membership invite —
-// `POST /admin/invites_bulk/administration`.
+// `POST /console/invites_bulk/console`.
 //
 // ## What it replaces
 //
@@ -70,6 +70,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/assistantproject"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -172,7 +173,7 @@ type userTarget struct {
 	isSystem bool
 }
 
-// BulkInviteMembers serves `POST /admin/invites_bulk/administration`.
+// BulkInviteMembers serves `POST /console/invites_bulk/console`.
 func (h *Handler) BulkInviteMembers(w http.ResponseWriter, r *http.Request) {
 	if h.pool == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "database unavailable"})
@@ -468,7 +469,7 @@ SELECT p.id, p.name, (p.name ~ '`+userref.PersonalProjectNamePattern+`') AS is_p
 FROM centry.project p
 LEFT JOIN public.auth_core__project_role role
        ON role.project_id = p.id AND role.name = $2
-WHERE p.id = ANY($1)`, ids, role)
+WHERE p.id = ANY($1) AND `+assistantproject.NotHidden("p.id")+``, ids, role)
 	if err != nil {
 		return nil, err
 	}

@@ -44,7 +44,7 @@ package middleware
 // most often opened to answer: who tried to reach something they could not.
 //
 // The surface list is a PATH PREFIX list, checked before routing, so a new
-// route under an already-audited prefix (a new /api/v2/admin/… endpoint) is
+// route under an already-audited prefix (a new /api/v2/console/… endpoint) is
 // audited the day it is added, without anyone remembering. That is the
 // "forgotten on new routes" failure, closed by construction for the surfaces
 // that matter.

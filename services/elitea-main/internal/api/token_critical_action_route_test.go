@@ -96,11 +96,11 @@ func tokenRuleAnswer(t *testing.T, router http.Handler, method, path, body strin
 	return rec.Code, refusal.Code
 }
 
-const tokenRuleUsersPath = "/api/v2/admin/auth_users/administration"
+const tokenRuleUsersPath = "/api/v2/console/auth_users/console"
 
 // A scoped token is refused set_admin_role, and reaches the same route's
 // non-critical action (delete: the route carries no other; a user suspend is
-// PUT /admin/user_suspend, not on this route); the body the rule read still
+// PUT /console/user_suspend, not on this route); the body the rule read still
 // reaches the handler.
 func TestAScopedTokenIsRefusedSetAdminRoleOnly(t *testing.T) {
 	router := newTokenRuleRouter(t, auth.CredentialKindToken, adminaccess.TokenAccessScoped, tokenRuleSuperAdmin)
@@ -130,9 +130,9 @@ func TestAScopedTokenIsRefusedCriticalActions(t *testing.T) {
 		method, path, body string
 	}{
 		{http.MethodPost, tokenRuleUsersPath, `{"action":"set_admin_role","user_ids":["00000000-0000-0000-0000-000000000002"],"role":"admin"}`},
-		{http.MethodPost, "/api/v2/admin/modes/administration", `{"user_ids":["00000000-0000-0000-0000-000000000002"]}`},
-		{http.MethodDelete, "/api/v2/admin/identity_providers/administration/corporate", ""},
-		{http.MethodPost, "/api/v2/admin/scim_clients/administration", `{"name":"entra","auth_method":"bearer"}`},
+		{http.MethodPost, "/api/v2/console/modes/console", `{"user_ids":["00000000-0000-0000-0000-000000000002"]}`},
+		{http.MethodDelete, "/api/v2/console/identity_providers/console/corporate", ""},
+		{http.MethodPost, "/api/v2/console/scim_clients/console", `{"name":"entra","auth_method":"bearer"}`},
 	} {
 		if status, code := tokenRuleAnswer(t, scoped, tc.method, tc.path, tc.body); code != adminaccess.CodeTokenCriticalAction {
 			t.Errorf("scoped %s %s = %d %q, want the token refusal", tc.method, tc.path, status, code)
@@ -146,7 +146,7 @@ func TestAScopedTokenIsRefusedCriticalActions(t *testing.T) {
 // access.roles.view passes the rule. Without a database the handlers answer
 // what they answer; what is held here is the rule's refusal.
 func TestNoTokenReadsTheSealedCredentialListAndAScopedTokenReadsThePosture(t *testing.T) {
-	const sealed = "/api/v2/admin/access/sealed_credentials"
+	const sealed = "/api/v2/console/access/sealed_credentials"
 	granted := append([]string{adminaccess.AccessBreakglassManage, adminaccess.AccessRolesView}, tokenRuleSuperAdmin...)
 	for _, access := range []string{adminaccess.TokenAccessScoped} {
 		router := newTokenRuleRouter(t, auth.CredentialKindToken, access, granted)
@@ -161,7 +161,7 @@ func TestNoTokenReadsTheSealedCredentialListAndAScopedTokenReadsThePosture(t *te
 	}
 	scoped := newTokenRuleRouter(t, auth.CredentialKindToken, adminaccess.TokenAccessScoped,
 		[]string{adminaccess.AccessRolesView})
-	if status, code := tokenRuleAnswer(t, scoped, http.MethodGet, "/api/v2/admin/access/posture", ""); status == http.StatusForbidden {
+	if status, code := tokenRuleAnswer(t, scoped, http.MethodGet, "/api/v2/console/access/posture", ""); status == http.StatusForbidden {
 		t.Errorf("a scoped token with access.roles.view on the posture: %d %q, want it past the gates", status, code)
 	}
 }
@@ -171,12 +171,12 @@ func TestNoTokenReachesAnIdentityTrustAction(t *testing.T) {
 	admin := newTokenRuleRouter(t, auth.CredentialKindToken, adminaccess.TokenAccessScoped,
 		append([]string{adminaccess.IdentitySSOTrustManage}, tokenRuleAdmin...))
 	if status, code := tokenRuleAnswer(t, admin, http.MethodDelete,
-		"/api/v2/admin/identity_providers/administration/corporate", ""); code != adminaccess.CodeTokenCriticalAction {
+		"/api/v2/console/identity_providers/console/corporate", ""); code != adminaccess.CodeTokenCriticalAction {
 		t.Errorf("scoped admin delete = %d %q, want the token refusal", status, code)
 	}
 	// The save is classified in the handler: the rule lets it through to it.
 	if _, code := tokenRuleAnswer(t, admin, http.MethodPut,
-		"/api/v2/admin/identity_providers/administration/corporate", identityOIDCBody); code == adminaccess.CodeTokenCriticalAction {
+		"/api/v2/console/identity_providers/console/corporate", identityOIDCBody); code == adminaccess.CodeTokenCriticalAction {
 		t.Error("the middleware refused a save its handler classifies")
 	}
 }
@@ -240,14 +240,14 @@ func TestTheClassifiedRoutesAreDecidedInTheirHandlers(t *testing.T) {
 	for _, tc := range []struct {
 		method, path, pattern, critical string
 	}{
-		{http.MethodPost, "/api/v2/admin/gateway/governance", adminaccess.GovernanceCreatePattern, adminaccess.OutcomeGuardrail},
-		{http.MethodPut, "/api/v2/admin/gateway/governance/id1", adminaccess.GovernanceRowPattern, adminaccess.OutcomeGuardrail},
-		{http.MethodDelete, "/api/v2/admin/gateway/governance/id1", adminaccess.GovernanceRowPattern, adminaccess.OutcomeGuardrail},
-		{http.MethodPut, "/api/v2/admin/gateway/providers/7", adminaccess.GlobalProviderUpdatePattern, adminaccess.OutcomeRoute},
-		{http.MethodPut, "/api/v2/admin/retention/policies/conversation", adminaccess.RetentionPolicyPattern, adminaccess.OutcomeShorten},
-		{http.MethodPut, "/api/v2/admin/retention/policies/conversation/projects/00000000-0000-0000-0000-000000000001",
+		{http.MethodPost, "/api/v2/console/gateway/governance", adminaccess.GovernanceCreatePattern, adminaccess.OutcomeGuardrail},
+		{http.MethodPut, "/api/v2/console/gateway/governance/id1", adminaccess.GovernanceRowPattern, adminaccess.OutcomeGuardrail},
+		{http.MethodDelete, "/api/v2/console/gateway/governance/id1", adminaccess.GovernanceRowPattern, adminaccess.OutcomeGuardrail},
+		{http.MethodPut, "/api/v2/console/gateway/providers/7", adminaccess.GlobalProviderUpdatePattern, adminaccess.OutcomeRoute},
+		{http.MethodPut, "/api/v2/console/retention/policies/conversation", adminaccess.RetentionPolicyPattern, adminaccess.OutcomeShorten},
+		{http.MethodPut, "/api/v2/console/retention/policies/conversation/projects/00000000-0000-0000-0000-000000000001",
 			adminaccess.RetentionProjectPolicyPattern, adminaccess.OutcomeShorten},
-		{http.MethodDelete, "/api/v2/admin/retention/policies/conversation/projects/00000000-0000-0000-0000-000000000001",
+		{http.MethodDelete, "/api/v2/console/retention/policies/conversation/projects/00000000-0000-0000-0000-000000000001",
 			adminaccess.RetentionProjectPolicyPattern, adminaccess.OutcomeShorten},
 	} {
 		reached, holdsCaller := false, false
@@ -327,8 +327,8 @@ func TestAnMCPSessionIsRefusedOnEveryRouteOfTheRouter(t *testing.T) {
 	reached := false
 	handler := gate.middleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
 	for _, route := range []struct{ method, path string }{
-		{http.MethodPut, "/api/v2/admin/roles/administration/administration"},
-		{http.MethodGet, "/api/v2/admin/auth_users/administration"},
+		{http.MethodPut, "/api/v2/console/roles/console/console"},
+		{http.MethodGet, "/api/v2/console/auth_users/console"},
 		{http.MethodGet, "/api/v2/projects/project/default"},
 	} {
 		req := httptest.NewRequestWithContext(context.Background(), route.method, route.path, nil)

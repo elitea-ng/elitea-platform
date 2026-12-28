@@ -18,7 +18,7 @@ import { useAdminWritable } from './adminWriteAccess';
 
 function serveDocument(level: 'read' | 'write'): void {
   server.use(
-    http.get('*/admin/console', () =>
+    http.get('*/console/capabilities', () =>
       HttpResponse.json({
         areas: [
           {
@@ -93,7 +93,7 @@ describe('useAdminWritable', () => {
   it('keeps writes on while the document cannot be read', async () => {
     let answered = false;
     server.use(
-      http.get('*/admin/console', () => {
+      http.get('*/console/capabilities', () => {
         answered = true;
         return new HttpResponse(null, { status: 503 });
       }),

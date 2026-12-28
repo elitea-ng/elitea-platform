@@ -1,5 +1,5 @@
 /**
- * Admin › Branding — the editor for the brand pack's database layer
+ * Console › Branding — the editor for the brand pack's database layer
  * (ADR-0024 WP4).
  *
  * ## What this page is
@@ -245,7 +245,7 @@ function BrandingPage() {
 
       <AdminDangerousActionDialog
         open={state.resetOpen}
-        action="DELETE /api/v2/admin/branding/administration"
+        action="DELETE /api/v2/console/branding/console"
         title={t('pages.admin.branding.reset.title', 'Reset branding to defaults?')}
         change={t(
           'pages.admin.branding.reset.body',

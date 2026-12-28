@@ -1,5 +1,5 @@
 /**
- * Admin › Credential inventory (ADR-0044 decision 5, #1501): the table with
+ * Console › Credential inventory (ADR-0044 decision 5, #1501): the table with
  * its stale flag and agents, the filters as they reached the server, Revoke
  * only on the kinds the platform issues (with the typed reason in the body),
  * and the flag-only kinds.
@@ -62,7 +62,7 @@ beforeEach(() => {
   revokes = [];
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/credential_inventory', ({ request }) => {
+    http.get('*/console/credential_inventory', ({ request }) => {
       queries.push(new URL(request.url).searchParams);
       return HttpResponse.json({
         total: 2,
@@ -71,7 +71,7 @@ beforeEach(() => {
         stale_action: 'flag',
       });
     }),
-    http.post('*/admin/credential_inventory/revoke', async ({ request }) => {
+    http.post('*/console/credential_inventory/revoke', async ({ request }) => {
       revokes.push(await request.json());
       return HttpResponse.json({
         kind: 'pat',

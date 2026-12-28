@@ -27,7 +27,7 @@ import { mountAdmin, setUpAccess } from './__tests__/accessHarness';
 import { ClientHealthCard } from './ClientHealthCard';
 import { quietReason } from './clientHealthModel';
 
-const ROUTE = '/admin/security_signals/client_health';
+const ROUTE = '/console/security_signals/client_health';
 
 /** The client health requests MSW saw. */
 function countHealthRequests(): { readonly count: () => number } {
@@ -161,7 +161,7 @@ describe('the Client health card', () => {
     const requests = countHealthRequests();
     let consoleReads = 0;
     server.use(
-      http.get('*/admin/console', () => {
+      http.get('*/console/capabilities', () => {
         consoleReads += 1;
         return HttpResponse.json(consoleWithoutSignals());
       }),
@@ -176,7 +176,7 @@ describe('the Client health card', () => {
 
   it('sends no request while the console document is unknown', async () => {
     const requests = countHealthRequests();
-    server.use(http.get('*/admin/console', () => HttpResponse.json({ error: 'down' }, { status: 503 })));
+    server.use(http.get('*/console/capabilities', () => HttpResponse.json({ error: 'down' }, { status: 503 })));
     renderCard();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByTestId('client-health-card')).toBeNull();

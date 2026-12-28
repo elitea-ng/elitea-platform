@@ -3,7 +3,7 @@ title: "Add an LLM provider"
 description: "A playbook for adding a model provider to the whole deployment: what to gather, the order of the steps, and why the key goes into a secret slot and never into a chat."
 ---
 
-This page is the playbook behind the **Add an LLM provider** prompt of the [administration MCP endpoint](/admin/agentic-administration#resources-and-prompts), and it stands on its own for an administrator working in the console.
+This page is the playbook behind the **Add an LLM provider** prompt of the [administration MCP endpoint](/console/agentic-administration#resources-and-prompts), and it stands on its own for an administrator working in the console.
 
 ## What to gather first
 
@@ -14,11 +14,11 @@ This page is the playbook behind the **Add an LLM provider** prompt of the [admi
 
 ## The steps
 
-1. **Add the provider** under **Models and spend › Providers and models**, as [Publish a provider platform-wide](/admin/llm-proxy#publish-a-provider-platform-wide) describes. A new provider is an outside endpoint, so treat it as a change that needs a second look.
-2. **Test the connection** with **Test connection**. If the gateway refuses the host, [add it to the egress allowlist](/admin/llm-proxy#when-the-egress-allowlist-refuses-a-provider).
-3. **List the models** of the provider and set their prices, then [grant a model to the projects](/admin/llm-proxy#grant-a-platform-model-to-specific-projects) that should use it.
+1. **Add the provider** under **Models and spend › Providers and models**, as [Publish a provider platform-wide](/console/llm-proxy#publish-a-provider-platform-wide) describes. A new provider is an outside endpoint, so treat it as a change that needs a second look.
+2. **Test the connection** with **Test connection**. If the gateway refuses the host, [add it to the egress allowlist](/console/llm-proxy#when-the-egress-allowlist-refuses-a-provider).
+3. **List the models** of the provider and set their prices, then [grant a model to the projects](/console/llm-proxy#grant-a-platform-model-to-specific-projects) that should use it.
 4. **Choose a default model**, if the deployment should have one.
-5. **Set spend limits** if the new models should be capped, as [Budgets and LLM governance](/admin/budgets-and-governance) describes.
+5. **Set spend limits** if the new models should be capped, as [Budgets and LLM governance](/console/budgets-and-governance) describes.
 
 ## With an assistant
 

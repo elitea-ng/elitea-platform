@@ -5,14 +5,13 @@
 // (internal/transport/internal_listener_allowlist.txt).
 package consolemode
 
-// The administration mode in a URL and in storage. Today they are spelled the
-// same. They are two constants because the URL value is the part of the
-// address that the rename changes, and the stored mode (roles, grants, tokens,
-// request bodies) never changes: see the epic 4671 and
+// The administration mode in a URL and in storage. They are spelled
+// differently: a URL says `console`, and the stored mode (roles, grants,
+// tokens, request bodies) stays `administration`. See
 // docs/console-rename-inventory.md, finding 2 and decision D1.
 const (
 	// URLModeAdministration is how a URL names the administration mode.
-	URLModeAdministration = "administration"
+	URLModeAdministration = "console"
 
 	// StoredModeAdministration is the mode that roles, grants and rows
 	// carry. adminaccess.ModeAdministration must equal it
@@ -38,7 +37,7 @@ func OfURL(value string) string {
 }
 
 // IsAdministrationURL reports whether a path parameter value names the
-// administration mode.
+// administration mode: `console` does, `administration` does not.
 func IsAdministrationURL(value string) bool {
 	return OfURL(value) == StoredModeAdministration
 }

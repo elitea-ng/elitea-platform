@@ -1,5 +1,5 @@
 /**
- * The Suspend dialog of `Admin › Kill switch` (ADR-0041 decision 1).
+ * The Suspend dialog of `Console › Kill switch` (ADR-0041 decision 1).
  *
  * One form for the four scopes. The platform scope stops every run on the
  * platform, so it is a dangerous action: the page confirms it in the shared

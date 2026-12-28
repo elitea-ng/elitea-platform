@@ -64,9 +64,9 @@ const (
 
 // The routes of the tool, as the action table lists them.
 const (
-	brandingRoute  = "/api/v2/admin/branding/administration"
-	emailRoute     = "/api/v2/admin/email/administration"
-	emailTestRoute = "/api/v2/admin/email/test/administration"
+	brandingRoute  = "/api/v2/console/branding/console"
+	emailRoute     = "/api/v2/console/email/console"
+	emailTestRoute = "/api/v2/console/email/test/console"
 )
 
 const (

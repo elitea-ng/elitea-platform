@@ -33,7 +33,7 @@ type adminUIEmails struct {
 // so this test is a real one.
 func (e adminUIEmails) UserEmail(ctx context.Context, userID objectids.UserID) (string, error) {
 	if e.pool == nil {
-		return "", errors.New("admin ui email lookup has no database pool")
+		return "", errors.New("console email lookup has no database pool")
 	}
 	var email *string
 	if err := e.pool.QueryRow(ctx,
@@ -43,7 +43,7 @@ func (e adminUIEmails) UserEmail(ctx context.Context, userID objectids.UserID) (
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", nil
 		}
-		return "", fmt.Errorf("read admin ui user email: %w", err)
+		return "", fmt.Errorf("read console user email: %w", err)
 	}
 	if email == nil {
 		return "", nil

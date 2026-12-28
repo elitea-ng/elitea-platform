@@ -1,5 +1,5 @@
 /**
- * JRNY-038 — `Admin › Toolkits`: deciding which toolkit types this platform
+ * JRNY-038 — `Console › Toolkits`: deciding which toolkit types this platform
  * offers, and to which projects (shared migration 0114).
  *
  * ## What would be green without this
@@ -48,11 +48,11 @@ const PROJECT_ID = DEFAULT_PROJECT_ID;
 /** A project this persona is NOT reading below. It exists only to prove a grant is scoped. */
 const OTHER_PROJECT_ID = testGuid(90200);
 
-const POLICY_URL = `/api/v2/admin/toolkit_types/administration/${SUBJECT}`;
+const POLICY_URL = `/api/v2/console/toolkit_types/console/${SUBJECT}`;
 const CATALOGUE_URL = `/api/v2/elitea_core/toolkits/prompt_lib/${PROJECT_ID}`;
 
 async function openToolkitTypes(page: Page): Promise<void> {
-  const response = await page.goto(BASE_URL + '/admin/app/toolkits', {
+  const response = await page.goto(BASE_URL + '/console/toolkits', {
     waitUntil: 'domcontentloaded',
   });
   expect(response?.status(), 'the admin SPA must serve the toolkits route, not 404').toBeLessThan(
@@ -87,7 +87,7 @@ adminTest('J38: the page lists every toolkit type this platform can serve', asyn
   await openToolkitTypes(page);
 
   await expect(
-    page.getByRole('grid', { name: 'Toolkit types this platform can serve' }),
+    page.getByRole('table', { name: 'Toolkit types this platform can serve' }),
   ).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('admin-toolkit-types-unavailable')).toHaveCount(0);
   await expect(page.getByTestId('admin-toolkit-types-error')).toHaveCount(0);

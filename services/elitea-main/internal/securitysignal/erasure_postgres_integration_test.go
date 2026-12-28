@@ -111,13 +111,13 @@ func deleteThroughAdmin(t *testing.T, pool *pgxpool.Pool, eraser admin.SignalEra
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: caller, UserID: caller})))
 		})
 	})
-	router.Post("/admin/auth_users/{mode}", handler.AuthUsersAction)
+	router.Post("/console/auth_users/{mode}", handler.AuthUsersAction)
 	users := make([]map[string]any, len(ids))
 	for i, id := range ids {
 		users[i] = map[string]any{"id": id}
 	}
 	body, _ := json.Marshal(map[string]any{"action": "delete", "users": users})
-	request := httptest.NewRequest(http.MethodPost, "/admin/auth_users/administration", bytes.NewReader(body))
+	request := httptest.NewRequest(http.MethodPost, "/console/auth_users/console", bytes.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)

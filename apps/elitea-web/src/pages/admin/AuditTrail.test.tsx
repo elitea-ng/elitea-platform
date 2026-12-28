@@ -107,14 +107,14 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-describe('Admin › Audit Trail', () => {
+describe('Console › Audit Trail', () => {
   // ADR-0058 E5.4a (issue 2406): the signal drawer links here by trace id,
   // or by project and window; the page starts with those filters.
   it('starts with the trace id, project and window a link carries', async () => {
     window.history.replaceState(
       null,
       '',
-      '/admin/app/audit?trace_id=4bf92f3577b34da6a3ce929d0e0e4736&project_id=00000007-0000-4000-8001-000000000000&date_from=2026-12-07T08:45:00.000Z&date_to=2026-12-07T10:45:00.000Z',
+      '/console/audit?trace_id=4bf92f3577b34da6a3ce929d0e0e4736&project_id=00000007-0000-4000-8001-000000000000&date_from=2026-12-07T08:45:00.000Z&date_to=2026-12-07T10:45:00.000Z',
     );
     try {
       renderAdminRoute(<AdminAuditTrail />);
@@ -414,7 +414,7 @@ describe('Admin › Audit Trail', () => {
 
   it('reports a failed read instead of rendering it as an empty trail', async () => {
     server.use(
-      http.get('*/elitea_core/audit_traces/administration', () =>
+      http.get('*/elitea_core/audit_traces/console', () =>
         HttpResponse.json({ error: 'failed to query audit traces' }, { status: 500 }),
       ),
     );
@@ -539,7 +539,7 @@ describe('Admin › Audit Trail', () => {
 
 const EXPORT_CSV = 'id,timestamp,user_id,user_email\n91,2026-03-04T10:00:00Z,7,ada@autotest.local\n';
 
-describe('Admin › Audit Trail › Export', () => {
+describe('Console › Audit Trail › Export', () => {
   let downloads: { blob: Blob; filename: string }[];
   let exportBody: string;
   let exportHeaders: Record<string, string>;
@@ -562,7 +562,7 @@ describe('Admin › Audit Trail › Export', () => {
       if (pending !== undefined) downloads.push({ blob: pending, filename: this.download });
     });
     server.use(
-      http.get('*/elitea_core/audit_export/administration', ({ request }) => {
+      http.get('*/elitea_core/audit_export/console', ({ request }) => {
         record(request, 'audit_export');
         return new HttpResponse(exportBody, {
           headers: {

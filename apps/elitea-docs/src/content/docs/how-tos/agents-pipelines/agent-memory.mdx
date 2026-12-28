@@ -46,7 +46,7 @@ A pending note is never given to the agent until it is approved.
 
 ### Limit on `auto` by risk tier
 
-`auto` lets an agent save notes from unattended runs and tool output with no person to approve them. The platform therefore limits it by the agent's [risk tier](/admin/enterprise-controls/agent-lifecycle/). An administrator sets the highest tier that may use `auto`. The setting is **Highest Tier for Automatic Agent Memory** in the **Agent Lifecycle** section of the admin console. The default is `medium`.
+`auto` lets an agent save notes from unattended runs and tool output with no person to approve them. The platform therefore limits it by the agent's [risk tier](/console/enterprise-controls/agent-lifecycle/). An administrator sets the highest tier that may use `auto`. The setting is **Automatic memory up to** in the **Agent lifecycle** section of the console. The default is `medium`.
 
 When you save a version with `"write": "auto"` for an agent above that tier, the platform refuses the save with status 422 and the code `memory_auto_above_tier`. The answer names the agent's tier and the limit. Set `auto_attended` or `review` and save again. A new agent has the tier `low`.
 
@@ -58,7 +58,7 @@ A regenerated answer and a continued run use the agent's notes in the same way a
 
 ## When an agent is deleted
 
-The notes of a deleted agent stay for the retention period. After that period the platform deletes the notes, their versions and the opt-outs, and writes one `agent.memory.cleared` audit event for each agent. The period is the **step_record** retention maximum of the project (see [Audit evidence and retention](/admin/enterprise-controls/audit-evidence-and-retention/)). A legal hold on the project or on the agent keeps the notes. If the maximum is "keep forever", the platform keeps the notes.
+The notes of a deleted agent stay for the retention period. After that period the platform deletes the notes, their versions and the opt-outs, and writes one `agent.memory.cleared` audit event for each agent. The period is the **step_record** retention maximum of the project (see [Audit evidence and retention](/console/enterprise-controls/audit-evidence-and-retention/)). A legal hold on the project or on the agent keeps the notes. If the maximum is "keep forever", the platform keeps the notes.
 
 ## What is never saved
 
@@ -134,6 +134,6 @@ When the platform refuses a change, the app shows the platform's own reason. Edi
 | An agent owner, or a holder of `models.applications.memory.delete` | Also delete any note and clear all of them. |
 | An agent owner, or a holder of `models.applications.memory.approve` | Also approve or reject pending notes. |
 
-A project admin holds all four. Every edit keeps the previous text as a version. Every change is written to the [audit trail](/admin/audit-trail) as an `ai.elitea.security.v1.agent.memory.changed` event.
+A project admin holds all four. Every edit keeps the previous text as a version. Every change is written to the [audit trail](/console/audit-trail) as an `ai.elitea.security.v1.agent.memory.changed` event.
 
 The API routes are under `/api/v2/elitea_core/agent_memory/prompt_lib/{project_id}/{application_id}` (list, clear, and `/{entry_id}` to read, edit or delete) and `/api/v2/elitea_core/agent_memory_opt_out/prompt_lib/{project_id}/{application_id}`. The list takes `query`, `kind`, `status`, `subject_user_id`, `source` (`agent` or `person`), `created_after` and `created_before` (RFC 3339), `limit` (at most 200) and `offset`. It answers the rows, the `total`, the `people` the rows name (`{id, name}`, only those the caller can see), what the caller may do (`can_manage`, `can_delete`, `can_approve`) and whether they opted out.

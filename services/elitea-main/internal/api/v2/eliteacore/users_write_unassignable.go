@@ -2,7 +2,7 @@ package eliteacore
 
 // Project roles that no client can assign (#4408).
 //
-// PUT /admin/users/{mode}/{projectID} replaces the whole role set of a member.
+// PUT /console/users/{mode}/{projectID} replaces the whole role set of a member.
 // The roles an administrator can pick are the project's own; the internal
 // `system` role is defined in every project but is offered to nobody. A client
 // that sends only the roles it offers used to remove it. The write now keeps

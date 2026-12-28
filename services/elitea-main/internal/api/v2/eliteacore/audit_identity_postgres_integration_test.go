@@ -225,7 +225,7 @@ func TestAuditSearchMatchesTheNamedFieldsAndEscapesWildcards(t *testing.T) {
 		{"snake_case", nil, nil, nil, nil},
 		{"back\\slash", nil, nil, nil, nil},
 		{"plain", nil, nil, "github_search", "gpt-4o"},
-		{"GET", nil, "/api/v2/admin/widgets", nil, nil},
+		{"GET", nil, "/api/v2/console/widgets", nil, nil},
 	} {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO centry.audit_events (timestamp, event_type, action, entity_name, http_route, tool_name, model_name, is_error)

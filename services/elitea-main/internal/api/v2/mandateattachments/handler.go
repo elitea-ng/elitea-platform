@@ -1,8 +1,8 @@
 // Package mandateattachments serves the routes that attach a mandate to an
 // unattended run target (ADR-0039, issue #1122):
 //
-//	PUT|DELETE /admin/mandate_attachments/pipeline_schedules/{projectID}/{versionID}
-//	PUT|DELETE /admin/mandate_attachments/index_schedules/{projectID}/{toolkitID}/{indexName}
+//	PUT|DELETE /console/mandate_attachments/pipeline_schedules/{projectID}/{versionID}
+//	PUT|DELETE /console/mandate_attachments/index_schedules/{projectID}/{toolkitID}/{indexName}
 //
 // The router mounts them only with credential governance on and gates each
 // on the central `models.agent_identity.mandates.manage` (shared 0181). An

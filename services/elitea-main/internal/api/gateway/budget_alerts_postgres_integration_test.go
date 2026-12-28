@@ -1,6 +1,6 @@
 package gateway_test
 
-// #322 acceptance: PUT /admin/gateway/budget-alerts persists, and what it
+// #322 acceptance: PUT /console/gateway/budget-alerts persists, and what it
 // persists is what the gateway reads.
 //
 // The old store passed every test it had — defaults, partial update, bounds —

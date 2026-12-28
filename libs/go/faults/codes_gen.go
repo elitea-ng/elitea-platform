@@ -10,6 +10,22 @@ const (
 	AdminPermissionNotHeld Code = "admin.permission_not_held"
 	// This agent client was not granted the scope this action needs, so it was refused.
 	AdminScopeMissing Code = "admin.scope_missing"
+	// The console assistant does not work while a break-glass elevation of this person is running.
+	AdminAssistantElevationActive Code = "admin_assistant.elevation_active"
+	// The console assistant's grant for this turn is unknown, has ended or was revoked, so the call was refused.
+	AdminAssistantGrantInvalid Code = "admin_assistant.grant_invalid"
+	// The grant of the console assistant is accepted by its own tool calls and by no other request, so this request was refused.
+	AdminAssistantGrantNotAccepted Code = "admin_assistant.grant_not_accepted"
+	// The person this assistant turn acts for is suspended or was removed, so the call was refused.
+	AdminAssistantPersonUnavailable Code = "admin_assistant.person_unavailable"
+	// The browser sign-in this assistant turn was started from has ended, so the call was refused.
+	AdminAssistantSessionEnded Code = "admin_assistant.session_ended"
+	// The console assistant is switched off on this deployment, so the call was refused.
+	AdminAssistantSwitchedOff Code = "admin_assistant.switched_off"
+	// This administration tool is not offered to the assistant, so nothing was run.
+	AdminAssistantToolNotOffered Code = "admin_assistant.tool_not_offered"
+	// The grant of this assistant turn belongs to another person, so the call was refused.
+	AdminAssistantWrongPerson Code = "admin_assistant.wrong_person"
 	// The tool arguments are not valid for this tool, so nothing was run.
 	AdminMcpArgumentsInvalid Code = "admin_mcp.arguments_invalid"
 	// The administration step could not be recorded in the audit trail, so nothing was returned.

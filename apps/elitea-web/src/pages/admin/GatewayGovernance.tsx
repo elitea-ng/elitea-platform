@@ -1,12 +1,12 @@
 /**
- * Admin › Model limits and rules — the authoring surface for `gateway.governance_config`
+ * Console › Model limits and rules — the authoring surface for `gateway.governance_config`
  * (issue #218).
  *
  * ## Why this page exists
  *
  * The admin Configuration page has an Model limits and rules section, and that section
  * is unavailable. Its `unavailable_reason` has always pointed the operator at
- * `/admin/gateway/governance` — which was an elitea-main REST route with no
+ * `/console/gateway/governance` — which was an elitea-main REST route with no
  * screen behind it in this SPA. So the pointer led nowhere, and the definitions
  * it led to were not enforced either: the gateway had never read the table.
  *

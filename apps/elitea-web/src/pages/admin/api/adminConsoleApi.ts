@@ -1,7 +1,7 @@
 /**
  * The console capability document (ADR-0059 decision 6, R3.1b, issue 2611).
  *
- * `GET /admin/console` names the areas and items the caller can open, the
+ * `GET /console/capabilities` names the areas and items the caller can open, the
  * level of each, the actions the caller holds (the controls narrower than
  * their item, R4.9), the caller's administration roles and the active
  * elevation.
@@ -85,7 +85,7 @@ async function readConsoleDocument(signal: AbortSignal): Promise<AdminConsoleDoc
     const response = await getAdminConsoleDocument({ signal: controller.signal });
     // eliteaFetch rejects every non-2xx, so this is the 200; the check keeps
     // the error bodies of the generated union out of the type.
-    if (response.status !== 200) throw new Error(`admin console: unexpected status ${String(response.status)}`);
+    if (response.status !== 200) throw new Error(`console: unexpected status ${String(response.status)}`);
     return response.data;
   } finally {
     clearTimeout(timer);

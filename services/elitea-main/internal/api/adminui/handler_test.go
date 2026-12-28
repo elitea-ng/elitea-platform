@@ -31,8 +31,8 @@ func injectedKeys(t *testing.T, cfg Config, cookie string) []string {
 	}
 	cfg.StaticDir = dir
 	cfg.SecretKey = testSecret
-	cfg.BasePath = "/admin/app"
-	req := httptest.NewRequest(http.MethodGet, "/admin/app", nil)
+	cfg.BasePath = "/console"
+	req := httptest.NewRequest(http.MethodGet, "/console", nil)
 	if cookie != "" {
 		req.AddCookie(&http.Cookie{Name: "elitea_session", Value: cookie})
 	}

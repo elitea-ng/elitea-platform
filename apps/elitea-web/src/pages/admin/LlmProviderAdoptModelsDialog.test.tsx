@@ -67,7 +67,7 @@ function platformModel(overrides: Record<string, unknown>): Record<string, unkno
 
 function useCatalogue(items: readonly Record<string, unknown>[] = []): void {
   server.use(
-    http.get('*/admin/gateway/platform_models', () =>
+    http.get('*/console/gateway/platform_models', () =>
       HttpResponse.json({
         items,
         total: items.length,
@@ -81,7 +81,7 @@ function useCatalogue(items: readonly Record<string, unknown>[] = []): void {
 
 function useProviderModels(body: Record<string, unknown>, status = 200): void {
   server.use(
-    http.post('*/admin/gateway/providers/00000004-0000-4000-8001-000000000000/models', () => HttpResponse.json(body, { status })),
+    http.post('*/console/gateway/providers/00000004-0000-4000-8001-000000000000/models', () => HttpResponse.json(body, { status })),
   );
 }
 
@@ -92,7 +92,7 @@ function recordCreates(
 ): Array<Record<string, unknown>> {
   const created: Array<Record<string, unknown>> = [];
   server.use(
-    http.post('*/admin/gateway/platform_models', async ({ request }) => {
+    http.post('*/console/gateway/platform_models', async ({ request }) => {
       const draft = (await request.json()) as Record<string, unknown>;
       created.push(draft);
       return answer(draft);
@@ -257,7 +257,7 @@ describe('LlmProviderAdoptModelsDialog', () => {
     useCatalogue();
     let listed = 0;
     server.use(
-      http.post('*/admin/gateway/providers/00000004-0000-4000-8001-000000000000/models', () => {
+      http.post('*/console/gateway/providers/00000004-0000-4000-8001-000000000000/models', () => {
         listed += 1;
         return HttpResponse.json({ models: [], total: 0, truncated: false, type: 'open_ai' });
       }),

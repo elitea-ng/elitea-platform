@@ -129,7 +129,7 @@ export function unwrapList<T>(response: unknown, context: string): T[] {
  *
  * `unwrapListPage` answers "what are the rows?", which is the whole question
  * for most endpoints. Some bodies carry a sibling the rows do not describe —
- * `/admin/auth_users`'s `{rows, total, counts}`, whose `counts` labels the
+ * `/console/auth_users`'s `{rows, total, counts}`, whose `counts` labels the
  * page's tabs and is deliberately NOT narrowed by the active search. Without
  * this, such a call site has to re-derive `resp.data` by hand, which is exactly
  * the envelope knowledge R-A6 exists to keep out of call sites (added by unit

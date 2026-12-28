@@ -73,7 +73,7 @@ func activationRouter(t *testing.T, pool *pgxpool.Pool, principal auth.User) chi
 		resolver, auth.PermissionModeAdministration, eliteacore.ServiceDescriptorListPermission)
 
 	router.Route("/api/v2/elitea_core", func(r chi.Router) {
-		r.With(listing).Get("/admin/administration", handler.ServiceDescriptors)
+		r.With(listing).Get("/console/console", handler.ServiceDescriptors)
 		r.With(register).Post("/register_descriptor/{projectID}", handler.RegisterDescriptor)
 		r.With(register).Delete("/register_descriptor/{projectID}", handler.RegisterDescriptor)
 		r.With(activate).Post("/register_descriptor/{projectID}/activate", handler.ActivateDescriptor)

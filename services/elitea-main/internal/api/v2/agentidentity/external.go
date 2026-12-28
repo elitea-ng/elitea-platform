@@ -2,10 +2,10 @@ package agentidentity
 
 // The external agent identity admin API (ADR-0039 decision 11, issue #1151):
 //
-//	GET  /api/v2/admin/external_agent_identities
-//	POST /api/v2/admin/external_agent_identities
-//	POST /api/v2/admin/external_agent_identities/{id}:provision|:activate|:suspend|:resume|:retire
-//	GET  /api/v2/admin/external_agent_identities/drift   (the reconcile loop's open findings, #1154)
+//	GET  /api/v2/console/external_agent_identities
+//	POST /api/v2/console/external_agent_identities
+//	POST /api/v2/console/external_agent_identities/{id}:provision|:activate|:suspend|:resume|:retire
+//	GET  /api/v2/console/external_agent_identities/drift   (the reconcile loop's open findings, #1154)
 //
 // router.go mounts these only when RouterConfig.ExternalAgentIdentityAdmin is
 // set, which the composition root does only with the governance flag on.
@@ -127,7 +127,7 @@ func writeExternalError(w http.ResponseWriter, err error) {
 	}
 }
 
-// ListExternalIdentities serves GET /admin/external_agent_identities.
+// ListExternalIdentities serves GET /console/external_agent_identities.
 func (h *ExternalHandler) ListExternalIdentities(w http.ResponseWriter, r *http.Request) {
 	window, ok := parseListWindow(r)
 	state := domain.ExternalIdentityState(window.state)
@@ -168,7 +168,7 @@ type externalCreate struct {
 	OwnerRef          string                  `json:"owner_ref"`
 }
 
-// CreateExternalIdentity serves POST /admin/external_agent_identities.
+// CreateExternalIdentity serves POST /console/external_agent_identities.
 func (h *ExternalHandler) CreateExternalIdentity(w http.ResponseWriter, r *http.Request) {
 	who, ok := actor(w, r)
 	if !ok {
@@ -205,27 +205,27 @@ func (h *ExternalHandler) transition(verb string, run func(context.Context, stri
 	}
 }
 
-// ProvisionExternalIdentity serves POST /admin/external_agent_identities/{id}:provision.
+// ProvisionExternalIdentity serves POST /console/external_agent_identities/{id}:provision.
 func (h *ExternalHandler) ProvisionExternalIdentity(w http.ResponseWriter, r *http.Request) {
 	h.transition("provision", h.service.Provision)(w, r)
 }
 
-// ActivateExternalIdentity serves POST /admin/external_agent_identities/{id}:activate.
+// ActivateExternalIdentity serves POST /console/external_agent_identities/{id}:activate.
 func (h *ExternalHandler) ActivateExternalIdentity(w http.ResponseWriter, r *http.Request) {
 	h.transition("activate", h.service.Activate)(w, r)
 }
 
-// SuspendExternalIdentity serves POST /admin/external_agent_identities/{id}:suspend.
+// SuspendExternalIdentity serves POST /console/external_agent_identities/{id}:suspend.
 func (h *ExternalHandler) SuspendExternalIdentity(w http.ResponseWriter, r *http.Request) {
 	h.transition("suspend", h.service.Suspend)(w, r)
 }
 
-// ResumeExternalIdentity serves POST /admin/external_agent_identities/{id}:resume.
+// ResumeExternalIdentity serves POST /console/external_agent_identities/{id}:resume.
 func (h *ExternalHandler) ResumeExternalIdentity(w http.ResponseWriter, r *http.Request) {
 	h.transition("resume", h.service.Resume)(w, r)
 }
 
-// RetireExternalIdentity serves POST /admin/external_agent_identities/{id}:retire.
+// RetireExternalIdentity serves POST /console/external_agent_identities/{id}:retire.
 func (h *ExternalHandler) RetireExternalIdentity(w http.ResponseWriter, r *http.Request) {
 	h.transition("retire", h.service.Retire)(w, r)
 }
@@ -267,7 +267,7 @@ func optionalID[T interface{ Valid() bool }](v T) *T {
 	return &v
 }
 
-// ListDriftFindings serves GET /admin/external_agent_identities/drift: the
+// ListDriftFindings serves GET /console/external_agent_identities/drift: the
 // open drift findings, newest first, and every reconciled provider's
 // health (an admission_denied provider opens no new agent session).
 func (h *ExternalHandler) ListDriftFindings(w http.ResponseWriter, r *http.Request) {

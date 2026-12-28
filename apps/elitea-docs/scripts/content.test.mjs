@@ -113,7 +113,7 @@ describe('docs content', () => {
     assert.equal(notes.length, 1, `one upgrade note for issue 2623, found ${notes.join(', ') || 'none'}`);
     const note = readFileSync(join(ROOT, '../../docs/upgrading', notes[0]), 'utf8');
     assert.match(note, /admin_console_areas/);
-    const overview = readFileSync(join(CONTENT, 'admin/overview.mdx'), 'utf8');
+    const overview = readFileSync(join(CONTENT, 'console/overview.mdx'), 'utf8');
     assert.match(overview, /^## Five work views$/m);
     for (const page of pages) {
       assert.doesNotMatch(

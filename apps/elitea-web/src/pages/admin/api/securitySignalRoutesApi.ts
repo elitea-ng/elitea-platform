@@ -1,12 +1,12 @@
 /**
- * Data layer of the notification routes on Admin › Security signals › Rules
+ * Data layer of the notification routes on Console › Security signals › Rules
  * (ADR-0058 decision 9, E5.6d, issue 2673). Every call goes through the
  * GENERATED fetchers; this module peels the transport envelope.
  *
- *   GET    /admin/security_signal_routes              security.signals.view
- *   POST   /admin/security_signal_routes              security.signals.manage
- *   PUT    /admin/security_signal_routes/{route_id}   security.signals.manage
- *   DELETE /admin/security_signal_routes/{route_id}   security.signals.manage
+ *   GET    /console/security_signal_routes              security.signals.view
+ *   POST   /console/security_signal_routes              security.signals.manage
+ *   PUT    /console/security_signal_routes/{route_id}   security.signals.manage
+ *   DELETE /console/security_signal_routes/{route_id}   security.signals.manage
  *
  * A body names recipients by role or by user id, never by an address. A
  * write reads the list again.
@@ -31,7 +31,7 @@ interface RouteListing {
   readonly floorTypes: readonly string[];
 }
 
-/** `GET /admin/security_signal_routes`: the default route first. */
+/** `GET /console/security_signal_routes`: the default route first. */
 export function useSecuritySignalRoutes(): UseQueryResult<RouteListing, Error> {
   return useQuery({
     queryKey: getListSecuritySignalRoutesQueryKey(),

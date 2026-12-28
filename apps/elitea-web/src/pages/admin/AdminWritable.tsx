@@ -6,7 +6,7 @@
  *    item's level through `useAdminWriteControl`.
  *  - `AdminViewOnlyNotice` is the "View only" notice, placed by the page
  *    under its title. It renders at `read` only, and names the roles that
- *    can change the page, from `GET /admin/console/items/{item_id}` (R3.1a):
+ *    can change the page, from `GET /console/capabilities/items/{item_id}` (R3.1a):
  *    the server's own answer, by role, never by person.
  *  - `AdminWriteControl` is one icon control: disabled at `read`, with the
  *    reason as its tooltip.

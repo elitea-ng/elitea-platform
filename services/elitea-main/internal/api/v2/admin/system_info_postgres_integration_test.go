@@ -1,6 +1,6 @@
 package admin_test
 
-// Acceptance for the migration-head half of `GET /admin/system_info/prompt_lib`
+// Acceptance for the migration-head half of `GET /console/system_info/prompt_lib`
 // (#892). Unlike the internal unit tests in system_info_internal_test.go —
 // which only ever see a nil pool — this asserts against a database that has
 // actually run the REAL ledgered shared migration corpus, so the `migrations`
@@ -128,7 +128,7 @@ func TestSystemInfoReportsTheRealMigrationHead(t *testing.T) {
 	}
 
 	recorder := httptest.NewRecorder()
-	admin.NewHandler(pool).SystemInfo(recorder, httptest.NewRequest(http.MethodGet, "/admin/system_info/prompt_lib", nil))
+	admin.NewHandler(pool).SystemInfo(recorder, httptest.NewRequest(http.MethodGet, "/console/system_info/prompt_lib", nil))
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d (%s)", recorder.Code, http.StatusOK, recorder.Body.String())

@@ -3,7 +3,7 @@ package admin_test
 // Acceptance for gating the admin panel's READ surface, and for the migration
 // that has to land with it.
 //
-// `GET /admin/auth_users/{mode}` returns id, name, email, last_login,
+// `GET /console/auth_users/{mode}` returns id, name, email, last_login,
 // suspended and administration role for every row of auth_core__user. It had
 // no permission middleware, so any authenticated session could read the whole
 // global user list — ~30k rows on the legacy dev database — while its legacy
@@ -70,7 +70,7 @@ func gatedAuthUsersRouter(pool *pgxpool.Pool, principal auth.User) chi.Router {
 		legacyrbac.NewPostgresResolver(pool),
 		auth.PermissionModeAdministration,
 		"admin.auth.users",
-	)).Get("/admin/auth_users/{mode}", admin.NewHandler(pool).AuthUsers)
+	)).Get("/console/auth_users/{mode}", admin.NewHandler(pool).AuthUsers)
 	return router
 }
 
@@ -80,7 +80,7 @@ func getAuthUsers(t *testing.T, pool *pgxpool.Pool, id objectids.UserID) *httpte
 	recorder := httptest.NewRecorder()
 	gatedAuthUsersRouter(pool, principal).ServeHTTP(
 		recorder,
-		httptest.NewRequest(http.MethodGet, "/admin/auth_users/administration?limit=100&offset=0", nil),
+		httptest.NewRequest(http.MethodGet, "/console/auth_users/console?limit=100&offset=0", nil),
 	)
 	return recorder
 }

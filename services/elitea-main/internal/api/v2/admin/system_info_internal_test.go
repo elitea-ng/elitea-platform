@@ -1,7 +1,7 @@
 package admin
 
-// Handler-level tests for `GET /admin/system_info/{mode}` and its ungated
-// `/admin/system_info/prompt_lib` sibling (#219, #892).
+// Handler-level tests for `GET /console/system_info/{mode}` and its ungated
+// `/console/system_info/prompt_lib` sibling (#219, #892).
 //
 // #219's defect does not look broken: the handler used to answer 200 with a
 // plausible plugin list — `elitea_core` and `auth` at version "2.0.0" — from a
@@ -26,7 +26,7 @@ func systemInfoBody(t *testing.T) (int, map[string]any) {
 	t.Helper()
 
 	recorder := httptest.NewRecorder()
-	NewHandler(nil).SystemInfo(recorder, httptest.NewRequest(http.MethodGet, "/admin/system_info/prompt_lib", nil))
+	NewHandler(nil).SystemInfo(recorder, httptest.NewRequest(http.MethodGet, "/console/system_info/prompt_lib", nil))
 
 	var body map[string]any
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {

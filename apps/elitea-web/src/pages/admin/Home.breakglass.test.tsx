@@ -1,5 +1,5 @@
 /**
- * Admin › Home, break-glass (ADR-0059 decision 6, the failure states;
+ * Console › Home, break-glass (ADR-0059 decision 6, the failure states;
  * decision 5, "Path 1"; R3.3b, issue 2612), through the REAL admin router from
  * the capability documents the server's own tests write
  * (`services/elitea-main/internal/api/v2/adminaccess/testdata/console`),
@@ -37,7 +37,7 @@ function golden(role: string): ConsoleDocument {
 }
 
 function serveDocument(document: ConsoleDocument): void {
-  server.use(http.get('*/admin/console', () => HttpResponse.json(document)));
+  server.use(http.get('*/console/capabilities', () => HttpResponse.json(document)));
 }
 
 function elevation(overrides: Partial<Elevation>): Elevation {
@@ -68,7 +68,7 @@ function elevation(overrides: Partial<Elevation>): Elevation {
 
 function serveMine(request: Elevation | null): void {
   server.use(
-    http.get('*/admin/access/elevations/mine', () =>
+    http.get('*/console/access/elevations/mine', () =>
       HttpResponse.json({
         request,
         approving_roles: ['admin', 'super_admin'],
@@ -82,9 +82,9 @@ function serveMine(request: Elevation | null): void {
 /** Every queue read, each with a total of its own so a mixed-up count shows. */
 function serveQueues(): void {
   server.use(
-    http.get('*/admin/moderation_statuses/administration', () => HttpResponse.json({ rows: [], total: 5 })),
-    http.get('*/admin/connector_requests', () => HttpResponse.json({ rows: [], total: 2 })),
-    http.get('*/admin/delegation_review', () =>
+    http.get('*/console/moderation_statuses/console', () => HttpResponse.json({ rows: [], total: 5 })),
+    http.get('*/console/connector_requests', () => HttpResponse.json({ rows: [], total: 2 })),
+    http.get('*/console/delegation_review', () =>
       HttpResponse.json({
         pending: 0,
         legacy: 0,
@@ -96,13 +96,13 @@ function serveQueues(): void {
         projects: [],
       }),
     ),
-    http.get('*/admin/access/elevations/pending', () => HttpResponse.json({ rows: [], total: 3, approval_level: 'admin' })),
-    http.get('*/admin/access/elevations', ({ request }) =>
+    http.get('*/console/access/elevations/pending', () => HttpResponse.json({ rows: [], total: 3, approval_level: 'admin' })),
+    http.get('*/console/access/elevations', ({ request }) =>
       new URL(request.url).searchParams.get('awaiting_review') === 'true'
         ? HttpResponse.json({ rows: [], total: 4 })
         : HttpResponse.json({ error: 'the history is not a queue' }, { status: 500 }),
     ),
-    http.get('*/admin/access/reverts', ({ request }) =>
+    http.get('*/console/access/reverts', ({ request }) =>
       new URL(request.url).searchParams.get('open') === 'true'
         ? HttpResponse.json({ rows: [], total: 6 })
         : HttpResponse.json({ error: 'Home counts the open entries' }, { status: 500 }),
@@ -111,7 +111,7 @@ function serveQueues(): void {
 }
 
 function mountAdmin(path: string): ReturnType<typeof createAdminRouter> {
-  window.history.replaceState(null, '', `/admin/app${path}`);
+  window.history.replaceState(null, '', `/console${path}`);
   const router = createAdminRouter();
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
@@ -175,7 +175,7 @@ describe('the caller’s own request on Home', () => {
     const own = await screen.findByTestId('admin-home-own-request', undefined, { timeout: 10_000 });
     const link = await within(own).findByTestId('admin-home-request-elevation');
     expect(link).toHaveTextContent('Request elevation');
-    expect(link).toHaveAttribute('href', '/admin/app/security/break-glass');
+    expect(link).toHaveAttribute('href', '/console/security/break-glass');
   }, testTimeout(30_000));
 
   it('shows a pending request with the time left and the roles that can approve it', async () => {
@@ -274,7 +274,7 @@ describe('the break-glass queues on Home', () => {
     expect(await screen.findByTestId('admin-home', undefined, { timeout: 10_000 })).toBeInTheDocument();
     expect(renderedBreakGlassQueues()).toEqual([]);
     // A queue the caller cannot act on is not even read.
-    expect(requests.filter((path) => path.includes('/admin/access/'))).toEqual([]);
+    expect(requests.filter((path) => path.includes('/console/access/'))).toEqual([]);
     server.events.removeAllListeners();
   }, testTimeout(30_000));
 

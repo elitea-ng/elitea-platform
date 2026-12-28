@@ -22,8 +22,8 @@ export function governanceSaveRequest(row: {
   return {
     action:
       row.id === undefined
-        ? 'POST /api/v2/admin/gateway/governance guardrail'
-        : 'PUT /api/v2/admin/gateway/governance/{id} guardrail',
+        ? 'POST /api/v2/console/gateway/governance guardrail'
+        : 'PUT /api/v2/console/gateway/governance/{id} guardrail',
     title: t('pages.admin.governance.confirm.saveTitle', 'Save governance entry'),
     change:
       row.type === 'guardrail'
@@ -44,7 +44,7 @@ export function governanceSaveRequest(row: {
 /** The copy and action key of deleting the row `name` of kind `type`. */
 export function governanceDeleteRequest(row: { readonly name: string; readonly type: string }): GovernanceRequest {
   return {
-    action: 'DELETE /api/v2/admin/gateway/governance/{id} guardrail',
+    action: 'DELETE /api/v2/console/gateway/governance/{id} guardrail',
     title: t('pages.admin.governance.confirm.deleteTitle', 'Delete governance entry'),
     change:
       row.type === 'guardrail'

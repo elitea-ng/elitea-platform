@@ -41,7 +41,7 @@ beforeEach(() => {
     http.get(`${BASE}/elitea_core/public_applications/prompt_lib`, () => HttpResponse.json({ rows: [], total: 0 })),
     http.get(`${BASE}/elitea_core/tools/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ rows: [{ id: 'tk-1', type: 'github', name: 'Github', description: '', settings: {}, meta: {}, created_at: 't', author_id: '00000001-0000-4000-8001-000000000000' }], total: 1 })),
     http.get(`${BASE}/elitea_core/tools/prompt_lib/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ rows: [], total: 0 })),
-    http.get(`${BASE}/admin/users/default/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ rows: [{ id: 'u1', email: 'u1@example.com', name: 'User One', roles: [] }], total: 1 })),
+    http.get(`${BASE}/console/users/default/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ rows: [{ id: 'u1', email: 'u1@example.com', name: 'User One', roles: [] }], total: 1 })),
   );
 });
 

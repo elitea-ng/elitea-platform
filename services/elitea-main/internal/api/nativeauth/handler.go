@@ -6,7 +6,7 @@
 //	POST /api/v2/auth/native/token                code and refresh grants
 //	POST /api/v2/auth/native/revoke               RFC 7009 revocation (whole family)
 //
-// and the admin registry editor under /api/v2/admin/native_clients.
+// and the admin registry editor under /api/v2/console/native_clients.
 //
 // The routes are root-mounted siblings of /api/v2 (like the branding
 // bootstrap), so the /api/v2 group's JSON 401 never applies to the browser

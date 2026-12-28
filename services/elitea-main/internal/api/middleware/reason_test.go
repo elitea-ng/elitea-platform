@@ -8,6 +8,7 @@ package middleware
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -69,7 +70,7 @@ func reasonRequestPath(entry adminaccess.Action) string {
 		name := match[1 : len(match)-1]
 		switch {
 		case name == "mode":
-			return "administration"
+			return consolemode.URLModeAdministration
 		case entry.Selector.In == adminaccess.SelectPath && name == entry.Selector.Field:
 			return entry.Selector.Value
 		}
@@ -143,7 +144,7 @@ func retiredMissingHeader(rec *httptest.ResponseRecorder) string {
 func TestAnUnmarkedActionIsLeftAlone(t *testing.T) {
 	recorder := &captureRecorder{}
 	router, _ := newReasonRouter(t, recorder)
-	for _, path := range []string{"/api/v2/projects/project/default/1", "/api/v2/admin/native_devices/administration/1"} {
+	for _, path := range []string{"/api/v2/projects/project/default/1", "/api/v2/console/native_devices/console/1"} {
 		rec := serveReason(t, router, http.MethodDelete, path, "", nil)
 		if rec.Code != reasonServedStatus || retiredMissingHeader(rec) != "" {
 			t.Errorf("DELETE %s = %d with %q, want %d and no header", path, rec.Code,
@@ -154,13 +155,13 @@ func TestAnUnmarkedActionIsLeftAlone(t *testing.T) {
 		}
 	}
 	// An unmarked action of a multiplexed route: the maintenance section off.
-	rec := serveReason(t, router, http.MethodPut, "/api/v2/admin/plugin_config_values/administration/email", `{"values":{}}`, nil)
+	rec := serveReason(t, router, http.MethodPut, "/api/v2/console/plugin_config_values/console/email", `{"values":{}}`, nil)
 	if rec.Code != reasonServedStatus || retiredMissingHeader(rec) != "" {
 		t.Errorf("PUT the email section = %d with %q, want it served", rec.Code, retiredMissingHeader(rec))
 	}
 }
 
-const brandingResetPath = "/api/v2/admin/branding/administration"
+const brandingResetPath = "/api/v2/console/branding/console"
 
 // A DELETE with Elitea-Reason-Code and a percent-encoded non-ASCII
 // Elitea-Reason stores the code and the decoded text on the audit row, and
@@ -228,9 +229,9 @@ func TestAnInvalidReasonIsRefused(t *testing.T) {
 			adminaccess.ReasonCodeHeader: {adminaccess.ReasonIncident}, adminaccess.ReasonHeader: {"%ff%fe"}}},
 		"header twice": {http.MethodDelete, brandingResetPath, "", http.Header{
 			adminaccess.ReasonCodeHeader: {adminaccess.ReasonIncident, adminaccess.ReasonOther}}},
-		"body code not a string": {http.MethodPost, "/api/v2/admin/auth_users/administration",
+		"body code not a string": {http.MethodPost, "/api/v2/console/auth_users/console",
 			`{"action":"delete","reason_code":7}`, nil},
-		"body unknown code": {http.MethodPost, "/api/v2/admin/auth_users/administration",
+		"body unknown code": {http.MethodPost, "/api/v2/console/auth_users/console",
 			`{"action":"delete","reason_code":"because"}`, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -245,7 +246,7 @@ func TestTheBodyReasonWinsOverTheHeaders(t *testing.T) {
 	recorder := &captureRecorder{}
 	router, seen := newReasonRouter(t, recorder)
 	body := `{"action":"set_admin_role","user_id":"00000000-0000-0000-0000-000000000002","role_names":[],"reason_code":"offboarding","reason":"left the team"}`
-	rec := serveReason(t, router, http.MethodPost, "/api/v2/admin/auth_users/administration", body, http.Header{
+	rec := serveReason(t, router, http.MethodPost, "/api/v2/console/auth_users/console", body, http.Header{
 		adminaccess.ReasonCodeHeader: {adminaccess.ReasonIncident},
 		adminaccess.ReasonHeader:     {"from%20the%20header"},
 	})
@@ -260,7 +261,7 @@ func TestTheBodyReasonWinsOverTheHeaders(t *testing.T) {
 		t.Errorf("the handler read %q, want %q", seen.body, want)
 	}
 	// A body without the fields falls back to the headers, field by field.
-	rec = serveReason(t, router, http.MethodPost, "/api/v2/admin/auth_users/administration",
+	rec = serveReason(t, router, http.MethodPost, "/api/v2/console/auth_users/console",
 		`{"action":"delete","users":[3],"reason":"duplicate account"}`,
 		http.Header{adminaccess.ReasonCodeHeader: {adminaccess.ReasonCorrection}})
 	event = lastEvent(t, recorder)
@@ -275,10 +276,10 @@ func TestTheBodyReasonWinsOverTheHeaders(t *testing.T) {
 func TestTheHandlerReadsItsOwnBody(t *testing.T) {
 	router, seen := newReasonRouter(t, &captureRecorder{})
 	for _, tc := range []struct{ path, body, want string }{
-		{"/api/v2/admin/retention/policies/conversations",
+		{"/api/v2/console/retention/policies/conversations",
 			`{"max_age_days":30,"min_age_days":0,"allow_project_override":true,"reason_code":"request","Reason":"ticket 7"}`,
 			`{"allow_project_override":true,"max_age_days":30,"min_age_days":0}`},
-		{"/api/v2/admin/legal_holds/1/release", `{"reason_code":"correction","reason":"case closed"}`, `{"reason":"case closed"}`},
+		{"/api/v2/console/legal_holds/1/release", `{"reason_code":"correction","reason":"case closed"}`, `{"reason":"case closed"}`},
 	} {
 		method := http.MethodPut
 		if strings.HasSuffix(tc.path, "/release") {
@@ -291,19 +292,19 @@ func TestTheHandlerReadsItsOwnBody(t *testing.T) {
 	// The permission matrix save's keys are role names: the body is data, the
 	// headers carry the reason, and a role called "reason" is no reason.
 	matrix := `{"reason":["models.view"],"reason_code":["x"]}`
-	rec := serveReason(t, router, http.MethodPut, "/api/v2/admin/user_project_permissions/administration", matrix,
+	rec := serveReason(t, router, http.MethodPut, "/api/v2/console/user_project_permissions/console", matrix,
 		http.Header{adminaccess.ReasonCodeHeader: {adminaccess.ReasonRequest}})
 	if rec.Code != reasonServedStatus || seen.body != matrix || retiredMissingHeader(rec) != "" {
 		t.Errorf("the matrix save = %d, handler read %q, missing %q", rec.Code, seen.body, retiredMissingHeader(rec))
 	}
 	long := `{"reason_code":"other","reason":"` + strings.Repeat("x", adminaccess.MaxReasonBodyBytes+1) + `"}`
-	assertReasonRefusal(t, serveReason(t, router, http.MethodPost, "/api/v2/admin/legal_holds/1/release", long, nil))
+	assertReasonRefusal(t, serveReason(t, router, http.MethodPost, "/api/v2/console/legal_holds/1/release", long, nil))
 }
 
 // A text without a code is refused: the code is what a review groups by.
 func TestATextWithoutACodeIsRefused(t *testing.T) {
 	router, _ := newReasonRouter(t, &captureRecorder{})
-	rec := serveReason(t, router, http.MethodPost, "/api/v2/admin/legal_holds/1/release", `{"reason":"case closed"}`, nil)
+	rec := serveReason(t, router, http.MethodPost, "/api/v2/console/legal_holds/1/release", `{"reason":"case closed"}`, nil)
 	assertReasonRefusalCode(t, rec, adminaccess.CodeReasonRequired)
 }
 
@@ -334,9 +335,9 @@ func TestAReasonWithAControlCharacterIsRefused(t *testing.T) {
 	router, _ := newReasonRouter(t, recorder)
 	assertReasonRefusal(t, serveReason(t, router, http.MethodDelete, brandingResetPath, "", http.Header{
 		adminaccess.ReasonCodeHeader: {adminaccess.ReasonIncident}, adminaccess.ReasonHeader: {"x%00y"}}))
-	assertReasonRefusal(t, serveReason(t, router, http.MethodPost, "/api/v2/admin/legal_holds/1/release",
+	assertReasonRefusal(t, serveReason(t, router, http.MethodPost, "/api/v2/console/legal_holds/1/release",
 		`{"reason_code":"incident","reason":"x\u0000y"}`, nil))
-	assertReasonRefusal(t, serveReason(t, router, http.MethodPost, "/api/v2/admin/legal_holds/1/release",
+	assertReasonRefusal(t, serveReason(t, router, http.MethodPost, "/api/v2/console/legal_holds/1/release",
 		`{"reason_code":"incident","reason":"bell\u0007"}`, nil))
 	rec := serveReason(t, router, http.MethodDelete, brandingResetPath, "", http.Header{
 		adminaccess.ReasonCodeHeader: {adminaccess.ReasonIncident}, adminaccess.ReasonHeader: {"line%0Anext%09tab"}})
@@ -349,7 +350,7 @@ func TestAReasonWithAControlCharacterIsRefused(t *testing.T) {
 func TestAnEmptyBodyFieldFallsBackToTheHeader(t *testing.T) {
 	recorder := &captureRecorder{}
 	router, _ := newReasonRouter(t, recorder)
-	rec := serveReason(t, router, http.MethodPost, "/api/v2/admin/auth_users/administration",
+	rec := serveReason(t, router, http.MethodPost, "/api/v2/console/auth_users/console",
 		`{"action":"delete","users":[5],"reason_code":"","reason":" "}`,
 		http.Header{adminaccess.ReasonCodeHeader: {adminaccess.ReasonOffboarding}, adminaccess.ReasonHeader: {"left"}})
 	event := lastEvent(t, recorder)
@@ -388,12 +389,12 @@ func TestTheBodyDecidesTheOutcome(t *testing.T) {
 		method, path, body string
 		refused            bool
 	}{
-		{http.MethodPut, "/api/v2/admin/user_suspend/administration/7", `{"suspended":false}`, false},
-		{http.MethodPut, "/api/v2/admin/user_suspend/administration/7", `{"suspended":true}`, true},
-		{http.MethodPut, "/api/v2/admin/user_suspend/administration/7", `{"suspended":false,"Suspended":true}`, true},
-		{http.MethodPut, "/api/v2/admin/user_suspend/administration/7", `{}`, true},
-		{http.MethodPost, "/api/v2/admin/execution_suspensions", `{"scope":"project","project_id":1,"reason":"x"}`, false},
-		{http.MethodPost, "/api/v2/admin/execution_suspensions", `{"scope":"platform","reason":"x"}`, true},
+		{http.MethodPut, "/api/v2/console/user_suspend/console/7", `{"suspended":false}`, false},
+		{http.MethodPut, "/api/v2/console/user_suspend/console/7", `{"suspended":true}`, true},
+		{http.MethodPut, "/api/v2/console/user_suspend/console/7", `{"suspended":false,"Suspended":true}`, true},
+		{http.MethodPut, "/api/v2/console/user_suspend/console/7", `{}`, true},
+		{http.MethodPost, "/api/v2/console/execution_suspensions", `{"scope":"project","project_id":1,"reason":"x"}`, false},
+		{http.MethodPost, "/api/v2/console/execution_suspensions", `{"scope":"platform","reason":"x"}`, true},
 	} {
 		rec := serveReason(t, router, tc.method, tc.path, tc.body, nil)
 		want := reasonServedStatus
@@ -406,7 +407,7 @@ func TestTheBodyDecidesTheOutcome(t *testing.T) {
 	}
 }
 
-const agenticSectionPath = "/api/v2/admin/plugin_config_values/administration/agentic_administration"
+const agenticSectionPath = "/api/v2/console/plugin_config_values/console/agentic_administration"
 
 // The agentic_administration section is classified from the stored row, so the
 // middleware leaves a request with no reason to the handler (which refuses a

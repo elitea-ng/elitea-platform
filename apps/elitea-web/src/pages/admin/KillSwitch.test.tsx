@@ -1,5 +1,5 @@
 /**
- * Admin › Kill switch (ADR-0041 decision 1): the active suspensions, Resume,
+ * Console › Kill switch (ADR-0041 decision 1): the active suspensions, Resume,
  * and Suspend with the platform stop behind the typed word STOP.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -57,15 +57,15 @@ beforeEach(() => {
   resumes = [];
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/execution_suspensions', () => HttpResponse.json({ suspensions: rows })),
-    http.post('*/admin/execution_suspensions', async ({ request }) => {
+    http.get('*/console/execution_suspensions', () => HttpResponse.json({ suspensions: rows })),
+    http.post('*/console/execution_suspensions', async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>;
       creates.push(body);
       const created = { ...ROW, id: '00000013-0000-4000-8001-000000000000', scope: String(body['scope']), project_id: null, application_id: null };
       rows = [created, ...rows];
       return HttpResponse.json(created, { status: 201 });
     }),
-    http.post('*/admin/execution_suspensions/:id', ({ params }) => {
+    http.post('*/console/execution_suspensions/:id', ({ params }) => {
       const id = String(params['id']);
       resumes.push(id);
       if (id === '00000014-0000-4000-8001-000000000000:resume') {
@@ -97,7 +97,7 @@ describe('AdminKillSwitch', () => {
     const row = await screen.findByTestId('kill-switch-row-00000012-0000-4000-8001-000000000000');
     expect(row).toHaveTextContent(`Project ${G(7)}, agent ${G(31)}`);
     expect(row).toHaveTextContent('Any administrator');
-    await user.click(within(row).getByRole('button', { name: 'Resume' }));
+    await user.click(within(row).getByRole('button', { name: /^Resume:/ }));
 
     await waitFor(() => {
       expect(resumes).toEqual(['00000012-0000-4000-8001-000000000000:resume']);
@@ -110,7 +110,7 @@ describe('AdminKillSwitch', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminKillSwitch refetchInterval={false} />);
 
-    await user.click(within(await screen.findByTestId('kill-switch-row-00000012-0000-4000-8001-000000000000')).getByRole('button', { name: 'Resume' }));
+    await user.click(within(await screen.findByTestId('kill-switch-row-00000012-0000-4000-8001-000000000000')).getByRole('button', { name: /^Resume:/ }));
     expect(await screen.findByText(/does not let you resume it/)).toBeInTheDocument();
   });
 
@@ -123,7 +123,7 @@ describe('AdminKillSwitch', () => {
     const reason = within(row).getByTestId('kill-switch-breaker-00000014-0000-4000-8001-000000000000');
     expect(reason).toHaveTextContent('Circuit breaker');
     expect(reason).toHaveTextContent('Error rate: 55 % (limit 50 %)');
-    await user.click(within(row).getByRole('button', { name: 'Resume' }));
+    await user.click(within(row).getByRole('button', { name: /^Resume:/ }));
 
     expect(await screen.findByTestId('kill-switch-info')).toHaveTextContent(
       'A different platform administrator must resume this suspension',
@@ -223,7 +223,7 @@ describe('view only', () => {
     const row = await screen.findByTestId('kill-switch-row-00000012-0000-4000-8001-000000000000');
     await findViewOnlyNotice();
     await waitFor(() => expect(screen.getByTestId('kill-switch-open')).toBeDisabled());
-    expect(within(row).getByRole('button', { name: 'Resume' })).toBeDisabled();
+    expect(within(row).getByRole('button', { name: /^Resume:/ })).toBeDisabled();
     // Showing the resumed suspensions is a read, and stays on.
     expect(screen.getByRole('switch', { name: 'Show resumed suspensions' })).toBeEnabled();
   });

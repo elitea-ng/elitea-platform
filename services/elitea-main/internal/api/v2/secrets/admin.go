@@ -8,7 +8,7 @@ package secrets
 // `requireMode` used to answer 501 to `administration`, reasoning that the mode
 // addresses the global vault while every method on this Handler is the project
 // handler keyed by `dbKey(projectID)`. That reasoning was CORRECT, and the
-// evidence is unambiguous — unlike `/admin/users/{mode}/{projectID}`, where the
+// evidence is unambiguous — unlike `/console/users/{mode}/{projectID}`, where the
 // equivalent 501 turned out to be a hole (the legacy runtime maps both modes of
 // that resource to the same body, and the project id is in the path).
 //
@@ -114,7 +114,7 @@ var validSecretName = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
 
 /* ── wire shapes (the legacy ones, exactly) ───────────────────────────────── */
 
-// adminSecretListItem is one row of `GET …/secrets/administration`.
+// adminSecretListItem is one row of `GET …/secrets/console`.
 // The value is always the literal mask — the listing never carries plaintext,
 // and the page fetches a single value on demand through AdminGet.
 type adminSecretListItem struct {
@@ -159,7 +159,7 @@ func (h *Handler) adminGate(permission string) func(http.Handler) http.Handler {
 
 /* ── handler methods ──────────────────────────────────────────────────────── */
 
-// AdminList answers `GET /secrets/secrets/administration` with every
+// AdminList answers `GET /secrets/secrets/console` with every
 // global secret NAME, each masked. The legacy runtime returns `[]` shaped
 // exactly this way.
 //
@@ -184,7 +184,7 @@ func (h *Handler) AdminList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, items)
 }
 
-// AdminGet answers `GET /secrets/secret/administration/{name}` with
+// AdminGet answers `GET /secrets/secret/console/{name}` with
 // `{"secret": "<value>"}`, or `{"secret": null}` when the name is unknown —
 // the legacy `secrets.get(secret)`, 200 either way.
 //
@@ -212,7 +212,7 @@ func (h *Handler) AdminGet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]*string{"secret": nil})
 }
 
-// AdminCreate answers `POST /secrets/secret/administration/{name}`
+// AdminCreate answers `POST /secrets/secret/console/{name}`
 // with body `{"secret": "<value>"}`.
 //
 // Unlike the legacy runtime it refuses to overwrite an existing name — see
@@ -259,7 +259,7 @@ func (h *Handler) AdminCreate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"message": "Project secret was saved"})
 }
 
-// AdminUpdate answers `PUT /secrets/secret/administration/{name}`
+// AdminUpdate answers `PUT /secrets/secret/console/{name}`
 // with body `{"secret":{"old_name":"…","value":"…"}}`.
 //
 // `old_name` names the entry being replaced and `{name}` is what it becomes, so
@@ -321,7 +321,7 @@ func (h *Handler) AdminUpdate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"message": "Project secret was updated"})
 }
 
-// AdminDelete answers `DELETE /secrets/secret/administration/{name}`
+// AdminDelete answers `DELETE /secrets/secret/console/{name}`
 // with 204. Deleting an unknown name is a no-op success, as in the legacy
 // runtime.
 func (h *Handler) AdminDelete(w http.ResponseWriter, r *http.Request) {

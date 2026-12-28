@@ -1,10 +1,10 @@
 /**
- * The per-user native device drawer (Admin › Users → the row's Devices control).
+ * The per-user native device drawer (Console › Users → the row's Devices control).
  *
  * Lists every mobile/desktop app session of one account — live and revoked,
  * because the status column is the point when an operator is looking at a
  * compromised account — and revokes any live one through
- * `DELETE /admin/native_devices/administration/{id}` (reason `admin`).
+ * `DELETE /console/native_devices/console/{id}` (reason `admin`).
  *
  * Gated like user suspension (`admin.auth.users`): whoever may suspend an
  * account may cut off its devices. The server enforces it; the page only hides

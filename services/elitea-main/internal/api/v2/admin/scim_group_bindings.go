@@ -335,7 +335,7 @@ func (h *Handler) scimGroupBindingsReady(w http.ResponseWriter) bool {
 	return false
 }
 
-// SCIMGroupBindingList answers `GET /admin/scim_group_bindings/administration`.
+// SCIMGroupBindingList answers `GET /console/scim_group_bindings/console`.
 //
 // `limit` and `offset` page it, and the response carries `total`, `limit` and
 // `offset` so the caller can tell a full listing from a page of one.
@@ -382,9 +382,9 @@ func scimGroupBindingPaging(r *http.Request) (limit, offset int) {
 }
 
 // SCIMGroupBindingProjectRoles answers
-// `GET /admin/scim_group_bindings/administration/project_roles/{projectID}`.
+// `GET /console/scim_group_bindings/console/project_roles/{projectID}`.
 //
-// # Why this exists beside `/admin/roles/{mode}/{projectID}`
+// # Why this exists beside `/console/roles/{mode}/{projectID}`
 //
 // That listing answers a HARDCODED admin/editor/viewer when a project carries
 // no role rows (internal/api/v2/eliteacore/handler.go). It is a reasonable
@@ -416,7 +416,7 @@ func (h *Handler) SCIMGroupBindingProjectRoles(w http.ResponseWriter, r *http.Re
 	writeJSON(w, http.StatusOK, map[string]any{"roles": roles, "total": len(roles)})
 }
 
-// SCIMGroupBindingCreate answers `POST /admin/scim_group_bindings/administration`.
+// SCIMGroupBindingCreate answers `POST /console/scim_group_bindings/console`.
 func (h *Handler) SCIMGroupBindingCreate(w http.ResponseWriter, r *http.Request) {
 	if !h.scimGroupBindingsReady(w) {
 		return
@@ -437,7 +437,7 @@ func (h *Handler) SCIMGroupBindingCreate(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusCreated, map[string]any{"binding": scimGroupBindingToView(group)})
 }
 
-// SCIMGroupBindingSave answers `PUT /admin/scim_group_bindings/administration/{id}`.
+// SCIMGroupBindingSave answers `PUT /console/scim_group_bindings/console/{id}`.
 //
 // A binding whose project or role changes MOVES the access it granted: the
 // store revokes under the old pair and re-grants under the new one in one
@@ -467,7 +467,7 @@ func (h *Handler) SCIMGroupBindingSave(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"binding": scimGroupBindingToView(group)})
 }
 
-// SCIMGroupBindingDelete answers `DELETE /admin/scim_group_bindings/administration/{id}`.
+// SCIMGroupBindingDelete answers `DELETE /console/scim_group_bindings/console/{id}`.
 //
 // It withdraws every membership the group granted and removes the binding. The
 // project is untouched: deleting a project is a decision taken on the admin

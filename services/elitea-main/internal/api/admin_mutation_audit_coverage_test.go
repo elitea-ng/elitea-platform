@@ -294,10 +294,10 @@ func auditFixtureRouter(resolver *adminsurface.Resolver, recorder audit.Recorder
 	// shape a prefix-based test misses.
 	r.Post("/api/v2/elitea_core/fixture_unaudited", inHandler(false))
 	// The same check under an audited prefix.
-	r.Post("/api/v2/admin/fixture_audited", inHandler(false))
+	r.Post("/api/v2/console/fixture_audited", inHandler(false))
 	// Under an audited prefix, but the check resolves with a detached
 	// context: a row with no acting_roles.
-	r.Put("/api/v2/admin/fixture_detached", inHandler(true))
+	r.Put("/api/v2/console/fixture_detached", inHandler(true))
 	var routes []adminsurface.Route
 	_ = chi.Walk(r, func(method, pattern string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
 		routes = append(routes, adminsurface.Route{Method: method, Pattern: pattern})
@@ -325,14 +325,14 @@ func TestEveryAdministrationMutationWritesAnAuditRow(t *testing.T) {
 			t.Fatalf("the fixture surface has %d writes, want 3: %+v", len(mutations), result.Surface)
 		}
 		failures := auditCoverageFailures(handler, mutations, opts, map[string]string{
-			"DELETE /api/v2/admin/fixture_gone": "a route that is not mounted",
+			"DELETE /api/v2/console/fixture_gone": "a route that is not mounted",
 		})
 		for _, want := range []string{
 			"POST /api/v2/elitea_core/fixture_unaudited (from the fixture surface) answered 204 and wrote no admin audit row",
 			// No administration resolution reached the row: neither field.
-			"PUT /api/v2/admin/fixture_detached wrote an admin audit row without acting_roles",
-			"PUT /api/v2/admin/fixture_detached wrote an admin audit row without a credential_kind",
-			"DELETE /api/v2/admin/fixture_gone is exempt",
+			"PUT /api/v2/console/fixture_detached wrote an admin audit row without acting_roles",
+			"PUT /api/v2/console/fixture_detached wrote an admin audit row without a credential_kind",
+			"DELETE /api/v2/console/fixture_gone is exempt",
 		} {
 			if !slices.ContainsFunc(failures, func(f string) bool { return strings.HasPrefix(f, want) }) {
 				t.Errorf("no failure starts with %q; got %q", want, failures)
@@ -346,7 +346,7 @@ func TestEveryAdministrationMutationWritesAnAuditRow(t *testing.T) {
 			"POST /api/v2/elitea_core/fixture_unaudited": "the fixture's reviewed reason",
 		})
 		if len(failures) != 2 || !slices.ContainsFunc(failures, func(f string) bool {
-			return strings.HasPrefix(f, "PUT /api/v2/admin/fixture_detached")
+			return strings.HasPrefix(f, "PUT /api/v2/console/fixture_detached")
 		}) || slices.ContainsFunc(failures, func(f string) bool { return strings.Contains(f, "fixture_unaudited") }) {
 			t.Errorf("with the exemption: got %q; want the detached route only", failures)
 		}

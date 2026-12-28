@@ -117,7 +117,7 @@ func TestANewAdminRouteFailsTheRatchetUntilItIsDecided(t *testing.T) {
 	for _, entry := range parseNotExposed(t) {
 		listed[entry.route] = true
 	}
-	const route = "POST /api/v2/admin/a_new_admin_route"
+	const route = "POST /api/v2/console/a_new_admin_route"
 	surface := append(slices.Clone(adminaccess.AdministrationSurface()), route)
 	problems := undecided(surface, reached, listed)
 	if len(problems) != 1 || !strings.Contains(problems[0], route) {
@@ -184,7 +184,7 @@ func TestReachedRoutesAreDerivedFromTheTools(t *testing.T) {
 	}
 	// A tool that names a route that is not METHOD /api/v2/... is refused.
 	bad := testTool("bad", "admin:platform:read", func(context.Context, auth.User, json.RawMessage) (any, error) { return nil, nil })
-	bad.Reaches = []string{"/api/v2/admin/console"}
+	bad.Reaches = []string{"/api/v2/console/capabilities"}
 	if _, err := NewTools(bad); err == nil {
 		t.Error("a reached route without its method was accepted")
 	}

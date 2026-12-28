@@ -2,11 +2,11 @@
  * The posture card of the Security signals overview (ADR-0058 decision 9,
  * E5.3, issue 2405): what is wrong with the setup itself.
  *
- * - The signal entries are `GET /admin/security_signals/posture` (E5.18),
+ * - The signal entries are `GET /console/security_signals/posture` (E5.18),
  *   one row per entry, most severe first, the server's order within a
  *   severity. Each row shows the title of its reason, the severity as an
  *   icon and a word, the server's sentence and its labels.
- * - The access entries are the checks of `GET /admin/access/posture`
+ * - The access entries are the checks of `GET /console/access/posture`
  *   (ADR-0059 R2.14) that need attention, read only for a holder of
  *   `access_read` (`useSecurityAccessPosture`). A caller without it, and a
  *   server without the route (404), see the card without them and no error;

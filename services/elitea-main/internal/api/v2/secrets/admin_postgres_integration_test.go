@@ -131,7 +131,7 @@ func do(t *testing.T, router chi.Router, method, path string, body any) *httptes
 	return recorder
 }
 
-const adminBase = "/secrets/secret/administration/"
+const adminBase = "/secrets/secret/console/"
 
 // readAdminSecret re-reads one global secret through the PRODUCT's GET. The
 // body is the legacy `{"secret": <value|null>}`.
@@ -157,7 +157,7 @@ func readAdminSecret(t *testing.T, router chi.Router, name string) (string, bool
 // asserts every row is masked — the listing must never carry plaintext.
 func listAdminSecretNames(t *testing.T, router chi.Router) []string {
 	t.Helper()
-	recorder := do(t, router, http.MethodGet, "/secrets/secrets/administration", nil)
+	recorder := do(t, router, http.MethodGet, "/secrets/secrets/console", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("GET listing status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -463,7 +463,7 @@ func TestAdminSecretReadsAreGated(t *testing.T) {
 	// `editor` role holds exactly that set.
 	router := secretsRouter(t, pool, grantingResolver(permSecretCreate, permSecretEdit, permSecretDelete))
 
-	for _, path := range []string{"/secrets/secrets/administration", adminBase + residentName} {
+	for _, path := range []string{"/secrets/secrets/console", adminBase + residentName} {
 		if code := do(t, router, http.MethodGet, path, nil).Code; code != http.StatusForbidden {
 			t.Fatalf("GET %s without the view permission status = %d, want 403", path, code)
 		}
@@ -477,7 +477,7 @@ func TestAdminSecretsFailClosedWithoutAResolver(t *testing.T) {
 	prepareVaults(t, pool)
 	router := secretsRouter(t, pool, nil)
 
-	if code := do(t, router, http.MethodGet, "/secrets/secrets/administration", nil).Code; code != http.StatusForbidden {
+	if code := do(t, router, http.MethodGet, "/secrets/secrets/console", nil).Code; code != http.StatusForbidden {
 		t.Fatalf("listing without a resolver status = %d, want 403", code)
 	}
 	if code := do(t, router, http.MethodPost, adminBase+probeName, map[string]string{"secret": probeValue}).Code; code != http.StatusForbidden {
@@ -552,7 +552,7 @@ func TestAdminSecretWriteRefusesAnUnreadableVaultInsteadOfReplacingIt(t *testing
 	}
 	// The same must hold for the reads: they report the failure rather than
 	// answering "there is nothing here", which would invite exactly that write.
-	if code := do(t, router, http.MethodGet, "/secrets/secrets/administration", nil).Code; code != http.StatusInternalServerError {
+	if code := do(t, router, http.MethodGet, "/secrets/secrets/console", nil).Code; code != http.StatusInternalServerError {
 		t.Fatalf("listing an unreadable vault status = %d, want 500", code)
 	}
 }

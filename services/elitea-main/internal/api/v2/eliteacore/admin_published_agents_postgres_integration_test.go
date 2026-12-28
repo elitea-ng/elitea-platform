@@ -1,6 +1,6 @@
 package eliteacore_test
 
-// #255 acceptance for `GET /elitea_core/admin_published_agents/administration`.
+// #255 acceptance for `GET /elitea_core/published_agents/console`.
 //
 // The listing's contract is a filter, and a filter is exactly what a status
 // code cannot check: a handler that ignored `status = 'published'` would answer
@@ -64,7 +64,7 @@ func (b publishedAgentsBody) byName(name string) (publishedAgentBody, bool) {
 func readPublishedAgents(t *testing.T, router chi.Router, query string) publishedAgentsBody {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet,
-		"/elitea_core/admin_published_agents/administration"+query, nil)
+		"/elitea_core/published_agents/console"+query, nil)
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {
@@ -125,7 +125,7 @@ func newPublishedAgentsEnvironment(t *testing.T) chi.Router {
 		Description: "not in the public catalogue", VersionName: "v1", Status: "published"})
 
 	router := chi.NewRouter()
-	router.Get("/elitea_core/admin_published_agents/administration",
+	router.Get("/elitea_core/published_agents/console",
 		eliteacore.NewHandler(pool).AdminPublishedAgents)
 	return router
 }

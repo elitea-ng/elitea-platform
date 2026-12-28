@@ -17,7 +17,8 @@ import { HttpResponse, http } from 'msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
-import { AdminConfiguration } from './Configuration';
+import { AdminConfigurationOf } from './Configuration';
+import { ALL_HOMES } from './configurationPlacement';
 import { renderAdminRoute } from './__tests__/testRouter';
 
 const SECTION = 'native_client_policy';
@@ -72,9 +73,9 @@ beforeEach(() => {
   writes = [];
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/plugin_config_schemas/administration', () => HttpResponse.json({ sections: [POLICY_SECTION] })),
-    http.get('*/admin/plugin_config_values/administration/:section', () => HttpResponse.json({ values: STORED })),
-    http.put('*/admin/plugin_config_values/administration/:section', async ({ request }) => {
+    http.get('*/console/plugin_config_schemas/console', () => HttpResponse.json({ sections: [POLICY_SECTION] })),
+    http.get('*/console/plugin_config_values/console/:section', () => HttpResponse.json({ values: STORED })),
+    http.put('*/console/plugin_config_values/console/:section', async ({ request }) => {
       const body = await request.json();
       writes.push({ url: request.url, body });
       return HttpResponse.json({ saved: true, values: { ...STORED, ...(body as { values: object }).values } });
@@ -88,7 +89,7 @@ afterEach(() => {
 
 describe('AdminConfiguration — native client data controls (client contract 1.3)', () => {
   it('renders each boolean as a switch at its stored value', async () => {
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
 
     expect(await screen.findByRole('switch', { name: 'Allow Copy, Share and Export' })).toBeChecked();
     expect(screen.getByRole('switch', { name: 'Allow Sharing Into the App' })).toBeChecked();
@@ -99,19 +100,19 @@ describe('AdminConfiguration — native client data controls (client contract 1.
 
   it('offers exactly none and title for the preview, and saves only what changed', async () => {
     const user = userEvent.setup();
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminConfigurationOf homes={ALL_HOMES} />);
 
     await user.click(await screen.findByRole('switch', { name: 'Allow Copy, Share and Export' }));
     await user.click(screen.getByRole('combobox', { name: 'Notification Preview' }));
     const options = within(screen.getByRole('listbox')).getAllByRole('option');
-    expect(options.map((option) => option.textContent)).toEqual(['none', 'title']);
-    await user.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'title' }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(options.map((option) => option.textContent)).toEqual(['None', 'Title']);
+    await user.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'Title' }));
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
 
     await waitFor(() => {
       expect(writes).toHaveLength(1);
     });
-    expect(writes[0]?.url).toContain(`/administration/${SECTION}`);
+    expect(writes[0]?.url).toContain(`/console/${SECTION}`);
     const saved = writes[0]?.body as { values: Record<string, unknown> } | undefined;
     expect(saved?.values).toEqual({
       allow_share_out: false,

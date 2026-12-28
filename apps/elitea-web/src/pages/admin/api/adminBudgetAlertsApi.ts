@@ -1,6 +1,6 @@
 /**
  * REST client for the global budget soft-alert config —
- * `GET|PUT /api/v2/admin/gateway/budget-alerts`.
+ * `GET|PUT /api/v2/console/gateway/budget-alerts`.
  *
  * Split from `./adminLlmProxyApi` because that module reached the file-length
  * gate, and because this is a different surface: two scalar settings with their
@@ -17,10 +17,10 @@ import {
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody } from '@/shared/api/unwrap';
 
-const BUDGET_ALERTS_URL = '/admin/gateway/budget-alerts';
+const BUDGET_ALERTS_URL = '/console/gateway/budget-alerts';
 
 /**
- * The global budget soft-alert config (`GET|PUT /admin/gateway/budget-alerts`).
+ * The global budget soft-alert config (`GET|PUT /console/gateway/budget-alerts`).
  *
  * These endpoints have existed since #322 with nothing calling them, so the
  * platform-wide alert threshold has been server-only: settable with curl and
@@ -42,7 +42,7 @@ const budgetAlertKeys = {
 };
 
 /**
- * `GET /admin/gateway/budget-alerts`.
+ * `GET /console/gateway/budget-alerts`.
  *
  * `refetchOnWindowFocus` is off, as it is on every other config form in this app
  * (`shared/api/configurationsApi`). The alerts panel seeds its inputs from this
@@ -69,7 +69,7 @@ export function useBudgetAlertConfig(): UseQueryResult<BudgetAlertConfig, Error>
 }
 
 /**
- * `PUT /admin/gateway/budget-alerts`.
+ * `PUT /console/gateway/budget-alerts`.
  *
  * A PARTIAL update: the server leaves an omitted field as it was. Both are sent
  * together here because the form edits both, but the partial shape is why a

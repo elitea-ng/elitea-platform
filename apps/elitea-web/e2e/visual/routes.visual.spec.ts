@@ -10,7 +10,7 @@
  * legitimately vary run to run, and snapshots.
  *
  * This file covers the MAIN app only (`/app/**`). The admin SPA
- * (`/admin/app/**`) is in `admin.visual.spec.ts`, which needs a different
+ * (`/console/**`) is in `admin.visual.spec.ts`, which needs a different
  * persona and a different shell guard — see that file's header and the README.
  * Shared helpers are in `lib/settle.ts`; they are deliberately not imported
  * from here, because importing a `*.spec.ts` re-registers its tests.
@@ -802,7 +802,7 @@ test('@visual chat-empty-rail-collapsed', async ({ page }) => {
  *  - `/help-center` (2 shots). Still EXEMPT, but no longer for the reason
  *    written here before unit A14. `useResourcesConfig` now HAS a backend: the
  *    admin Configuration port (#200) made
- *    `GET /admin/plugin_config_values/prompt_lib/resources` serve the section
+ *    `GET /console/plugin_config_values/prompt_lib/resources` serve the section
  *    an administrator edits, and the hook reads it — which is what issue #26
  *    was waiting for, and journey 36g asserts end to end. What remains is a
  *    SEEDING question rather than a wiring one: this stack configures no

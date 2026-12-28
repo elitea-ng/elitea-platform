@@ -68,7 +68,7 @@ func quoteEntry(entry string) string {
 }
 
 const (
-	platformFixer = "A platform administrator must correct it under Configuration, Worker Egress."
+	platformFixer = "A platform administrator must correct it under Agent rules, Worker egress."
 	projectFixer  = "A project administrator must correct it in the project's Worker Egress setting."
 	boundsFixer   = "A platform or project administrator must remove worker egress allowlist entries, " +
 		"or the agent must use fewer toolkits and MCP servers."

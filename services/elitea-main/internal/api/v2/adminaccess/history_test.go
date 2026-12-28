@@ -143,7 +143,7 @@ func TestTheAccessHistoryRouteHasARegistryEntryAndAMatrixRow(t *testing.T) {
 	if !ok || permission.Class != registry.ClassRead {
 		t.Fatalf("access.roles.view = %+v %v, want a registered read permission", permission, ok)
 	}
-	route := "GET /api/v2/admin" + console.AccessHistoryPath
+	route := "GET /api/v2/console" + console.AccessHistoryPath
 	if !slices.Contains(registry.AdministrationSurface(), route) {
 		t.Errorf("%s is not on the administration surface", route)
 	}
@@ -152,8 +152,8 @@ func TestTheAccessHistoryRouteHasARegistryEntryAndAMatrixRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	// super_admin admin llm_manager project_administrator security_auditor
-	// emergency_access, elevated admin, elevated super_admin, mcp, class.
-	want := "allowed allowed refused refused allowed refused allowed allowed allowed read " + route + " -"
+	// emergency_access, elevated admin, elevated super_admin, mcp, assistant, class.
+	want := "allowed allowed refused refused allowed refused allowed allowed allowed allowed read " + route + " -"
 	for _, line := range strings.Split(string(matrix), "\n") {
 		if strings.HasSuffix(line, route+" -") {
 			if got := strings.Join(strings.Fields(line), " "); got != want {

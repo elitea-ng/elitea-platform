@@ -55,8 +55,8 @@ function serveTriage(status = 200): Call[] {
     return status === 200 ? HttpResponse.json(REVIEW) : HttpResponse.json({ error: 'suspending an agent also needs the safety.suspend permission' }, { status });
   };
   server.use(
-    http.put('*/admin/security_signals/:id/review', answer),
-    http.post('*/admin/security_signals/:id/actions/:action', answer),
+    http.put('*/console/security_signals/:id/review', answer),
+    http.post('*/console/security_signals/:id/actions/:action', answer),
   );
   return calls;
 }
@@ -122,7 +122,7 @@ describe('the triage form', () => {
     fireEvent.click(screen.getByTestId('security-signal-review-save'));
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]).toEqual({
-      url: `/admin/security_signals/${SIGNAL.signal_id}/review`,
+      url: `/console/security_signals/${SIGNAL.signal_id}/review`,
       body: { state: 'resolved', reason_code: 'expected_activity', note: 'weekly load test' },
     });
   });
@@ -160,7 +160,7 @@ describe('the actions', () => {
     render();
     await confirmAction(action, reason);
     await waitFor(() => expect(calls).toHaveLength(1));
-    expect(calls[0]).toEqual({ url: `/admin/security_signals/${SIGNAL.signal_id}/actions/${action}`, body: { reason_code: reason } });
+    expect(calls[0]).toEqual({ url: `/console/security_signals/${SIGNAL.signal_id}/actions/${action}`, body: { reason_code: reason } });
   });
 
   it('closes the dialog when the server records the action, while the signal reads still refresh', async () => {
@@ -170,7 +170,7 @@ describe('the actions', () => {
     let reads = 0;
     function SignalRead(): ReactNode {
       useQuery({
-        queryKey: ['/admin/security_signals/aggregates'],
+        queryKey: ['/console/security_signals/aggregates'],
         queryFn: () => {
           reads += 1;
           return reads === 1 ? Promise.resolve({}) : new Promise<never>(() => undefined);
@@ -223,7 +223,7 @@ describe('the actions', () => {
     serveTriage();
     render();
     await confirmAction('open_user', 'other');
-    expect(await screen.findByTestId('security-signal-open-user-link')).toHaveAttribute('href', '/admin/app/users');
+    expect(await screen.findByTestId('security-signal-open-user-link')).toHaveAttribute('href', '/console/users');
   });
 
   it('shows the server refusal as a message and does not retry', async () => {

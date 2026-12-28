@@ -1,7 +1,7 @@
 /**
  * The full-page 403 `AdminApp.tsx` renders in place of the admin router for a
  * caller `hasAnyAdminNavAccess()` refuses (smoke finding: a non-admin who
- * opened `/admin/app` saw the whole console shell — every write still came
+ * opened `/console` saw the whole console shell — every write still came
  * back 403 from the server, but the page itself never said so).
  *
  * No `AdminLayout`, no `AdminNav`, no `Outlet` — this is what mounts INSTEAD

@@ -67,7 +67,7 @@ func (w *world) approveJiraConnector(ctx context.Context, t *testing.T) {
 		"justification": "governed conformance Jira toolkit", "submit": true,
 	}, http.StatusCreated).Object(t)
 	w.approver.do(ctx, t, http.MethodPost,
-		"/api/v2/admin/connector_requests/"+idOf(t, request, "id")+"/approve",
+		"/api/v2/console/connector_requests/"+idOf(t, request, "id")+"/approve",
 		nil, http.StatusOK)
 }
 
@@ -82,7 +82,7 @@ func (w *world) approveJiraConnector(ctx context.Context, t *testing.T) {
 // upsert and idempotent, so every phase writes it again.
 func (w *world) markSensitiveTools(ctx context.Context, t *testing.T) {
 	t.Helper()
-	w.admin.do(ctx, t, http.MethodPut, "/api/v2/admin/plugin_config_values/administration/guardrails",
+	w.admin.do(ctx, t, http.MethodPut, "/api/v2/console/plugin_config_values/console/guardrails",
 		map[string]any{"values": map[string]any{"sensitive_tools": map[string]any{
 			"*": []string{"delete_file", "remove_index"}, "jira": []string{"add_comments"},
 		}}}, http.StatusOK)
@@ -214,14 +214,14 @@ func (w *world) attachToolkit(ctx context.Context, t *testing.T, as *persona, to
 // approver (activation needs the approved binding).
 func (w *world) bindAgent(ctx context.Context, t *testing.T, applicationID, versionID string) string {
 	t.Helper()
-	external := w.admin.do(ctx, t, http.MethodPost, "/api/v2/admin/external_agent_identities", map[string]any{
+	external := w.admin.do(ctx, t, http.MethodPost, "/api/v2/console/external_agent_identities", map[string]any{
 		"tenant_project_id": w.cfg.Project, "application_id": applicationID, "mode": "elitea_native",
 		"provider": "elitea", "provider_tenant": "elitea.governed.test", "provider_config_key": "governed-conformance",
 		"owner_ref": "governed-conformance",
 	}, http.StatusCreated).Object(t)
 	externalID := textOf(t, external, "id")
-	w.admin.do(ctx, t, http.MethodPost, "/api/v2/admin/external_agent_identities/"+externalID+":provision", map[string]any{}, http.StatusOK)
-	binding := w.admin.do(ctx, t, http.MethodPost, "/api/v2/admin/agent_identities", map[string]any{
+	w.admin.do(ctx, t, http.MethodPost, "/api/v2/console/external_agent_identities/"+externalID+":provision", map[string]any{}, http.StatusOK)
+	binding := w.admin.do(ctx, t, http.MethodPost, "/api/v2/console/agent_identities", map[string]any{
 		"tenant_project_id": w.cfg.Project, "application_id": applicationID, "application_version_id": versionID,
 		"definition_digest": sha(fmt.Sprintf("governed-conformance/%s/%s", applicationID, versionID)),
 		"mode":              "elitea_native", "external_agent_identity_id": externalID,
@@ -233,7 +233,7 @@ func (w *world) bindAgent(ctx context.Context, t *testing.T, applicationID, vers
 		t.Fatalf("the binding view computes no different digest: %v", binding)
 	}
 	w.repinAgent(ctx, t, bindingID)
-	activated := w.approver.do(ctx, t, http.MethodPost, "/api/v2/admin/external_agent_identities/"+externalID+":activate", map[string]any{}, http.StatusOK).Object(t)
+	activated := w.approver.do(ctx, t, http.MethodPost, "/api/v2/console/external_agent_identities/"+externalID+":activate", map[string]any{}, http.StatusOK).Object(t)
 	if activated["state"] != "active" {
 		t.Fatalf("the external identity did not activate: %v", activated)
 	}
@@ -247,7 +247,7 @@ func (w *world) bindAgent(ctx context.Context, t *testing.T, applicationID, vers
 // every attach is followed by a re-pin, as the runbook says.
 func (w *world) repinAgent(ctx context.Context, t *testing.T, bindingID string) {
 	t.Helper()
-	path := "/api/v2/admin/agent_identities/" + bindingID
+	path := "/api/v2/console/agent_identities/" + bindingID
 	repinned := w.admin.do(ctx, t, http.MethodPost, path+":repin", map[string]any{}, http.StatusOK).Object(t)
 	if repinned["state"] != "proposed" || repinned["definition_digest"] != repinned["computed_definition_digest"] {
 		t.Fatalf("a re-pinned binding is not a proposal of the computed digest: %v", repinned)
@@ -351,7 +351,7 @@ func (w *world) stageReference(ctx context.Context, t *testing.T, toolkitID stri
 	return migrationLine{}
 }
 
-const referencesPath = "/api/v2/admin/credential_references/"
+const referencesPath = "/api/v2/console/credential_references/"
 
 // activateReference is the second person's step: the approver activates
 // what the admin staged.
@@ -376,7 +376,7 @@ func (w *world) attachReference(ctx context.Context, t *testing.T, referenceID s
 // This is the one place the suite writes an agent toolkit binding.
 func (w *world) bindToolkit(ctx context.Context, t *testing.T, bindingID string, toolkitID string) {
 	t.Helper()
-	w.admin.do(ctx, t, http.MethodPut, fmt.Sprintf("/api/v2/admin/agent_identities/%s/toolkits/%s", bindingID, toolkitID),
+	w.admin.do(ctx, t, http.MethodPut, fmt.Sprintf("/api/v2/console/agent_identities/%s/toolkits/%s", bindingID, toolkitID),
 		map[string]any{"project_id": w.cfg.Project}, http.StatusOK, http.StatusCreated)
 }
 
@@ -410,9 +410,9 @@ func (w *world) mandate(ctx context.Context, t *testing.T, kind, bindingID strin
 	if subject != nil {
 		body["subject_user_id"] = subject.UserID
 	}
-	issued := w.admin.do(ctx, t, http.MethodPost, "/api/v2/admin/mandates", body, http.StatusCreated).Object(t)
+	issued := w.admin.do(ctx, t, http.MethodPost, "/api/v2/console/mandates", body, http.StatusCreated).Object(t)
 	id := textOf(t, issued, "id")
-	approved := w.approver.do(ctx, t, http.MethodPost, "/api/v2/admin/mandates/"+id+":approve", map[string]any{}, http.StatusOK).Object(t)
+	approved := w.approver.do(ctx, t, http.MethodPost, "/api/v2/console/mandates/"+id+":approve", map[string]any{}, http.StatusOK).Object(t)
 	if approved["state"] != "active" {
 		t.Fatalf("an approved mandate is not active: %v", approved)
 	}

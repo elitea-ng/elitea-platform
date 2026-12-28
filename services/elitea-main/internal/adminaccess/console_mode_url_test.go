@@ -17,19 +17,20 @@ func TestStoredModeIsThePermissionMode(t *testing.T) {
 
 // A `{mode}` route is on the administration surface, and has its actions, for
 // the administration mode only. The URL value goes through the mapping of
-// consoleaddr; today that changes no answer for any value: the known one, the
-// other modes, an unknown word, the empty string and a missing reader.
+// consolemode: `console` is the mode, and the stored spelling `administration`
+// is refused like any unknown word.
 func TestSurfaceDecidesByTheURLModeValue(t *testing.T) {
-	const pattern = "/api/v2/admin/maintenance/{mode}"
+	const pattern = "/api/v2/console/maintenance/{mode}"
 	for _, tc := range []struct {
 		value string
 		on    bool
 	}{
-		{"administration", true},
+		{"console", true},
+		{"administration", false},
 		{"default", false},
 		{"developer", false},
 		{"unknown", false},
-		{"Administration", false},
+		{"Console", false},
 		{"", false},
 	} {
 		param := func(name string) string {

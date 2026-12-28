@@ -1,4 +1,4 @@
--- The three sources of the Access history (GET /admin/access/history;
+-- The three sources of the Access history (GET /console/access/history;
 -- ADR-0059 decision 4 "What changes on upgrade" and decision 8 "Recording
 -- role use"; stories R0.10b and R3.17, issues 2588 and 2621).
 --

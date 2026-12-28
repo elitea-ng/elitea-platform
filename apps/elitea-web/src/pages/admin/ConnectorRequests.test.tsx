@@ -1,5 +1,5 @@
 /**
- * Admin › Connector requests (ADR-0044 decision 1, #1501): the queue shows
+ * Console › Connector requests (ADR-0044 decision 1, #1501): the queue shows
  * what an approver judges, approve sends an optional reason, reject needs
  * one, and the server's refusal (self-approval) is shown in its words. The
  * on-ramp to approved_only shows the connectors in use without approval and
@@ -55,14 +55,14 @@ beforeEach(() => {
   inventoryPosts = 0;
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/admin/connector_inventory', () =>
+    http.get('*/console/connector_inventory', () =>
       HttpResponse.json({
         in_use: 3,
         without_approval: inventoryPosts === 0 ? 2 : 0,
         connectors: [],
       }),
     ),
-    http.post('*/admin/connector_inventory/requests', () => {
+    http.post('*/console/connector_inventory/requests', () => {
       inventoryPosts += 1;
       return HttpResponse.json({
         created: 2,
@@ -72,15 +72,15 @@ beforeEach(() => {
         failed: [{ target_kind: 'custom_mcp', target: 'https://odd.example/mcp', reason: 'a target is required' }],
       });
     }),
-    http.get('*/admin/connector_requests', ({ request }) => {
+    http.get('*/console/connector_requests', ({ request }) => {
       queries.push(new URL(request.url).searchParams.get('state') ?? '');
       return HttpResponse.json({ total: 1, rows: [ROW] });
     }),
-    http.post('*/admin/connector_requests/:id/approve', async ({ request }) => {
+    http.post('*/console/connector_requests/:id/approve', async ({ request }) => {
       decisions.push({ path: new URL(request.url).pathname, body: await request.json() });
       return HttpResponse.json({ request: { ...ROW, state: 'approved' }, granted_projects: [12], egress_hosts: ['jira.example.com'] });
     }),
-    http.post('*/admin/connector_requests/:id/reject', async ({ request }) => {
+    http.post('*/console/connector_requests/:id/reject', async ({ request }) => {
       decisions.push({ path: new URL(request.url).pathname, body: await request.json() });
       return HttpResponse.json(
         { error: 'self_approval_refused', code: 'self_approval_refused', message: 'You made this request, so another approver must decide it.' },
@@ -108,6 +108,16 @@ describe('AdminConnectorRequests', () => {
     expect(queries[0]).toBe('submitted');
   });
 
+  it('puts the filter at the start of the bar and the button, with its count, at the end', async () => {
+    renderAdminRoute(<AdminConnectorRequests />);
+    const bar = await screen.findByTestId('admin-toolbar');
+    expect(bar).toContainElement(screen.getByTestId('connector-requests-state'));
+    expect(bar).toContainElement(screen.getByTestId('connector-inventory-create'));
+    expect(bar).toContainElement(await screen.findByTestId('connector-inventory-count'));
+    const order = [...bar.querySelectorAll('[data-testid="connector-requests-state"], [data-testid="connector-inventory-create"]')];
+    expect(order[0]).toBe(screen.getByTestId('connector-requests-state'));
+  });
+
   it('counts the connectors in use without approval and creates requests for them', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminConnectorRequests />);
@@ -125,7 +135,7 @@ describe('AdminConnectorRequests', () => {
 
   it('shows an inventory request as created from the connectors in use', async () => {
     server.use(
-      http.get('*/admin/connector_requests', () =>
+      http.get('*/console/connector_requests', () =>
         HttpResponse.json({
           total: 1,
           rows: [{ ...ROW, origin: 'inventory', requested_by: null, created_by: '00000012-0000-4000-8001-000000000000', requester_name: 'Bob' }],
@@ -142,7 +152,7 @@ describe('AdminConnectorRequests', () => {
     await user.click(await screen.findByTestId('connector-request-approve-00000005-0000-4000-8001-000000000000'));
     await user.click(screen.getByTestId('connector-request-confirm'));
     await waitFor(() => expect(decisions).toHaveLength(1));
-    expect(decisions[0]).toEqual({ path: '/api/v2/admin/connector_requests/00000005-0000-4000-8001-000000000000/approve', body: {} });
+    expect(decisions[0]).toEqual({ path: '/api/v2/console/connector_requests/00000005-0000-4000-8001-000000000000/approve', body: {} });
   });
 
   it('needs a reason to reject and shows the server’s refusal', async () => {

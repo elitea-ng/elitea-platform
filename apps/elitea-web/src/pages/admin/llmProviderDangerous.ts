@@ -15,8 +15,8 @@ type ProviderRequest = Omit<AdminDangerousRequest, 'run'>;
 export function providerSaveRequest(name: string, editing: boolean): ProviderRequest {
   return {
     action: editing
-      ? 'PUT /api/v2/admin/gateway/providers/{configID} route'
-      : 'POST /api/v2/admin/gateway/providers',
+      ? 'PUT /api/v2/console/gateway/providers/{configID} route'
+      : 'POST /api/v2/console/gateway/providers',
     title: t('pages.admin.llmProviders.confirm.saveTitle', 'Save the platform provider'),
     change: t(
       'pages.admin.llmProviders.confirm.saveBody',
@@ -31,7 +31,7 @@ export function providerSaveRequest(name: string, editing: boolean): ProviderReq
 /** The copy and action key of deleting the provider `name`. */
 export function providerDeleteRequest(name: string): ProviderRequest {
   return {
-    action: 'DELETE /api/v2/admin/gateway/providers/{configID}',
+    action: 'DELETE /api/v2/console/gateway/providers/{configID}',
     title: t('pages.admin.llmProviders.confirm.deleteTitle', 'Delete the platform provider'),
     change: t(
       'pages.admin.llmProviders.confirmDelete',

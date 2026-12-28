@@ -65,7 +65,6 @@ import {
   type AppRequestsPage,
 } from './api/adminAppRequestsApi';
 
-
 export const ADMIN_APP_REQUESTS_PAGE_SIZE = 20;
 
 /** The `issue_type` of a request for a new project (the server's `ProjectRequestIssueType`). */
@@ -125,6 +124,8 @@ export interface AdminAppRequestsPageState {
   readonly total: number;
   readonly isFetching: boolean;
   readonly isError: boolean;
+  /** Asks for the queue again after a failure. */
+  readonly onRetry: () => void;
   /** The server's own words when the queue read is refused. */
   readonly unavailableReason: string | undefined;
   /** Ids whose decision is in flight — their per-row controls are disabled. */
@@ -252,8 +253,7 @@ export function useAdminAppRequestsPage(): AdminAppRequestsPageState {
         onSuccess: () => setSavedMessage(decision.status),
         onError: (error) =>
           setErrorMessage(
-            failureReason(error) ??
-              t('pages.admin.appRequests.error.decide', 'Failed to record the decision.'),
+            failureReason(error) ?? t('pages.admin.appRequests.error.decide', 'Failed to record the decision.'),
           ),
       });
     },
@@ -330,6 +330,7 @@ export function useAdminAppRequestsPage(): AdminAppRequestsPageState {
     total: listing.total,
     isFetching: listQuery.isFetching,
     isError: listQuery.isError,
+    onRetry: () => void listQuery.refetch(),
     unavailableReason: failureReason(listQuery.error),
     pendingIds,
     errorMessage,

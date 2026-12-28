@@ -3,7 +3,7 @@ package adminaccess
 // Which narrow role would cover an administrator's recent actions (ADR-0059
 // decision 4, "What is not automatic"; story R3.16, issue 2620):
 //
-//	GET /api/v2/admin/access/roles/{user_id}/suggestion
+//	GET /api/v2/console/access/roles/{user_id}/suggestion
 //
 // From the person's administration-mode audit rows of the last 90 days, the
 // permissions those actions needed and the smallest set of built-in narrow
@@ -45,7 +45,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// SuggestionPath is the route, relative to the /api/v2/admin group.
+// SuggestionPath is the route, relative to the /api/v2/console group.
 const SuggestionPath = "/access/roles/{user_id}/suggestion"
 
 // The bounds of one suggestion.
@@ -82,7 +82,7 @@ func NewSuggestionHandler(reader SuggestionReader) *SuggestionHandler {
 	return &SuggestionHandler{reader: reader, now: time.Now}
 }
 
-// Register mounts the route on the /api/v2/admin router, behind middlewares.
+// Register mounts the route on the /api/v2/console router, behind middlewares.
 func (h *SuggestionHandler) Register(r chi.Router, middlewares ...func(http.Handler) http.Handler) {
 	r.With(middlewares...).Get(SuggestionPath, h.Suggest)
 }
@@ -116,7 +116,7 @@ type suggestionBody struct {
 	Unknown       []suggestedActionBody `json:"unknown"`
 }
 
-// Suggest serves GET /admin/access/roles/{user_id}/suggestion.
+// Suggest serves GET /console/access/roles/{user_id}/suggestion.
 func (h *SuggestionHandler) Suggest(w http.ResponseWriter, r *http.Request) {
 	userID, parsed := objectids.Param[objectids.UserID](chi.URLParam(r, "user_id"))
 	if !parsed {

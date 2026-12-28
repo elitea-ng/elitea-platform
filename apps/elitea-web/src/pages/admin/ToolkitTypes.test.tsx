@@ -1,5 +1,5 @@
 /**
- * `Admin › Toolkits`, driven against the real generated-client mutator and MSW.
+ * `Console › Toolkits`, driven against the real generated-client mutator and MSW.
  *
  * Nothing is `vi.mock`'d: the point of most of these cases is the wire — the
  * envelope the client must unwrap, the body each write must send, and the
@@ -17,10 +17,10 @@ import { AdminToolkitTypes } from './ToolkitTypes';
 import { renderAdminRoute } from './__tests__/testRouter';
 import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
 
-const LIST_PATTERN = '*/admin/toolkit_types/administration';
-const TYPE_PATTERN = '*/admin/toolkit_types/administration/:type';
-const GRANT_PATTERN = '*/admin/toolkit_types/administration/:type/projects/:projectID';
-const BULK_PATTERN = '*/admin/toolkit_types/administration/bulk';
+const LIST_PATTERN = '*/console/toolkit_types/console';
+const TYPE_PATTERN = '*/console/toolkit_types/console/:type';
+const GRANT_PATTERN = '*/console/toolkit_types/console/:type/projects/:projectID';
+const BULK_PATTERN = '*/console/toolkit_types/console/bulk';
 
 interface RecordedWrite {
   readonly method: string;
@@ -214,7 +214,7 @@ describe('AdminToolkitTypes decisions', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminToolkitTypes />);
 
-    await user.click((await screen.findAllByRole('button', { name: 'Decide' }))[0]!);
+    await user.click((await screen.findAllByRole('button', { name: /^Decide:/ }))[0]!);
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('radio', { name: /Disabled/ }));
 
@@ -234,7 +234,7 @@ describe('AdminToolkitTypes decisions', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminToolkitTypes />);
 
-    await user.click((await screen.findAllByRole('button', { name: 'Decide' }))[0]!);
+    await user.click((await screen.findAllByRole('button', { name: /^Decide:/ }))[0]!);
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('radio', { name: /Disabled/ }));
 
@@ -246,7 +246,7 @@ describe('AdminToolkitTypes decisions', () => {
       expect(writes).toHaveLength(1);
     });
     expect(writes[0]!.method).toBe('PUT');
-    expect(writes[0]!.url).toContain('/admin/toolkit_types/administration/github');
+    expect(writes[0]!.url).toContain('/console/toolkit_types/console/github');
     expect(writes[0]!.body).toEqual({
       availability: 'disabled',
       reason: 'the worker image does not carry it',
@@ -261,7 +261,7 @@ describe('AdminToolkitTypes decisions', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminToolkitTypes />);
 
-    await user.click((await screen.findAllByRole('button', { name: 'Decide' }))[0]!);
+    await user.click((await screen.findAllByRole('button', { name: /^Decide:/ }))[0]!);
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('radio', { name: /Default/ }));
     await user.click(within(dialog).getByRole('button', { name: 'Save decision' }));
@@ -282,7 +282,7 @@ describe('AdminToolkitTypes decisions', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminToolkitTypes />);
 
-    await user.click((await screen.findAllByRole('button', { name: 'Decide' }))[0]!);
+    await user.click((await screen.findAllByRole('button', { name: /^Decide:/ }))[0]!);
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('radio', { name: /Disabled/ }));
     await user.type(within(dialog).getByLabelText(/Reason/), 'reviewed');
@@ -303,8 +303,8 @@ describe('AdminToolkitTypes project exceptions', () => {
     renderAdminRoute(<AdminToolkitTypes />);
 
     expect(await screen.findByText('GitHub')).toBeInTheDocument();
-    expect(await screen.findAllByRole('button', { name: 'Decide' })).toHaveLength(2);
-    expect(await screen.findAllByRole('button', { name: 'Projects' })).toHaveLength(1);
+    expect(await screen.findAllByRole('button', { name: /^Decide:/ })).toHaveLength(2);
+    expect(await screen.findAllByRole('button', { name: /^Projects:/ })).toHaveLength(1);
   });
 
   it('lists the recorded exceptions, adds one, and revokes one', async () => {
@@ -313,7 +313,7 @@ describe('AdminToolkitTypes project exceptions', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminToolkitTypes />);
 
-    await user.click(await screen.findByRole('button', { name: 'Projects' }));
+    await user.click(await screen.findByRole('button', { name: /^Projects:/ }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByTestId('admin-toolkit-types-grants')).toHaveTextContent(
       'contract 4471',
@@ -327,7 +327,7 @@ describe('AdminToolkitTypes project exceptions', () => {
       expect(writes).toHaveLength(1);
     });
     expect(writes[0]!.method).toBe('PUT');
-    expect(writes[0]!.url).toContain('/admin/toolkit_types/administration/sql/projects/00000009-0000-4000-8001-000000000000');
+    expect(writes[0]!.url).toContain('/console/toolkit_types/console/sql/projects/00000009-0000-4000-8001-000000000000');
     expect(writes[0]!.body).toEqual({
       availability: 'enabled',
       reason: 'the second client bought it',
@@ -338,7 +338,7 @@ describe('AdminToolkitTypes project exceptions', () => {
       expect(writes).toHaveLength(2);
     });
     expect(writes[1]!.method).toBe('DELETE');
-    expect(writes[1]!.url).toContain('/admin/toolkit_types/administration/sql/projects/00000007-0000-4000-8001-000000000000');
+    expect(writes[1]!.url).toContain('/console/toolkit_types/console/sql/projects/00000007-0000-4000-8001-000000000000');
   });
 
   it('refuses an exception with no project id and reports a refused write', async () => {
@@ -351,7 +351,7 @@ describe('AdminToolkitTypes project exceptions', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminToolkitTypes />);
 
-    await user.click(await screen.findByRole('button', { name: 'Projects' }));
+    await user.click(await screen.findByRole('button', { name: /^Projects:/ }));
     const dialog = await screen.findByRole('dialog');
     const add = within(dialog).getByRole('button', { name: 'Add exception' });
     expect(add).toBeDisabled();
@@ -397,7 +397,7 @@ describe('AdminToolkitTypes bulk apply', () => {
       expect(writes).toHaveLength(1);
     });
     expect(writes[0]!.method).toBe('POST');
-    expect(writes[0]!.url).toContain('/admin/toolkit_types/administration/bulk');
+    expect(writes[0]!.url).toContain('/console/toolkit_types/console/bulk');
     expect(writes[0]!.body).toEqual({
       types: ['sql'],
       availability: 'disabled',
@@ -436,7 +436,7 @@ describe('view only', () => {
     renderAdminRoute(<AdminToolkitTypes />);
     await screen.findByText('GitHub');
     await findViewOnlyNotice();
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Decide' })[0]).toBeDisabled());
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Decide:/ })[0]).toBeDisabled());
     expect(screen.getByRole('button', { name: 'Apply to listed' })).toBeDisabled();
     expect(enabledWriteControls()).toEqual([]);
   });

@@ -1264,7 +1264,7 @@
   "desktop.computerUse.openSettings": "باز کردن تنظیمات سیستم",
   "desktop.computerUse.pageTitle": "استفاده از رایانه",
   "desktop.computerUse.permissions": "مجوزها",
-  "desktop.computerUse.policyOff": "سازمان شما استفاده از رایانه را مجاز نمی‌داند. مدیر آن را در Admin › Configuration › Native client policy روشن می‌کند.",
+  "desktop.computerUse.policyOff": "سازمان شما استفاده از رایانه را مجاز نمی‌داند. مدیر آن را در کنسول › پلتفرم › برنامه‌های کلاینت › تنظیمات روشن می‌کند.",
   "desktop.computerUse.readOnly": "در این نشست، عامل برنامه‌های شما را می‌بیند اما نمی‌تواند از آن‌ها استفاده کند: {{product}} در اینجا نمی‌تواند صفحه‌کلید و اشاره‌گر شما را زیر نظر بگیرد، پس نمی‌تواند هنگام استفاده شما از رایانه مکث کند. برای اینکه عامل بتواند عمل کند، وارد یک نشست X11 شوید.",
   "desktop.computerUse.rememberedEmpty": "هیچ برنامه‌ای همیشه مجاز نیست. عامل هر بار می‌پرسد.",
   "desktop.computerUse.rememberedTitle": "برنامه‌های همیشه مجاز",

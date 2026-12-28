@@ -1,5 +1,5 @@
 /**
- * State and handlers for Admin › Branding (ADR-0024 WP4).
+ * State and handlers for Console › Branding (ADR-0024 WP4).
  *
  * Kept out of the page component for the reason every other admin page does
  * it: the page file is layout and identity, the behaviour is testable without

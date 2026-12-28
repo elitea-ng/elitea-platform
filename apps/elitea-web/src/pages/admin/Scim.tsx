@@ -1,5 +1,5 @@
 /**
- * Admin › People and access › SCIM (ADR-0059 decision 6; R3.6, issue 2537):
+ * Console › People and access › SCIM (ADR-0059 decision 6; R3.6, issue 2537):
  * the SCIM client credentials and the group bindings, which used to sit under
  * the identity provider editor on the Configuration page.
  *

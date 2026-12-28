@@ -12,7 +12,7 @@ Every metrics endpoint is plain HTTP `GET /metrics` in the Prometheus text forma
 | Service | Port (container port name) | What it serves | Series reference |
 | --- | --- | --- | --- |
 | elitea-main | 9464 (`audit-metrics`) | HTTP server requests, errors and latency (`http_server_requests_total`, `http_server_request_duration_seconds`), the security signal, audit export, circuit breaker, suspension and break-glass series, pool statistics | [Metrics](/deployment/configuration#metrics) |
-| LLM gateway | 8083 (`http`) | `/llm` requests, refusals and latency by route class; requests, errors, latency, tokens and time to first token by provider and model; guardrail outcomes and latency; signal publishing | [Gateway metrics](/admin/llm-proxy#gateway-metrics) |
+| LLM gateway | 8083 (`http`) | `/llm` requests, refusals and latency by route class; requests, errors, latency, tokens and time to first token by provider and model; guardrail outcomes and latency; signal publishing | [Gateway metrics](/console/llm-proxy#gateway-metrics) |
 | Agent worker | 9464 (`metrics`), `worker.metrics` | Claims and the wait to claim by route (`elitea_worker_command_queue_wait_seconds`), run duration and outcomes (`elitea_worker_run_duration_seconds`), tool calls, sandbox starts and failures | [Agent worker metrics](/deployment/configuration#agent-worker-metrics) |
 | Sandbox supervisor | 9465 (`metrics`), `sandboxKubernetes.supervisor.metrics` | Profile requests by gRPC code, active and queued sandboxes (`elitea_sandbox_supervisor_queued_sandboxes`), start duration and failures, process restarts | [Sandbox supervisor metrics](/deployment/configuration#sandbox-supervisor-metrics) |
 | Scheduler | 8081 (`health`) | The budget write-back, HTTP server series, pool statistics | [Server series of the other services](/deployment/configuration#server-series-of-the-other-services) |
@@ -99,18 +99,18 @@ Every alert of the chart, where it comes from and its runbook. Each rule renders
 | `EliteaGatewaySecuritySignalsDropped` | warning | `elitea-llm-gateway-security` | [Security signals runbook](/deployment/security-signals-runbook#eliteagatewaysecuritysignalsdropped) |
 | `EliteaSecuritySignalStreamNearlyFull` | warning | `elitea-llm-gateway-security` | [Security signals runbook](/deployment/security-signals-runbook#eliteasecuritysignalstreamnearlyfull) |
 | `EliteaSandboxMaterialPreparationFailing` | critical | `elitea-sandbox-supervisor` (`sandboxKubernetes.supervisor.alerts.prometheusRule`) | [Security signals runbook](/deployment/security-signals-runbook#eliteasandboxmaterialpreparationfailing) |
-| `EliteaAgentBreakerTripped` | warning | `elitea-main-safety` (`main.safetyAlerts`) | [Agent circuit breaker](/admin/enterprise-controls/runtime-safety#agent-circuit-breaker) |
-| `EliteaAgentBreakerStorm` | critical | `elitea-main-safety` | [Agent circuit breaker](/admin/enterprise-controls/runtime-safety#agent-circuit-breaker) |
-| `EliteaAgentBreakerPassFailing` | warning | `elitea-main-safety` | [Agent circuit breaker](/admin/enterprise-controls/runtime-safety#agent-circuit-breaker) |
-| `EliteaPlatformExecutionSuspended` | critical | `elitea-main-safety` | [Agent circuit breaker](/admin/enterprise-controls/runtime-safety#agent-circuit-breaker) |
-| `EliteaExecutionSuspensionsActive` | warning | `elitea-main-safety` | [Agent circuit breaker](/admin/enterprise-controls/runtime-safety#agent-circuit-breaker) |
+| `EliteaAgentBreakerTripped` | warning | `elitea-main-safety` (`main.safetyAlerts`) | [Agent circuit breaker](/console/enterprise-controls/runtime-safety#agent-circuit-breaker) |
+| `EliteaAgentBreakerStorm` | critical | `elitea-main-safety` | [Agent circuit breaker](/console/enterprise-controls/runtime-safety#agent-circuit-breaker) |
+| `EliteaAgentBreakerPassFailing` | warning | `elitea-main-safety` | [Agent circuit breaker](/console/enterprise-controls/runtime-safety#agent-circuit-breaker) |
+| `EliteaPlatformExecutionSuspended` | critical | `elitea-main-safety` | [Agent circuit breaker](/console/enterprise-controls/runtime-safety#agent-circuit-breaker) |
+| `EliteaExecutionSuspensionsActive` | warning | `elitea-main-safety` | [Agent circuit breaker](/console/enterprise-controls/runtime-safety#agent-circuit-breaker) |
 | `EliteaBreakGlassActive` | critical | `elitea-main-break-glass` (`main.breakGlass.alerts`) | [Break-glass runbook](/deployment/break-glass-runbook#alerts) |
 | `EliteaBreakGlassReviewOverdue` | warning | `elitea-main-break-glass` | [Break-glass runbook](/deployment/break-glass-runbook#alerts) |
 | `EliteaBreakGlassMetricsUnreadable` | warning | `elitea-main-break-glass` | [Break-glass runbook](/deployment/break-glass-runbook#alerts) |
-| `EliteaAuditExportLag` | warning | `elitea-main-audit-export` (`main.auditExport`) | [Watch it](/admin/audit-trail#watch-it) |
-| `EliteaAuditExportBacklog` | warning | `elitea-main-audit-export` | [Watch it](/admin/audit-trail#watch-it) |
-| `EliteaAuditExportDeadLettered` | critical | `elitea-main-audit-export` | [Watch it](/admin/audit-trail#watch-it) |
-| `EliteaAuditExportExpiredUnexported` | critical | `elitea-main-audit-export` | [Watch it](/admin/audit-trail#watch-it) |
+| `EliteaAuditExportLag` | warning | `elitea-main-audit-export` (`main.auditExport`) | [Watch it](/console/audit-trail#watch-it) |
+| `EliteaAuditExportBacklog` | warning | `elitea-main-audit-export` | [Watch it](/console/audit-trail#watch-it) |
+| `EliteaAuditExportDeadLettered` | critical | `elitea-main-audit-export` | [Watch it](/console/audit-trail#watch-it) |
+| `EliteaAuditExportExpiredUnexported` | critical | `elitea-main-audit-export` | [Watch it](/console/audit-trail#watch-it) |
 
 ### Lost security signals
 

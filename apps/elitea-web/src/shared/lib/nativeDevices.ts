@@ -79,7 +79,7 @@ export function nativeResourceLabel(resource: string | null | undefined): string
     // A relative address is read as sent.
   }
   path = path.replace(/\/+$/, '');
-  if (path === '/mcp/admin') {
+  if (path === '/mcp/console') {
     return t('shared.nativeDevices.endpoint.admin', 'Administration');
   }
   if (path === '/llm') {

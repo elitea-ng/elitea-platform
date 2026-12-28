@@ -29,7 +29,7 @@ import (
 type Config struct {
 	StaticDir     string // path to admin_ui/static/dist
 	ViteServerURL string // e.g. "/api/v2"
-	BasePath      string // e.g. "/admin/app"
+	BasePath      string // e.g. "/console"
 	SecretKey     string // session cookie HMAC key
 	// PreviousSecretKeys verify (never sign) a legacy session cookie signed
 	// before the sso_session key rotated (internal/keys, issue 2972).
@@ -119,7 +119,7 @@ type adminUIConfig struct {
 	//
 	// The flat permission list that used to ride beside it is gone (ADR-0059
 	// decision 6, R4.9, issue 2623): what the console shows comes from the
-	// capability document (GET /api/v2/admin/console), which the server
+	// capability document (GET /api/v2/console/capabilities), which the server
 	// computes from the registry the gates use, and nothing else.
 	Access string `json:"access"`
 }
@@ -192,7 +192,7 @@ func (h *Handler) ServeSPA(w http.ResponseWriter, r *http.Request) {
 	// DEFECT this replaces: the handler wrote a fixed list of 37 admin
 	// permissions, plus roles ["super_admin"], for EVERY caller whose cookie
 	// passed the HMAC and exp check. A rank-and-file user who opened
-	// /admin/app therefore saw the whole admin console. Every destructive
+	// /console therefore saw the whole admin console. Every destructive
 	// control stayed visible and enabled. Each click ended in a
 	// server-side 403.
 	// A suspended user with an unexpired cookie saw the same, because
@@ -414,7 +414,7 @@ func (h *Handler) resolveAccess(ctx context.Context, userID objectids.UserID, se
 		"",
 	)
 	if err != nil {
-		slog.DebugContext(ctx, "admin ui: permission resolution refused or failed",
+		slog.DebugContext(ctx, "console: permission resolution refused or failed",
 			"user_id", userID, "error", err)
 		return classifyResolverError(err)
 	}
@@ -442,7 +442,7 @@ func (h *Handler) sealedSession(r *http.Request) (objectids.UserID, string, bool
 			errors.Is(err, browsersession.ErrMalformedCookie) || errors.Is(err, browsersession.ErrSealedUnavailable) {
 			return objectids.UserID{}, "", false
 		}
-		slog.WarnContext(r.Context(), "admin ui: sealed session store failed", "error", err)
+		slog.WarnContext(r.Context(), "console: sealed session store failed", "error", err)
 		return objectids.UserID{}, accessUnavailable, true
 	}
 	principal := session.User()
@@ -487,7 +487,7 @@ func (h *Handler) resolveFormSession(ctx context.Context, principal auth.User) (
 	if err != nil {
 		// The principal's own strings stay out of the log: they identify a
 		// user, and the line only has to say that this branch refused.
-		slog.DebugContext(ctx, "admin ui: Form session permission resolution refused or failed",
+		slog.DebugContext(ctx, "console: Form session permission resolution refused or failed",
 			"error", err)
 		return objectids.UserID{}, classifyResolverError(err)
 	}
@@ -511,7 +511,7 @@ func (h *Handler) lookupEmail(ctx context.Context, userID objectids.UserID) stri
 		// reading "Admin" — indistinguishable from a user who genuinely has no
 		// address on file. At Debug the operator's report produces nothing in
 		// the logs at any level production runs.
-		slog.WarnContext(ctx, "admin ui: user email lookup failed", "user_id", userID, "error", err)
+		slog.WarnContext(ctx, "console: user email lookup failed", "user_id", userID, "error", err)
 		return ""
 	}
 	return email
@@ -551,7 +551,7 @@ func (h *Handler) sessionIdentity(r *http.Request, value string) (objectids.User
 				errors.Is(err, browsersession.ErrMalformedCookie) {
 				return objectids.UserID{}, 0, "", accessUnauthenticated
 			}
-			slog.WarnContext(r.Context(), "admin ui: browser session store failed", "error", err)
+			slog.WarnContext(r.Context(), "console: browser session store failed", "error", err)
 			return objectids.UserID{}, 0, "", accessUnavailable
 		}
 		return session.UserID, session.Ref, session.Email, ""
@@ -616,7 +616,7 @@ func (h *Handler) loadIndex() string {
 		path := filepath.Join(h.cfg.StaticDir, "index.html")
 		data, err := os.ReadFile(path)
 		if err != nil {
-			h.indexHTML = "<html><body>Admin UI not found</body></html>"
+			h.indexHTML = "<html><body>Console not found</body></html>"
 			return
 		}
 		h.indexHTML = string(data)

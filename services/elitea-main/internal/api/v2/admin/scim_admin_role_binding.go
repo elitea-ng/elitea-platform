@@ -101,9 +101,9 @@ func writeBindingRefusal(w http.ResponseWriter, r *http.Request, refusal *admina
 }
 
 // SCIMGroupBindingAdministrationRolesPath is the route of the roles a binding
-// may give, relative to the /api/v2/admin group (issue 2622). A static
+// may give, relative to the /api/v2/console group (issue 2622). A static
 // segment: chi matches it ahead of `{id}`.
-const SCIMGroupBindingAdministrationRolesPath = "/scim_group_bindings/administration/administration_roles"
+const SCIMGroupBindingAdministrationRolesPath = "/scim_group_bindings/console/administration_roles"
 
 type administrationRoleOptionView struct {
 	Name        string `json:"name"`
@@ -115,7 +115,7 @@ type administrationRoleOptionView struct {
 }
 
 // SCIMGroupBindingAdministrationRoles answers
-// `GET /admin/scim_group_bindings/administration/administration_roles`: every
+// `GET /console/scim_group_bindings/console/administration_roles`: every
 // administration role, with whether a group may give it and why not
 // (scimdirectory.AdministrationRoleOptions), and whether the CALLER may write
 // a binding to one (administrationBindingRule with no role): a standing holder

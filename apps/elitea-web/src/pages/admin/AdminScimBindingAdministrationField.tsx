@@ -4,7 +4,7 @@
  * to every member of the group, and names no project.
  *
  * The roles and the rules come from the server
- * (`GET /admin/scim_group_bindings/administration/administration_roles`): a
+ * (`GET /console/scim_group_bindings/console/administration_roles`): a
  * role no group may give (`super_admin`, `admin`, a custom role, a custom role
  * that uses a built-in name) is listed disabled with the server's reason. The
  * target is offered only to a caller the server says may write it (a

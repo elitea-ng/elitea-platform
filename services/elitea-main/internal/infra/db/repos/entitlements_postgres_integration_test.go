@@ -343,7 +343,7 @@ func TestEntitlements_ExportIsAudited(t *testing.T) {
 	store := NewEntitlements(pool)
 	ctx := context.Background()
 	for _, record := range []EntitlementExportAudit{
-		{UserID: objectids.UserIDFromTestNumber(1), Actor: "dev@elitea.ai", Format: "csv", Rows: 13, Route: "/api/v2/admin/entitlements"},
+		{UserID: objectids.UserIDFromTestNumber(1), Actor: "dev@elitea.ai", Format: "csv", Rows: 13, Route: "/api/v2/console/entitlements"},
 		{Actor: "scim:sailpoint", Format: "scim", Rows: 2, Route: "/api/v2/scim/v2/entitlements/Users"},
 	} {
 		if err := store.RecordExport(ctx, record); err != nil {
@@ -371,7 +371,7 @@ FROM centry.audit_events WHERE entity_type = 'entitlements' ORDER BY id`)
 	want := []string{
 		// ADR-0058 E11.1b: no user_email; a person is the id, a SCIM client
 		// is its actor_label.
-		"00000000-0000-0000-0000-000000000001|/|export entitlements csv: 13 rows|entitlements|csv|/api/v2/admin/entitlements",
+		"00000000-0000-0000-0000-000000000001|/|export entitlements csv: 13 rows|entitlements|csv|/api/v2/console/entitlements",
 		"|/scim:sailpoint|export entitlements scim: 2 rows|entitlements|scim|/api/v2/scim/v2/entitlements/Users",
 	}
 	if !slices.Equal(got, want) {

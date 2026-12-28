@@ -328,13 +328,13 @@ func samlCookieHead(t *testing.T, handler *SAMLHandler, cookie *http.Cookie) sam
 func TestASAMLSignInStartedWithALimitSendsForceAuthn(t *testing.T) {
 	handler := samlCookieHandler(t, true)
 	recorder := httptest.NewRecorder()
-	handler.Login(recorder, httptest.NewRequest(http.MethodGet, "/auth/saml/login?max_age=900&target_to=%2Fadmin", nil))
+	handler.Login(recorder, httptest.NewRequest(http.MethodGet, "/auth/saml/login?max_age=900&target_to=%2Fconsole", nil))
 
 	if document := samlRequestDocument(t, recorder); !strings.Contains(document, `ForceAuthn="true"`) {
 		t.Fatalf("a limited sign-in's AuthnRequest carries no ForceAuthn: %s", document)
 	}
 	login := samlCookieHead(t, handler, samlRequestSetCookie(t, recorder))
-	if !login.limited || login.limit != 15*time.Minute || login.targetTo != "/admin" || login.requestID == "" {
+	if !login.limited || login.limit != 15*time.Minute || login.targetTo != "/console" || login.requestID == "" {
 		t.Fatalf("the signed cookie = %+v, want the 900-second limit and the target", login)
 	}
 }
@@ -485,8 +485,8 @@ func TestAForceAuthnSAMLSignInRecordsAProvenAuthenticationTime(t *testing.T) {
 	instant := time.Now().Add(-time.Minute).UTC().Truncate(time.Second)
 	rig.instant = &instant
 
-	recorder := rig.signIn(t, "max_age=900&target_to=%2Fadmin")
-	if recorder.Code != http.StatusFound || recorder.Header().Get("Location") != "/admin" {
+	recorder := rig.signIn(t, "max_age=900&target_to=%2Fconsole")
+	if recorder.Code != http.StatusFound || recorder.Header().Get("Location") != "/console" {
 		t.Fatalf("ACS: %d %q %s", recorder.Code, recorder.Header().Get("Location"), recorder.Body.String())
 	}
 	rows := rig.rows()
@@ -508,8 +508,8 @@ func TestAForceAuthnSAMLSignInWithAStaleAuthnInstantIsRefused(t *testing.T) {
 	instant := time.Now().Add(-2 * time.Hour)
 	rig.instant = &instant
 
-	recorder := rig.signIn(t, "max_age=900&target_to=%2Fadmin")
-	if recorder.Code != http.StatusFound || recorder.Header().Get("Location") != SignInErrorURL("/admin") {
+	recorder := rig.signIn(t, "max_age=900&target_to=%2Fconsole")
+	if recorder.Code != http.StatusFound || recorder.Header().Get("Location") != SignInErrorURL("/console") {
 		t.Fatalf("ACS: %d %q", recorder.Code, recorder.Header().Get("Location"))
 	}
 	if provisioned || len(rig.rows()) != 0 {
@@ -531,7 +531,7 @@ func TestASAMLResponseNotRequestedWithForceAuthnMovesNoAuthenticationTime(t *tes
 	rig := newACSRig(t)
 	instant := time.Now().Add(-time.Minute).UTC().Truncate(time.Second)
 	rig.instant = &instant
-	if recorder := rig.signIn(t, "max_age=900&target_to=%2Fadmin"); recorder.Code != http.StatusFound {
+	if recorder := rig.signIn(t, "max_age=900&target_to=%2Fconsole"); recorder.Code != http.StatusFound {
 		t.Fatalf("the ForceAuthn sign-in: %d", recorder.Code)
 	}
 	existing := rig.rows()[0]
@@ -569,7 +569,7 @@ func TestAnUnsolicitedSAMLResponseWritesNoSession(t *testing.T) {
 	instant := time.Now().UTC()
 	rig.instant = &instant
 	rig.responseFor = "_another-request"
-	if recorder := rig.signIn(t, "max_age=900&target_to=%2Fadmin"); recorder.Code != http.StatusUnauthorized {
+	if recorder := rig.signIn(t, "max_age=900&target_to=%2Fconsole"); recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("an unsolicited response: %d, want 401", recorder.Code)
 	}
 	if len(rig.rows()) != 0 {

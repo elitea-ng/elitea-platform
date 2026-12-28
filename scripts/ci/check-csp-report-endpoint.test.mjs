@@ -91,7 +91,7 @@ describe("the web application's nginx policy", () => {
   });
 });
 
-describe("the admin console's policy", () => {
+describe("the console's policy", () => {
   it("fails without the report directives in the builder", () => {
     const source = ADMIN.replace(/^\s*cspReportDirectives,\n/m, "");
     assert.match(checkAdmin(source).join("\n"), /does not list cspReportDirectives/);

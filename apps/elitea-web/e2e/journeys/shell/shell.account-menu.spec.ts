@@ -4,8 +4,8 @@
  *
  * - AM01: it holds the account places that left the rail (Settings,
  *   Credentials, help) and the version line; a member sees no
- *   admin portal.
- * - AM02: an administrator gets "Admin portal", which opens the console, and
+ *   console.
+ * - AM02: an administrator gets "Console", which opens the console, and
  *   the console's own account menu leads back with "Back to Elitea".
  * - AM03: on the collapsed rail the avatar alone opens the same menu.
  */
@@ -44,7 +44,7 @@ test.beforeEach(async ({ page }) => {
 test.describe('member', () => {
   test.use({ storageState: STORAGE_STATE.member });
 
-  test('AM01: the account menu holds the account places and the version, and no admin portal', async ({ page }) => {
+  test('AM01: the account menu holds the account places and the version, and no console', async ({ page }) => {
     await seedCollapsed(page, false);
     await page.goto(BASE_URL + '/app/chat', { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('chat-input')).toBeVisible({ timeout: 20_000 });
@@ -81,7 +81,7 @@ test.describe('member', () => {
 test.describe('administrator', () => {
   test.use({ storageState: STORAGE_STATE.admin });
 
-  test('AM02: "Admin portal" opens the console, and "Back to Elitea" returns', async ({ page }) => {
+  test('AM02: "Console" opens the console, and "Back to Elitea" returns', async ({ page }) => {
     await seedCollapsed(page, false);
     await page.goto(BASE_URL + '/app/chat', { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('chat-input')).toBeVisible({ timeout: 20_000 });
@@ -89,10 +89,10 @@ test.describe('administrator', () => {
     await openAccountMenu(page);
     const portal = page.getByTestId('shell-account-admin-portal');
     await expect(portal).toBeVisible({ timeout: 10_000 });
-    await expect(portal).toHaveAttribute('href', '/admin/app/');
+    await expect(portal).toHaveAttribute('href', '/console/');
     await portal.click();
 
-    await expect(page).toHaveURL(/\/admin\/app\//, { timeout: 15_000 });
+    await expect(page).toHaveURL(/\/console\//, { timeout: 15_000 });
     await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 20_000 });
     // The console has no theme control of its own: the theme is set in the app.
     await expect(page.getByRole('group', { name: 'Theme' })).toHaveCount(0);

@@ -700,7 +700,7 @@ func (r *tsStreamRecorder) bytes() []byte {
 	return bytes.Clone(r.buf.Bytes())
 }
 
-func adminRoute(path string) string { return "/api/v2/admin" + path }
+func adminRoute(path string) string { return "/api/v2/console" + path }
 func coreRoute(path string) string  { return "/api/v2/elitea_core" + path }
 
 // tenantScopeSurfaces is the registry of the read surfaces. Every GET route

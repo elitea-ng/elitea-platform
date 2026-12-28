@@ -1,5 +1,5 @@
 /**
- * Journey: Admin › the command palette (Cmd/Ctrl+K), issue 4202.
+ * Journey: Console › the command palette (Cmd/Ctrl+K), issue 4202.
  *
  * ## What it proves
  *
@@ -24,11 +24,11 @@ import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 const CHORD = 'ControlOrMeta+k';
 
 async function openUsers(page: Page): Promise<void> {
-  await page.goto(`${BASE_URL}/admin/app/users`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/users`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('admin-users-search')).toBeVisible({ timeout: 30_000 });
 }
 
-test.describe('Admin › command palette (administrator)', () => {
+test.describe('Console › command palette (administrator)', () => {
   test.use({ storageState: STORAGE_STATE.admin });
 
   test('Cmd/Ctrl+K opens from a text field, is accessible, and Escape returns the focus', async ({ page }) => {
@@ -42,7 +42,7 @@ test.describe('Admin › command palette (administrator)', () => {
     const input = dialog.getByTestId('admin-palette-input');
     await expect(input).toBeFocused();
     // The browser did not take the chord: the page is still the console.
-    await expect(page).toHaveURL(/\/admin\/app\/users/);
+    await expect(page).toHaveURL(/\/console\/users/);
 
     await input.fill('audit');
     await expect(dialog.getByTestId('admin-palette-results')).toBeVisible();
@@ -63,7 +63,7 @@ test.describe('Admin › command palette (administrator)', () => {
     await expect(dialog.getByRole('option', { name: /Access history/ })).toBeVisible();
     await page.keyboard.press('Enter');
 
-    await expect(page).toHaveURL(/\/admin\/app\/audit/);
+    await expect(page).toHaveURL(/\/console\/audit/);
     await expect(dialog).toBeHidden();
   });
 
@@ -90,21 +90,22 @@ test.describe('Admin › command palette (administrator)', () => {
     await expect(users.getByRole('option', { name: /E2E Admin/ }).first()).toBeVisible({ timeout: 15_000 });
     await users.getByRole('option', { name: /E2E Admin/ }).first().click();
 
-    await expect(page).toHaveURL(/\/admin\/app\/users\?q=E2E(\+|%20)Admin/);
+    await expect(page).toHaveURL(/\/console\/users\?q=E2E(\+|%20)Admin/);
     await expect(page.getByTestId('admin-users-search')).toHaveValue('E2E Admin');
   });
 });
 
-test.describe('Admin › command palette (security auditor)', () => {
+test.describe('Console › command palette (security auditor)', () => {
   test.use({ storageState: STORAGE_STATE.personas.security_auditor });
 
   test('is offered no Users, Models or Configuration entry and asks none of their APIs', async ({ page }) => {
     const asked: string[] = [];
     page.on('request', (request) => {
       const url = request.url();
-      if (/\/admin\/(auth_users|gateway\/models|plugin_config_schemas)\b/.test(url)) asked.push(url);
+      // The auditor opens Access, which carries a Settings tab, so the section list is asked once for it (#4788).
+      if (/\/console\/(auth_users|gateway\/models)\b/.test(url)) asked.push(url);
     });
-    await page.goto(`${BASE_URL}/admin/app/audit`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE_URL}/console/audit`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 30_000 });
     await page.keyboard.press(CHORD);
 

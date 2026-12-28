@@ -139,7 +139,7 @@ describe('AddNewUserModal', () => {
 
     beforeEach(() => {
       server.use(
-        http.get(`${BASE}/admin/users/default/:projectId`, ({ request }) => {
+        http.get(`${BASE}/console/users/default/:projectId`, ({ request }) => {
           const params = new URL(request.url).searchParams;
           const found = TEAM.filter((member) => member.email.includes(params.get('search') ?? ''));
           const offset = Number(params.get('offset') ?? 0);
@@ -169,7 +169,7 @@ describe('AddNewUserModal', () => {
       const user = userEvent.setup();
       renderModal();
       await screen.findByTestId('add-participants-more');
-      server.use(http.get(`${BASE}/admin/users/default/:projectId`, () => HttpResponse.json({ error: 'no' }, { status: 500 })));
+      server.use(http.get(`${BASE}/console/users/default/:projectId`, () => HttpResponse.json({ error: 'no' }, { status: 500 })));
       await user.click(screen.getByTestId('add-participant-whole-team'));
       await waitFor(() => expect(screen.getByTestId('add-participant-whole-team')).toHaveTextContent('could not be read'));
       expect(screen.getByTestId('add-participants-confirm')).toBeDisabled();

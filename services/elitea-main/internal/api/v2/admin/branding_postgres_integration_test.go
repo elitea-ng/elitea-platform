@@ -65,15 +65,15 @@ func TestBranding_SaveIsServedWithoutARestart(t *testing.T) {
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), principal)))
 		})
 	})
-	router.Get("/admin/branding/administration", handler.BrandingRead)
-	router.Put("/admin/branding/administration", handler.BrandingSave)
-	router.Put("/admin/plugin_config_values/administration/{plugin}", handler.AdministrationPluginConfigValuesSave)
+	router.Get("/console/branding/console", handler.BrandingRead)
+	router.Put("/console/branding/console", handler.BrandingSave)
+	router.Put("/console/plugin_config_values/console/{plugin}", handler.AdministrationPluginConfigValuesSave)
 	bootstrap := v2branding.NewHandler(v2branding.Config{Resolver: resolver})
 	router.Get("/api/v2/branding/bootstrap.js", bootstrap.Bootstrap)
 
 	// Fresh install: no layers, nothing served, every declared key at its
 	// inherit sentinel.
-	rec := configDo(t, router, http.MethodGet, "/admin/branding/administration", nil)
+	rec := configDo(t, router, http.MethodGet, "/console/branding/console", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET status = %d (body %s)", rec.Code, rec.Body.String())
 	}
@@ -90,7 +90,7 @@ func TestBranding_SaveIsServedWithoutARestart(t *testing.T) {
 	}
 
 	// Save through the typed route.
-	rec = configDo(t, router, http.MethodPut, "/admin/branding/administration", map[string]any{
+	rec = configDo(t, router, http.MethodPut, "/console/branding/console", map[string]any{
 		"values": map[string]any{
 			platformconfig.KeyBrandingProductName: "Acme AI",
 			platformconfig.KeyBrandingHue:         "#FF6600",
@@ -141,12 +141,12 @@ func TestBranding_SaveIsServedWithoutARestart(t *testing.T) {
 
 	// The generic Configuration page reaches the same rows, applies the same
 	// rules, and invalidates the same resolver.
-	rec = configDo(t, router, http.MethodPut, "/admin/plugin_config_values/administration/branding",
+	rec = configDo(t, router, http.MethodPut, "/console/plugin_config_values/console/branding",
 		map[string]any{"values": map[string]any{platformconfig.KeyBrandingHue: "not-a-colour"}})
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("generic save of a bad hue: status %d, want 400 (body %s)", rec.Code, rec.Body.String())
 	}
-	rec = configDo(t, router, http.MethodPut, "/admin/plugin_config_values/administration/branding",
+	rec = configDo(t, router, http.MethodPut, "/console/plugin_config_values/console/branding",
 		map[string]any{"values": map[string]any{platformconfig.KeyBrandingProductName: "Acme Two"}})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("generic save: status %d (body %s)", rec.Code, rec.Body.String())
@@ -157,7 +157,7 @@ func TestBranding_SaveIsServedWithoutARestart(t *testing.T) {
 	}
 
 	// Clearing every value returns the deployment to "nothing served".
-	rec = configDo(t, router, http.MethodPut, "/admin/branding/administration", map[string]any{
+	rec = configDo(t, router, http.MethodPut, "/console/branding/console", map[string]any{
 		"values": map[string]any{
 			platformconfig.KeyBrandingProductName: "",
 			platformconfig.KeyBrandingHue:         "",
@@ -186,15 +186,15 @@ func TestBranding_GenericPathRequiresTheBrandingPermission(t *testing.T) {
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), principal)))
 		})
 	})
-	router.Get("/admin/plugin_config_values/administration/{plugin}", handler.AdministrationPluginConfigValues)
-	router.Put("/admin/plugin_config_values/administration/{plugin}", handler.AdministrationPluginConfigValuesSave)
+	router.Get("/console/plugin_config_values/console/{plugin}", handler.AdministrationPluginConfigValues)
+	router.Put("/console/plugin_config_values/console/{plugin}", handler.AdministrationPluginConfigValuesSave)
 
 	for _, method := range []string{http.MethodGet, http.MethodPut} {
 		var body any
 		if method == http.MethodPut {
 			body = map[string]any{"values": map[string]any{platformconfig.KeyBrandingHue: "#FF6600"}}
 		}
-		rec := configDo(t, router, method, "/admin/plugin_config_values/administration/branding", body)
+		rec := configDo(t, router, method, "/console/plugin_config_values/console/branding", body)
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("%s without configuration.branding: status %d, want 403 (body %s)", method, rec.Code, rec.Body.String())
 		}
@@ -211,7 +211,7 @@ func TestBranding_TypedSaveRefusesWhatTheSchemaWouldNot(t *testing.T) {
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), principal)))
 		})
 	})
-	router.Put("/admin/branding/administration", handler.BrandingSave)
+	router.Put("/console/branding/console", handler.BrandingSave)
 
 	for name, values := range map[string]map[string]any{
 		"unknown key":      {"custom_css": "body{}"},
@@ -220,7 +220,7 @@ func TestBranding_TypedSaveRefusesWhatTheSchemaWouldNot(t *testing.T) {
 		"string base size": {platformconfig.KeyBrandingBaseSize: "big"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			rec := configDo(t, router, http.MethodPut, "/admin/branding/administration", map[string]any{"values": values})
+			rec := configDo(t, router, http.MethodPut, "/console/branding/console", map[string]any{"values": values})
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want 400 (body %s)", rec.Code, rec.Body.String())
 			}

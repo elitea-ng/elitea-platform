@@ -300,14 +300,14 @@
     },
     {
       "name": "id",
-      "pointer": "^#/paths/~1admin~1users~1(default|administration)~1\\{project_id\\}/delete/",
+      "pointer": "^#/paths/~1console~1users~1(default|console)~1\\{project_id\\}/delete/",
       "decision": "guid",
       "kind": "user",
       "why": "the people to delete"
     },
     {
       "name": "id",
-      "pointer": "^#/paths/~1admin~1legal_holds~1",
+      "pointer": "^#/paths/~1console~1legal_holds~1",
       "decision": "guid",
       "kind": "object",
       "why": "a legal hold"
@@ -361,7 +361,7 @@
     },
     {
       "name": "owner_id",
-      "pointer": "^#/paths/~1admin~1agent_registry/",
+      "pointer": "^#/paths/~1console~1agent_registry/",
       "decision": "guid",
       "kind": "user",
       "why": "a person in a filter"

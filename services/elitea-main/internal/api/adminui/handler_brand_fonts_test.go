@@ -22,18 +22,18 @@ func TestRoutes_ServeBrandFonts(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(fonts, "manrope.woff2"), []byte("wOF2"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	h := NewHandler(Config{StaticDir: staticDir, BasePath: "/admin/app", SecretKey: cspTestSecret})
+	h := NewHandler(Config{StaticDir: staticDir, BasePath: "/console", SecretKey: cspTestSecret})
 	r := chi.NewRouter()
-	r.Mount("/admin/app", h.Routes())
+	r.Mount("/console", h.Routes())
 
 	rec := httptest.NewRecorder()
-	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/admin/app/brand/fonts/manrope.woff2", nil))
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/console/brand/fonts/manrope.woff2", nil))
 	if rec.Code != http.StatusOK || rec.Body.String() != "wOF2" {
 		t.Fatalf("GET brand font: status %d body %q", rec.Code, rec.Body.String())
 	}
 
 	rec = httptest.NewRecorder()
-	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/admin/app/brand/fonts/missing.woff2", nil))
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/console/brand/fonts/missing.woff2", nil))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("a missing font must 404, not fall through to the SPA: status %d", rec.Code)
 	}

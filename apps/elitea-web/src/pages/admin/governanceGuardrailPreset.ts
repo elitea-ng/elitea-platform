@@ -1,5 +1,5 @@
 /**
- * The "Credentials / Personal data" preset of Admin › Model limits and rules
+ * The "Credentials / Personal data" preset of Console › Model limits and rules
  * (ADR-0043 decision 1, issue 2012).
  *
  * One screen picks what to check (credentials, personal data), what to do with

@@ -1,8 +1,8 @@
 // Package adminaccess serves the console capability document (ADR-0059
 // decision 6, story R3.1a):
 //
-//	GET /api/v2/admin/console
-//	GET /api/v2/admin/console/items/{item_id}
+//	GET /api/v2/console/capabilities
+//	GET /api/v2/console/capabilities/items/{item_id}
 //
 // The first answers, for the caller, the areas and items of the console they
 // can open, each at `read` or `write`, their administration roles and their
@@ -41,10 +41,10 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The routes, relative to the /api/v2/admin group.
+// The routes, relative to the /api/v2/console group.
 const (
-	ConsolePath = "/console"
-	ItemPath    = "/console/items/{item_id}"
+	ConsolePath = "/capabilities"
+	ItemPath    = "/capabilities/items/{item_id}"
 )
 
 // Role is an administration role, by name.
@@ -124,7 +124,7 @@ func (h *Handler) WithClock(now func() time.Time) *Handler {
 	return h
 }
 
-// Register mounts the routes on the /api/v2/admin router, behind
+// Register mounts the routes on the /api/v2/console router, behind
 // middlewares.
 func (h *Handler) Register(r chi.Router, middlewares ...func(http.Handler) http.Handler) {
 	r.With(middlewares...).Get(ConsolePath, h.Console)
@@ -214,7 +214,7 @@ func role(r Role) roleBody {
 	return body
 }
 
-/* ── GET /admin/console ────────────────────────────────────────────────── */
+/* ── GET /console/capabilities ────────────────────────────────────────────────── */
 
 // Console answers the capability document of the caller.
 func (h *Handler) Console(w http.ResponseWriter, r *http.Request) {
@@ -338,7 +338,7 @@ func (e *DocumentError) Error() string {
 
 func (e *DocumentError) Unwrap() error { return e.Cause }
 
-/* ── GET /admin/console/items/{item_id} ────────────────────────────────── */
+/* ── GET /console/capabilities/items/{item_id} ────────────────────────────────── */
 
 // Item answers one item and the roles that grant it.
 func (h *Handler) Item(w http.ResponseWriter, r *http.Request) {
@@ -384,7 +384,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, message string, e
 	if errors.Is(err, context.Canceled) || errors.Is(r.Context().Err(), context.Canceled) {
 		return
 	}
-	slog.ErrorContext(r.Context(), "admin console: "+message, "error", err, "path", r.URL.Path)
+	slog.ErrorContext(r.Context(), "console: "+message, "error", err, "path", r.URL.Path)
 	apierr.WriteStatus(w, http.StatusInternalServerError, message)
 }
 

@@ -174,8 +174,8 @@ func newStack(t *testing.T, options ...stackOption) *stack {
 	authenticated.With(s.handler.RegisteredOnly).Delete(nativeapi.DevicesPath+"/{deviceID}", s.handler.RevokeDevice)
 	authenticated.With(s.handler.RegisteredOnly).Put(nativeapi.AssemblerKeyPath, s.handler.RegisterAssemblerKey)
 	authenticated.With(s.handler.RegisteredOnly).Get(nativeapi.AssemblerKeyPath, s.handler.GetAssemblerKey)
-	authenticated.Get("/api/v2/admin/native_devices/administration", s.handler.AdminListDevices)
-	authenticated.Delete("/api/v2/admin/native_devices/administration/{deviceID}", s.handler.AdminRevokeDevice)
+	authenticated.Get("/api/v2/console/native_devices/console", s.handler.AdminListDevices)
+	authenticated.Delete("/api/v2/console/native_devices/console/{deviceID}", s.handler.AdminRevokeDevice)
 	// A project route behind the group's minimum-version gate, composed as
 	// router.go composes it: Auth, then ClientVersion.
 	router.With(apimw.Auth(authConfig), apimw.ClientVersion(apimw.ClientVersionConfig{

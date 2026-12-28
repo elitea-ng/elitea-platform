@@ -1,5 +1,5 @@
 /**
- * Admin › the approval of a critical plan on its page (ADR-0064, issue 3836),
+ * Console › the approval of a critical plan on its page (ADR-0064, issue 3836),
  * through the real admin router at `/plans/$planId`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,7 +22,7 @@ import { createAdminRouter } from './router';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const EXAMPLE: AgentPlan = getGetAgentPlanResponseMock();
-const PLAN_URL = `*/admin/plans/${EXAMPLE.id}`;
+const PLAN_URL = `*/console/plans/${EXAMPLE.id}`;
 const FLOW = '0b5c3a52-6d0e-4d4e-9e27-0c1f0a4d9c11';
 
 const NONE: AgentPlanApproval = {
@@ -50,7 +50,7 @@ function serve(plan: AgentPlan, after: Record<string, unknown> | AgentPlan = { u
 }
 
 async function mount(search = ''): Promise<void> {
-  window.history.replaceState(null, '', `/admin/app/plans/${EXAMPLE.id}${search}`);
+  window.history.replaceState(null, '', `/console/plans/${EXAMPLE.id}${search}`);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
   render(
     <QueryClientProvider client={client}>

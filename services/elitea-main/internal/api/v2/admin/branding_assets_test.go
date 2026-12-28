@@ -133,7 +133,7 @@ func TestBrandingAssetUpload(t *testing.T) {
 	store := &memoryObjectStore{}
 	handler := admin.NewHandler(nil, admin.WithBrandingAssets(v2branding.NewAssetStore(store)))
 	router := chi.NewRouter()
-	router.Post("/admin/branding/assets/{kind}", handler.BrandingAssetUpload)
+	router.Post("/console/branding/assets/{kind}", handler.BrandingAssetUpload)
 	serve := func(req *http.Request) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
@@ -141,7 +141,7 @@ func TestBrandingAssetUpload(t *testing.T) {
 	}
 
 	t.Run("a png logo mark is stored and its path returned", func(t *testing.T) {
-		rec := serve(multipartUpload(t, "/admin/branding/assets/logo-mark", "mark.png", pngFixture))
+		rec := serve(multipartUpload(t, "/console/branding/assets/logo-mark", "mark.png", pngFixture))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 		}
@@ -164,12 +164,12 @@ func TestBrandingAssetUpload(t *testing.T) {
 			data             []byte
 			want             int
 		}{
-			"unknown kind":      {"/admin/branding/assets/banner", "x.png", pngFixture, http.StatusNotFound},
-			"no file part":      {"/admin/branding/assets/logo-full", "", nil, http.StatusBadRequest},
-			"wrong extension":   {"/admin/branding/assets/font", "Inter.ttf", []byte("wOF2"), http.StatusUnsupportedMediaType},
-			"fake png":          {"/admin/branding/assets/favicon", "f.png", []byte("not a png"), http.StatusUnsupportedMediaType},
-			"scripted svg":      {"/admin/branding/assets/logo-full", "l.svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>`), http.StatusUnsupportedMediaType},
-			"oversized favicon": {"/admin/branding/assets/favicon", "f.png", append(pngFixture, bytes.Repeat([]byte{0}, 70*1024)...), http.StatusRequestEntityTooLarge},
+			"unknown kind":      {"/console/branding/assets/banner", "x.png", pngFixture, http.StatusNotFound},
+			"no file part":      {"/console/branding/assets/logo-full", "", nil, http.StatusBadRequest},
+			"wrong extension":   {"/console/branding/assets/font", "Inter.ttf", []byte("wOF2"), http.StatusUnsupportedMediaType},
+			"fake png":          {"/console/branding/assets/favicon", "f.png", []byte("not a png"), http.StatusUnsupportedMediaType},
+			"scripted svg":      {"/console/branding/assets/logo-full", "l.svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>`), http.StatusUnsupportedMediaType},
+			"oversized favicon": {"/console/branding/assets/favicon", "f.png", append(pngFixture, bytes.Repeat([]byte{0}, 70*1024)...), http.StatusRequestEntityTooLarge},
 		} {
 			t.Run(name, func(t *testing.T) {
 				rec := serve(multipartUpload(t, tc.target, tc.filename, tc.data))
@@ -183,9 +183,9 @@ func TestBrandingAssetUpload(t *testing.T) {
 	t.Run("no store answers 503", func(t *testing.T) {
 		bare := admin.NewHandler(nil)
 		r := chi.NewRouter()
-		r.Post("/admin/branding/assets/{kind}", bare.BrandingAssetUpload)
+		r.Post("/console/branding/assets/{kind}", bare.BrandingAssetUpload)
 		rec := httptest.NewRecorder()
-		r.ServeHTTP(rec, multipartUpload(t, "/admin/branding/assets/logo-full", "l.png", pngFixture))
+		r.ServeHTTP(rec, multipartUpload(t, "/console/branding/assets/logo-full", "l.png", pngFixture))
 		if rec.Code != http.StatusServiceUnavailable {
 			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 		}

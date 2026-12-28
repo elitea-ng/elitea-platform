@@ -1,5 +1,5 @@
 /**
- * Admin › the secret a step of an agent's plan waits for (ADR-0064, issue 3824),
+ * Console › the secret a step of an agent's plan waits for (ADR-0064, issue 3824),
  * through the real admin router at `/plans/$planId/slots/$step`.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -30,7 +30,7 @@ const FILLED: AgentPlanSlotPage = {
   open_slots: [],
   slot: { ...EMPTY.slot, filled: true, fingerprint: 'fp_0123456789abcdef', changed_at: '2026-12-22T10:05:00Z' },
 };
-const URL_PATTERN = `*/admin/plans/${EMPTY.plan_id}/slots/0`;
+const URL_PATTERN = `*/console/plans/${EMPTY.plan_id}/slots/0`;
 
 it('serves the visual spec the contract example', () => {
   // The pinned visual container mounts only this app, so the spec carries a copy.
@@ -50,7 +50,7 @@ function serve(first: AgentPlanSlotPage, write: () => Response): void {
 }
 
 async function mount(): Promise<void> {
-  window.history.replaceState(null, '', `/admin/app/plans/${EMPTY.plan_id}/slots/0`);
+  window.history.replaceState(null, '', `/console/plans/${EMPTY.plan_id}/slots/0`);
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
   render(
     <QueryClientProvider client={client}>

@@ -66,11 +66,11 @@ let storedValues: Record<string, unknown> = {};
 
 function useHandlers(): void {
   server.use(
-    http.get('*/admin/plugin_config_schemas/administration', () => HttpResponse.json({ sections: SECTIONS })),
-    http.get('*/admin/plugin_config_values/administration/:section', () =>
+    http.get('*/console/plugin_config_schemas/console', () => HttpResponse.json({ sections: SECTIONS })),
+    http.get('*/console/plugin_config_values/console/:section', () =>
       HttpResponse.json({ values: storedValues }),
     ),
-    http.put('*/admin/plugin_config_values/administration/:section', async ({ request }) => {
+    http.put('*/console/plugin_config_values/console/:section', async ({ request }) => {
       const body = (await request.json()) as { values?: Record<string, unknown> };
       writes.push({ url: request.url, body });
       return HttpResponse.json({ saved: true, values: {} });
@@ -114,7 +114,7 @@ describe('AdminConfiguration — Support Assistant enable/disable', () => {
     await userEvent.click(screen.getByRole('switch', { name: 'Assistant Enabled' }));
     expect(screen.getByRole('switch', { name: 'Assistant Enabled' })).toBeChecked();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
 
     expect(lastWrite()).toEqual({ support_assistant_enabled: true });
   });
@@ -127,7 +127,7 @@ describe('AdminConfiguration — Support Assistant enable/disable', () => {
     expect(toggle).toBeChecked();
 
     await userEvent.click(toggle);
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
 
     expect(lastWrite()).toEqual({ support_assistant_enabled: false });
   });
@@ -145,7 +145,7 @@ describe('AdminConfiguration — Support Assistant title and agent', () => {
     const nameField = screen.getByRole('textbox', { name: 'Assistant Name' });
     await userEvent.clear(nameField);
     await userEvent.type(nameField, 'Acme Help Desk');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
 
     expect(lastWrite()).toEqual({ support_assistant_name: 'Acme Help Desk' });
   });
@@ -160,7 +160,7 @@ describe('AdminConfiguration — Support Assistant title and agent', () => {
 
     const agentField = screen.getByRole('textbox', { name: 'Agent ID' });
     await userEvent.type(agentField, AGENT_ID);
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
 
     // The server takes the GUID text only: a number answers 400.
     expect(lastWrite()).toEqual({ support_agent_id: AGENT_ID });
@@ -174,7 +174,7 @@ describe('AdminConfiguration — Support Assistant title and agent', () => {
     expect(agentField).toHaveValue(AGENT_ID);
 
     await userEvent.clear(agentField);
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
 
     expect(lastWrite()).toEqual({ support_agent_id: '' });
   });

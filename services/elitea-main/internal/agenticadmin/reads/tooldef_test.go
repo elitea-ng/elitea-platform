@@ -121,7 +121,7 @@ func TestPrepareChecksEveryArgument(t *testing.T) {
 		t.Fatalf("the route's own parameter names are not used: %+v %v", request, err)
 	}
 	request, _ = users.Prepare(json.RawMessage(`{"view":"accounts","limit":10,"cursor":"30"}`))
-	if request.Query.Get("limit") != "10" || request.Query.Get("offset") != "30" || request.Path["mode"] != "administration" ||
+	if request.Query.Get("limit") != "10" || request.Query.Get("offset") != "30" || request.Path["mode"] != "console" ||
 		request.Page.Offset != 30 || request.Page.Limit != 10 {
 		t.Fatalf("request = %+v", request)
 	}

@@ -44,7 +44,7 @@ func (w *world) approveToolkitType(ctx context.Context, t *testing.T, toolkitTyp
 		"justification": "target scope conformance", "submit": true,
 	}, http.StatusCreated).Object(t)
 	w.approver.do(ctx, t, http.MethodPost,
-		"/api/v2/admin/connector_requests/"+idOf(t, request, "id")+"/approve", nil, http.StatusOK)
+		"/api/v2/console/connector_requests/"+idOf(t, request, "id")+"/approve", nil, http.StatusOK)
 }
 
 // githubSettings is the body of a GitHub toolkit that can write.
@@ -129,7 +129,7 @@ func TestGovernedTargets(t *testing.T) {
 		}
 		// The report route says the same, with the stored value beside it. The
 		// fixture admin's token holds the scope `agents.governance.manage`, the one the setting needs.
-		report := w.admin.do(ctx, t, http.MethodGet, "/api/v2/admin/toolkit_target_report", nil, http.StatusOK).Object(t)
+		report := w.admin.do(ctx, t, http.MethodGet, "/api/v2/console/toolkit_target_report", nil, http.StatusOK).Object(t)
 		if report["stored_scope"] != "open" || report["effective_scope"] != "required" || report["governed_profile"] != true {
 			t.Fatalf("the report does not say the governed profile requires a list: %v", report)
 		}

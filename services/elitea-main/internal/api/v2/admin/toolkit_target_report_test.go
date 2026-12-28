@@ -47,7 +47,7 @@ func reportGate(t *testing.T, scope platformconfig.ToolkitTargetScope, governed 
 
 func getReport(h *Handler) *httptest.ResponseRecorder {
 	recorder := httptest.NewRecorder()
-	h.ToolkitTargetReport(recorder, httptest.NewRequest(http.MethodGet, "/admin/toolkit_target_report", nil))
+	h.ToolkitTargetReport(recorder, httptest.NewRequest(http.MethodGet, "/console/toolkit_target_report", nil))
 	return recorder
 }
 

@@ -135,7 +135,7 @@ SELECT $1, id FROM public.auth_core__role WHERE name = $2 AND mode = 'administra
 	} {
 		gate := apimw.RequireCentralPermissions(resolver, auth.PermissionModeAdministration, permission)(
 			http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
-		request := httptest.NewRequest(http.MethodGet, "/api/v2/admin/gated", nil)
+		request := httptest.NewRequest(http.MethodGet, "/api/v2/console/gated", nil)
 		request = request.WithContext(auth.ContextWithUser(request.Context(), principal))
 		recorder := httptest.NewRecorder()
 		gate.ServeHTTP(recorder, request)

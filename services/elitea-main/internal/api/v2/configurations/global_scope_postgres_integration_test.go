@@ -363,7 +363,7 @@ func TestTheModelListingShowsOnlyModels(t *testing.T) {
 // TestANewlyCreatedProviderDoesNotBreakTheProviderListing is F1, against a real
 // PostgreSQL and a real pgx.
 //
-// MEASURED through the admin panel: POST /admin/gateway/providers answered 201,
+// MEASURED through the admin panel: POST /console/gateway/providers answered 201,
 // and every GET after it answered 500 "list failed" with
 //
 //	can't scan into dest[9] (col: updated_at): cannot scan NULL into *time.Time

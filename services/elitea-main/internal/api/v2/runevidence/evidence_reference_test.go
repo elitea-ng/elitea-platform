@@ -157,7 +157,7 @@ func requestBody(t *testing.T, reference, reason string) string {
 
 const (
 	projectTarget = "/evidence_references/prompt_lib/00000000-0000-0000-0000-000000000003/resolve"
-	centralTarget = "/evidence_references/administration/resolve"
+	centralTarget = "/evidence_references/console/resolve"
 )
 
 func viewAll(*http.Request, objectids.ProjectID) (bool, error) { return true, nil }

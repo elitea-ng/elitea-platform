@@ -151,9 +151,9 @@ func newProjectRequestHandler(t *testing.T, pool *pgxpool.Pool) *moderation.Hand
 }
 
 const (
-	projectRequestCreateURL = "/admin/moderation_status/project_request"
-	projectRequestMineURL   = "/admin/moderation_status/project_requests/mine"
-	projectRequestDecideURL = "/admin/moderation_status/administration"
+	projectRequestCreateURL = "/console/moderation_status/project_request"
+	projectRequestMineURL   = "/console/moderation_status/project_requests/mine"
+	projectRequestDecideURL = "/console/moderation_status/console"
 )
 
 func projectRequestRouter(handler *moderation.Handler, principal auth.User) chi.Router {
@@ -416,7 +416,7 @@ func TestApprovingAProjectRequestProvisionsTheProjectWithTheRequesterAsAdmin(t *
 	}
 
 	// The project is REAL: it has the requested name, and it exists as more
-	// than a bare row — the same pipeline POST /projects/project/administration
+	// than a bare row — the same pipeline POST /projects/project/console
 	// uses provisions a tenant schema, a vault and RBAC roles for it too.
 	name, ok := projectRow(t, pool, decided.CreatedProjectID)
 	if !ok {

@@ -142,7 +142,7 @@ describe('Users (settings)', () => {
   it('keeps the dialog open on a mixed batch and names what happened to every address', async () => {
     const user = userEvent.setup();
     server.use(
-      http.post('*/admin/users/default/00000001-0000-4000-8001-000000000000', () =>
+      http.post('*/console/users/default/00000001-0000-4000-8001-000000000000', () =>
         HttpResponse.json(
           [
             { email: 'new@x.io', status: 'ok', outcome: 'invited', msg: 'added', id: '9', invitation_delivered: true },
@@ -177,7 +177,7 @@ describe('Users (settings)', () => {
   it('closes and says the plural on a batch where every address landed', async () => {
     const user = userEvent.setup();
     server.use(
-      http.post('*/admin/users/default/00000001-0000-4000-8001-000000000000', () =>
+      http.post('*/console/users/default/00000001-0000-4000-8001-000000000000', () =>
         HttpResponse.json([
           { email: 'a@x.io', status: 'ok', outcome: 'invited', msg: 'added', id: '9', invitation_delivered: true },
           { email: 'b@x.io', status: 'ok', outcome: 'invited', msg: 'added', id: '10', invitation_delivered: true },
@@ -217,11 +217,11 @@ describe('Users (settings)', () => {
   it('refetches the member list once, not twice, after an invite (#4369)', async () => {
     let listGets = 0;
     server.use(
-      http.get('*/admin/users/default/00000001-0000-4000-8001-000000000000', () => {
+      http.get('*/console/users/default/00000001-0000-4000-8001-000000000000', () => {
         listGets += 1;
         return HttpResponse.json(MEMBERS_BODY);
       }),
-      http.post('*/admin/users/default/00000001-0000-4000-8001-000000000000', () =>
+      http.post('*/console/users/default/00000001-0000-4000-8001-000000000000', () =>
         HttpResponse.json(
           [{ email: 'alice@example.com', status: 'error', outcome: 'already_member', msg: 'exists' }],
           { status: 400 },
@@ -266,7 +266,7 @@ describe('Users (settings)', () => {
 
   it('shows a refused invite in a readable alert (#4370)', async () => {
     server.use(
-      http.post('*/admin/users/default/00000001-0000-4000-8001-000000000000', () =>
+      http.post('*/console/users/default/00000001-0000-4000-8001-000000000000', () =>
         HttpResponse.json(
           [{ email: 'alice@example.com', status: 'error', outcome: 'already_member', msg: 'exists' }],
           { status: 400 },
@@ -292,7 +292,7 @@ describe('Users (settings)', () => {
   it('sends the search term to the server and shows the rows it answers (#4379)', async () => {
     const searches: Array<string | null> = [];
     server.use(
-      http.get('*/admin/users/default/00000001-0000-4000-8001-000000000000', ({ request }) => {
+      http.get('*/console/users/default/00000001-0000-4000-8001-000000000000', ({ request }) => {
         const search = new URL(request.url).searchParams.get('search');
         searches.push(search);
         if (search === 'zed') {

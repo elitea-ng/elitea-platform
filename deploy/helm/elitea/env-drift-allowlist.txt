@@ -72,7 +72,7 @@ ICONS_DATA_DIR
 ICON_DATA_DIR
 TOOL_ICON_DATA_DIR
 
-# --- Admin UI serving knobs, currently image/ingress-level concerns.
+# --- Console serving knobs, currently image/ingress-level concerns.
 ADMIN_UI_API_URL
 ADMIN_UI_BASE_PATH
 

@@ -32,7 +32,7 @@ import { useAdminActionControl, useAdminWritable } from './adminWriteAccess';
 import { useAdminDangerousConfirm } from './useAdminDangerousConfirm';
 
 /** The action table key of the replacement. */
-const REPLACE_ACTION = 'POST /api/v2/admin/access/legacy_permissions/{role}/replace' as const;
+const REPLACE_ACTION = 'POST /api/v2/console/access/legacy_permissions/{role}/replace' as const;
 
 function Names({ names, testId }: { readonly names: readonly string[]; readonly testId: string }): ReactNode {
   return (

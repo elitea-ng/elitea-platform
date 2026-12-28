@@ -40,7 +40,7 @@ func TestRouterRegistersServiceDescriptorRoutesUnderAdministrationOnly(t *testin
 	got := walkRoutes(t, newServiceDescriptorTestRouter(t))
 
 	for _, required := range []string{
-		"GET /api/v2/elitea_core/admin/administration",
+		"GET /api/v2/elitea_core/console/console",
 		"POST /api/v2/elitea_core/register_descriptor/{projectID}",
 		"DELETE /api/v2/elitea_core/register_descriptor/{projectID}",
 	} {
@@ -82,7 +82,7 @@ func TestServiceDescriptorRoutesAreGatedOnTheRouter(t *testing.T) {
 		method string
 		path   string
 	}{
-		{http.MethodGet, "/api/v2/elitea_core/admin/administration"},
+		{http.MethodGet, "/api/v2/elitea_core/console/console"},
 		{http.MethodPost, "/api/v2/elitea_core/register_descriptor/00000000-0000-0000-0000-000000000001"},
 		{http.MethodDelete, "/api/v2/elitea_core/register_descriptor/00000000-0000-0000-0000-000000000001"},
 	} {
@@ -110,10 +110,10 @@ func TestServiceDescriptorRoutesAreGatedOnTheRouter(t *testing.T) {
 func TestServiceDescriptorGateIsNotVacuous(t *testing.T) {
 	router := newServiceDescriptorTestRouter(t)
 
-	// `GET /admin/system_info/prompt_lib` is the help-center read that legacy
+	// `GET /console/system_info/prompt_lib` is the help-center read that legacy
 	// leaves ungated (`PromptLibAPI.get` carries no `check_api` decorator), and
 	// router.go keeps it that way on purpose.
-	if status := serveStatus(t, router, http.MethodGet, "/api/v2/admin/system_info/prompt_lib"); status == http.StatusForbidden {
+	if status := serveStatus(t, router, http.MethodGet, "/api/v2/console/system_info/prompt_lib"); status == http.StatusForbidden {
 		t.Fatal("the deliberately ungated help-center read also answered 403; " +
 			"the gate assertions above cannot distinguish a gate from a dead router")
 	}

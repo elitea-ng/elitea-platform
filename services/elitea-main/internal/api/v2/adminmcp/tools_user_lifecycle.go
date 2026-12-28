@@ -4,8 +4,8 @@ package adminmcp
 // reactivate and remove people.
 //
 // Every step is a call of the console's own route as the person of the plan:
-// the suspension of a person is PUT /admin/user_suspend/{mode}/{userID}, the
-// removal is the `delete` action of POST /admin/auth_users/{mode}. The routes
+// the suspension of a person is PUT /console/user_suspend/{mode}/{userID}, the
+// removal is the `delete` action of POST /console/auth_users/{mode}. The routes
 // decide what they have always decided: the last administrator is never
 // suspended or removed (409 last_administrator), the reserved break-glass
 // account is never touched, an elevated session suspends nobody who can approve
@@ -40,6 +40,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"net/http"
 	"net/mail"
 	"slices"
@@ -65,8 +66,8 @@ const (
 
 // The routes of the tool, as the action table lists them.
 const (
-	userSuspendRoute = "/api/v2/admin/user_suspend/{mode}/{userID}"
-	authUsersRoute   = "/api/v2/admin/auth_users/{mode}"
+	userSuspendRoute = "/api/v2/console/user_suspend/{mode}/{userID}"
+	authUsersRoute   = "/api/v2/console/auth_users/{mode}"
 )
 
 const (
@@ -562,7 +563,7 @@ func (d UserDeps) runSuspend(ctx context.Context, facts steprunner.Facts, raw js
 	}
 	if _, err := callRoute(ctx, d.Routes, RouteCall{
 		User: facts.User, Method: http.MethodPut, Route: userSuspendRoute,
-		Path: map[string]string{"mode": auth.PermissionModeAdministration, "userID": params.UserID.String()},
+		Path: map[string]string{"mode": consolemode.URLModeAdministration, "userID": params.UserID.String()},
 		Body: jsonOf(map[string]bool{"suspended": params.Suspended}), Reason: facts.Reason, SignedInRecently: facts.SignedInRecently,
 	}); err != nil {
 		return plans.StepResult{}, err
@@ -591,7 +592,7 @@ func (d UserDeps) runRemove(ctx context.Context, facts steprunner.Facts, raw jso
 	}
 	if _, err := callRoute(ctx, d.Routes, RouteCall{
 		User: facts.User, Method: http.MethodPost, Route: authUsersRoute,
-		Path: map[string]string{"mode": auth.PermissionModeAdministration},
+		Path: map[string]string{"mode": consolemode.URLModeAdministration},
 		Body: jsonOf(map[string]any{"action": userDeleteAction, "users": users}), Reason: facts.Reason, SignedInRecently: facts.SignedInRecently,
 	}); err != nil {
 		return plans.StepResult{}, err

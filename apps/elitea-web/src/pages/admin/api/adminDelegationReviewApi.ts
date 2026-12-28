@@ -1,5 +1,5 @@
 /**
- * REST client for `Admin › Delegations awaiting review` (ADR-0044 Amendment 1,
+ * REST client for `Console › Delegations awaiting review` (ADR-0044 Amendment 1,
  * A1.3; delegation epic 2156 story S6): the delegation grants that await review
  * across the projects, and the scan that writes the ones the migration missed.
  * The operations come from orval (`getDelegationReview`, `scanDelegationReview`);

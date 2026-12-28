@@ -22,11 +22,11 @@ import (
 // auditReadOperations are the five reads, by operationId, with the path the
 // router serves them on (internal/api/router.go).
 var auditReadOperations = map[string]string{
-	"listAuditSpans":          "/elitea_core/audit/administration",
-	"listAuditTraces":         "/elitea_core/audit_traces/administration",
-	"getAuditSpanHeatmap":     "/elitea_core/audit_heatmap/administration",
-	"getAuditTraceHeatmap":    "/elitea_core/audit_trace_heatmap/administration",
-	"listProjectUserActivity": "/elitea_core/project_user_activity/administration",
+	"listAuditSpans":          "/elitea_core/audit/console",
+	"listAuditTraces":         "/elitea_core/audit_traces/console",
+	"getAuditSpanHeatmap":     "/elitea_core/audit_heatmap/console",
+	"getAuditTraceHeatmap":    "/elitea_core/audit_trace_heatmap/console",
+	"listProjectUserActivity": "/elitea_core/project_user_activity/console",
 }
 
 type auditReadContract struct {

@@ -1,5 +1,5 @@
 /**
- * Admin › Tasks — what is running on this platform, and the stop button.
+ * Console › Tasks — what is running on this platform, and the stop button.
  *
  * Reference (read-only): `frontends/admin_ui/frontend/src/pages/
  * SchedulesTasksPage/TasksTab.jsx` + `TasksTable.jsx`. Its column set (Task,
@@ -51,7 +51,9 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
+import { useItemTabs } from './AdminItemTabs';
 import { AdminPager } from './AdminPager';
+import { AdminToolbar } from './AdminToolbar';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl } from './adminWriteAccess';
@@ -96,10 +98,11 @@ export function AdminTasks(props: AdminTasksProps = {}): ReactNode {
 function TasksPage(props: AdminTasksProps): ReactNode {
   const page = useAdminTasksPage(props.refetchInterval);
   const writeControl = useAdminActionControl(ADMIN_ACTION.operationsManage);
+  const itemTabs = useItemTabs();
   const [pendingCancel, setPendingCancel] = useState<AdminTaskRow>();
 
   return (
-    <DrawerPage sx={{ padding: '1rem 1.5rem' }}>
+    <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }}>
       <Typography variant="headingLarge" component="h1" sx={titleSx}>
         {t('pages.admin.tasks.title', 'Tasks')}
       </Typography>
@@ -110,34 +113,44 @@ function TasksPage(props: AdminTasksProps): ReactNode {
         )}
       </Typography>
 
+      {itemTabs}
+
       <AdminViewOnlyNotice />
 
-      <Box sx={filtersSx}>
-        <Select
-          size="small"
-          displayEmpty
-          value={page.kind}
-          inputProps={{ 'aria-label': 'Kind' }}
-          onChange={(event) => page.setKind(event.target.value)}
-        >
-          <MenuItem value="">{t('pages.admin.tasks.filter.allKinds', 'All kinds')}</MenuItem>
-          {TASK_KINDS.map((kind) => (
-            <MenuItem key={kind} value={kind}>{kindLabel(kind)}</MenuItem>
-          ))}
-        </Select>
-        <Select
-          size="small"
-          displayEmpty
-          value={page.status}
-          inputProps={{ 'aria-label': 'Status' }}
-          onChange={(event) => page.setStatus(event.target.value)}
-        >
-          <MenuItem value="">{t('pages.admin.tasks.filter.allStatuses', 'All statuses')}</MenuItem>
-          {TASK_STATUSES.map((status) => (
-            <MenuItem key={status} value={status}>{status}</MenuItem>
-          ))}
-        </Select>
-      </Box>
+      <AdminToolbar
+        filters={
+          <>
+            <Select
+              size="small"
+              displayEmpty
+              value={page.kind}
+              inputProps={{ 'aria-label': 'Kind' }}
+              onChange={(event) => page.setKind(event.target.value)}
+            >
+              <MenuItem value="">{t('pages.admin.tasks.filter.allKinds', 'All kinds')}</MenuItem>
+              {TASK_KINDS.map((kind) => (
+                <MenuItem key={kind} value={kind}>
+                  {kindLabel(kind)}
+                </MenuItem>
+              ))}
+            </Select>
+            <Select
+              size="small"
+              displayEmpty
+              value={page.status}
+              inputProps={{ 'aria-label': 'Status' }}
+              onChange={(event) => page.setStatus(event.target.value)}
+            >
+              <MenuItem value="">{t('pages.admin.tasks.filter.allStatuses', 'All statuses')}</MenuItem>
+              {TASK_STATUSES.map((status) => (
+                <MenuItem key={status} value={status}>
+                  {status}
+                </MenuItem>
+              ))}
+            </Select>
+          </>
+        }
+      />
 
       {page.isFetching && <LinearProgress data-testid="admin-tasks-loading" />}
 
@@ -148,7 +161,9 @@ function TasksPage(props: AdminTasksProps): ReactNode {
       )}
 
       {page.errorMessage !== undefined && (
-        <Alert severity="error" data-testid="admin-tasks-error">{page.errorMessage}</Alert>
+        <Alert severity="error" data-testid="admin-tasks-error">
+          {page.errorMessage}
+        </Alert>
       )}
 
       {/* The server's own words about its scan window, not a guess. A capped
@@ -191,10 +206,7 @@ function TasksPage(props: AdminTasksProps): ReactNode {
       <Dialog open={pendingCancel !== undefined} onClose={() => setPendingCancel(undefined)}>
         <DialogTitle>{t('pages.admin.tasks.cancelTitle', 'Stop this job?')}</DialogTitle>
         <DialogContent>
-          {t(
-            'pages.admin.tasks.cancelDescription',
-            'The job is asked to stop. Work it has already done is kept.',
-          )}
+          {t('pages.admin.tasks.cancelDescription', 'The job is asked to stop. Work it has already done is kept.')}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setPendingCancel(undefined)}>{t('common.cancel', 'Cancel')}</Button>
@@ -218,11 +230,6 @@ function TasksPage(props: AdminTasksProps): ReactNode {
 
 const titleSx: SxProps<Theme> = (theme) => ({ marginBottom: theme.spacing(0.5) });
 const subtitleSx: SxProps<Theme> = (theme) => ({ marginBottom: theme.spacing(2) });
-const filtersSx: SxProps<Theme> = (theme) => ({
-  display: 'flex',
-  gap: theme.spacing(1.5),
-  marginBottom: theme.spacing(2),
-});
 const pagerSx: SxProps<Theme> = (theme) => ({
   display: 'flex',
   alignItems: 'center',

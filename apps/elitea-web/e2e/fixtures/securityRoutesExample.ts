@@ -1,6 +1,6 @@
 /**
  * The notification routes the visual spec serves on
- * `GET /admin/security_signal_routes` (ADR-0058 E5.6d, issue 2673), from the
+ * `GET /console/security_signal_routes` (ADR-0058 E5.6d, issue 2673), from the
  * `v2.yaml` `SecuritySignalRouteList` example: the default route with the
  * floor types. The pinned container mounts only this app, not the contract;
  * `src/pages/admin/SecurityRoutes.test.tsx` asserts this still matches the
