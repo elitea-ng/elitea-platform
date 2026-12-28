@@ -49,7 +49,7 @@ function StepRow({ node }: { readonly node: StepNode }): ReactNode {
   const { item, children } = node;
   return (
     <li>
-      <Typography variant="bodySmall" component="span" color={item.error === undefined ? undefined : 'error'}>
+      <Typography variant="bodySmall" component="span" sx={item.error === undefined ? undefined : { color: 'role.danger' }}>
         {itemLabel(item)}
         {item.error === undefined ? '' : `: ${item.error}`}
       </Typography>

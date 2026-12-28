@@ -119,7 +119,7 @@ function UntrackedRow({ entry }: { readonly entry: UntrackedCase }): ReactNode {
         </Typography>
       )}
       {entry.stepLimit && (
-        <Typography variant="bodySmall" color="error" component="span">
+        <Typography variant="bodySmall" component="span" sx={{ color: 'role.danger' }}>
           {t('features.agentEvaluation.trajectory.stepLimit', 'ended at the step limit')}
         </Typography>
       )}
@@ -155,12 +155,12 @@ function CaseRow({ entry, pathLines }: { readonly entry: CaseTrajectory; readonl
           {t('features.agentEvaluation.trajectory.finalAnswer', 'final answer: {{time}}', { time: formatAnswerTime(entry.finalAnswerMs) })}
         </Typography>
         {flag !== undefined && (
-          <Typography variant="bodySmall" color="error" component="span">
+          <Typography variant="bodySmall" component="span" sx={{ color: 'role.danger' }}>
             {flag}
           </Typography>
         )}
         {brokenRules > 0 && (
-          <Typography variant="bodySmall" color="error" component="span" data-testid={`trajectory-path-broken-${entry.caseId}`}>
+          <Typography variant="bodySmall" component="span" sx={{ color: 'role.danger' }} data-testid={`trajectory-path-broken-${entry.caseId}`}>
             {t('features.agentEvaluation.path.brokenCount', '{{count}} path rule(s) broken', { count: brokenRules })}
           </Typography>
         )}

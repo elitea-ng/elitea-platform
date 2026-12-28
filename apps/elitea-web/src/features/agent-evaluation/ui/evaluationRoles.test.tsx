@@ -40,6 +40,7 @@ const AGENT = '00000042-0000-4000-8001-000000000000';
 const styleOf = (element: Element | null | undefined): CSSStyleDeclaration => getComputedStyle(element as Element);
 /** Read from the rule: jsdom does not give the sides of a `padding` or `margin` that is a `calc()`. */
 const expectRule = (element: Element | null | undefined, rule: string): void => expect(rulesOf(element as Element)).toContain(rule);
+const DANGER = 'color: var(--el-palette-role-danger);';
 
 const dimension: EvalDimension = {
   id: '3',
@@ -234,6 +235,38 @@ describe('a scorecard', () => {
     expect(styleOf(screen.getByTestId('trajectory-case-11').querySelector('summary')).gap).toBe(spacingStep(2));
   });
 
+  it('has a failed step, a limit that ended a case and a broken path rule in the danger role', () => {
+    const results: EvalRunResult[] = [
+      {
+        ...missed,
+        evidence: {
+          ...missed.evidence,
+          agent_step_limit: true,
+          path_check: {
+            lines: [
+              { rule: 'required', expected: 'required: read_total', actual: 'called 1 time(s)', held: true, judged: true },
+              { rule: 'forbidden', expected: 'forbidden: send_mail', actual: 'called 1 time(s)', held: false, judged: true },
+            ],
+          },
+          trajectory: {
+            steps: 1, model_calls: 0, tool_calls: 1, tool_errors: 1, retries: 0, tools: [], truncated: false,
+            items: [{ seq: 1, kind: 'tool_call', name: 'read_total', duration_ms: 30, error: 'no such page' }],
+          },
+        },
+      },
+      { ...missed, id: '2', dataset_case_id: '12', evidence: { input: 'question 12', agent_step_limit: true } },
+    ];
+    renderWithEvaluationProviders(<RunInsights projectId={PROJECT} scorecard={{ ...scorecard, results, total: 2 }} dimensionNames={new Map([['3', 'Tone']])} />);
+    const tracked = within(screen.getByTestId('trajectory-case-11'));
+    const untracked = within(screen.getByTestId('trajectory-untracked-12'));
+    expectRule(tracked.getByText('ended at the step limit'), DANGER);
+    expectRule(untracked.getByText('ended at the step limit'), DANGER);
+    expectRule(tracked.getByTestId('trajectory-path-broken-11'), DANGER);
+    expectRule(tracked.getByTestId('trajectory-path-line-broken').firstElementChild, DANGER);
+    expect(rulesOf(tracked.getByTestId('trajectory-path-line-held').firstElementChild as Element)).not.toContain(DANGER);
+    expectRule(tracked.getByText(/no such page/), DANGER);
+  });
+
   it('has the scale between the parts of a human score and between its fields', async () => {
     renderWithEvaluationProviders(<HumanScoreCell projectId={PROJECT} run={run} result={missed} />);
     const save = await screen.findByTestId('human-score-save-11-3');
@@ -270,5 +303,19 @@ describe('Enhance with AI', () => {
       <EnhanceReview counts={{ instructions: 1, dimensions: 0, cases: 0 }} applied={undefined} applying={false} error={undefined} onRequestPublish={undefined} />,
     );
     expect(styleOf(screen.getByTestId('enhance-review')).gap).toBe(spacingStep(1));
+  });
+
+  it('has a change that was not saved in the danger role, a saved one not', () => {
+    renderWithEvaluationProviders(
+      <EnhanceReview
+        counts={{ instructions: 1, dimensions: 1, cases: 0 }}
+        applied={[{ kind: 'dimension', id: '3', label: 'Tone', error: new Error('not now') }, { kind: 'instructions', id: 'instructions', label: '' }]}
+        applying={false}
+        error={undefined}
+        onRequestPublish={undefined}
+      />,
+    );
+    expectRule(screen.getByRole('alert'), DANGER);
+    expect(rulesOf(screen.getByTestId('enhance-applied-instructions-instructions').firstElementChild as Element)).not.toContain(DANGER);
   });
 });

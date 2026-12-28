@@ -52,7 +52,7 @@ function AppliedRow({
   const failed = fix.error !== undefined;
   return (
     <Box data-testid={`enhance-applied-${fix.kind}-${fix.id}`}>
-      <Typography variant="bodyMedium" color={failed ? 'error' : undefined} role={failed ? 'alert' : undefined}>
+      <Typography variant="bodyMedium" sx={failed ? { color: 'role.danger' } : undefined} role={failed ? 'alert' : undefined}>
         <ShortIds text={failed
           ? t('features.agentEvaluation.enhance.fixFailed', '{{what}} was not saved: {{reason}}', {
               what: kindLabel(fix),
