@@ -145,7 +145,7 @@ const BUTTON_CASES: ButtonCase[] = [
 
   // secondary — BaseBtn.jsx:78-92
   { variant: 'secondary', state: 'default', selector: null, property: 'backgroundColor', expectedTokenPath: 'background.button.secondary.default' },
-  { variant: 'secondary', state: 'default', selector: null, property: 'color', expectedTokenPath: 'text.secondary' },
+  { variant: 'secondary', state: 'default', selector: null, property: 'color', expectedTokenPath: 'role.text' },
   { variant: 'secondary', state: 'hover', selector: HOVER, property: 'backgroundColor', expectedTokenPath: 'background.button.secondary.hover' },
   { variant: 'secondary', state: 'active', selector: ACTIVE, property: 'backgroundColor', expectedTokenPath: 'background.button.secondary.pressed' },
   { variant: 'secondary', state: 'active', selector: ACTIVE, property: 'color', expectedTokenPath: 'text.button.secondaryPressed' },
@@ -154,7 +154,7 @@ const BUTTON_CASES: ButtonCase[] = [
 
   // iconCounter — BaseBtn.jsx:93-110
   { variant: 'iconCounter', state: 'default', selector: null, property: 'backgroundColor', expectedTokenPath: 'background.button.secondary.default' },
-  { variant: 'iconCounter', state: 'default', selector: null, property: 'color', expectedTokenPath: 'text.secondary' },
+  { variant: 'iconCounter', state: 'default', selector: null, property: 'color', expectedTokenPath: 'role.text' },
   { variant: 'iconCounter', state: 'hover', selector: HOVER, property: 'backgroundColor', expectedTokenPath: 'background.button.secondary.hover' },
   { variant: 'iconCounter', state: 'active', selector: ACTIVE, property: 'backgroundColor', expectedTokenPath: 'background.button.iconCounter.pressed' },
   { variant: 'iconCounter', state: 'disabled', selector: DISABLED, property: 'backgroundColor', expectedTokenPath: 'background.button.default' },
@@ -184,19 +184,19 @@ const BUTTON_CASES: ButtonCase[] = [
 
   // iconLabel — BaseBtn.jsx:369-399
   { variant: 'iconLabel', state: 'default', selector: null, property: 'backgroundColor', expectedTokenPath: 'background.button.iconLabelButton.default' },
-  { variant: 'iconLabel', state: 'default', selector: null, property: 'color', expectedTokenPath: 'text.secondary' },
+  { variant: 'iconLabel', state: 'default', selector: null, property: 'color', expectedTokenPath: 'role.text' },
   { variant: 'iconLabel', state: 'hover', selector: HOVER, property: 'backgroundColor', expectedTokenPath: 'background.button.tertiary.hover' },
   { variant: 'iconLabel', state: 'active', selector: ACTIVE, property: 'backgroundColor', expectedTokenPath: 'background.button.tertiary.pressed' },
-  { variant: 'iconLabel', state: 'active', selector: ACTIVE, property: 'color', expectedTokenPath: 'text.primary' },
+  { variant: 'iconLabel', state: 'active', selector: ACTIVE, property: 'color', expectedTokenPath: 'role.textMuted' },
   { variant: 'iconLabel', state: 'disabled', selector: DISABLED, property: 'backgroundColor', expectedTokenPath: 'background.button.default' },
   { variant: 'iconLabel', state: 'disabled', selector: DISABLED, property: 'color', expectedTokenPath: 'text.button.disabled' },
 
   // tertiary — BaseBtn.jsx:401-450
   { variant: 'tertiary', state: 'default', selector: null, property: 'color', expectedTokenPath: 'text.default' },
   { variant: 'tertiary', state: 'hover', selector: HOVER, property: 'backgroundColor', expectedTokenPath: 'background.button.tertiary.hover' },
-  { variant: 'tertiary', state: 'hover', selector: HOVER, property: 'color', expectedTokenPath: 'text.secondary' },
+  { variant: 'tertiary', state: 'hover', selector: HOVER, property: 'color', expectedTokenPath: 'role.text' },
   { variant: 'tertiary', state: 'active', selector: ACTIVE, property: 'backgroundColor', expectedTokenPath: 'background.button.tertiary.pressed' },
-  { variant: 'tertiary', state: 'active', selector: ACTIVE, property: 'color', expectedTokenPath: 'text.primary' },
+  { variant: 'tertiary', state: 'active', selector: ACTIVE, property: 'color', expectedTokenPath: 'role.textMuted' },
   { variant: 'tertiary', state: 'disabled', selector: DISABLED, property: 'color', expectedTokenPath: 'text.button.disabled' },
 
   // alarm — BaseBtn.jsx:491-519 (text was the literal 'white')
@@ -217,10 +217,10 @@ const BUTTON_CASES: ButtonCase[] = [
   { variant: 'elitea', color: 'primary', state: 'disabled', selector: DISABLED, property: 'backgroundColor', expectedTokenPath: 'background.button.primary.disabled' },
 
   // elitea / secondary — BaseBtn.jsx:547-565
-  { variant: 'elitea', color: 'secondary', state: 'default', selector: null, property: 'color', expectedTokenPath: 'text.secondary' },
+  { variant: 'elitea', color: 'secondary', state: 'default', selector: null, property: 'color', expectedTokenPath: 'role.text' },
   { variant: 'elitea', color: 'secondary', state: 'default', selector: null, property: 'backgroundColor', expectedTokenPath: 'background.button.secondary.default' },
   { variant: 'elitea', color: 'secondary', state: 'hover', selector: HOVER, property: 'backgroundColor', expectedTokenPath: 'background.button.secondary.hover' },
-  { variant: 'elitea', color: 'secondary', state: 'active', selector: ACTIVE, property: 'color', expectedTokenPath: 'text.primary' },
+  { variant: 'elitea', color: 'secondary', state: 'active', selector: ACTIVE, property: 'color', expectedTokenPath: 'role.textMuted' },
   { variant: 'elitea', color: 'secondary', state: 'active', selector: ACTIVE, property: 'backgroundColor', expectedTokenPath: 'background.button.secondary.pressed' },
   { variant: 'elitea', color: 'secondary', state: 'disabled', selector: DISABLED, property: 'color', expectedTokenPath: 'text.button.disabled' },
   { variant: 'elitea', color: 'secondary', state: 'disabled', selector: DISABLED, property: 'backgroundColor', expectedTokenPath: 'background.button.default' },
@@ -228,8 +228,8 @@ const BUTTON_CASES: ButtonCase[] = [
   // elitea / tertiary — BaseBtn.jsx:567-593
   { variant: 'elitea', color: 'tertiary', state: 'default', selector: null, property: 'color', expectedTokenPath: 'text.default' },
   { variant: 'elitea', color: 'tertiary', state: 'hover', selector: HOVER, property: 'backgroundColor', expectedTokenPath: 'background.button.tertiary.hover' },
-  { variant: 'elitea', color: 'tertiary', state: 'hover', selector: HOVER, property: 'color', expectedTokenPath: 'text.secondary' },
-  { variant: 'elitea', color: 'tertiary', state: 'active', selector: ACTIVE, property: 'color', expectedTokenPath: 'text.primary' },
+  { variant: 'elitea', color: 'tertiary', state: 'hover', selector: HOVER, property: 'color', expectedTokenPath: 'role.text' },
+  { variant: 'elitea', color: 'tertiary', state: 'active', selector: ACTIVE, property: 'color', expectedTokenPath: 'role.textMuted' },
   { variant: 'elitea', color: 'tertiary', state: 'active', selector: ACTIVE, property: 'backgroundColor', expectedTokenPath: 'background.button.tertiary.pressed' },
   { variant: 'elitea', color: 'tertiary', state: 'disabled', selector: DISABLED, property: 'color', expectedTokenPath: 'text.button.disabled' },
 
@@ -237,7 +237,7 @@ const BUTTON_CASES: ButtonCase[] = [
   { variant: 'elitea', color: 'alarm', state: 'default', selector: null, property: 'color', expectedTokenPath: 'text.button.primary' },
   { variant: 'elitea', color: 'alarm', state: 'default', selector: null, property: 'backgroundColor', expectedTokenPath: 'background.button.alarm.default' },
   { variant: 'elitea', color: 'alarm', state: 'hover', selector: HOVER, property: 'backgroundColor', expectedTokenPath: 'background.button.alarm.hover' },
-  { variant: 'elitea', color: 'alarm', state: 'active', selector: ACTIVE, property: 'color', expectedTokenPath: 'text.primary' },
+  { variant: 'elitea', color: 'alarm', state: 'active', selector: ACTIVE, property: 'color', expectedTokenPath: 'role.textMuted' },
   { variant: 'elitea', color: 'alarm', state: 'active', selector: ACTIVE, property: 'backgroundColor', expectedTokenPath: 'background.button.alarm.pressed' },
   { variant: 'elitea', color: 'alarm', state: 'disabled', selector: DISABLED, property: 'color', expectedTokenPath: 'text.button.primary' },
   { variant: 'elitea', color: 'alarm', state: 'disabled', selector: DISABLED, property: 'backgroundColor', expectedTokenPath: 'background.button.alarm.disabled' },
@@ -246,7 +246,7 @@ const BUTTON_CASES: ButtonCase[] = [
   { variant: 'text', state: 'default', selector: null, property: 'color', expectedTokenPath: 'text.default' },
   { variant: 'text', state: 'hover', selector: HOVER, property: 'backgroundColor', expectedTokenPath: 'background.button.secondary.default' },
   { variant: 'text', state: 'active', selector: ACTIVE, property: 'backgroundColor', expectedTokenPath: 'background.button.secondary.pressed' },
-  { variant: 'text', state: 'active', selector: ACTIVE, property: 'color', expectedTokenPath: 'text.primary' },
+  { variant: 'text', state: 'active', selector: ACTIVE, property: 'color', expectedTokenPath: 'role.textMuted' },
   { variant: 'text', state: 'disabled', selector: DISABLED, property: 'color', expectedTokenPath: 'text.button.disabled' },
 
   // MuiButton.builtIn.ts. The label of text/inherit is the keyword `inherit`, checked below the table.
@@ -261,7 +261,7 @@ const BUTTON_CASES: ButtonCase[] = [
 
   // icon — BaseBtn.jsx:647-687
   { variant: 'icon', state: 'default', selector: null, property: 'backgroundColor', expectedTokenPath: 'background.button.secondary.default' },
-  { variant: 'icon', state: 'default', selector: null, property: 'color', expectedTokenPath: 'text.primary' },
+  { variant: 'icon', state: 'default', selector: null, property: 'color', expectedTokenPath: 'role.textMuted' },
   { variant: 'icon', state: 'hover', selector: HOVER, property: 'backgroundColor', expectedTokenPath: 'background.button.secondary.hover' },
   { variant: 'icon', state: 'active', selector: ACTIVE, property: 'backgroundColor', expectedTokenPath: 'background.button.secondary.pressed' },
   { variant: 'icon', state: 'disabled', selector: DISABLED, property: 'backgroundColor', expectedTokenPath: 'background.button.default' },
@@ -376,7 +376,7 @@ interface ChipCase {
 const CHIP_CASES: ChipCase[] = [
   { slot: 'root', property: 'background', expectedTokenPath: 'background.avatar' },
   { slot: 'outlined', property: 'background', expectedTokenPath: 'background.eliteaDefault' },
-  { slot: 'outlined', property: 'color', expectedTokenPath: 'text.secondary' },
+  { slot: 'outlined', property: 'color', expectedTokenPath: 'role.text' },
 ];
 
 describe('MuiChip — slot-to-token wiring', () => {

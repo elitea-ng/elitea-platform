@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { stubAuthContext } from '@/app/router-context';
 
 import { routeTree } from '../../../routeTree.gen';
-import { buildSettingsSections, isTabHidden, isTabPending } from './settingsSections';
+import { PERMISSION_GATED_TABS, buildSettingsSections, isTabHidden, isTabPending } from './settingsSections';
 
 const ALL_OPEN = {
   isPublicProject: false,
@@ -14,6 +14,7 @@ const ALL_OPEN = {
   workforceManager: true,
   securityViewer: true,
   monitoringViewer: true,
+  backupAdmin: true,
 };
 
 function projectTabIds(gates: Parameters<typeof buildSettingsSections>[0]): string[] {
@@ -52,6 +53,7 @@ describe('buildSettingsSections — PROJECT', () => {
       'monitoring',
       'http-actions',
       'db-actions',
+      'backup',
       'analytics',
       'usage',
     ]);
@@ -108,6 +110,16 @@ describe('buildSettingsSections — PROJECT', () => {
     expect(projectTabIds({ ...ALL_OPEN, monitoringViewer: false })).not.toContain('monitoring');
     expect(isTabHidden('monitoring', { ...ALL_OPEN, monitoringViewer: false })).toBe(true);
     expect(isTabHidden('monitoring', ALL_OPEN)).toBe(false);
+  });
+
+  it('shows Backup and restore to a holder of project.backup.create only (issue 3920)', () => {
+    // The backup routes are refused to anyone else; a member without the
+    // permission must not see a row that opens a 403. It waits for the list.
+    expect(projectTabIds(ALL_OPEN)).toContain('backup');
+    expect(projectTabIds({ ...ALL_OPEN, backupAdmin: false })).not.toContain('backup');
+    expect(isTabHidden('backup', { ...ALL_OPEN, backupAdmin: false })).toBe(true);
+    expect(isTabHidden('backup', ALL_OPEN)).toBe(false);
+    expect(PERMISSION_GATED_TABS).toContain('backup');
   });
 
   it('keeps the two platform-flag gates that already worked', () => {

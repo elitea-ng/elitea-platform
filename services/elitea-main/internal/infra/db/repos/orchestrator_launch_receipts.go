@@ -341,54 +341,57 @@ func memberPathTierCount(path string) int {
 	return strings.Count(path, "/") + 1
 }
 
-// enclosingOrchestratorStaticDepthTx walks the locked parent chain starting at
-// parentRef to find the enclosing orchestrator_launch receipt depth (if any),
-// accumulating static member path tiers and nested agent_native/agent_graph
-// hops between that launch and the child registration being admitted.
-func enclosingOrchestratorStaticDepthTx(
+// enclosingScopeStaticDepthTx walks the locked parent chain starting at
+// parentRef and accumulates static member path tiers plus nested
+// agent_native/agent_graph hops across all chained scopes. When an enclosing
+// orchestrator_launch scope is reached, its admitted receipt depth anchors the
+// accumulated static tiers. Root non-orchestrator scopes (parent == nil) do not
+// add an extra hop so valid 6-tier map_item/parallel_branch ETL shapes remain
+// within scope.MaxMemberPathTiers.
+func enclosingScopeStaticDepthTx(
 	ctx context.Context,
 	tx sqlExecutor,
 	claim storage.ContentClaim,
 	parentRef scope.Reference,
 	parentMemberPath string,
-) (int, bool, error) {
+) (int, error) {
 	staticTiers := memberPathTierCount(parentMemberPath)
 	seen := map[string]bool{}
 	curRef := &parentRef
 	for hops := 0; curRef != nil; hops++ {
 		if hops >= scope.MaxAncestors || seen[curRef.ScopeID] {
-			return 0, false, scope.ErrDenied
+			return 0, scope.ErrDenied
 		}
 		seen[curRef.ScopeID] = true
 		w, _, err := readSavedChildWire(ctx, tx, claim, *curRef)
 		if err != nil {
-			return 0, false, err
+			return 0, err
 		}
 		if w.Family.Kind == "orchestrator_launch" {
 			if w.Family.DelegatedLaunch == nil {
-				return 0, false, scope.ErrDenied
+				return 0, scope.ErrDenied
 			}
 			receipt, err := readDelegatedLaunchReceiptTx(ctx, tx, claim.ExecutionID, claim.Generation, w.Family.DelegatedLaunch.LaunchID)
 			if err != nil {
-				return 0, false, err
+				return 0, err
 			}
-			return int(receipt.Depth) + staticTiers, true, nil
-		}
-		if w.Family.Kind == "agent_native" || w.Family.Kind == "agent_graph" {
-			staticTiers++
+			return int(receipt.Depth) + staticTiers, nil
 		}
 		if w.Parent != nil {
+			if w.Family.Kind == "agent_native" || w.Family.Kind == "agent_graph" {
+				staticTiers++
+			}
 			parentWire, _, err := readSavedChildWire(ctx, tx, claim, *w.Parent)
 			if err != nil {
-				return 0, false, err
+				return 0, err
 			}
 			member, err := parentWire.Member(w.Family.ParentThreadID)
 			if err != nil {
-				return 0, false, scope.ErrDenied
+				return 0, scope.ErrDenied
 			}
 			staticTiers += memberPathTierCount(member.MemberPath)
 		}
 		curRef = w.Parent
 	}
-	return 0, false, nil
+	return staticTiers, nil
 }

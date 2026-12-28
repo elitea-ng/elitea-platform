@@ -23,7 +23,7 @@ import type { StorybookConfig } from '@storybook/react-vite';
  * never applies.
  */
 const config: StorybookConfig = {
-  stories: ['../src/shared/ui/**/*.stories.@(ts|tsx)', '../src/widgets/**/*.stories.@(ts|tsx)', '../src/features/agent-lifecycle/**/*.stories.@(ts|tsx)', '../src/features/agents/**/*.stories.@(ts|tsx)', '../src/pages/admin/**/*.stories.@(ts|tsx)'],
+  stories: ['../src/shared/ui/**/*.stories.@(ts|tsx)', '../src/widgets/**/*.stories.@(ts|tsx)', '../src/features/agent-lifecycle/**/*.stories.@(ts|tsx)', '../src/features/agents/**/*.stories.@(ts|tsx)', '../src/features/project-backup/**/*.stories.@(ts|tsx)', '../src/pages/admin/**/*.stories.@(ts|tsx)'],
   addons: ['@storybook/addon-vitest', '@storybook/addon-a11y'],
   framework: {
     name: '@storybook/react-vite',
@@ -37,6 +37,8 @@ const config: StorybookConfig = {
     disableWhatsNewNotifications: true,
   },
   staticDirs: [],
+  // The foundation pages come first, in the order a reader takes them. The other stories keep their order.
+  storySorts: [{ order: ['Foundation', ['About', 'Colours', 'Typography', 'Spacing, radius, shadow', 'Actions']] }],
 };
 
 export default config;

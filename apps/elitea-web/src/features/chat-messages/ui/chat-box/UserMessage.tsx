@@ -177,7 +177,9 @@ export interface UserMessageProps {
  * it), which is honest; an invented one is not.
  */
 function resolveAuthorCaption(message: ChatMessage): string {
-  return message.name || '';
+  const name = message.name || '';
+  if (name === '' || message.writerRestored !== true) return name;
+  return t('chatMessages.writerRestored', '{{name}} (restored)', { name });
 }
 
 /**

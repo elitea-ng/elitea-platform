@@ -21,7 +21,7 @@ use crate::agents::graph::direct_tool_tests::{
 };
 use crate::agents::graph::fanout_test_ledger::TestLedger;
 use crate::agents::graph::parallel::{
-    ParallelActivation, ParallelCheckpointAppender, ParallelChildCheckpoint,
+    ParallelActivation, ParallelBranchPause, ParallelCheckpointAppender, ParallelChildCheckpoint,
     ParallelChildCheckpointerFactory, ParallelChildOrigin,
 };
 use crate::agents::graph::parallel_cards::{FanoutCardKind, child_card};
@@ -1339,4 +1339,311 @@ nodes:
     assert_eq!(leaf.state["answer"], json!("ship printer fix"));
     assert_older_pause_refused(&fixture, &older, "continue", "again").await;
     finish(&fixture, &left, "continue", Some("roll back printer")).await;
+}
+
+fn d2a_card_json(
+    kind: &str,
+    guardrail: &str,
+    id: &str,
+    tool_call_id: &str,
+    actions: &[&str],
+) -> serde_json::Value {
+    json!({
+        "kind": kind,
+        "interrupt_id": id,
+        "tool_call_id": tool_call_id,
+        "available_actions": actions,
+        "display": {
+            "guardrail_type": guardrail,
+            "message": "Decision required",
+            "node_name": "node_a",
+        },
+        "payload_sha256": "ab".repeat(32),
+    })
+}
+
+fn d2a_member_pause(cards: &[serde_json::Value], ids: &[serde_json::Value]) -> ParallelBranchPause {
+    ParallelBranchPause {
+        thread_id: "m1:branch".to_owned(),
+        checkpoint_id: "cp-1".to_owned(),
+        checkpointer: Arc::new(adk_rust::graph::MemoryCheckpointer::new()),
+        interrupt: adk_rust::graph::interrupt::Interrupt::Dynamic {
+            message: "pause".to_owned(),
+            data: Some(json!({
+                "schema_revision": crate::agents::graph::PIPELINE_APPLICATION_HITL_SCHEMA,
+                "interrupt_ids": ids,
+                "fanout_cards": cards,
+            })),
+        },
+    }
+}
+
+#[test]
+fn application_member_card_accepts_all_d2a_kinds_and_refuses_zero_or_multiple() {
+    use crate::agents::graph::fanout_frames::CardKind;
+    use crate::agents::graph::parallel_cards::{card_parts, is_application_member_pause};
+
+    let static_id = format!("pipeline-static:sha256:{}", "11".repeat(32));
+    let printer_id = format!("pipeline-printer:sha256:{}", "22".repeat(32));
+    for (card_json, id, expected_kind, expected_frame_kind, expected_guardrail) in [
+        (
+            d2a_card_json(
+                "tool_guard",
+                "sensitive_tool",
+                "id-tg",
+                "call-1",
+                &["approve", "reject"],
+            ),
+            "id-tg",
+            FanoutCardKind::ToolGuard,
+            CardKind::ToolGuard,
+            "sensitive_tool",
+        ),
+        (
+            d2a_card_json(
+                "ask_user",
+                "clarifying_question",
+                "id-ask",
+                "call-2",
+                &["answer"],
+            ),
+            "id-ask",
+            FanoutCardKind::AskUser,
+            CardKind::AskUser,
+            "clarifying_question",
+        ),
+        (
+            d2a_card_json(
+                "hitl_node",
+                "pipeline_hitl",
+                "id-hitl",
+                "",
+                &["approve", "reject", "edit"],
+            ),
+            "id-hitl",
+            FanoutCardKind::HitlNode,
+            CardKind::HitlNode,
+            "pipeline_hitl",
+        ),
+        (
+            d2a_card_json(
+                "hitl_node",
+                "pipeline_static",
+                &static_id,
+                "",
+                &["continue"],
+            ),
+            static_id.as_str(),
+            FanoutCardKind::StaticPause,
+            CardKind::HitlNode,
+            "pipeline_static",
+        ),
+        (
+            d2a_card_json(
+                "hitl_node",
+                "pipeline_static",
+                &printer_id,
+                "",
+                &["continue"],
+            ),
+            printer_id.as_str(),
+            FanoutCardKind::PrinterPause,
+            CardKind::HitlNode,
+            "pipeline_static",
+        ),
+    ] {
+        let pause = d2a_member_pause(&[card_json], &[json!(id)]);
+        assert!(is_application_member_pause(&pause));
+        let proven = child_card(&pause).expect("card must validate");
+        assert_eq!(proven.kind, expected_kind);
+        assert_eq!(proven.card.interrupt_id, id);
+        let parts = card_parts(&pause).expect("card_parts must validate");
+        assert_eq!(parts.kind, expected_frame_kind);
+        assert_eq!(parts.display.guardrail_type, expected_guardrail);
+        assert_eq!(parts.payload_sha256, "ab".repeat(32));
+    }
+
+    // Zero cards and two cards are both refused under the single-card-per-branch-pause contract.
+}
+
+#[test]
+fn application_member_card_refuses_zero_or_multiple() {
+    use crate::agents::graph::parallel_cards::{card_parts, is_application_member_pause};
+    let zero_cards = d2a_member_pause(&[], &[]);
+    let zero_cards_one_id = d2a_member_pause(&[], &[json!("id-0")]);
+    let two_cards = d2a_member_pause(
+        &[
+            d2a_card_json("hitl_node", "pipeline_hitl", "id-0", "", &["approve"]),
+            d2a_card_json("hitl_node", "pipeline_hitl", "id-1", "", &["approve"]),
+        ],
+        &[json!("id-0"), json!("id-1")],
+    );
+    for rejected in [zero_cards, zero_cards_one_id, two_cards] {
+        assert!(!is_application_member_pause(&rejected));
+        let GraphError::NodeExecutionFailed { node, message } = child_card(&rejected).unwrap_err()
+        else {
+            panic!("expected NodeExecutionFailed");
+        };
+        assert_eq!(node, "parallel");
+        assert_eq!(
+            message,
+            "graph.parallel.pause_unproved: the branch pause has no child checkpoint proof"
+        );
+        let GraphError::NodeExecutionFailed { node, message } = card_parts(&rejected).unwrap_err()
+        else {
+            panic!("expected NodeExecutionFailed");
+        };
+        assert_eq!(node, "parallel");
+        assert_eq!(
+            message,
+            "graph.parallel.pause_unproved: the branch pause cannot be shown as a card"
+        );
+    }
+}
+
+struct NeverCalledScopeRegistrar;
+
+#[async_trait]
+impl crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeRegistrar
+    for NeverCalledScopeRegistrar
+{
+    async fn register_scope(
+        &self,
+        _registration_json: Vec<u8>,
+    ) -> Result<
+        crate::agents::pipeline::saved_child_http::SavedChildScopeRef,
+        crate::agents::graph::http_action::HttpActionError,
+    > {
+        Err(crate::agents::graph::http_action::HttpActionError::PolicyDenied)
+    }
+}
+
+fn wrapper_test_execution() -> crate::agents::graph::ParallelBranchExecution {
+    crate::agents::graph::ParallelBranchExecution::for_saved_http_member_test(
+        ParallelActivation {
+            root_thread_id: "root-1".to_owned(),
+            node_id: "gather".to_owned(),
+            step: 1,
+            config_digest: [0x11; 32],
+            map: None,
+        },
+        "wrapper".to_owned(),
+        0,
+        1,
+        "p1:branch-0".to_owned(),
+    )
+}
+
+const WRAPPER_AGENT_YAML: &str = r"
+state:
+  input: str
+  out: str
+entry_point: helper
+nodes:
+  - id: helper
+    type: agent
+    tool: research
+    input_mapping:
+      task: {type: variable, value: input}
+    output: [out]
+    transition: END
+";
+const WRAPPER_CODE_ONLY_YAML: &str = r"
+state:
+  input: str
+  out: str
+entry_point: tidy
+nodes:
+  - id: tidy
+    type: code
+    language: python
+    code: {type: fixed, value: '1'}
+    output: [out]
+    transition: END
+";
+
+#[test]
+fn pure_wrapper_pipeline_does_not_request_nested_http_scope() {
+    use crate::agents::pipeline::saved_child_scope_provider::{
+        SavedChildHttpOwner, SavedChildPurpose, SavedChildRootIdentity, SavedChildScopeRegistrar,
+    };
+    use elitea_object_ids::{ApplicationId, ApplicationVersionId};
+
+    let (tx, _rx) = crate::agents::graph::pipeline_node_event_channel();
+    let execution = wrapper_test_execution();
+    let registrar: Arc<dyn SavedChildScopeRegistrar> = Arc::new(NeverCalledScopeRegistrar);
+    let root_identity = SavedChildRootIdentity {
+        application_id: ApplicationId::from_test_number(1),
+        version_id: ApplicationVersionId::from_test_number(2),
+        frozen_definition_sha256: "11".repeat(32),
+    };
+
+    let wrapper_def = PipelineDefinition::from_yaml(WRAPPER_AGENT_YAML).unwrap();
+    let none_owner_resolver = crate::agents::pipeline::saved_pipeline_resolver_for_tests(
+        vec![(
+            "wrapper".to_owned(),
+            "wrapper_alias".to_owned(),
+            wrapper_def.clone(),
+            PipelineNodeRuntimes::default(),
+        )],
+        &tx,
+    );
+    assert!(
+        none_owner_resolver
+            .for_saved_http_member(&execution, &registrar, &root_identity, None)
+            .is_none(),
+        "pure wrapper pipeline without owner must not bind a NestedHttp scope"
+    );
+
+    let empty_owner = SavedChildHttpOwner::new(
+        ApplicationId::from_test_number(10),
+        ApplicationVersionId::from_test_number(20),
+        &[0x22; 32],
+        BTreeSet::new(),
+    );
+    assert!(!empty_owner.has_any_capability());
+    let empty_owner_resolver = crate::agents::pipeline::saved_pipeline_resolver_for_tests(
+        vec![(
+            "wrapper".to_owned(),
+            "wrapper_alias".to_owned(),
+            wrapper_def,
+            PipelineNodeRuntimes::default().with_saved_http_owner(empty_owner),
+        )],
+        &tx,
+    );
+    assert!(
+        empty_owner_resolver
+            .for_saved_http_member(&execution, &registrar, &root_identity, None)
+            .is_none(),
+        "pure wrapper pipeline with all-false capabilities must not bind a NestedHttp scope"
+    );
+
+    let code_owner = SavedChildHttpOwner::new(
+        ApplicationId::from_test_number(30),
+        ApplicationVersionId::from_test_number(40),
+        &[0x33; 32],
+        BTreeSet::from(["tidy".to_owned()]),
+    )
+    .with_action_kinds(false, false)
+    .with_code_capabilities(true, false, false, false);
+    assert!(code_owner.has_any_capability());
+    assert_eq!(
+        code_owner.requested_purposes(),
+        vec![SavedChildPurpose::CodeRecovery]
+    );
+    let code_resolver = crate::agents::pipeline::saved_pipeline_resolver_for_tests(
+        vec![(
+            "wrapper".to_owned(),
+            "code_alias".to_owned(),
+            PipelineDefinition::from_yaml(WRAPPER_CODE_ONLY_YAML).unwrap(),
+            PipelineNodeRuntimes::default().with_saved_http_owner(code_owner),
+        )],
+        &tx,
+    );
+    assert!(
+        code_resolver
+            .for_saved_http_member(&execution, &registrar, &root_identity, None)
+            .is_some(),
+        "capable pipeline must rebind its exact declared scope"
+    );
 }

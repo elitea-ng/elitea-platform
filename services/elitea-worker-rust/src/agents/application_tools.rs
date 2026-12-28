@@ -93,7 +93,8 @@ pub(crate) use materialization::{
     bound, composition_bound, composition_size, is_composition_bound, is_composition_size,
 };
 pub(crate) use static_resume::{
-    install_static_application_resume, prepare_static_application_resume,
+    install_static_application_member_resume, install_static_application_resume,
+    prepare_static_application_resume,
 };
 
 pub(in crate::agents) const MAX_APPLICATION_HOPS: usize = 32;
@@ -392,6 +393,44 @@ pub(crate) fn current_member_tool_pipelines() -> Option<MemberToolPipelines> {
     MEMBER_TOOL_PIPELINES.try_with(Clone::clone).ok()
 }
 
+/// Active `orchestrator_launch` parent scope carried around a launched Saved
+/// Agent execution so nested Saved Pipeline tool calls chain `parent_scope`
+/// instead of dropping it to `None`.
+#[derive(Clone)]
+pub(crate) struct OrchestratorLaunchScope {
+    pub(crate) parent_scope:
+        Arc<dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider>,
+    pub(crate) agent_thread: String,
+}
+
+tokio::task_local! {
+    static ORCHESTRATOR_LAUNCH_SCOPE: Option<OrchestratorLaunchScope>;
+}
+
+/// Run `work` inside a launched Saved Agent whose nested pipeline tools chain
+/// onto `scope`.
+pub(crate) async fn with_orchestrator_launch_scope<F: Future>(
+    scope: OrchestratorLaunchScope,
+    work: F,
+) -> F::Output {
+    ORCHESTRATOR_LAUNCH_SCOPE.scope(Some(scope), work).await
+}
+
+/// Clear any inherited `orchestrator_launch` scope while descending into a
+/// nested Saved Agent beneath a launched Saved Agent.
+pub(super) async fn without_orchestrator_launch_scope<F: Future>(work: F) -> F::Output {
+    ORCHESTRATOR_LAUNCH_SCOPE.scope(None, work).await
+}
+
+/// The active `orchestrator_launch` parent scope, if running inside a launched
+/// Saved Agent.
+pub(crate) fn current_orchestrator_launch_scope() -> Option<OrchestratorLaunchScope> {
+    ORCHESTRATOR_LAUNCH_SCOPE
+        .try_with(Clone::clone)
+        .ok()
+        .flatten()
+}
+
 tokio::task_local! {
     static IN_PIPELINE_SUBTREE: bool;
     static CHILD_TURN_STEERING: Option<Arc<dyn crate::state::TurnSteering>>;
@@ -449,6 +488,12 @@ pub(crate) struct ApplicationEventReceiver {
 }
 
 impl ApplicationEventReceiver {
+    pub(super) fn from_receiver(receiver: mpsc::Receiver<ApplicationEventSignal>) -> Self {
+        Self {
+            inner: Arc::new(Mutex::new(Some(receiver))),
+        }
+    }
+
     pub(super) async fn take(&self) -> adk_rust::Result<mpsc::Receiver<ApplicationEventSignal>> {
         self.inner
             .lock()
@@ -1077,6 +1122,7 @@ fn held_parent_calls(
         .find(|event| event.id == batch_event_id)
         .ok_or_else(invalid_configuration)?;
     let completed = completed_application_calls(events, batch_event_id)?;
+    let started_root_calls = started_root_application_call_ids(events);
     let mut held = Vec::new();
     let mut recorded = None;
     // The journal records name one answered card: the first, in order.
@@ -1086,10 +1132,17 @@ fn held_parent_calls(
         .cloned()
         .ok_or_else(invalid_configuration)?;
     for (index, call) in original.tool_calls().into_iter().enumerate() {
-        // An agent or pipeline call is answered, resumed or retained by its
-        // own resume, never held: only the parent's other calls are.
+        // Static attached apps and started/paused `launch_capability` calls
+        // belong to the children's own resume. Never-started (held) sibling
+        // `launch_capability` calls are re-emitted once after the pause.
         if applications.contains_runtime_tool(call.name) {
-            continue;
+            let is_unstarted_launch = call.name == super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME
+                && call
+                    .call_id
+                    .is_some_and(|id| !id.is_empty() && !started_root_calls.contains(id));
+            if !is_unstarted_launch {
+                continue;
+            }
         }
         let Some(call_id) = call.call_id.filter(|id| !id.is_empty()) else {
             // No identity to answer or re-emit it by: it is not held.
@@ -1361,12 +1414,12 @@ fn attach_held_parent_calls(
     if depth >= MAX_AGENT_TIERS {
         return Err(resource_exhausted());
     }
-    for resume in resumes.values_mut() {
+    for (call_id, resume) in resumes.iter_mut() {
         let ChildApplicationResumeAction::Nested(children) = &mut resume.action else {
             continue;
         };
         let child_catalog = applications
-            .child_tools(&resume.tool_name)
+            .child_tools_for_call(&resume.tool_name, call_id)
             .ok_or_else(invalid_configuration)?;
         let batch_event_id = children
             .values()
@@ -1379,14 +1432,14 @@ fn attach_held_parent_calls(
             journal_events,
             &batch_event_id,
             children,
-            child_catalog,
+            &child_catalog,
             submitted,
         )?;
         attach_held_parent_calls(
             events,
             journal_events,
             children,
-            child_catalog,
+            &child_catalog,
             submitted,
             depth + 1,
         )?;
@@ -1465,7 +1518,11 @@ fn pipeline_boundary_call_chain(
     if pipeline.tool_name != boundary.pending_event.author {
         return Err(invalid_configuration());
     }
-    application_task(&pipeline.arguments)?;
+    if pipeline.tool_name == super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME {
+        orchestrator_launch_task(&pipeline.arguments)?;
+    } else {
+        application_task(&pipeline.arguments)?;
+    }
     Ok(chain)
 }
 
@@ -1513,10 +1570,10 @@ fn insert_pipeline_descendant_decision(
     decision: ResolvedDirectHitlDecision,
 ) -> Result<(), NativeAgentAssemblyError> {
     let mut current = builders;
-    let mut catalog = applications;
+    let mut catalog = applications.clone();
     for (index, hop) in chain.iter().rev().enumerate() {
         let child_catalog = catalog
-            .child_tools(&hop.tool_name)
+            .child_tools_for_call(&hop.tool_name, &hop.call_id)
             .ok_or_else(invalid_configuration)?;
         if completed_application_calls(events, &hop.event_id)?.contains_key(&hop.call_id) {
             return Err(invalid_configuration());
@@ -1525,7 +1582,7 @@ fn insert_pipeline_descendant_decision(
         let history = if is_pipeline {
             Vec::new()
         } else {
-            let task = application_task_with_variables(&hop.arguments)?;
+            let task = application_hop_task(&hop.tool_name, &hop.arguments)?;
             let mut history = vec![Content::new("user").with_text(task)];
             history.extend(application_resume_history(
                 events,
@@ -1769,6 +1826,25 @@ fn application_branch_depth(branch: &str) -> Option<usize> {
     (depth > 0 && depth <= MAX_AGENT_TIERS).then_some(depth)
 }
 
+/// Root application calls that actually started and persisted at least one
+/// depth-1 descendant event (`APPLICATION_BRANCH_ROOT.application_<n>`).
+/// Held (never-started) sibling `launch_capability` calls have no depth-1
+/// descendant events, so resume preparation skips them and `held_parent_calls`
+/// re-emits them once after the paused call completes.
+pub(super) fn started_root_application_call_ids(events: &[Event]) -> HashSet<&str> {
+    events
+        .iter()
+        .filter(|event| application_branch_depth(&event.branch) == Some(1))
+        .filter_map(|event| {
+            event
+                .provider_metadata
+                .get(DESCENDANT_PARENT_CALL_KEY)
+                .map(String::as_str)
+                .filter(|id| !id.is_empty())
+        })
+        .collect()
+}
+
 fn application_parent_branch(branch: &str) -> Option<&str> {
     let (parent, segment) = branch.rsplit_once('.')?;
     let ordinal = segment.strip_prefix("application_")?;
@@ -1784,13 +1860,13 @@ fn insert_resume_decision(
     decision: ResolvedDirectHitlDecision,
 ) -> Result<(), NativeAgentAssemblyError> {
     let mut current_builders = builders;
-    let mut current_catalog = applications;
+    let mut current_catalog = applications.clone();
     let chain_length = leaf_to_root_chain.len();
     for (index, hop) in leaf_to_root_chain.iter().rev().enumerate() {
         let child_catalog = current_catalog
-            .child_tools(&hop.tool_name)
+            .child_tools_for_call(&hop.tool_name, &hop.call_id)
             .ok_or_else(invalid_configuration)?;
-        let task = application_task_with_variables(&hop.arguments)?;
+        let task = application_hop_task(&hop.tool_name, &hop.arguments)?;
         if completed_application_calls(events, &hop.event_id)?.contains_key(&hop.call_id) {
             return Err(invalid_configuration());
         }
@@ -1828,13 +1904,12 @@ fn insert_resume_decision(
         if index + 1 == chain_length {
             // ADR-0045 A1.6 (C0): the one pause-kind match of the resume
             // (`NestedPauseKind`); C1 adds the external condition there.
-            let leaf_is_admitted =
-                current_catalog
-                    .nested_guards(&hop.tool_name)
-                    .is_some_and(|guards| {
-                        super::events::NestedPauseKind::of_decision(&decision)
-                            .admitted_by(guards, decision.tool_name())
-                    });
+            let leaf_is_admitted = current_catalog
+                .nested_guards_for_call(&hop.tool_name, &hop.call_id)
+                .is_some_and(|guards| {
+                    super::events::NestedPauseKind::of_decision(&decision)
+                        .admitted_by(&guards, decision.tool_name())
+                });
             if !leaf_is_admitted
                 || builder.pipeline.is_some()
                 || builder.pipeline_descendants.is_some()
@@ -1903,8 +1978,31 @@ fn insert_pipeline_resume(
         || event
             .provider_metadata
             .contains_key(DESCENDANT_PARENT_CALL_KEY)
+        || event
+            .provider_metadata
+            .contains_key(DESCENDANT_CHECKPOINT_THREAD_KEY)
     {
-        return Err(unsupported_capability());
+        let Some(descendant_thread) = event
+            .provider_metadata
+            .get(DESCENDANT_CHECKPOINT_THREAD_KEY)
+        else {
+            return Err(unsupported_capability());
+        };
+        let Some(hops) =
+            crate::agents::graph::tool_pipeline_threads::proved_durable_tool_thread_chain(event)
+                .ok()
+                .flatten()
+        else {
+            return Err(unsupported_capability());
+        };
+        let Some(innermost) = hops.last() else {
+            return Err(unsupported_capability());
+        };
+        if descendant_thread != &innermost.thread_id
+            && !descendant_thread.starts_with(&format!("{}/", innermost.thread_id))
+        {
+            return Err(unsupported_capability());
+        }
     }
     let root_event_id = original_application_batch_id(event)?;
     let ordinal = application_replay_ordinal(event, route.parent_call_id())?.unwrap_or(ordinal);
@@ -1968,10 +2066,10 @@ fn insert_nested_pipeline_resume(
         .into_pipeline_resume()
         .ok_or_else(invalid_configuration)?;
     let mut current = builders;
-    let mut catalog = applications;
+    let mut catalog = applications.clone();
     for (index, hop) in chain.iter().rev().enumerate() {
         let child_catalog = catalog
-            .child_tools(&hop.tool_name)
+            .child_tools_for_call(&hop.tool_name, &hop.call_id)
             .ok_or_else(invalid_configuration)?;
         if completed_application_calls(events, &hop.event_id)?.contains_key(&hop.call_id) {
             return Err(invalid_configuration());
@@ -1980,7 +2078,7 @@ fn insert_nested_pipeline_resume(
         let history = if is_pipeline {
             Vec::new()
         } else {
-            let task = application_task_with_variables(&hop.arguments)?;
+            let task = application_hop_task(&hop.tool_name, &hop.arguments)?;
             let mut history = vec![Content::new("user").with_text(task)];
             history.extend(application_resume_history(
                 events,
@@ -2023,6 +2121,72 @@ pub(super) fn application_task(arguments: &Value) -> Result<&str, NativeAgentAss
         .ok_or_else(invalid_configuration)
 }
 
+fn json_contains_nul(value: &Value) -> bool {
+    match value {
+        Value::String(text) => text.contains('\0'),
+        Value::Array(items) => items.iter().any(json_contains_nul),
+        Value::Object(map) => map
+            .iter()
+            .any(|(key, item)| key.contains('\0') || json_contains_nul(item)),
+        _ => false,
+    }
+}
+
+/// Validate and format a `launch_capability` child task together with any
+/// non-empty `inputs` object, enforcing [`MAX_APPLICATION_TASK_BYTES`] and
+/// rejecting NUL bytes before spawn reservation or child execution.
+pub(super) fn format_orchestrator_launch_task(
+    task: &str,
+    inputs: &Map<String, Value>,
+) -> Option<String> {
+    let task = task.trim();
+    if task.is_empty() || task.len() > MAX_APPLICATION_TASK_BYTES || task.contains('\0') {
+        return None;
+    }
+    if inputs.is_empty() {
+        return Some(task.to_owned());
+    }
+    if inputs
+        .iter()
+        .any(|(key, value)| key.contains('\0') || json_contains_nul(value))
+    {
+        return None;
+    }
+    let encoded = serde_json::to_string(inputs).ok()?;
+    let combined = format!("{task}\n\nInputs: {encoded}");
+    if combined.len() > MAX_APPLICATION_TASK_BYTES || combined.contains('\0') {
+        return None;
+    }
+    Some(combined)
+}
+
+/// Extract the child task string from raw `launch_capability` arguments,
+/// validating allowed keys and appending any extra `inputs` object as JSON.
+pub(super) fn orchestrator_launch_task(
+    arguments: &Value,
+) -> Result<String, NativeAgentAssemblyError> {
+    let object = arguments.as_object().ok_or_else(invalid_configuration)?;
+    if object.keys().any(|key| {
+        !matches!(
+            key.as_str(),
+            "kind" | "id" | "version_id" | "task" | "inputs"
+        )
+    }) {
+        return Err(invalid_configuration());
+    }
+    let task = object
+        .get("task")
+        .and_then(Value::as_str)
+        .ok_or_else(invalid_configuration)?;
+    let empty = Map::new();
+    let inputs = match object.get("inputs") {
+        Some(Value::Object(map)) => map,
+        None | Some(Value::Null) => &empty,
+        Some(_) => return Err(invalid_configuration()),
+    };
+    format_orchestrator_launch_task(task, inputs).ok_or_else(invalid_configuration)
+}
+
 /// The saved transcript of a resumed call (ADR-0058 E1.16): neutralised when
 /// a pipeline Agent node started the call before the model-prompt boundary.
 fn resumed_history(history: Vec<Content>, pre_boundary: bool) -> Vec<Content> {
@@ -2052,6 +2216,17 @@ fn neutralized_user_turns(history: Vec<Content>) -> Vec<Content> {
             content
         })
         .collect()
+}
+
+pub(super) fn application_hop_task(
+    tool_name: &str,
+    arguments: &Value,
+) -> Result<String, NativeAgentAssemblyError> {
+    if tool_name == super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME {
+        orchestrator_launch_task(arguments)
+    } else {
+        application_task_with_variables(arguments).map(ToOwned::to_owned)
+    }
 }
 
 fn application_task_with_variables(arguments: &Value) -> Result<&str, NativeAgentAssemblyError> {
@@ -2787,16 +2962,16 @@ fn insert_retained_pipeline_candidate(
 ) -> Result<(), NativeAgentAssemblyError> {
     let pause = retained_pipeline_pause(events, candidate)?;
     let mut current = builders;
-    let mut catalog = applications;
+    let mut catalog = applications.clone();
     for (index, hop) in candidate.chain.iter().rev().enumerate() {
         let child_catalog = catalog
-            .child_tools(&hop.tool_name)
+            .child_tools_for_call(&hop.tool_name, &hop.call_id)
             .ok_or_else(invalid_configuration)?;
         let is_pipeline = index + 1 == candidate.chain.len();
         let history = if is_pipeline {
             Vec::new()
         } else {
-            let task = application_task_with_variables(&hop.arguments)?;
+            let task = application_hop_task(&hop.tool_name, &hop.arguments)?;
             let mut history = vec![Content::new("user").with_text(task)];
             history.extend(application_resume_history(
                 events,
@@ -2874,12 +3049,12 @@ fn insert_retained_pause(
     pause_events: Vec<Event>,
 ) -> Result<(), NativeAgentAssemblyError> {
     let mut current = builders;
-    let mut catalog = applications;
+    let mut catalog = applications.clone();
     for (index, hop) in chain.iter().rev().enumerate() {
         let child_catalog = catalog
-            .child_tools(&hop.tool_name)
+            .child_tools_for_call(&hop.tool_name, &hop.call_id)
             .ok_or_else(invalid_configuration)?;
-        let task = application_task_with_variables(&hop.arguments)?;
+        let task = application_hop_task(&hop.tool_name, &hop.arguments)?;
         let is_static_leaf = index + 1 == chain.len()
             && pause_events
                 .last()
@@ -3433,6 +3608,15 @@ fn application_replay_state(
     }
 }
 
+/// Configuration passed only by `RuntimeLaunchCapabilityRunner` when
+/// materializing a dynamically launched Orchestrator capability.
+#[derive(Clone)]
+pub(super) struct OrchestratorLaunchChildConfig {
+    pub(super) tool_name: String,
+    pub(super) pipeline_binding:
+        Option<super::application_pipeline::OrchestratorPipelineLaunchBinding>,
+}
+
 pub(crate) struct ApplicationToolDependencies<'a> {
     code: Option<Arc<dyn super::graph::CodeSandboxRuntime>>,
     pub(crate) model_facade: Arc<ModelFacade>,
@@ -3474,6 +3658,7 @@ pub(crate) struct ApplicationToolDependencies<'a> {
     saved_child_registrar:
         Option<Arc<dyn super::pipeline::saved_child_scope_provider::SavedChildScopeRegistrar>>,
     steering_lease: Option<Arc<dyn crate::state::StateWriterLease>>,
+    orchestrator_launch: Option<OrchestratorLaunchChildConfig>,
     materialization: ApplicationMaterializationPath,
 }
 
@@ -3507,6 +3692,7 @@ impl<'a> ApplicationToolDependencies<'a> {
             db_session_journal: None,
             saved_child_registrar: None,
             steering_lease: None,
+            orchestrator_launch: None,
             materialization: ApplicationMaterializationPath::default(),
         }
     }
@@ -3644,6 +3830,24 @@ impl<'a> ApplicationToolDependencies<'a> {
         self
     }
 
+    pub(super) fn with_event_sender(mut self, sender: Option<ApplicationEventSender>) -> Self {
+        self.event_sender = sender;
+        self
+    }
+
+    pub(super) fn with_resume(mut self, resume: Option<ApplicationResumeCoordinator>) -> Self {
+        self.resume = resume;
+        self
+    }
+
+    pub(super) fn with_orchestrator_launch(
+        mut self,
+        config: Option<OrchestratorLaunchChildConfig>,
+    ) -> Self {
+        self.orchestrator_launch = config;
+        self
+    }
+
     /// The run's root delegation scope (ADR-0044 decision 3): every saved
     /// agent or pipeline this run calls is narrowed against it.
     #[must_use]
@@ -3764,9 +3968,55 @@ impl ChildActionCapabilities {
     const fn has(self, flag: Self) -> bool {
         self.0 & flag.0 != 0
     }
+
+    fn requested_purposes(
+        self,
+    ) -> Vec<super::pipeline::saved_child_scope_provider::SavedChildPurpose> {
+        use super::pipeline::saved_child_scope_provider::SavedChildPurpose;
+        let mut purposes = Vec::new();
+        for (flag, purpose) in [
+            (Self::HTTP, SavedChildPurpose::NestedHttp),
+            (Self::DB, SavedChildPurpose::NestedDb),
+            (Self::CODE, SavedChildPurpose::CodeRecovery),
+            (Self::CODE_DEBUG, SavedChildPurpose::CodeDebug),
+            (Self::CODE_WORKSPACE, SavedChildPurpose::CodeWorkspace),
+            (Self::PLATFORM_BROKER, SavedChildPurpose::PlatformBroker),
+        ] {
+            if self.has(flag) {
+                purposes.push(purpose);
+            }
+        }
+        purposes
+    }
 }
 
 impl MaterializedApplicationTool {
+    pub(crate) fn action_caps_purposes(
+        &self,
+    ) -> Vec<super::pipeline::saved_child_scope_provider::SavedChildPurpose> {
+        self.action_caps.requested_purposes()
+    }
+
+    pub(crate) fn register_dynamic_presentation(
+        &self,
+        catalog: &ApplicationToolPresentationCatalog,
+        call_id: &str,
+    ) -> Result<(), super::events::AgentEventProjectionError> {
+        catalog.register_dynamic_call(
+            call_id.to_owned(),
+            self.alias.clone(),
+            self.agent_type.clone(),
+            self.model_name.clone(),
+            self.child_tools.clone(),
+            self.guards(),
+        )?;
+        // The launched child agent stamps its events with its own name.
+        if let Some(ScopedAgentMember(_, identity)) = self.member.as_ref() {
+            catalog.name_dynamic_call_agent(call_id, application_tool_name(*identity))?;
+        }
+        Ok(())
+    }
+
     /// The enforced refusal this tool answers, when its delegation was
     /// refused (FU-335): a graph node cannot answer it as a tool result.
     pub(crate) fn enforced_refusal(&self) -> Option<RefusedDelegation> {
@@ -3923,8 +4173,13 @@ pub(crate) async fn materialize_application_runtime(
     ),
     NativeAgentAssemblyError,
 > {
-    let (event_sender, event_receiver) = mpsc::channel(APPLICATION_EVENT_CHANNEL_CAPACITY);
-    let resume = ApplicationResumeCoordinator::default();
+    let (event_sender, event_receiver) = if let Some(shared) = dependencies.event_sender.clone() {
+        (shared, None)
+    } else {
+        let (tx, rx) = mpsc::channel(APPLICATION_EVENT_CHANNEL_CAPACITY);
+        (tx, Some(rx))
+    };
+    let resume = dependencies.resume.clone().unwrap_or_default();
     let materialization = dependencies.materialization.clone();
     dependencies.event_sender = Some(event_sender);
     dependencies.resume = Some(resume.clone());
@@ -3989,12 +4244,21 @@ pub(crate) async fn materialize_application_runtime(
             )
             .map_err(|_| invalid_configuration())?;
     }
+    let (_, dummy_rx) = if event_receiver.is_some() {
+        (None, None)
+    } else {
+        let (tx, rx) = mpsc::channel(1);
+        (Some(tx), Some(rx))
+    };
+    let receiver = event_receiver
+        .or(dummy_rx)
+        .ok_or_else(invalid_configuration)?;
     Ok((
         Some(MaterializedApplicationRuntime {
             tools: materialized,
             presentations,
             events: ApplicationEventReceiver {
-                inner: Arc::new(Mutex::new(Some(event_receiver))),
+                inner: Arc::new(Mutex::new(Some(receiver))),
             },
             resume,
         }),
@@ -4123,9 +4387,32 @@ async fn materialize_pipeline_children(
             }
         };
         // FU-291 D-7: what a fan-out member's durable nested thread cannot carry.
-        let tool_pipeline_refusal = definition.durable_tool_refusal();
+        let tool_pipeline_refusal =
+            super::graph::compiler::PipelineDefinition::durable_tool_refusal();
         let action_caps = ChildActionCapabilities::from_pipeline(&definition, &runtimes);
-        let name = application_tool_name(reference.identity);
+        let (name, orchestrator_launch, effective_definition_sha256) =
+            match dependencies.orchestrator_launch.as_ref() {
+                Some(cfg) => {
+                    let binding = cfg.pipeline_binding.clone();
+                    if let (Some(expected), Some(actual)) = (
+                        binding.as_ref().map(|b| b.definition_sha256),
+                        definition_sha256,
+                    ) && expected != actual
+                    {
+                        return Err(invalid_configuration());
+                    }
+                    let pinned = binding
+                        .as_ref()
+                        .map(|b| b.definition_sha256)
+                        .or(definition_sha256);
+                    (cfg.tool_name.clone(), binding, pinned)
+                }
+                None => (
+                    application_tool_name(reference.identity),
+                    None,
+                    definition_sha256,
+                ),
+            };
         let tool = Arc::new(ApplicationPipelineTool::new(
             name,
             pipeline_tool_description(&reference.alias, reference.description.as_deref()),
@@ -4138,8 +4425,9 @@ async fn materialize_pipeline_children(
                 resume: dependencies.resume.clone(),
                 tool_journals: dependencies.pipeline_tool_journals.clone(),
                 under_graph_root: dependencies.materialization.has_native_graph_root(),
+                orchestrator_launch,
             },
-            definition_sha256,
+            effective_definition_sha256,
         ));
         tools.push(MaterializedApplicationTool {
             alias: reference.alias,
@@ -4191,6 +4479,10 @@ pub(crate) async fn materialize_application_tools(
     if references.is_empty() {
         return Ok((Vec::new(), Vec::new()));
     }
+    let orchestrator_tool_override = dependencies
+        .orchestrator_launch
+        .as_ref()
+        .map(|cfg| cfg.tool_name.clone());
     let mut state = ApplicationAssemblyState {
         platform,
         runtime_context,
@@ -4252,6 +4544,15 @@ pub(crate) async fn materialize_application_tools(
             }
             Err(error) => return Err(error),
         };
+        let mut agent_tool = ApplicationAgentTool::new(
+            Arc::clone(&application),
+            identity,
+            state.event_sender.clone(),
+            state.resume.clone(),
+        );
+        if let Some(tool_name) = orchestrator_tool_override.as_ref() {
+            agent_tool = agent_tool.with_tool_name_override(tool_name.clone());
+        }
         tools.push(MaterializedApplicationTool {
             alias,
             agent_type,
@@ -4266,12 +4567,7 @@ pub(crate) async fn materialize_application_tools(
             member: Some(ScopedAgentMember(Arc::clone(&application), identity)),
             tool_pipeline_refusal: None,
             action_caps: application.action_caps,
-            tool: Arc::new(ApplicationAgentTool::new(
-                application,
-                identity,
-                state.event_sender.clone(),
-                state.resume.clone(),
-            )),
+            tool: Arc::new(agent_tool),
         });
     }
     Ok((tools, state.skipped))
@@ -4741,6 +5037,7 @@ impl ApplicationAssemblyState<'_> {
             db_session_journal: self.db_session_journal.clone(),
             saved_child_registrar: self.saved_child_registrar.clone(),
             steering_lease: None,
+            orchestrator_launch: None,
             materialization: self.materialization.clone(),
         };
         let built = materialize_pipeline_children(
@@ -5882,6 +6179,7 @@ struct ApplicationAgentTool {
     identity: ApplicationIdentity,
     event_sender: Option<ApplicationEventSender>,
     resume: Option<ApplicationResumeCoordinator>,
+    tool_name_override: Option<String>,
 }
 
 /// One saved Agent invoked once per fan-out member (T-2A3). A Map applies one
@@ -5963,14 +6261,22 @@ impl ApplicationAgentTool {
             identity,
             event_sender,
             resume,
+            tool_name_override: None,
         }
+    }
+
+    fn with_tool_name_override(mut self, name: String) -> Self {
+        self.tool_name_override = Some(name);
+        self
     }
 }
 
 #[async_trait]
 impl Tool for ApplicationAgentTool {
     fn name(&self) -> &str {
-        self.application.agent.name()
+        self.tool_name_override
+            .as_deref()
+            .unwrap_or_else(|| self.application.agent.name())
     }
 
     fn description(&self) -> &str {
@@ -6116,7 +6422,44 @@ impl ApplicationAgentTool {
         arguments: &Value,
         ctx: &dyn ToolContext,
     ) -> adk_rust::Result<Arc<LazyNestedAgent>> {
-        let local_agent = if arguments.as_object().is_some_and(|args| args.len() == 1) {
+        let local_agent = if self.tool_name_override.is_some() {
+            let vars = arguments
+                .get("inputs")
+                .and_then(Value::as_object)
+                .map(|inputs| {
+                    let allowed: BTreeSet<String> = self
+                        .application
+                        .variables
+                        .schema_properties()
+                        .into_iter()
+                        .map(|(k, _)| k)
+                        .collect();
+                    inputs
+                        .iter()
+                        .filter(|(k, _)| allowed.contains(*k))
+                        .map(|(k, v)| (k.clone(), v.clone()))
+                        .collect::<Map<String, Value>>()
+                })
+                .unwrap_or_default();
+            if vars.is_empty() {
+                self.application.agent.clone()
+            } else {
+                let values = self
+                    .application
+                    .variables
+                    .bind(&vars)
+                    .map_err(|_| tool_input_error())?;
+                let mut agent = self.application.agent.as_ref().clone();
+                agent.profile = agent.profile.with_instructions(
+                    super::assembly::with_version_soul(
+                        &self.application.soul_version,
+                        &values.render(&self.application.instruction_template),
+                    )
+                    .map_err(|_| tool_input_error())?,
+                );
+                Arc::new(agent)
+            }
+        } else if arguments.as_object().is_some_and(|args| args.len() == 1) {
             self.application.agent.clone()
         } else {
             let values = self
@@ -6167,7 +6510,7 @@ impl ApplicationAgentTool {
         arguments: Value,
     ) -> adk_rust::Result<Value> {
         let (arguments, pre_boundary) = self.pre_boundary_arguments(ctx.as_ref(), arguments).await;
-        let task = application_task_with_variables(&arguments).map_err(|_| tool_input_error())?;
+        let task = application_hop_task(self.name(), &arguments).map_err(|_| tool_input_error())?;
         let pipeline_container = pipeline_application_container(ctx.as_ref(), self.name())?;
         let child_steering = self.child_steering_source(ctx.as_ref(), pipeline_container);
         let local_agent = self.child_agent_for_call(&arguments, ctx.as_ref())?;
@@ -6238,11 +6581,15 @@ impl ApplicationAgentTool {
                 .install_children(child_context.invocation_id().to_owned(), children)
                 .await?;
         }
+        let drain = self.drain_child(ctx.as_ref(), agent, child_context);
         let result = CHILD_TURN_STEERING
-            .scope(
-                child_steering,
-                self.drain_child(ctx.as_ref(), agent, child_context),
-            )
+            .scope(child_steering, async {
+                if self.tool_name_override.is_none() {
+                    without_orchestrator_launch_scope(drain).await
+                } else {
+                    drain.await
+                }
+            })
             .await?;
         // A child can end normally after its approved call's dispatch record
         // failed (its step limit spent on that call): the run still stops here.
@@ -6377,10 +6724,18 @@ impl ApplicationAgentTool {
                 ApplicationResultDisposition::Suppress => {}
                 ApplicationResultDisposition::ForwardAndPause => {
                     self.send_event(ctx, event).await?;
-                    return Ok(nested_interrupt_result(application_batch.interrupt_ids()));
+                    let cards = application_batch.take_cards();
+                    return nested_interrupt_result_with_cards(
+                        application_batch.interrupt_ids(),
+                        &cards,
+                    );
                 }
                 ApplicationResultDisposition::SuppressAndPause => {
-                    return Ok(nested_interrupt_result(application_batch.interrupt_ids()));
+                    let cards = application_batch.take_cards();
+                    return nested_interrupt_result_with_cards(
+                        application_batch.interrupt_ids(),
+                        &cards,
+                    );
                 }
             }
         }
@@ -6556,6 +6911,7 @@ struct ApplicationCallBatch {
     pending: HashSet<String>,
     interrupted: bool,
     interrupt_ids: BTreeSet<String>,
+    fanout_cards: Vec<Value>,
 }
 
 enum ApplicationResultDisposition {
@@ -6603,15 +6959,22 @@ impl ApplicationCallBatch {
             .into_iter()
             .filter_map(|result| {
                 result.call_id.map(|call_id| {
+                    let cards = result
+                        .response
+                        .as_object()
+                        .and_then(|object| object.get(FANOUT_MEMBER_CARDS_KEY))
+                        .and_then(Value::as_array)
+                        .cloned();
                     (
                         call_id.to_owned(),
                         nested_application_interrupt_ids(result.response),
+                        cards,
                     )
                 })
             })
             .collect::<Vec<_>>();
         let mut suppressed_ids = HashSet::new();
-        for (call_id, interrupt_ids) in results {
+        for (call_id, interrupt_ids, cards) in results {
             if !self.pending.remove(&call_id) {
                 continue;
             }
@@ -6623,6 +6986,14 @@ impl ApplicationCallBatch {
                     if !self.interrupt_ids.insert(interrupt_id) {
                         return Err(application_event_channel_error());
                     }
+                }
+                if let Some(cards) = cards {
+                    if self.fanout_cards.len().saturating_add(cards.len())
+                        > super::graph::fanout_budget::MAX_OPEN_INTERRUPTS
+                    {
+                        return Err(application_event_channel_error());
+                    }
+                    self.fanout_cards.extend(cards);
                 }
                 self.interrupted = true;
             }
@@ -6684,6 +7055,10 @@ impl ApplicationCallBatch {
     fn interrupt_ids(&self) -> &BTreeSet<String> {
         &self.interrupt_ids
     }
+
+    fn take_cards(&mut self) -> Vec<Value> {
+        std::mem::take(&mut self.fanout_cards)
+    }
 }
 
 fn confirmation_interrupt_ids(event: &Event) -> adk_rust::Result<BTreeSet<String>> {
@@ -6708,6 +7083,19 @@ fn confirmation_interrupt_ids(event: &Event) -> adk_rust::Result<BTreeSet<String
 
 pub(super) fn nested_interrupt_result(interrupt_ids: &BTreeSet<String>) -> Value {
     json!({NESTED_INTERRUPT_RESULT_KEY: interrupt_ids})
+}
+
+pub(super) fn nested_interrupt_result_with_cards(
+    interrupt_ids: &BTreeSet<String>,
+    cards: &[Value],
+) -> adk_rust::Result<Value> {
+    if cards.is_empty() {
+        return Ok(nested_interrupt_result(interrupt_ids));
+    }
+    if cards.len() > super::graph::fanout_budget::MAX_OPEN_INTERRUPTS {
+        return Err(application_event_channel_error());
+    }
+    Ok(json!({NESTED_INTERRUPT_RESULT_KEY: interrupt_ids, FANOUT_MEMBER_CARDS_KEY: cards}))
 }
 
 pub(crate) fn nested_application_interrupt_ids(value: &Value) -> Option<BTreeSet<String>> {
@@ -8130,6 +8518,75 @@ mod tests {
     }
 
     #[test]
+    fn application_hop_task_preserves_launch_inputs_and_rejects_unknown_keys() {
+        let launch_args = json!({
+            "kind": "agent",
+            "id": ApplicationId::from_test_number(10),
+            "task": "analyze",
+            "inputs": {"env": "prod"},
+        });
+        assert_eq!(
+            application_hop_task("launch_capability", &launch_args).unwrap(),
+            "analyze\n\nInputs: {\"env\":\"prod\"}"
+        );
+        let unknown = json!({
+            "kind": "agent",
+            "id": ApplicationId::from_test_number(10),
+            "task": "analyze",
+            "unexpected": true,
+        });
+        assert_eq!(
+            application_hop_task("launch_capability", &unknown)
+                .unwrap_err()
+                .code(),
+            NativeAgentAssemblyErrorCode::InvalidConfiguration
+        );
+        let ordinary = json!({"task": "continue", "audience": "operators"});
+        assert_eq!(
+            application_hop_task("saved_agent", &ordinary).unwrap(),
+            "continue"
+        );
+    }
+
+    #[tokio::test]
+    async fn without_orchestrator_launch_scope_clears_inherited_scope() {
+        use crate::agents::graph::http_action::HttpActionError;
+        use crate::agents::pipeline::saved_child_http::CodeVisitScope;
+        use crate::agents::pipeline::saved_child_scope_provider::{
+            SavedChildPurpose, SavedChildScopeProvider,
+        };
+
+        struct DummyScope;
+        #[async_trait]
+        impl SavedChildScopeProvider for DummyScope {
+            async fn for_visit(
+                &self,
+                _thread: &str,
+                _node: &str,
+                _purpose: SavedChildPurpose,
+            ) -> Result<CodeVisitScope, HttpActionError> {
+                Err(HttpActionError::PolicyDenied)
+            }
+        }
+
+        with_orchestrator_launch_scope(
+            OrchestratorLaunchScope {
+                parent_scope: Arc::new(DummyScope),
+                agent_thread: "e1:root/orch-v1:test".to_owned(),
+            },
+            async {
+                assert!(current_orchestrator_launch_scope().is_some());
+                without_orchestrator_launch_scope(async {
+                    assert!(current_orchestrator_launch_scope().is_none());
+                })
+                .await;
+                assert!(current_orchestrator_launch_scope().is_some());
+            },
+        )
+        .await;
+    }
+
+    #[test]
     fn child_fatal_channel_preserves_incomplete_continuation() {
         let error = application_signal_event(ApplicationEventSignal::Fatal(
             ApplicationEventFailure::OutputContinuation(
@@ -8998,6 +9455,126 @@ nodes:
                 SavedChildPurpose::CodeRecovery,
                 SavedChildPurpose::PlatformBroker,
             ]
+        );
+    }
+
+    fn test_descendant_call_event() -> Event {
+        let mut event = Event::with_id("batch-1", "inv-container");
+        event.llm_response.content = Some(Content {
+            role: "model".to_owned(),
+            parts: vec![Part::FunctionCall {
+                name: "saved_pipeline".to_owned(),
+                args: json!({"task": "go"}),
+                id: Some("call-inner".to_owned()),
+                thought_signature: None,
+            }],
+        });
+        event.provider_metadata.insert(
+            DESCENDANT_CONTAINER_INVOCATION_KEY.to_owned(),
+            "inv-root".to_owned(),
+        );
+        event.provider_metadata.insert(
+            DESCENDANT_PARENT_CALL_KEY.to_owned(),
+            "call-outer".to_owned(),
+        );
+        event
+    }
+
+    #[test]
+    fn insert_pipeline_resume_requires_descendant_thread_and_proved_chain() {
+        use crate::agents::application_pipeline::PipelineToolCallLineage;
+        use crate::agents::graph::tool_pipeline_threads::{
+            stamp_durable_tool_thread_with_descendants, tool_pipeline_thread,
+        };
+
+        let lineage = PipelineToolCallLineage::for_test(
+            "batch-outer",
+            1,
+            "call-outer",
+            "outer_pipeline",
+            &json!({"task": "outer"}),
+        );
+        let branch = format!("{APPLICATION_BRANCH_ROOT}.application_1");
+        let apps = ApplicationToolPresentationCatalog::default();
+        let outer_agent = "m1:member/a1";
+        let outer_pt1 = tool_pipeline_thread(outer_agent, &lineage).unwrap();
+        let expected_descendant = format!("{outer_pt1}/inner_agent");
+
+        let assert_unsupported = |event: Event| {
+            let mut builders = HashMap::new();
+            let mut submitted = HashSet::new();
+            let decision = ResolvedDirectHitlDecision::pipeline_decision_for_test(
+                "int-1",
+                "inv-container",
+                "call-inner",
+                &branch,
+                "m1:member/a1/pt1:target",
+            );
+            let err =
+                insert_pipeline_resume(&mut builders, &[event], &apps, &mut submitted, decision)
+                    .unwrap_err();
+            assert_eq!(
+                err.code(),
+                NativeAgentAssemblyErrorCode::UnsupportedCapability
+            );
+        };
+
+        let mut missing_thread = test_descendant_call_event();
+        stamp_durable_tool_thread_with_descendants(
+            &mut missing_thread,
+            outer_agent,
+            &lineage,
+            &["inner_agent".to_owned()],
+        )
+        .unwrap();
+        assert_unsupported(missing_thread);
+
+        let mut unproved = test_descendant_call_event();
+        unproved.provider_metadata.insert(
+            DESCENDANT_CHECKPOINT_THREAD_KEY.to_owned(),
+            expected_descendant.clone(),
+        );
+        assert_unsupported(unproved);
+
+        let mut mismatched = test_descendant_call_event();
+        stamp_durable_tool_thread_with_descendants(
+            &mut mismatched,
+            outer_agent,
+            &lineage,
+            &["inner_agent".to_owned()],
+        )
+        .unwrap();
+        mismatched.provider_metadata.insert(
+            DESCENDANT_CHECKPOINT_THREAD_KEY.to_owned(),
+            format!("{outer_pt1}/other_agent"),
+        );
+        assert_unsupported(mismatched);
+
+        let mut proved = test_descendant_call_event();
+        stamp_durable_tool_thread_with_descendants(
+            &mut proved,
+            outer_agent,
+            &lineage,
+            &["inner_agent".to_owned()],
+        )
+        .unwrap();
+        proved.provider_metadata.insert(
+            DESCENDANT_CHECKPOINT_THREAD_KEY.to_owned(),
+            expected_descendant,
+        );
+        let mut builders = HashMap::new();
+        let mut submitted = HashSet::new();
+        let decision = ResolvedDirectHitlDecision::pipeline_decision_for_test(
+            "int-1",
+            "inv-container",
+            "call-inner",
+            &branch,
+            "m1:member/a1/pt1:target",
+        );
+        assert_eq!(
+            insert_pipeline_resume(&mut builders, &[proved], &apps, &mut submitted, decision)
+                .unwrap(),
+            "batch-1"
         );
     }
 }

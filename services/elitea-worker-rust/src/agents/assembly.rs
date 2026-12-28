@@ -632,6 +632,45 @@ impl OrdinaryNoToolProfile {
         }
     }
 
+    /// Apply resolved Orchestrator `effective_llm_settings` onto a fallback profile
+    /// before materializing a launched capability whose version declares no model.
+    pub(super) fn with_launch_llm_settings(
+        &self,
+        llm_settings: Option<&Value>,
+    ) -> Result<Self, NativeAgentAssemblyError> {
+        let Some(Value::Object(settings)) = llm_settings else {
+            return Ok(self.clone());
+        };
+        if settings.is_empty() {
+            return Ok(self.clone());
+        }
+        let model = validate_model(
+            settings,
+            ModelFieldNames::APPLICATION,
+            None,
+            &self.instructions,
+        )?;
+        let same_model =
+            model.model_name == self.model_name && model.model_project_id == self.model_project_id;
+        let model_reasoning = self.model_reasoning.filter(|_| same_model);
+        check_temperature(&model, model_reasoning)?;
+        let context_budget = match (same_model, self.context_budget) {
+            (true, Some(budget)) => Some(budget.for_model(budget.limits, model.max_tokens)?),
+            _ => None,
+        };
+        Ok(Self {
+            model_name: model.model_name,
+            model_provider: model.model_provider,
+            model_project_id: model.model_project_id,
+            max_tokens: model.max_tokens,
+            reasoning_effort: model.reasoning_effort,
+            model_reasoning,
+            temperature: model.temperature,
+            context_budget,
+            ..self.clone()
+        })
+    }
+
     /// Set the run's unattended grant (ADR-0045) on the root profile.
     #[must_use]
     pub(crate) fn with_unattended_grant(

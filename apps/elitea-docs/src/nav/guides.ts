@@ -125,6 +125,7 @@ export const guidesTab: NavTab = {
         { kind: 'page', slug: 'how-tos/administration/add-an-llm-provider', title: 'Add an LLM provider' },
         { kind: 'page', slug: 'how-tos/administration/tools-in-requests', title: 'Choose how a model gets tools' },
         { kind: 'page', slug: 'how-tos/administration/onboard-a-team', title: 'Onboard a team' },
+        { kind: 'page', slug: 'how-tos/administration/back-up-and-restore-a-project', title: 'Back up and restore a project' },
       ],
     },
   ],

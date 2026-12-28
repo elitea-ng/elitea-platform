@@ -65,7 +65,7 @@ export function ChatEmptyGreeting({ userName, welcomeMessage }: ChatEmptyGreetin
         <Typography
           component="p"
           variant="headingLarge"
-          sx={{ color: 'text.secondary', textAlign: 'center' }}
+          sx={{ color: 'role.text', textAlign: 'center' }}
         >
           {t('widgets.chatBox.greeting', 'Hello, {{name}}!', { name })}
         </Typography>
@@ -73,7 +73,7 @@ export function ChatEmptyGreeting({ userName, welcomeMessage }: ChatEmptyGreetin
       <Typography
         component="p"
         variant="headingMedium"
-        sx={{ color: 'text.primary', textAlign: 'center' }}
+        sx={{ color: 'role.textMuted', textAlign: 'center' }}
       >
         {t('widgets.chatBox.greetingPrompt', 'What can I do for you today?')}
       </Typography>
@@ -82,7 +82,7 @@ export function ChatEmptyGreeting({ userName, welcomeMessage }: ChatEmptyGreetin
           component="p"
           variant="bodyMedium"
           data-testid="chat-agent-welcome-message"
-          sx={{ color: 'text.primary', textAlign: 'center', whiteSpace: 'pre-wrap', maxWidth: '40rem' }}
+          sx={{ color: 'role.textMuted', textAlign: 'center', whiteSpace: 'pre-wrap', maxWidth: '40rem' }}
         >
           {welcomeMessage}
         </Typography>

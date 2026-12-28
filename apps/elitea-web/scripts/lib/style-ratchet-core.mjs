@@ -14,6 +14,10 @@
  * Next to the tree it writes the files git did not pair (`unpairedFiles`),
  * and a failing folder names the ones that carry counted values.
  * scripts/style-ratchet-replay.mjs replays this core over merged PRs.
+ *
+ * Both trees are copies with the disable comments taken out
+ * (`withoutDisableComments`), so a comment does not hide a value (ADR-0062
+ * Amendment 2, item 8).
  */
 
 /** Written by scripts/style-ratchet-base.mjs next to the base tree's src/: `{ added, removed }` from `unpairedFiles`. */
@@ -42,8 +46,26 @@ export function oxlintArgs(config) {
   return ['-c', config, '-f', 'json', '--no-ignore', 'src'];
 }
 
-/** Kinds counted now (ADR-0062 decisions 3.4 and 4). A message names its kind as `[kind]`. */
-export const KINDS = ['spacing-rem', 'spacing-px', 'spacing-off-scale', 'mui-dialog', 'mui-switch', 'legacy-palette', 'page-h1', 'mui-table', 'status-chip', 'mui-drawer', 'mui-avatar', 'mui-card', 'search-input', 'empty-state-art', 'mui-list-row'];
+/** Files oxlint lints. */
+const LINTABLE_RE = /\.[cm]?[jt]sx?$/;
+
+/** The start of a disable comment in every form: `-next-line`, `-line`, a block, a whole file. */
+const DISABLE_RE = /\b(oxlint|eslint)-disable/g;
+
+/**
+ * One file as check 10 lints it: every `oxlint-disable` and `eslint-disable`
+ * becomes text of the same length that oxlint does not read, so a value under
+ * such a comment counts and line numbers stay (ADR-0062 Amendment 2, item 8).
+ * The main linter still reads the comments: only the copy changes. `content` is
+ * a Buffer; a file oxlint does not lint comes back as it is.
+ */
+export function withoutDisableComments(path, content) {
+  if (!LINTABLE_RE.test(path)) return content;
+  return content.toString('utf8').replace(DISABLE_RE, '$1_disable');
+}
+
+/** Kinds counted now (ADR-0062 decisions 3.4 and 4, Amendment 2). A message names its kind as `[kind]`. */
+export const KINDS = ['spacing-rem', 'spacing-px', 'spacing-off-scale', 'mui-dialog', 'mui-switch', 'legacy-palette', 'page-h1', 'mui-table', 'status-chip', 'mui-drawer', 'mui-avatar', 'mui-card', 'search-input', 'empty-state-art', 'mui-list-row', 'raw-color', 'ad-hoc-radius', 'mui-internal-selector', 'theme-palette'];
 
 const KIND_RE = /\[([a-z][a-z0-9-]*)\]/;
 

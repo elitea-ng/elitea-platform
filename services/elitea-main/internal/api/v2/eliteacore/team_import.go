@@ -75,6 +75,9 @@ type importOutcome struct {
 	// toolkits maps a toolkit entry's import_uuid to the row written for it.
 	// A toolkit the person chose to reuse is not in it.
 	toolkits map[string]objectids.ToolkitID
+	// skills maps a skill entry's import_uuid to the skill that was written, with
+	// its versions by name (a project restore attaches the package files).
+	skills map[string]importedSkill
 }
 
 func (o importOutcome) failed() bool {

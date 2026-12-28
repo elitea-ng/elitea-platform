@@ -36,7 +36,7 @@ pub const DELEGATED_AUTHORIZATION_SCOPE_KEY: &str = "elitea.delegated-authorizat
 /// Model-callable tools that are placeholders for one delegated authorization
 /// boundary. The catalog is built together with the invocation's toolsets and
 /// never contains tokens, tool arguments or provider response bodies.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, Eq, PartialEq)]
 pub struct DelegatedAuthorizationCatalog {
     scoped_requirements: BTreeMap<DelegatedToolIdentity, DelegatedAuthorizationRequirement>,
     // A server may reject discovery before any operation names are known.

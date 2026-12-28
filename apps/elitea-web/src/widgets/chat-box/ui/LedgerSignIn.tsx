@@ -49,9 +49,9 @@ export function LedgerSignIn({ projectId, slot }: { readonly projectId: string |
   }), [projectId, toolkitId, values.type, loading]);
   const { onLogin, modalProps } = useMcpLogin({ projectId, values, onSuccess, authConfig });
   return (
-    <Box data-testid="toolkit-authorization-panel" sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+    <Box data-testid="toolkit-authorization-panel" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
       {message && <Typography variant="bodyMedium">{message}</Typography>}
-      <Box sx={{ display: 'flex', gap: '0.5rem' }}>
+      <Box sx={{ display: 'flex', gap: 1 }}>
         <Button variant="contained" disabled={disabled || loading} onClick={onLogin}>{t('mcps.authModal.authorize', 'Authorize')}</Button>
         <Button variant="outlined" disabled={disabled} onClick={onSkip}>{t('features.chatMessages.authorization.skip', 'Skip')}</Button>
       </Box>

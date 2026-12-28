@@ -14,6 +14,7 @@ import { getListAgentMemoryQueryKey } from '@/shared/api/generated/applications/
 import type { AgentMemoryEntry, AgentMemoryList, AgentMemoryUpdate } from '@/shared/api/generated/model';
 
 import {
+  approveAllAgentMemory,
   changeAgentMemoryEntry,
   clearAllAgentMemory,
   fetchAgentMemory,
@@ -94,7 +95,8 @@ export function useAgentMemoryWrites(projectId: string, applicationId: AgentId) 
     mutationFn: (optedOut: boolean) => setAgentMemoryOptedOut(projectId, applicationId, optedOut),
     onSettled: invalidate,
   });
-  return { update, remove, clear, optOut };
+  const approveAll = useMutation({ mutationFn: () => approveAllAgentMemory(projectId, applicationId), onSettled: invalidate });
+  return { update, remove, clear, optOut, approveAll };
 }
 
 /**

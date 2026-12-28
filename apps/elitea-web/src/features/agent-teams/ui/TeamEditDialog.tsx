@@ -151,7 +151,7 @@ function TeamEditForm({ projectId, team, onClose, onSaved, renderAvatar }: Omit<
             )}
           </Box>
           {problem !== undefined && draft.name !== '' && (
-            <Typography variant="bodySmall" color="text.secondary" data-testid="agent-team-edit-problem">
+            <Typography variant="bodySmall" data-testid="agent-team-edit-problem">
               {problemText(problem)}
             </Typography>
           )}
@@ -169,5 +169,5 @@ function TeamEditForm({ projectId, team, onClose, onSaved, renderAvatar }: Omit<
 const formSx: SxProps<Theme> = (theme: Theme) => ({ display: 'flex', flexDirection: 'column', gap: theme.spacing(2), minWidth: 0, paddingTop: theme.spacing(1) });
 const sectionSx: SxProps<Theme> = (theme: Theme) => ({ display: 'flex', flexDirection: 'column', gap: theme.spacing(1), minWidth: 0 });
 const sectionHeaderSx: SxProps<Theme> = (theme: Theme) => ({ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: theme.spacing(1) });
-const sectionTitleSx: SxProps<Theme> = (theme: Theme) => ({ margin: 0, color: theme.vars.palette.text.primary });
-const countSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.text.secondary });
+const sectionTitleSx: SxProps<Theme> = (theme: Theme) => ({ margin: 0, color: theme.vars.palette.role.textMuted });
+const countSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.role.text });

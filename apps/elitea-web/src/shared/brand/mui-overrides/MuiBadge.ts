@@ -7,7 +7,7 @@ export const MuiBadge: EliteaComponents['MuiBadge'] = {
   styleOverrides: {
     badge: ({ theme }) => ({
       ...typeScale(theme.typography.labelSmall),
-      color: theme.vars.palette.text.secondary,
+      color: theme.vars.palette.role.text,
       height: '1rem',
       minWidth: '1rem',
       borderRadius: theme.vars.shape.radiusMd,

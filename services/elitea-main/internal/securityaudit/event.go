@@ -804,6 +804,11 @@ func recanonicalize(stored []byte) (envelope, []byte, error) {
 		if env.Data.TenantProjectID != nil || env.Data.ProjectGUID == "" {
 			return envelope{}, nil, errors.New("stored event does not match its data schema")
 		}
+		// An event of the GUID chains names its person by GUID only. The number
+		// is the form of the events written before 9.0 (schema v1).
+		if env.Data.Elevation != nil && env.Data.Elevation.UserID.number != 0 {
+			return envelope{}, nil, errors.New("stored event does not match its data schema")
+		}
 	default:
 		return envelope{}, nil, errors.New("stored event has an unknown data schema")
 	}
