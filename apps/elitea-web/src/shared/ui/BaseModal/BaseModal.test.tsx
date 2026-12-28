@@ -41,6 +41,24 @@ describe('BaseModal', () => {
     }
   });
 
+  it('gives the tab stop when an open dialog swaps in content that scrolls', async () => {
+    const heights = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get');
+    const client = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get');
+    try {
+      heights.mockReturnValue(100);
+      client.mockReturnValue(100);
+      const view = renderWithTheme(<BaseModal open title="Restore" content={<p key="preview">preview</p>} />);
+      expect(view.queryByRole('region', { name: 'Restore' })).not.toBeInTheDocument();
+
+      heights.mockReturnValue(900);
+      view.rerender(<BaseModal open title="Restore" content={<ul key="result"><li>result</li></ul>} />);
+      expect(await view.findByRole('region', { name: 'Restore' })).toHaveAttribute('tabindex', '0');
+    } finally {
+      heights.mockRestore();
+      client.mockRestore();
+    }
+  });
+
   it('a wide complex modal is wider than the default one (#2097)', () => {
     const widthOf = (wide: boolean): number => {
       const { getByRole, unmount } = renderWithTheme(

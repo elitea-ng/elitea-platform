@@ -16,12 +16,21 @@ export function useScrollableRegion(titleId: string): { readonly ref: RefCallbac
   useEffect(() => {
     if (node === null) return undefined;
     const measure = (): void => setScrollable(node.scrollHeight > node.clientHeight + 1);
-    measure();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    for (const child of Array.from(node.children)) observer.observe(child);
-    return () => observer.disconnect();
+    const sizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    // An open dialog can swap its content (a preview becomes a result), so what
+    // comes in later is watched as well as what was there first.
+    const watch = (): void => {
+      measure();
+      for (const child of Array.from(node.children)) sizes?.observe(child);
+    };
+    sizes?.observe(node);
+    watch();
+    const swaps = new MutationObserver(watch);
+    swaps.observe(node, { childList: true, subtree: true });
+    return () => {
+      swaps.disconnect();
+      sizes?.disconnect();
+    };
   }, [node]);
 
   return { ref, props: scrollable ? { tabIndex: 0, role: REGION, 'aria-labelledby': titleId } : {} };
