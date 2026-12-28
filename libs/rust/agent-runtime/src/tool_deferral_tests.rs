@@ -977,7 +977,7 @@ impl adk_core::Tool for NamedTool {
         &self.0
     }
 
-    fn description(&self) -> &str {
+    fn description(&self) -> &'static str {
         "A tool."
     }
 
