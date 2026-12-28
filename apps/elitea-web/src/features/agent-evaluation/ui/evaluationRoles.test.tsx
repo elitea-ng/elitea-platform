@@ -153,7 +153,7 @@ describe('the datasets', () => {
     expect(styleOf(screen.getByTestId('evaluation-datasets-view')).gap).toBe(spacingStep(1));
   });
 
-  it('has the scale in a row and its name in the signal role under the pointer', async () => {
+  it('has the scale in a row and its name in the signal role under the pointer and in keyboard focus', async () => {
     renderWithEvaluationProviders(<EvaluationDatasetsView projectId={PROJECT} applicationId={AGENT} />);
     const row = await screen.findByTestId('evaluation-dataset-row-5');
     expect(styleOf(row).gap).toBe(spacingStep(1.5));
@@ -161,7 +161,7 @@ describe('the datasets', () => {
     expectRule(row, `padding-bottom: ${spacingStep(1)};`);
     expectRule(row, `padding-left: ${spacingStep(1.5)};`);
     expectRule(row, `padding-right: ${spacingStep(1.5)};`);
-    expectRule(row, 'color: var(--el-palette-role-signal);');
+    expect(rulesOf(row)).toMatch(/:hover \.evaluation-dataset-name[^{]*:focus-visible \.evaluation-dataset-name \{ color: var\(--el-palette-role-signal\); \}/);
   });
 
   it('has the scale in an opened dataset and an excluded case in the muted role', async () => {
