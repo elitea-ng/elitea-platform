@@ -31,7 +31,7 @@ interface BucketPanelHeaderProps {
  * search field the second action reveals.
  *
  * Ported from `BucketHeader.jsx` + `BucketSearch.jsx`. Measured on
- * next.elitea.ai: 59.2px tall, `28px 24px 24px`, under a `border.lines` rule.
+ * next.elitea.ai: 59.2px tall, `28px 24px 24px`, under a divider rule.
  */
 export function BucketPanelHeader(props: BucketPanelHeaderProps): ReactNode {
   const createLabel = t('artifacts.buckets.create', 'Create bucket');

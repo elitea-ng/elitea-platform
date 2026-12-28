@@ -227,10 +227,10 @@ const folderIconSx: SxProps<Theme> = (theme) => ({
   color: theme.vars.palette.icon.fill.secondary,
   flexShrink: 0,
 });
-// `color="text.secondary"` on Typography emits no CSS rule in this MUI setup
-// (verified in the running app: the generated class carries no `color` at
-// all), so the text silently inherited `text.primary` — a greyer table than
-// the baseline's white. Colours are set through `sx`, which does emit.
+// A dotted palette path in the `color` prop of Typography emits no CSS rule in
+// this MUI setup (verified in the running app: the generated class carries no
+// `color` at all), so the text silently inherits the page colour — a greyer
+// table than the baseline's white. Colours are set through `sx`, which does emit.
 const cellTextSx: SxProps<Theme> = (theme) => ({
   color: theme.vars.palette.role.text,
   flex: 1,
