@@ -39,8 +39,8 @@ prototype shortcuts into new code merely to preserve current behavior.
 - `npm run lint` runs `.oxlintrc.json`. Of the spacing rules it fails only
   on raw px (`elitea/raw-px-spacing` has no options there). It does not run
   `elitea/page-h1`, `elitea/status-chip`, `elitea/search-input`,
-  `elitea/mui-icon`, `elitea/theme-value` or `elitea/legacy-palette-id`. A
-  clean lint does not mean that check 10 passes.
+  `elitea/mui-icon`, `elitea/theme-value`, `elitea/raw-size` or
+  `elitea/legacy-palette-id`. A clean lint does not mean that check 10 passes.
 - `npm run theme-gate` runs checks 1–11. Check 11 stops `role.primary` and
   `primary.main` (any variable before `.palette`, ternaries, the value on the
   next line, `color="primary"` on Typography, Link and icons) as a `color:`.
@@ -84,6 +84,11 @@ prototype shortcuts into new code merely to preserve current behavior.
   - a focus ring: nothing, the common rule draws it; a part that draws its own
     uses `focusRingSx` from `shared/brand/focusRing`;
   - a width in a media query: `theme.breakpoints`.
+- Take a height, a width, a limit of them and the width of a border from
+  `shared/brand/sizes`: `sizeRem(28)`, `${BORDER_WIDTH.thin} solid`. Check 10
+  counts each one that is written by hand, in `shared/ui` too, and names the
+  step or the two nearest. `theme.spacing()` is not a size: it shrinks in the
+  compact density. The width of a page comes from its template.
 
 ## Architecture boundaries
 

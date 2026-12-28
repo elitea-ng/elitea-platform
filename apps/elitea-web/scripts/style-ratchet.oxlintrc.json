@@ -65,6 +65,10 @@
     // family, durations, shadows, focus rings and breakpoints come from the
     // theme. One rule, nine kinds. shared/ui and the desktop folders are counted.
     "elitea/theme-value": "error",
+    // R-T19, Amendment 7: heights, widths and border widths come from the set in
+    // shared/brand/sizes. One rule, two kinds: raw-size and border-width.
+    // shared/ui and the desktop folders are counted.
+    "elitea/raw-size": "error",
     // R-T14: Dialog and Switch go through their shared/ui wrappers; ADR-0062
     // decision 4: a table is GridTable from shared/ui (DataGrid is not counted,
     // D35 keeps two tables on it); a side panel is ResizableDrawer from
@@ -262,9 +266,10 @@
     {
       // The brand layer maps legacy ids to MUI and to the roles (decision 3.4),
       // it builds theme.palette (R-T7), and it is where the values of the theme
-      // are defined (R-T18, Amendment 6 item 6).
+      // and the set of sizes are defined (R-T18, Amendment 6 item 6; R-T19,
+      // Amendment 7 item 5).
       "files": ["**/shared/brand/**"],
-      "rules": { "elitea/legacy-palette-id": "off", "elitea/no-theme-palette": "off", "elitea/theme-value": "off" }
+      "rules": { "elitea/legacy-palette-id": "off", "elitea/no-theme-palette": "off", "elitea/theme-value": "off", "elitea/raw-size": "off" }
     },
     {
       // The token package is where the colours are written (R-T1).

@@ -259,6 +259,8 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
 // pair and one with no pair, and in shared/ui one more (Amendment 4).
 // In features/values it adds one value of each of the nine kinds of theme values,
 // and in shared/ui a weight (Amendment 6).
+// In features/sizes it adds two sizes, one a step and one between two steps, and
+// a border, and in shared/ui a size (Amendment 7).
 // The head also adds alias and relative empty-state picture imports in separate folders.
 // GREEN: the head removes one rem value and
 // adds another in the same folder, adds a step on the scale, a type-only Dialog
@@ -280,6 +282,10 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
 // theme and what the nine kinds leave out: a line height of 1, an edge, an
 // outline of a drop target and an autofill transition. In shared/brand it adds
 // a weight and a line height, which are defined there (Amendment 6).
+// In features/sizes it keeps a size and a border that the base has, and adds
+// values of the set and what the two kinds leave out: a table column, a full
+// width, a calc() and a text hidden from the eye. In shared/brand it adds a
+// width and a border, which are defined there (Amendment 7).
 {
   const RATCHET = join(FIXTURES, 'theme-gate-ratchet');
   const run = (dir) =>
@@ -355,6 +361,12 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
     'src/features/values raw-breakpoint: 0 → 1',
     '[raw-breakpoint] R-T18: a width: "@media (max-width: 900px)" — use theme.breakpoints',
     'src/shared/ui font-weight: 0 → 1',
+    'src/features/sizes raw-size: 0 → 2',
+    '[raw-size] R-T19: height: "1.75rem" — use sizeRem(28) from shared/brand/sizes',
+    '[raw-size] R-T19: width: 200 — 200px is not a step, use the nearest: sizeRem(192) or sizeRem(256) from shared/brand/sizes',
+    'src/features/sizes border-width: 0 → 1',
+    '[border-width] R-T19: borderTop: 1 — use `${BORDER_WIDTH.thin} solid`, BORDER_WIDTH is from shared/brand/sizes',
+    'src/shared/ui raw-size: 0 → 1',
   ];
   const missing = expected.filter((line) => !badOut.includes(line));
   const greenOk = good.status === 0 && goodOut.includes('theme-gate 10-style-ratchet: PASS');

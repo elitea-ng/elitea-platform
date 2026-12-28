@@ -7,8 +7,7 @@
  */
 import { readFileSync } from 'node:fs';
 
-/** Stands for a `${…}` part, or a `var(--el-…)`: a read, not a written value. */
-export const READ = '…';
+import { READ } from './style-values.mjs';
 
 /** Style key → kind. `outline*` counts inside a focus selector only (item 4). */
 const KIND_OF_KEY = {

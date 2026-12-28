@@ -27,6 +27,7 @@ import { noStockTypographyVariant } from './rules/no-stock-typography-variant.mj
 import { noThemePalette } from './rules/no-theme-palette.mjs';
 import { noViMock } from './rules/no-vi-mock.mjs';
 import { rawPxSpacing } from './rules/raw-px-spacing.mjs';
+import { rawSize } from './rules/raw-size.mjs';
 import { themeValue } from './rules/theme-value.mjs';
 
 export default {
@@ -52,6 +53,7 @@ export default {
     'legacy-palette-id': legacyPaletteId, //   R-T15, theme-gate check 10 only (ADR-0062)
     'mui-icon': muiIcon, //   R-I1, icons from shared/ui/icons, theme-gate check 10 only (ADR-0062)
     'page-h1': pageH1, //   page title by PageHeader, theme-gate check 10 only (ADR-0062)
+    'raw-size': rawSize, // R-T19, sizes and border widths, theme-gate check 10 only (ADR-0062)
     'search-input': searchInput, // search fields, theme-gate check 10 only (ADR-0062)
     'status-chip': statusChip, // status by StatusChip, theme-gate check 10 only (ADR-0062)
     'theme-value': themeValue, // R-T18, nine kinds of theme values, theme-gate check 10 only (ADR-0062)
