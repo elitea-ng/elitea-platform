@@ -332,6 +332,13 @@ func restoreSecretsInto(t *testing.T, h *hostileHarness, archive projectbackup.A
 // can cancel the job at a step.
 func restoreSecretsWith(t *testing.T, h *hostileHarness, archive projectbackup.Archive, cats []projectbackup.Category, passphrase string, mode string, check func(int, int) (bool, error)) projectbackup.Job {
 	t.Helper()
+	return restoreSecretsSink(t, h, archive, cats, passphrase, mode, check, h.sink, h.service)
+}
+
+// restoreSecretsSink runs the restore with a given sink and a given service (a
+// copy with another store, for example).
+func restoreSecretsSink(t *testing.T, h *hostileHarness, archive projectbackup.Archive, cats []projectbackup.Category, passphrase string, mode string, check func(int, int) (bool, error), sink projectbackup.Sink, service *projectbackup.Service) projectbackup.Job {
+	t.Helper()
 	ctx := context.Background()
 	id := uuid.NewString()
 	in := projectbackup.NewJob{
@@ -356,7 +363,7 @@ func restoreSecretsWith(t *testing.T, h *hostileHarness, archive projectbackup.A
 	if err != nil || !ok {
 		t.Fatalf("claim restore: %v %v", ok, err)
 	}
-	_ = h.service.RunRestore(ctx, h.sink, job, archive, check)
+	_ = service.RunRestore(ctx, sink, job, archive, check)
 	done, err := h.service.Store.Job(ctx, h.source, id)
 	if err != nil {
 		t.Fatal(err)

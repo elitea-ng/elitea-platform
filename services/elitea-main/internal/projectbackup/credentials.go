@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialshape"
@@ -157,7 +158,7 @@ func (s *Service) carryCredentials(ctx context.Context, project objectids.Projec
 		}
 	}
 	for name := range names {
-		if reservedSecretNames[name] || (s.PlatformOwned != nil && s.PlatformOwned(name)) {
+		if !carriableHiddenName(name) || reservedSecretNames[name] || (s.PlatformOwned != nil && s.PlatformOwned(name)) {
 			delete(names, name)
 		}
 	}
@@ -166,7 +167,7 @@ func (s *Service) carryCredentials(ctx context.Context, project objectids.Projec
 	}
 	file.Credentials = read.Rows
 	err = hidden.ReadHidden(ctx, project, names, func(item SecretItem) error {
-		if reservedSecretNames[item.Name] || !names[item.Name] || (s.PlatformOwned != nil && s.PlatformOwned(item.Name)) {
+		if !carriableHiddenName(item.Name) || reservedSecretNames[item.Name] || !names[item.Name] || (s.PlatformOwned != nil && s.PlatformOwned(item.Name)) {
 			return nil
 		}
 		if len(file.HiddenSecrets) >= MaxSecretsCount {
@@ -188,6 +189,23 @@ func (s *Service) carryCredentials(ctx context.Context, project objectids.Projec
 	}
 	sort.Slice(file.HiddenSecrets, func(i, j int) bool { return file.HiddenSecrets[i].Name < file.HiddenSecrets[j].Name })
 	return len(read.Rows), read, hiddenCarried, nil
+}
+
+// carriableHiddenName is the ALLOW rule for hidden values: only a name of the
+// form that the writers of credentials and toolkit fields make (32 lower-case
+// hex characters, random) is ever carried. Every other name belongs to the
+// platform (webhook signing, workspace environment, default models, tokens) or
+// to a person's own secret, and is never read by a backup.
+func carriableHiddenName(name string) bool {
+	if len(name) != 32 {
+		return false
+	}
+	for _, c := range name {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // hiddenName is the name that a restore gives to a hidden value. It depends on
@@ -224,7 +242,11 @@ func freeTitle(title string, taken map[string]string, reserved map[string]bool) 
 		}
 		base := title
 		if len(base)+len(suffix) > MaxCredentialTitle {
-			base = base[:MaxCredentialTitle-len(suffix)]
+			cut := MaxCredentialTitle - len(suffix)
+			for cut > 0 && !utf8.RuneStart(base[cut]) {
+				cut--
+			}
+			base = base[:cut]
 		}
 		if candidate := base + suffix; free(candidate) {
 			return candidate, true
@@ -503,6 +525,16 @@ func plainValue(value any, values map[string]SecretItem, depth int) any {
 	case []any:
 		out := make([]any, 0, len(typed))
 		for _, child := range typed {
+			if text, ok := child.(string); ok {
+				if names := secretReferences(text); len(names) > 0 {
+					// A reference in a list is treated like one in a field: the
+					// value when it is carried and exact, otherwise left out.
+					if item, carried := values[names[0]]; carried && strings.TrimSpace(text) == "{{secret."+names[0]+"}}" {
+						out = append(out, item.Value)
+					}
+					continue
+				}
+			}
 			out = append(out, plainValue(child, values, depth+1))
 		}
 		return out

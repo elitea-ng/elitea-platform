@@ -12,7 +12,10 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
@@ -572,5 +575,101 @@ func TestTheResultNamesWhatWasNotChosenAndShowsWhatWasChosen(t *testing.T) {
 	joined := strings.Join(types, " ")
 	if !strings.Contains(joined, "secret") || !strings.Contains(joined, "credential") || strings.Contains(left, `"secrets"`) {
 		t.Errorf("chosen: %s rows %v", left, types)
+	}
+}
+
+// lostAnswerSink commits the apply and then answers with an error, as a lost
+// answer of the commit does. When unreadable is set the apply does not run and
+// the reads of the journal fail afterwards.
+type lostAnswerSink struct {
+	*eliteacore.BackupSink
+	unreadable *atomic.Bool
+}
+
+func (l *lostAnswerSink) Apply(ctx context.Context, in projectbackup.ApplyInput) (projectbackup.ApplyResult, error) {
+	if l.unreadable != nil {
+		l.unreadable.Store(true)
+		return projectbackup.ApplyResult{}, errors.New("the apply did not answer")
+	}
+	if _, err := l.BackupSink.Apply(ctx, in); err != nil {
+		return projectbackup.ApplyResult{}, err
+	}
+	return projectbackup.ApplyResult{}, errors.New("the commit answer was lost")
+}
+
+// flakyJournal fails every read of the journal once broken is set.
+type flakyJournal struct {
+	projectbackup.DB
+	broken *atomic.Bool
+}
+
+func (f flakyJournal) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	if f.broken.Load() {
+		return failingRow{}
+	}
+	return f.DB.QueryRow(ctx, sql, args...)
+}
+
+func (f flakyJournal) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	if f.broken.Load() {
+		return nil, errors.New("the journal cannot be read")
+	}
+	return f.DB.Query(ctx, sql, args...)
+}
+
+type failingRow struct{}
+
+func (failingRow) Scan(...any) error { return errors.New("the journal cannot be read") }
+
+// The apply committed but its answer was lost: the objects exist, so the
+// credentials stay and the job ends as partial. Removing the read of the job
+// before the cleanup deletes the credentials of a restore that did write.
+func TestALostAnswerOfTheCommitRemovesNothing(t *testing.T) {
+	c := credentialsHarness(t)
+	archive := c.backup(t)
+	sink := &lostAnswerSink{BackupSink: c.sink}
+	done := restoreSecretsSink(t, c.hostileHarness, archive, secretsCats, secretPass, projectbackup.TargetThisProject, nil, sink, c.service)
+	if done.State != projectbackup.StatePartial {
+		t.Fatalf("state %s %q", done.State, done.ErrorReason)
+	}
+	marked := 0
+	for _, row := range credentialRows(t, c.hostileHarness, 1) {
+		if row["job"] == done.ID {
+			marked++
+		}
+	}
+	if marked == 0 || len(c.vault.deletedHidden) != 0 {
+		t.Errorf("credentials removed although the objects exist: %d left, %d values deleted", marked, len(c.vault.deletedHidden))
+	}
+	if toolkitSettings(t, c.hostileHarness, 1, "credential toolkit"+projectbackup.RestoredSuffix) == "" {
+		t.Error("the restored toolkit is missing")
+	}
+}
+
+// A job that cannot be read removes nothing now and says so; the reaper
+// finishes it from the saved ledger and the values do not stay behind.
+func TestAnUnreadableJobLeavesTheCleanupToTheReaper(t *testing.T) {
+	c := credentialsHarness(t)
+	archive := c.backup(t)
+	broken := &atomic.Bool{}
+	flaky := *c.service
+	flaky.Store = projectbackup.NewStore(flakyJournal{DB: c.pool, broken: broken})
+	sink := &lostAnswerSink{BackupSink: c.sink, unreadable: broken}
+	done := restoreSecretsSink(t, c.hostileHarness, archive, secretsCats, secretPass, projectbackup.TargetThisProject, nil, sink, &flaky)
+	if !strings.Contains(string(done.Report), "credentials_cleanup_failed") && done.State != projectbackup.StateFailed {
+		t.Fatalf("state %s report %s", done.State, done.Report)
+	}
+	if len(c.vault.deletedHidden) != 0 {
+		t.Error("values were deleted without a ledger")
+	}
+	broken.Store(false)
+	c.service.CleanAbandonedCredentials(context.Background(), slog.New(slog.NewTextHandler(c.logs, nil)))
+	for title, row := range credentialRows(t, c.hostileHarness, 1) {
+		if row["job"] == done.ID {
+			t.Errorf("the reaper left the credential %q", title)
+		}
+	}
+	if len(c.vault.writtenHidden) == 0 || len(c.vault.deletedHidden) != len(c.vault.writtenHidden) {
+		t.Errorf("hidden values written %d, removed %d", len(c.vault.writtenHidden), len(c.vault.deletedHidden))
 	}
 }
