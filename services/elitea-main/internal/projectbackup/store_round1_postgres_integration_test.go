@@ -2,6 +2,7 @@ package projectbackup_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -120,7 +121,7 @@ func TestAnArchiveThatARestoreReadsDoesNotExpire(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.ReadyUploaded(ctx, archive.ID, projectbackup.ObjectKeyFor(archive.ID), 10, "00", false); err != nil {
+	if err := store.ReadyUploaded(ctx, archive.ID, projectbackup.ObjectKeyFor(archive.ID), 10, strings.Repeat("0", 64), false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.CreateJob(ctx, projectbackup.NewJob{

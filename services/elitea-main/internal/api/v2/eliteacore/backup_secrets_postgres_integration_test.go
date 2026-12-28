@@ -430,7 +430,7 @@ func TestARestoreTakenAgainAfterTheApplyDoesNotApplyTwice(t *testing.T) {
 		t.Fatal(err)
 	}
 	vault.failWrite = false
-	again, ok, err := h.service.Store.Claim(ctx, "second-worker", projectbackup.LeaseFor)
+	again, ok, err := h.service.Store.Claim(ctx, "test-worker", projectbackup.LeaseFor)
 	if err != nil || !ok || again.AppliedAt == nil {
 		t.Fatalf("claim again: %v %v %+v", ok, err, again)
 	}
