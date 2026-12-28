@@ -11677,5 +11677,13 @@
   "widgets.sidebar.notification.unread": "Непрочитанные",
   "routes.settings.notifications.selectAllShown": "Выбрать все показанные",
   "widgets.sidebar.notification.seeAll": "Все уведомления",
-  "routes.notifications.title": "Уведомления"
+  "routes.notifications.title": "Уведомления",
+  "pages.settings.security.link.mismatch": "Эта ссылка относится к проекту {{linkProject}}, но выбран {{selectedProject}}. Переключитесь на {{linkProject}}, чтобы увидеть его сигналы.",
+  "pages.settings.security.link.unavailable": "Эта ссылка относится к проекту {{linkProject}}, который вы не можете открыть.",
+  "pages.settings.security.link.switch": "Переключиться на {{project}}",
+  "pages.settings.security.link.dismiss": "Показать выбранный проект",
+  "pages.settings.security.link.unknownProject": "проект {{id}}",
+  "routes.settings.notifications.selectAllLabel": "Выбрать все",
+  "routes.settings.notifications.selectedCount_one": "Выбран {{count}}",
+  "routes.settings.notifications.selectedCount": "Выбрано: {{count}}"
 }

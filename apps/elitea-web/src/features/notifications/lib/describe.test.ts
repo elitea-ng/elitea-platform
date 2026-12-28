@@ -123,6 +123,8 @@ describe('the link of a security signal', () => {
   it("opens the project's Security page for a project link, and nothing when the server sent no link", () => {
     const project = describeNotification({ ...base, meta: { kind: 'signal', signalType: 'access.authn_burst', severity: 'medium', linkScope: 'project', signalId: id, link: `/security/signals/${id}?scope=project&project=7` } } as never);
     expect(project.target).toEqual({ kind: 'app', path: '/settings/security' });
+    const named = describeNotification({ ...base, meta: { kind: 'signal', signalType: 'access.authn_burst', severity: 'medium', linkScope: 'project', signalId: id, link: `/security/signals/${id}?scope=project&project=11111111-2222-4333-8444-555555555555` } } as never);
+    expect(named.target).toEqual({ kind: 'app', path: '/settings/security?project_id=11111111-2222-4333-8444-555555555555' });
     const none = describeNotification({ ...base, meta: { kind: 'signal', signalType: 'access.authn_burst', severity: 'medium', linkScope: 'none', signalId: id, link: null } } as never);
     expect(none.target).toBeNull();
   });

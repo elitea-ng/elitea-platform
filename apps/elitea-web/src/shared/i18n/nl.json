@@ -11677,5 +11677,13 @@
   "widgets.sidebar.notification.unread": "Ongelezen",
   "routes.settings.notifications.selectAllShown": "Alle getoonde selecteren",
   "widgets.sidebar.notification.seeAll": "Alle meldingen bekijken",
-  "routes.notifications.title": "Meldingen"
+  "routes.notifications.title": "Meldingen",
+  "pages.settings.security.link.mismatch": "Deze link is voor {{linkProject}}, maar {{selectedProject}} is geselecteerd. Schakel over naar {{linkProject}} om de signalen te zien.",
+  "pages.settings.security.link.unavailable": "Deze link is voor {{linkProject}}, dat je niet kunt openen.",
+  "pages.settings.security.link.switch": "Overschakelen naar {{project}}",
+  "pages.settings.security.link.dismiss": "Geselecteerd project tonen",
+  "pages.settings.security.link.unknownProject": "project {{id}}",
+  "routes.settings.notifications.selectAllLabel": "Alles selecteren",
+  "routes.settings.notifications.selectedCount_one": "{{count}} geselecteerd",
+  "routes.settings.notifications.selectedCount": "{{count}} geselecteerd"
 }

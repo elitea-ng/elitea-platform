@@ -11677,5 +11677,13 @@
   "widgets.sidebar.notification.unread": "Nieprzeczytane",
   "routes.settings.notifications.selectAllShown": "Zaznacz wszystkie wyświetlone",
   "widgets.sidebar.notification.seeAll": "Zobacz wszystkie powiadomienia",
-  "routes.notifications.title": "Powiadomienia"
+  "routes.notifications.title": "Powiadomienia",
+  "pages.settings.security.link.mismatch": "Ten link dotyczy projektu {{linkProject}}, ale wybrany jest {{selectedProject}}. Przełącz na {{linkProject}}, aby zobaczyć jego sygnały.",
+  "pages.settings.security.link.unavailable": "Ten link dotyczy projektu {{linkProject}}, którego nie możesz otworzyć.",
+  "pages.settings.security.link.switch": "Przełącz na {{project}}",
+  "pages.settings.security.link.dismiss": "Pokaż wybrany projekt",
+  "pages.settings.security.link.unknownProject": "projekt {{id}}",
+  "routes.settings.notifications.selectAllLabel": "Zaznacz wszystko",
+  "routes.settings.notifications.selectedCount_one": "Zaznaczono {{count}}",
+  "routes.settings.notifications.selectedCount": "Zaznaczono {{count}}"
 }

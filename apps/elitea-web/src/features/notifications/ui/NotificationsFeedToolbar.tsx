@@ -3,9 +3,11 @@ import type { ReactElement, SyntheticEvent } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import type { Theme } from '@mui/material/styles';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
+import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 import { visuallyHidden } from '@/shared/lib/visuallyHidden';
@@ -92,15 +94,24 @@ export function NotificationsFeedToolbar(props: NotificationsFeedToolbarProps): 
         ))}
       </Box>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, minHeight: 32 }}>
-        <BaseCheckbox
-          size="small"
-          checked={allSelected}
-          indeterminate={selectedCount > 0 && !allSelected}
-          onChange={onSelectAll}
-          aria-label={t('routes.settings.notifications.selectAllShown', 'Select all shown')}
+        <FormControlLabel
+          sx={{ m: 0, gap: 0.5 }}
+          control={
+            <BaseCheckbox
+              size="small"
+              checked={allSelected}
+              indeterminate={selectedCount > 0 && !allSelected}
+              onChange={onSelectAll}
+              aria-label={t('routes.settings.notifications.selectAllShown', 'Select all shown')}
+            />
+          }
+          label={<Typography variant="bodySmall">{t('routes.settings.notifications.selectAllLabel', 'Select all')}</Typography>}
         />
         {selectedCount > 0 && (
           <>
+            <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }} data-testid="notification-selected-count">
+              {t('routes.settings.notifications.selectedCount', '{{count}} selected', { count: selectedCount })}
+            </Typography>
             <Button
               variant="secondary"
               size="small"

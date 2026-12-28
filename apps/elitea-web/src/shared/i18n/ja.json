@@ -11677,5 +11677,13 @@
   "widgets.sidebar.notification.unread": "未読",
   "routes.settings.notifications.selectAllShown": "表示中をすべて選択",
   "widgets.sidebar.notification.seeAll": "すべての通知を見る",
-  "routes.notifications.title": "通知"
+  "routes.notifications.title": "通知",
+  "pages.settings.security.link.mismatch": "このリンクは {{linkProject}} 用ですが、{{selectedProject}} が選択されています。シグナルを見るには {{linkProject}} に切り替えてください。",
+  "pages.settings.security.link.unavailable": "このリンクは {{linkProject}} 用ですが、このプロジェクトは開けません。",
+  "pages.settings.security.link.switch": "{{project}} に切り替える",
+  "pages.settings.security.link.dismiss": "選択中のプロジェクトを表示",
+  "pages.settings.security.link.unknownProject": "プロジェクト {{id}}",
+  "routes.settings.notifications.selectAllLabel": "すべて選択",
+  "routes.settings.notifications.selectedCount_one": "{{count}} 件選択中",
+  "routes.settings.notifications.selectedCount": "{{count}} 件選択中"
 }

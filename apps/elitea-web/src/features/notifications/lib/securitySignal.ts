@@ -26,6 +26,8 @@ import type { FullNotificationMeta } from '../api/normalize';
 /** A signal event id is a UUID; anything else is not linked. */
 const SIGNAL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const UUID = SIGNAL_ID;
+
 export type SecuritySignalTarget =
   | { readonly kind: 'console'; readonly href: string }
   /** The project's own Security page (Settings), for a link of project scope. */
@@ -41,10 +43,26 @@ const PROJECT_SECURITY_PATH = '/settings/security';
  */
 export function securitySignalTarget(meta: FullNotificationMeta | undefined, consolePage: SecuritySignalsConsole = SECURITY_SIGNALS_CONSOLE): SecuritySignalTarget {
   // A project link is for a person named on a route of that project: its
-  // Security page is the project's own list of signals.
-  if (meta?.linkScope === 'project' && typeof meta.link === 'string') return { kind: 'project', path: PROJECT_SECURITY_PATH };
+  // Security page is the project's own list of signals. The page gets the
+  // project's id so it can name it, or offer the switch, when another project
+  // is selected; a link without a valid id still opens the page.
+  if (meta?.linkScope === 'project' && typeof meta.link === 'string') return { kind: 'project', path: projectPath(meta) };
   if (meta === undefined || !consolePage.available || meta.linkScope !== 'central' || typeof meta.link !== 'string') return { kind: 'none' };
   return centralTarget(meta, consolePage);
+}
+
+/** The id the server's link names (`project=`), else the meta's: only a UUID is passed on. */
+function linkedProjectId(meta: FullNotificationMeta): string | null {
+  const fromLink = /[?&]project=([^&#]*)/.exec(meta.link ?? '')?.[1];
+  for (const candidate of [fromLink, meta.projectId]) {
+    if (typeof candidate === 'string' && UUID.test(candidate)) return candidate.toLowerCase();
+  }
+  return null;
+}
+
+function projectPath(meta: FullNotificationMeta): string {
+  const id = linkedProjectId(meta);
+  return id === null ? PROJECT_SECURITY_PATH : `${PROJECT_SECURITY_PATH}?project_id=${id}`;
 }
 
 function centralTarget(meta: FullNotificationMeta, consolePage: SecuritySignalsConsole): SecuritySignalTarget {

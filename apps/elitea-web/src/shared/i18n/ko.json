@@ -11677,5 +11677,13 @@
   "widgets.sidebar.notification.unread": "읽지 않음",
   "routes.settings.notifications.selectAllShown": "표시된 항목 모두 선택",
   "widgets.sidebar.notification.seeAll": "모든 알림 보기",
-  "routes.notifications.title": "알림"
+  "routes.notifications.title": "알림",
+  "pages.settings.security.link.mismatch": "이 링크는 {{linkProject}}용인데 {{selectedProject}}이(가) 선택되어 있습니다. 신호를 보려면 {{linkProject}}(으)로 전환하세요.",
+  "pages.settings.security.link.unavailable": "이 링크는 {{linkProject}}용이며, 열 수 없는 프로젝트입니다.",
+  "pages.settings.security.link.switch": "{{project}}(으)로 전환",
+  "pages.settings.security.link.dismiss": "선택한 프로젝트 보기",
+  "pages.settings.security.link.unknownProject": "프로젝트 {{id}}",
+  "routes.settings.notifications.selectAllLabel": "모두 선택",
+  "routes.settings.notifications.selectedCount_one": "{{count}}개 선택됨",
+  "routes.settings.notifications.selectedCount": "{{count}}개 선택됨"
 }

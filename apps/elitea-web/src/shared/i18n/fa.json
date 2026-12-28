@@ -11677,5 +11677,13 @@
   "widgets.sidebar.notification.unread": "خوانده‌نشده",
   "routes.settings.notifications.selectAllShown": "انتخاب همه موارد نمایش‌داده‌شده",
   "widgets.sidebar.notification.seeAll": "مشاهده همه اعلان‌ها",
-  "routes.notifications.title": "اعلان‌ها"
+  "routes.notifications.title": "اعلان‌ها",
+  "pages.settings.security.link.mismatch": "این پیوند برای {{linkProject}} است، اما {{selectedProject}} انتخاب شده است. برای دیدن سیگنال‌های آن به {{linkProject}} بروید.",
+  "pages.settings.security.link.unavailable": "این پیوند برای {{linkProject}} است که شما نمی‌توانید آن را باز کنید.",
+  "pages.settings.security.link.switch": "رفتن به {{project}}",
+  "pages.settings.security.link.dismiss": "نمایش پروژهٔ انتخاب‌شده",
+  "pages.settings.security.link.unknownProject": "پروژه {{id}}",
+  "routes.settings.notifications.selectAllLabel": "انتخاب همه",
+  "routes.settings.notifications.selectedCount_one": "{{count}} مورد انتخاب شد",
+  "routes.settings.notifications.selectedCount": "{{count}} مورد انتخاب شد"
 }

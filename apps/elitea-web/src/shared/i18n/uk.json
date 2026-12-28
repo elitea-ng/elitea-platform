@@ -11677,5 +11677,13 @@
   "widgets.sidebar.notification.unread": "Непрочитані",
   "routes.settings.notifications.selectAllShown": "Вибрати всі показані",
   "widgets.sidebar.notification.seeAll": "Усі сповіщення",
-  "routes.notifications.title": "Сповіщення"
+  "routes.notifications.title": "Сповіщення",
+  "pages.settings.security.link.mismatch": "Це посилання стосується проєкту {{linkProject}}, але вибрано {{selectedProject}}. Перемкніться на {{linkProject}}, щоб побачити його сигнали.",
+  "pages.settings.security.link.unavailable": "Це посилання стосується проєкту {{linkProject}}, який ви не можете відкрити.",
+  "pages.settings.security.link.switch": "Перемкнутися на {{project}}",
+  "pages.settings.security.link.dismiss": "Показати вибраний проєкт",
+  "pages.settings.security.link.unknownProject": "проєкт {{id}}",
+  "routes.settings.notifications.selectAllLabel": "Вибрати все",
+  "routes.settings.notifications.selectedCount_one": "Вибрано {{count}}",
+  "routes.settings.notifications.selectedCount": "Вибрано: {{count}}"
 }

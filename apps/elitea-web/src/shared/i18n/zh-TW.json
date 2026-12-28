@@ -11677,5 +11677,13 @@
   "widgets.sidebar.notification.unread": "未讀",
   "routes.settings.notifications.selectAllShown": "選取所有已顯示項目",
   "widgets.sidebar.notification.seeAll": "查看所有通知",
-  "routes.notifications.title": "通知"
+  "routes.notifications.title": "通知",
+  "pages.settings.security.link.mismatch": "此連結屬於 {{linkProject}}，但目前選取的是 {{selectedProject}}。請切換到 {{linkProject}} 以查看其訊號。",
+  "pages.settings.security.link.unavailable": "此連結屬於 {{linkProject}}，您無法開啟該專案。",
+  "pages.settings.security.link.switch": "切換到 {{project}}",
+  "pages.settings.security.link.dismiss": "顯示所選專案",
+  "pages.settings.security.link.unknownProject": "專案 {{id}}",
+  "routes.settings.notifications.selectAllLabel": "全選",
+  "routes.settings.notifications.selectedCount_one": "已選取 {{count}} 項",
+  "routes.settings.notifications.selectedCount": "已選取 {{count}} 項"
 }

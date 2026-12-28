@@ -33,6 +33,9 @@ describe('the target of a security_signal row', () => {
 
   it('never links a project user, a missing link or an id that is not a UUID', () => {
     expect(securitySignalTarget({ ...central, linkScope: 'project', link: `/security/signals/${SIGNAL}?scope=project&project=9` }, routed)).toEqual({ kind: 'project', path: '/settings/security' });
+    const project = '11111111-2222-4333-8444-555555555555';
+    expect(securitySignalTarget({ ...central, linkScope: 'project', link: `/security/signals/${SIGNAL}?scope=project&project=${project}` }, routed)).toEqual({ kind: 'project', path: `/settings/security?project_id=${project}` });
+    expect(securitySignalTarget({ ...central, linkScope: 'project', projectId: project, link: `/security/signals/${SIGNAL}?scope=project` }, routed)).toEqual({ kind: 'project', path: `/settings/security?project_id=${project}` });
     expect(securitySignalTarget({ ...central, link: null }, routed)).toEqual({ kind: 'none' });
     expect(securitySignalTarget({ ...central, signalId: '../../evil' }, routed)).toEqual({ kind: 'none' });
     expect(securitySignalTarget(undefined, routed)).toEqual({ kind: 'none' });

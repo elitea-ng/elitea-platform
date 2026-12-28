@@ -11677,5 +11677,13 @@
   "widgets.sidebar.notification.unread": "نہ پڑھی ہوئی",
   "routes.settings.notifications.selectAllShown": "دکھائی گئی سب کو منتخب کریں",
   "widgets.sidebar.notification.seeAll": "تمام اطلاعات دیکھیں",
-  "routes.notifications.title": "اطلاعات"
+  "routes.notifications.title": "اطلاعات",
+  "pages.settings.security.link.mismatch": "یہ لنک {{linkProject}} کے لیے ہے، لیکن {{selectedProject}} منتخب ہے۔ اس کے سگنلز دیکھنے کے لیے {{linkProject}} پر جائیں۔",
+  "pages.settings.security.link.unavailable": "یہ لنک {{linkProject}} کے لیے ہے، جسے آپ کھول نہیں سکتے۔",
+  "pages.settings.security.link.switch": "{{project}} پر جائیں",
+  "pages.settings.security.link.dismiss": "منتخب پراجیکٹ دکھائیں",
+  "pages.settings.security.link.unknownProject": "پراجیکٹ {{id}}",
+  "routes.settings.notifications.selectAllLabel": "سب منتخب کریں",
+  "routes.settings.notifications.selectedCount_one": "{{count}} منتخب",
+  "routes.settings.notifications.selectedCount": "{{count}} منتخب"
 }

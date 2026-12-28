@@ -11677,5 +11677,13 @@
   "widgets.sidebar.notification.unread": "غير المقروءة",
   "routes.settings.notifications.selectAllShown": "تحديد كل المعروض",
   "widgets.sidebar.notification.seeAll": "عرض كل الإشعارات",
-  "routes.notifications.title": "الإشعارات"
+  "routes.notifications.title": "الإشعارات",
+  "pages.settings.security.link.mismatch": "هذا الرابط مخصص لـ {{linkProject}}، لكن المحدد حاليًا هو {{selectedProject}}. انتقل إلى {{linkProject}} لرؤية إشاراته.",
+  "pages.settings.security.link.unavailable": "هذا الرابط مخصص لـ {{linkProject}}، ولا يمكن فتحه.",
+  "pages.settings.security.link.switch": "الانتقال إلى {{project}}",
+  "pages.settings.security.link.dismiss": "عرض المشروع المحدد",
+  "pages.settings.security.link.unknownProject": "مشروع {{id}}",
+  "routes.settings.notifications.selectAllLabel": "تحديد الكل",
+  "routes.settings.notifications.selectedCount_one": "تم تحديد {{count}}",
+  "routes.settings.notifications.selectedCount": "تم تحديد {{count}}"
 }

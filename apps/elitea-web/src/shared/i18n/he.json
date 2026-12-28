@@ -11677,5 +11677,13 @@
   "widgets.sidebar.notification.unread": "לא נקראו",
   "routes.settings.notifications.selectAllShown": "בחירת כל המוצגות",
   "widgets.sidebar.notification.seeAll": "הצגת כל ההתראות",
-  "routes.notifications.title": "התראות"
+  "routes.notifications.title": "התראות",
+  "pages.settings.security.link.mismatch": "הקישור הזה מיועד ל-{{linkProject}}, אבל {{selectedProject}} נבחר. עברו אל {{linkProject}} כדי לראות את האותות שלו.",
+  "pages.settings.security.link.unavailable": "הקישור הזה מיועד ל-{{linkProject}}, שאי אפשר לפתוח.",
+  "pages.settings.security.link.switch": "מעבר אל {{project}}",
+  "pages.settings.security.link.dismiss": "הצגת הפרויקט שנבחר",
+  "pages.settings.security.link.unknownProject": "פרויקט {{id}}",
+  "routes.settings.notifications.selectAllLabel": "בחירת הכול",
+  "routes.settings.notifications.selectedCount_one": "נבחר {{count}}",
+  "routes.settings.notifications.selectedCount": "נבחרו {{count}}"
 }
