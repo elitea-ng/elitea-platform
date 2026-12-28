@@ -1781,7 +1781,28 @@ fn without_cache_marks(value: &Value) -> Value {
     }
 }
 
-/// One run of seven requests on the Anthropic route with thinking in every
+/// The request begins as the one before it: system text, tools, and every
+/// earlier message.
+fn assert_begins_as(step: usize, body: &Value, earlier: &Value) {
+    assert_eq!(body["system"], earlier["system"], "system, request {step}");
+    assert_eq!(body["tools"], earlier["tools"], "tools, request {step}");
+    let (now, before) = (
+        without_cache_marks(&body["messages"]),
+        without_cache_marks(&earlier["messages"]),
+    );
+    let (now, before) = (
+        now.as_array().expect("messages").clone(),
+        before.as_array().expect("messages").clone(),
+    );
+    assert!(now.len() > before.len(), "request {step} adds messages");
+    assert_eq!(
+        now[..before.len()],
+        before[..],
+        "the messages of request {step} begin as those of the one before"
+    );
+}
+
+/// One run of six requests on the Anthropic route with thinking in every
 /// answer: a deferred call, a read, a refused call, an unread tool that
 /// errors, two calls in one answer. Each request begins with the system text,
 /// the tool list and all messages of the one before, byte for byte: that is
@@ -1825,22 +1846,7 @@ async fn every_request_of_an_anthropic_run_begins_as_the_one_before_it() {
         let responses = run.responses.expect("an answer");
         let body = body_of(&run.captured, 0);
         if let Some(earlier) = &earlier {
-            assert_eq!(body["system"], earlier["system"], "system, request {step}");
-            assert_eq!(body["tools"], earlier["tools"], "tools, request {step}");
-            let (now, before) = (
-                without_cache_marks(&body["messages"]),
-                without_cache_marks(&earlier["messages"]),
-            );
-            let (now, before) = (
-                now.as_array().expect("messages").clone(),
-                before.as_array().expect("messages").clone(),
-            );
-            assert!(now.len() > before.len(), "request {step} adds messages");
-            assert_eq!(
-                now[..before.len()],
-                before[..],
-                "the messages of request {step} begin as those of the one before"
-            );
+            assert_begins_as(step, &body, earlier);
         }
         earlier = Some(body);
         if calls.is_empty() {
