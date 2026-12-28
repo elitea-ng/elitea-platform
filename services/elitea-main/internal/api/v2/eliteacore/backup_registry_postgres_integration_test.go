@@ -21,6 +21,25 @@ func TestEveryColumnOfEveryBackupTableIsDecided(t *testing.T) {
 	pool := newImportLinkPool(t)
 	ctx := context.Background()
 	var problems []string
+	for _, table := range projectbackup.ReadTables {
+		if _, ok := projectbackup.TenantTables[table]; ok {
+			continue
+		}
+		rows, err := pool.Query(ctx, `SELECT column_name || ':' || data_type FROM information_schema.columns WHERE table_schema = $1 AND table_name = $2 ORDER BY ordinal_position`, schemaOf(1), table)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var columns []string
+		for rows.Next() {
+			var column string
+			if err := rows.Scan(&column); err != nil {
+				t.Fatal(err)
+			}
+			columns = append(columns, column)
+		}
+		rows.Close()
+		problems = append(problems, fmt.Sprintf("TABLE %s is read and has no rule; columns: %s", table, strings.Join(columns, " ")))
+	}
 	names := make([]string, 0, len(projectbackup.TenantTables))
 	for name := range projectbackup.TenantTables {
 		names = append(names, name)

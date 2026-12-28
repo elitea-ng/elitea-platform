@@ -19,3 +19,14 @@ type TableRule struct {
 // TenantTables are the tables of the tenant schema that a backup reads.
 // The key is the table name.
 var TenantTables = map[string]TableRule{}
+
+// ReadTables are the tenant tables that the backup code reads or counts. Each
+// must be in TenantTables: adding a table to the read code without deciding its
+// columns fails the registry test.
+var ReadTables = []string{
+	"applications", "application_versions", "application_variables", "application_version_tag_association", "tags",
+	"elitea_tools", "entity_tool_mapping", "entity_skill_mapping", "skills", "skill_versions", "skill_version_files",
+	"skill_version_tag_association", "eval_datasets", "eval_dataset_cases", "agent_memory_entries",
+	"project_folders", "project_folder_items", "pipeline_schedules", "inbound_webhooks", "agent_heartbeat_settings",
+	"pipeline_triggers",
+}
