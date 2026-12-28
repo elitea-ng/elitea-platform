@@ -13,6 +13,7 @@
  * What is shown:
  *
  *  1. the assistant lists the people of the console: its grant reads as the person;
+ *  1b. it reads the e-mail settings, and no relay login is in the answer;
  *  2. it plans a budget for a project; the plan shows as a card (title, steps,
  *     expiry) and nothing has changed yet;
  *  3. its own `apply_plan` is refused: the plan is still open afterwards;
@@ -23,8 +24,9 @@
  *     none of them as such, and the browser requests nothing from outside; a link
  *     to a console page stays a link.
  *
- * There is no tool to read the e-mail settings in the assistant's list (the
- * catalogue has plans for them only), so that read is not part of this journey.
+ * The assistant also reads the e-mail settings (`read_platform`, view
+ * `email_settings`); the answer says whether a relay login is set and holds no
+ * login name and no password.
  */
 import { expect, test, type Page } from '@playwright/test';
 
@@ -50,8 +52,15 @@ test.beforeAll(async ({ browser }) => {
   published = await publishChatModel(browser);
 });
 
+// Rows stay for the retry of a failed run and go after the last attempt (see publishChatModel).
+let failed = false;
+test.afterEach(({ page: _page }, testInfo) => {
+  if (testInfo.status !== testInfo.expectedStatus) failed = true;
+});
 test.afterAll(async () => {
-  await published?.remove();
+  const info = test.info();
+  const keepForRetry = failed && info.retry < info.project.retries;
+  if (!keepForRetry) await published?.remove();
 });
 
 /**
@@ -109,6 +118,17 @@ test('console assistant: it reads, plans, cannot apply, and the person applies t
     const log = page.getByTestId('assistant-log');
     await expect(log).toContainText(SENTINEL);
     await expect(log).not.toContainText('refused the call');
+
+    // The e-mail settings: the answer holds what the platform says and no relay login (no login name, no password).
+    await ask(
+      page,
+      'Read the e-mail settings [[mock:call_tool call_console_tool {"name":"read_platform","arguments":{"view":"email_settings"}}]]',
+    );
+    const emailAnswer = page.getByTestId('assistant-answer').last();
+    await expect(emailAnswer).toContainText(SENTINEL);
+    const emailText = await emailAnswer.innerText();
+    expect(emailText, 'the call was refused').not.toContain('refused the call');
+    expect(emailText, 'the e-mail settings carry a relay login').not.toMatch(/password|username/i);
 
     // The questions below go to the same panel after a finished turn: each answer must be its own, never a replay of the one before.
 

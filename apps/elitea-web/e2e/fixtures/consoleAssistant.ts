@@ -21,8 +21,6 @@
  * Settings are cached for some seconds in each replica, so the journey waits on
  * the capability document, never on a fixed time.
  */
-import { randomBytes } from 'node:crypto';
-
 import { expect, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 
 import { API_BASE, AUTOTEST_PREFIX } from './api';
@@ -94,9 +92,13 @@ async function listOf(request: APIRequestContext, step: string, url: string): Pr
  * The route group asks the catalogue permission, which the global
  * administrator is not seeded with: a second browser context signs the admin
  * persona in afresh (the write is critical and wants a recent sign-in), for
- * these calls only. Both rows are made once for the file and removed after it;
- * the gateway keeps a model list per project for a minute, so one publication
- * covers both journeys instead of a delete and a re-create inside that minute.
+ * these calls only. Both rows are made once for the file and removed after it.
+ * The gateway keeps a model list per project for a minute, and that list names
+ * each model's credential by id, with nothing that drops it when a credential is
+ * deleted. A delete and a re-create inside that minute therefore answers
+ * LINKED_CREDENTIAL_NOT_FOUND. So the titles are fixed, one publication covers
+ * both journeys, and the spec keeps the rows between the retries of a failed
+ * run (`keepForRetry`) and removes them after the last.
  */
 export interface PublishedModel {
   remove(): Promise<void>;
@@ -106,9 +108,11 @@ export async function publishChatModel(browser: Browser): Promise<PublishedModel
   const context = await browser.newContext();
   const page = await context.newPage();
   const request = page.request;
-  const run = `${Date.now().toString(36)}${randomBytes(3).toString('hex')}`;
-  const credential = `${AUTOTEST_PREFIX}assistant_credential_${run}`;
-  const model = `${AUTOTEST_PREFIX}assistant_model_${run}`;
+  // Fixed titles: a retry in a new worker finds the rows of the attempt before and
+  // reuses them, so the gateway's cached list of the hidden project (60 s) never
+  // names a credential that was deleted and made again under another id.
+  const credential = `${AUTOTEST_PREFIX}assistant_credential`;
+  const model = `${AUTOTEST_PREFIX}assistant_model`;
   const published: PublishedModel = {
     async remove() {
       try {
@@ -126,23 +130,29 @@ export async function publishChatModel(browser: Browser): Promise<PublishedModel
   try {
     await signInThroughOidc(page, CATALOGUE_ADMIN);
     const existing = await listOf(request, 'listing the platform models', MODELS);
-    if (existing.some((row) => row.type === 'llm_model' && row.status_ok === true)) {
+    const ours = existing.find((row) => row.elitea_title === model);
+    if (ours === undefined && existing.some((row) => row.type === 'llm_model' && row.status_ok === true)) {
       await context.close();
       return { remove: async () => undefined };
     }
-    // The values the chat seed uses for the mock (standalone-stack.sh, seed-llm).
-    await call(request, 'publishing the platform credential', 'POST', PROVIDERS, {
-      elitea_title: credential,
-      type: 'vllm',
-      data: { api_key: 'mock-key-console-assistant', api_base: 'http://llm-mock:8090' },
-    });
+    const present = await listOf(request, 'listing the platform credentials', PROVIDERS);
+    if (!present.some((row) => row.elitea_title === credential)) {
+      // The values the chat seed uses for the mock (standalone-stack.sh, seed-llm).
+      await call(request, 'publishing the platform credential', 'POST', PROVIDERS, {
+        elitea_title: credential,
+        type: 'vllm',
+        data: { api_key: 'mock-key-console-assistant', api_base: 'http://llm-mock:8090' },
+      });
+    }
     const rows = await listOf(request, 'listing the platform credentials', PROVIDERS);
     expect(rows.find((row) => row.elitea_title === credential)?.status_ok, 'the platform credential was admitted (status_ok)').toBe(true);
-    await call(request, 'publishing the platform model', 'POST', MODELS, {
-      elitea_title: model,
-      type: 'llm_model',
-      data: { name: MOCK_MODEL, ai_credentials: { elitea_title: credential } },
-    });
+    if (ours === undefined) {
+      await call(request, 'publishing the platform model', 'POST', MODELS, {
+        elitea_title: model,
+        type: 'llm_model',
+        data: { name: MOCK_MODEL, ai_credentials: { elitea_title: credential } },
+      });
+    }
     const models = await listOf(request, 'listing the platform models', MODELS);
     expect(models.find((row) => row.elitea_title === model)?.status_ok, 'the platform model was admitted (status_ok)').toBe(true);
     return published;
