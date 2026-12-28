@@ -2,6 +2,7 @@ import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import Dialog from '@mui/material/Dialog';
+import Snackbar from '@mui/material/Snackbar';
 import Tooltip from '@mui/material/Tooltip';
 
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
@@ -35,6 +36,20 @@ describe('overlay frame', () => {
     unmount();
     renderWithTheme(<OverlayFrame open="tooltip">{sample}</OverlayFrame>);
     expect(screen.getByRole('tooltip')).toHaveTextContent('Hint');
+  });
+
+  // jsdom applies no media query, so MUI places a toast here as it does in a window under 600px.
+  it.each([
+    ['left', { left: '24px', right: 'auto' }],
+    ['center', { left: '50%', right: 'auto' }],
+    ['right', { left: 'auto', right: '24px' }],
+  ] as const)('keeps a toast at the %s of the frame in a narrow window', (horizontal, side) => {
+    renderWithTheme(
+      <OverlayFrame>
+        <Snackbar open data-testid="toast" anchorOrigin={{ vertical: 'top', horizontal }} message="Saved" />
+      </OverlayFrame>,
+    );
+    expect(screen.getByTestId('toast')).toHaveStyle(side);
   });
 
   it('adds to what the theme says of a component, and drops nothing of it', () => {
