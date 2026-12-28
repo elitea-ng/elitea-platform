@@ -47,6 +47,8 @@ mod tool_deferral_facade_tests;
 mod tool_envelope;
 mod tool_images;
 pub(crate) mod tool_surface;
+#[cfg(test)]
+pub(crate) mod tool_surface_testkit;
 
 pub use control_grpc::{
     ControlGrpcClient, ControlGrpcConfig, ControlGrpcError, ControlRpc, TonicControlRpc,

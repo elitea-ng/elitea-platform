@@ -2111,3 +2111,64 @@ async fn reads_do_not_change_the_surface_on_the_anthropic_route() {
     assert_eq!(names, [CALL_TOOL, READ_TOOLS]);
     assert!(!control.fell_back());
 }
+
+/// A chat of 9.0 that used Smart tools selection holds calls of `invoke_tool`.
+/// Under the new version the history is sent with each of them written as the
+/// `call_tool` of its target, with its id, and the answer stays under that id:
+/// the conversation goes on without the old tool in the list.
+#[tokio::test(flavor = "current_thread")]
+async fn a_chat_of_9_0_with_invoke_tool_calls_goes_on_through_call_tool() {
+    let history = vec![
+        user("hi"),
+        Content {
+            role: "model".to_owned(),
+            parts: vec![Part::FunctionCall {
+                name: "invoke_tool".to_owned(),
+                args: json!({"tool": "tool_08", "arguments": {"path": "a"}}),
+                id: Some("old_1".to_owned()),
+                thought_signature: None,
+            }],
+        },
+        Content {
+            role: "function".to_owned(),
+            parts: vec![response_part("invoke_tool", "old_1", json!({"ok": true}))],
+        },
+    ];
+    let run = run_chat(
+        chat_sse(&[(
+            "new_1",
+            CALL_TOOL,
+            "{\"name\":\"tool_09\",\"arguments\":{\"path\":\"b\"}}",
+        )]),
+        request("fixture-model", history),
+        &control(),
+    )
+    .await;
+    let calls = calls_of(&run.responses.expect("an answer"));
+    assert_eq!(
+        calls[0].0, "tool_09",
+        "the new call is read as the tool it names"
+    );
+    let body = body_of(&run.captured, 0);
+    let assistant = body["messages"]
+        .as_array()
+        .and_then(|messages| {
+            messages
+                .iter()
+                .find(|message| message["role"] == "assistant")
+        })
+        .expect("the assistant message");
+    assert_eq!(assistant["tool_calls"][0]["id"], "old_1");
+    assert_eq!(assistant["tool_calls"][0]["function"]["name"], CALL_TOOL);
+    let arguments: Value = serde_json::from_str(
+        assistant["tool_calls"][0]["function"]["arguments"]
+            .as_str()
+            .expect("arguments"),
+    )
+    .expect("JSON");
+    assert_eq!(
+        arguments,
+        json!({"name": "tool_08", "arguments": {"path": "a"}})
+    );
+    assert!(!body["messages"].to_string().contains("\"invoke_tool\""));
+}

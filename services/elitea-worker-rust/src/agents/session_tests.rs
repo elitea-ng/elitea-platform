@@ -5382,3 +5382,5 @@ fn a_nested_childs_wait_parks_the_root_and_resumes_through_the_parent() {
     );
     assert!(super::provider_bridge::nested_external_wait_authority(None).is_none());
 }
+
+mod deferred_equivalence;
