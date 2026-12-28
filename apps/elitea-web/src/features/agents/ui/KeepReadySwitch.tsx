@@ -71,26 +71,12 @@ export function KeepReadySwitch({
             'Turn this on for a tool the agent uses in nearly every answer. Its instructions are then always sent to the model, so the agent can use it at once. It takes some of the space the model can read, so keep ready only what you need.',
           )}
         />
-        {tokens !== undefined && tokens > 0 && sizeUnknown !== true && (
-          <Typography
-            variant="bodySmall"
-            color="role.textMuted"
-            id={`${descriptionId}-tokens`}
-            data-testid={`keep-ready-${name}-tokens`}
-          >
-            {t('features.agents.keepReady.tokens', 'Adds about {{tokens}} tokens to every request.', { tokens })}
-          </Typography>
-        )}
-        {sizeUnknown === true && (
-          <Typography
-            variant="bodySmall"
-            color="role.textMuted"
-            id={`${descriptionId}-tokens`}
-            data-testid={`keep-ready-${name}-size-unknown`}
-          >
-            {t('features.agents.keepReady.sizeUnknown', 'Size unknown. The server cannot say how many tokens it adds.')}
-          </Typography>
-        )}
+        <SizeLine
+          name={name}
+          id={`${descriptionId}-tokens`}
+          tokens={tokens}
+          sizeUnknown={sizeUnknown === true}
+        />
         <FormControlLabel
           control={
             <BaseSwitch
@@ -105,32 +91,87 @@ export function KeepReadySwitch({
           sx={switchSx}
         />
       </Box>
-      {checked && doesNotFit !== true && fitUnknown === true && (
-        <Typography
-          variant="bodySmall"
-          color="role.textMuted"
-          data-testid={`keep-ready-${name}-fit-unknown`}
-        >
-          {t(
-            'features.agents.keepReady.fitUnknown',
-            'Whether this fits the model is not known, because a tool before it has no size.',
-          )}
-        </Typography>
-      )}
-      {checked && doesNotFit === true && (
-        <Typography
-          variant="bodySmall"
-          color="role.textMuted"
-          role="alert"
-          data-testid={`keep-ready-${name}-warning`}
-        >
-          {t(
-            'features.agents.keepReady.doesNotFit',
-            'This does not fit the model you chose together with what is kept ready before it. It will be left out and sent only when the agent asks for it.',
-          )}
-        </Typography>
-      )}
+      <Notes
+        name={name}
+        checked={checked}
+        doesNotFit={doesNotFit === true}
+        fitUnknown={fitUnknown === true}
+      />
     </Box>
+  );
+}
+
+interface SizeLineProps {
+  readonly name: string;
+  readonly id: string;
+  readonly tokens: number | undefined;
+  readonly sizeUnknown: boolean;
+}
+
+/** What it costs: the server's number, or that the server has none. */
+function SizeLine({ name, id, tokens, sizeUnknown }: SizeLineProps): ReactNode {
+  if (sizeUnknown) {
+    return (
+      <Typography
+        variant="bodySmall"
+        color="role.textMuted"
+        id={id}
+        data-testid={`keep-ready-${name}-size-unknown`}
+      >
+        {t('features.agents.keepReady.sizeUnknown', 'Size unknown. The server cannot say how many tokens it adds.')}
+      </Typography>
+    );
+  }
+  if (tokens === undefined || tokens <= 0) return null;
+  return (
+    <Typography
+      variant="bodySmall"
+      color="role.textMuted"
+      id={id}
+      data-testid={`keep-ready-${name}-tokens`}
+    >
+      {t('features.agents.keepReady.tokens', 'Adds about {{tokens}} tokens to every request.', { tokens })}
+    </Typography>
+  );
+}
+
+interface NotesProps {
+  readonly name: string;
+  readonly checked: boolean;
+  readonly doesNotFit: boolean;
+  readonly fitUnknown: boolean;
+}
+
+/** What it means for the model: it does not fit, or whether it fits is not known. */
+function Notes({ name, checked, doesNotFit, fitUnknown }: NotesProps): ReactNode {
+  if (!checked) return null;
+  if (doesNotFit) {
+    return (
+      <Typography
+        variant="bodySmall"
+        color="role.textMuted"
+        role="alert"
+        data-testid={`keep-ready-${name}-warning`}
+      >
+        {t(
+          'features.agents.keepReady.doesNotFit',
+          'This does not fit the model you chose together with what is kept ready before it. It will be left out and sent only when the agent asks for it.',
+        )}
+      </Typography>
+    );
+  }
+  if (!fitUnknown) return null;
+  return (
+    <Typography
+      variant="bodySmall"
+      color="role.textMuted"
+      data-testid={`keep-ready-${name}-fit-unknown`}
+    >
+      {t(
+        'features.agents.keepReady.fitUnknown',
+        'Whether this fits the model is not known, because a tool before it has no size.',
+      )}
+    </Typography>
   );
 }
 
