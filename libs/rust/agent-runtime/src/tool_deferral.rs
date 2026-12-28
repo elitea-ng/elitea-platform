@@ -48,7 +48,8 @@ const ALWAYS_DIRECT_NAMES: [&str; 3] = ["ask_user", "list_skills", "load_skill"]
 /// Sign-in tools: one for each toolkit that waits for a sign-in.
 const ALWAYS_DIRECT_PREFIXES: [&str; 2] = ["authorize_", "mcp_authorize_"];
 
-/// The limits of decisions 3 and 4, in estimated tokens (bytes / 4).
+/// The limits of decisions 3 and 4, in estimated tokens: tool definitions
+/// by [`definition_tokens`], the index by [`index_tokens`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DeferralLimits {
     /// All definitions together must be larger than this, or than
@@ -156,6 +157,21 @@ enum Refusal {
     BadArguments(String, String),
 }
 
+/// Estimated tokens of tool definitions of `bytes` JSON bytes. Measured on a
+/// real model server, definitions cost about 2.7 bytes a token, so this is
+/// 3/8 of the bytes, rounded up.
+#[must_use]
+pub const fn definition_tokens(bytes: usize) -> u64 {
+    (bytes as u64 * 3).div_ceil(8)
+}
+
+/// Estimated tokens of the index, which is plain text: bytes / 4, as the
+/// context management counts text.
+#[must_use]
+pub const fn index_tokens(bytes: usize) -> u64 {
+    estimate_tokens(bytes)
+}
+
 /// Bytes of one definition as the chat completions wire carries it. An absent
 /// description or schema is left out, as the facades leave them out.
 #[must_use]
@@ -185,7 +201,7 @@ pub fn declaration_bytes(name: &str, declaration: &Value) -> usize {
 }
 
 fn tokens_of(name: &str, declaration: &Value) -> u64 {
-    estimate_tokens(declaration_bytes(name, declaration))
+    definition_tokens(declaration_bytes(name, declaration))
 }
 
 /// A tool name as a refusal or a log line may repeat it: no control
@@ -303,7 +319,7 @@ fn plan_for(
         .filter_map(|name| declarations.get(*name).map(|d| tokens_of(name, d)))
         .sum();
     // At least half of the deferred definitions must be saved.
-    if estimate_tokens(index.len()) + extra > deferred_tokens / 2 {
+    if index_tokens(index.len()) + extra > deferred_tokens / 2 {
         return None;
     }
     Some(ToolPlan {
@@ -454,7 +470,7 @@ fn build_index(
     for level in [IndexLevel::Summaries, IndexLevel::Names, IndexLevel::Groups] {
         text = render_index(&by_group, declarations, level);
         chosen = level;
-        if estimate_tokens(text.len()) <= limit_tokens {
+        if index_tokens(text.len()) <= limit_tokens {
             break;
         }
     }

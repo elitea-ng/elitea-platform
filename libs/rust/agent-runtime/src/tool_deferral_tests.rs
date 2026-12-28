@@ -4,7 +4,6 @@ use adk_core::{Content, LlmRequest, Part};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::context_budget::estimate_tokens;
 
 /// A model whose input is 128,000 tokens: 5% is 6,400, so the 4,000-token
 /// bound decides.
@@ -103,7 +102,7 @@ fn defer(request: LlmRequest) -> Deferred {
 }
 
 fn tokens_of_tools(request: &LlmRequest) -> u64 {
-    estimate_tokens(
+    definition_tokens(
         request
             .tools
             .iter()
@@ -211,7 +210,7 @@ fn deferral_needs_a_saving_of_at_least_half() {
         .iter()
         .map(|(name, declaration)| tokens_of(name, declaration))
         .sum();
-    assert!(estimate_tokens(plan.index().len()) + extra <= replaced / 2);
+    assert!(index_tokens(plan.index().len()) + extra <= replaced / 2);
 }
 
 #[test]
@@ -359,7 +358,7 @@ fn a_long_index_shrinks_to_names_and_then_to_groups() {
     );
     let plan = deferred.plan.expect("deferred");
     assert_ne!(plan.index_level(), IndexLevel::Summaries);
-    assert!(estimate_tokens(plan.index().len()) <= 1_200);
+    assert!(index_tokens(plan.index().len()) <= 1_200);
     let few = defer(big_request()).plan.expect("deferred");
     assert_eq!(few.index_level(), IndexLevel::Summaries);
 }
@@ -380,7 +379,7 @@ fn names_that_cannot_fit_leave_only_the_groups() {
     let plan = deferred.plan.expect("deferred");
     assert_eq!(plan.index_level(), IndexLevel::Groups);
     assert!(plan.index().contains("alpha: 1500 tools"));
-    assert!(estimate_tokens(plan.index().len()) <= 1_200);
+    assert!(index_tokens(plan.index().len()) <= 1_200);
 }
 
 #[test]
@@ -747,9 +746,9 @@ fn the_two_tools_cost_at_most_400_tokens_together() {
         .map(|(name, declaration)| declaration_bytes(name, declaration))
         .sum();
     assert!(
-        estimate_tokens(bytes) <= 400,
+        definition_tokens(bytes) <= 400,
         "{} tokens",
-        estimate_tokens(bytes)
+        definition_tokens(bytes)
     );
 }
 
@@ -835,7 +834,7 @@ fn the_limits_hold_for_many_generated_surfaces() {
         };
         // The index is small, and a tool is sent or deferred, never both.
         assert!(
-            estimate_tokens(plan.index().len()) <= limits.index_tokens,
+            index_tokens(plan.index().len()) <= limits.index_tokens,
             "round {round}"
         );
         for name in &names {
@@ -850,7 +849,7 @@ fn the_limits_hold_for_many_generated_surfaces() {
             .threshold_tokens
             .min(window.saturating_mul(limits.window_percent) / 100);
         assert!(all_tokens > threshold, "round {round}");
-        let sent = tokens_of_tools(&deferred.request) + estimate_tokens(plan.index().len());
+        let sent = tokens_of_tools(&deferred.request) + index_tokens(plan.index().len());
         assert!(sent <= all_tokens, "round {round}");
         // What always stays direct is within its limit, what is kept within
         // its share of the input.
