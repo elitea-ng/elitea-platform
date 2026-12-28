@@ -53,7 +53,7 @@ export function ProposalsInboxButton({ projectId, onCreated }: ProposalsInboxBut
               <Box key={proposal.id} sx={rowSx} data-testid={`agent-proposal-row-${proposal.id}`}>
                 <Box sx={{ flex: '1 1 auto', minWidth: 0 }}>
                   <Typography variant="labelMedium">{proposalName(proposal)}</Typography>
-                  <Typography variant="bodySmall" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+                  <Typography variant="bodySmall" sx={{ overflowWrap: 'anywhere' }}>
                     {t('features.agentProposals.inbox.from', 'From {{name}}: {{rationale}}', { name: proposal.proposer_name, rationale: proposal.rationale })}
                   </Typography>
                 </Box>
@@ -83,5 +83,5 @@ export function proposalName(proposal: Pick<AgentProposal, 'draft'>): string {
   return typeof name === 'string' && name.trim() !== '' ? name : t('features.agentProposals.inbox.unnamed', 'Proposed agent');
 }
 
-const listSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.75rem', minWidth: '28rem' };
-const rowSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.75rem' };
+const listSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: '28rem' };
+const rowSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1.5 };
