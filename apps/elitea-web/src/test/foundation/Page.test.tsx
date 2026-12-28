@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { COLOR_SCHEME_ATTRIBUTE } from '@/shared/brand';
+import { COLOR_SCHEME_ATTRIBUTE, FONT_FACE_STYLE_ATTRIBUTE } from '@/shared/brand';
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
 import { BrandPage, ElementPage, Example, Schemes, StateGrid, VariableValue } from './Page';
@@ -99,6 +99,19 @@ describe('foundation page frame', () => {
     const cell = container.querySelector('[data-row="small"][data-state="disabled"]');
     expect(cell?.querySelector('button')).toBeDisabled();
     expect(container.querySelectorAll('[data-row="small"]')).toHaveLength(2);
+  });
+
+  it('declares the brand fonts while the page is shown, and removes them when it closes', () => {
+    const fontRules = () => document.head.querySelectorAll(`style[${FONT_FACE_STYLE_ATTRIBUTE}]`);
+    const { unmount } = renderWithTheme(
+      <BrandPage title="Typography" lead="lead">
+        text
+      </BrandPage>,
+    );
+    expect(fontRules()).toHaveLength(1);
+    expect(fontRules()[0]?.textContent).toContain('@font-face');
+    unmount();
+    expect(fontRules()).toHaveLength(0);
   });
 
   it('says so when a variable is not in the theme', () => {

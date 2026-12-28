@@ -116,9 +116,9 @@ export const ButtonPage: Story = {
       </Schemes>
     </ElementPage>
   ),
-  // Hover, press and disabled of the primary button are drawn: each has a look of its own.
+  // Hover, keyboard focus, press and disabled of the primary button are drawn: each has a look of its own.
   play: async ({ canvasElement }) => {
-    for (const state of ['hover', 'pressed', 'disabled']) {
+    for (const state of ['hover', 'keyboard focus', 'pressed', 'disabled']) {
       await waitFor(() =>
         expect(look(canvasElement, 'contained', state), state).not.toBe(look(canvasElement, 'contained', 'default')),
       );
