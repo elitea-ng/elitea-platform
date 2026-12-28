@@ -70,7 +70,12 @@ func unsecret(ctx context.Context, t *testing.T, u *CurrentVaultUnsecreter, doc 
 	return u.Unsecret(ctx, objectids.ProjectIDFromTestNumber(7), doc)
 }
 
-func requireRefusal(t *testing.T, err error, kind secrethosts.Kind) *secrethosts.Refusal {
+func requireRefusal(t *testing.T, err error, kind secrethosts.Kind) {
+	t.Helper()
+	require.Equal(t, kind, refusalOf(t, err, kind).Kind)
+}
+
+func refusalOf(t *testing.T, err error, kind secrethosts.Kind) *secrethosts.Refusal {
 	t.Helper()
 	var refusal *secrethosts.Refusal
 	require.True(t, errors.As(err, &refusal), "want a refusal, got %v", err)
@@ -92,7 +97,7 @@ func TestBoundSecretResolvesOnlyForAListedDestination(t *testing.T) {
 
 	other := map[string]any{"base_url": "https://evil.example.org", "api_key": "{{secret.token}}"}
 	_, err = unsecret(secrethosts.WithType(context.Background(), "jira"), t, u, other)
-	refusal := requireRefusal(t, err, secrethosts.KindNotListed)
+	refusal := refusalOf(t, err, secrethosts.KindNotListed)
 	require.Equal(t, "token", refusal.Secret)
 	require.Equal(t, "evil.example.org", refusal.Host)
 }
@@ -176,7 +181,7 @@ func TestRequirementRefusesAnUnlistedProjectSecret(t *testing.T) {
 	on := func(context.Context) (bool, error) { return true, nil }
 	u := hostsUnsecreter(t, on)
 	_, err := unsecret(context.Background(), t, u, map[string]any{"k": "{{secret.plain}}"})
-	refusal := requireRefusal(t, err, secrethosts.KindListRequired)
+	refusal := refusalOf(t, err, secrethosts.KindListRequired)
 	require.Equal(t, "plain", refusal.Secret)
 
 	off := func(context.Context) (bool, error) { return false, nil }
@@ -246,7 +251,7 @@ func TestTokenEndpointIsTheDestinationOfTheClientSecretOnly(t *testing.T) {
 	require.Equal(t, "Bearer hdr-value", got["headers"].(map[string]any)["Authorization"])
 
 	_, err = unsecret(ctx, t, u, doc("cs_mcp"))
-	refusal := requireRefusal(t, err, secrethosts.KindNotListed)
+	refusal := refusalOf(t, err, secrethosts.KindNotListed)
 	require.Equal(t, "cs_mcp", refusal.Secret)
 	require.Equal(t, "auth.example.org", refusal.Host)
 
@@ -254,7 +259,7 @@ func TestTokenEndpointIsTheDestinationOfTheClientSecretOnly(t *testing.T) {
 	both := doc("cs_token")
 	both["headers"] = map[string]any{"Authorization": "Bearer {{secret.cs_token}}"}
 	_, err = unsecret(ctx, t, u, both)
-	refusal = requireRefusal(t, err, secrethosts.KindNotListed)
+	refusal = refusalOf(t, err, secrethosts.KindNotListed)
 	require.Equal(t, "cs_token", refusal.Secret)
 	require.Equal(t, "mcp.example.com", refusal.Host)
 }

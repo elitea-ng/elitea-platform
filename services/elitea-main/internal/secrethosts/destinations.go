@@ -137,13 +137,13 @@ var table = map[string]declaration{
 	"mcp":               fieldsOf("url"),
 	"mcp_config":        fieldsOf("url"),
 
-	"sharepoint": declaration{fields: []string{"site_url", "oauth_discovery_endpoint"}, fixed: []string{"graph.microsoft.com", "login.microsoftonline.com"}},
+	"sharepoint": {fields: []string{"site_url", "oauth_discovery_endpoint"}, fixed: []string{"graph.microsoft.com", "login.microsoftonline.com"}},
 	// The OpenAPI document may name its own servers: with no base address in
 	// the settings the destination is read from a document, so none is
 	// declared.
-	"openapi": declaration{fields: []string{"base_url", "base_url_override", "token_url", "oauth_discovery_endpoint"}, requireAny: []string{"base_url", "base_url_override"}},
-	"sql":     declaration{fields: []string{"host"}, tcp: true, portKey: "port"},
-	"yagmail": declaration{fields: []string{"host"}, def: []string{"tcp://smtp.gmail.com"}, tcp: true},
+	"openapi": {fields: []string{"base_url", "base_url_override", "token_url", "oauth_discovery_endpoint"}, requireAny: []string{"base_url", "base_url_override"}},
+	"sql":     {fields: []string{"host"}, tcp: true, portKey: "port"},
+	"yagmail": {fields: []string{"host"}, def: []string{"tcp://smtp.gmail.com"}, tcp: true},
 
 	// The client secret goes to the sign-in host; the management host gets the
 	// token it returns.
@@ -157,7 +157,7 @@ var table = map[string]declaration{
 	"host_intel":    fixedOf("api.shodan.io"),
 	// A search key goes to the host of the provider it belongs to, and only the
 	// providers the toolkit is set up with count.
-	"web": declaration{dynamic: webProviderHosts},
+	"web": {dynamic: webProviderHosts},
 
 	"artifact":         noneDecl,
 	"browser":          noneDecl,
