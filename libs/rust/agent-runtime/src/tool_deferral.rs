@@ -678,7 +678,7 @@ impl ToolPlan {
                 args: arguments,
             },
             Err(refusal) => CallOutcome::Refuse {
-                undeclared: undeclared_name(args, &refusal),
+                undeclared: undeclared_name(&refusal),
             },
         }
     }
@@ -848,7 +848,7 @@ impl ToolPlan {
     }
 }
 
-fn undeclared_name(args: &Value, refusal: &Refusal) -> Option<String> {
+fn undeclared_name(refusal: &Refusal) -> Option<String> {
     match refusal {
         Refusal::Unknown(raw) => Some(raw.clone()),
         _ => None,

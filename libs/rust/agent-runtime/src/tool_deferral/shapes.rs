@@ -159,7 +159,7 @@ impl ToolPlan {
             .filter(|name| self.knows(name))
             .filter_map(|name| {
                 let lower = name.to_lowercase();
-                let mut distance = distance(&lower, &target);
+                let mut distance = edit_distance(&lower, &target);
                 if target.len() >= 4 && (lower.contains(&target) || target.contains(&lower)) {
                     distance = distance.min(1);
                 }
@@ -209,7 +209,7 @@ impl ToolPlan {
 }
 
 /// Edit distance of two names.
-fn distance(left: &str, right: &str) -> usize {
+fn edit_distance(left: &str, right: &str) -> usize {
     let right: Vec<char> = right.chars().collect();
     let mut row: Vec<usize> = (0..=right.len()).collect();
     for (at, a) in left.chars().enumerate() {
@@ -330,10 +330,8 @@ fn normalize_object(
 fn normalize_text(root: &Value, schema: &Value, text: String, quoted: bool, depth: usize) -> Value {
     // Quotes around a value are taken off only in a call that quoted its name
     // or a key too: elsewhere they may be meant.
-    let text = match quoted_form(&text) {
-        Some(inner) if quoted => inner.to_owned(),
-        _ => text,
-    };
+    let stripped = quoted_form(&text).filter(|_| quoted).map(str::to_owned);
+    let text = stripped.unwrap_or(text);
     let types = declared_types(schema);
     if types.is_empty() || types.contains(&"string") {
         return Value::String(text);
