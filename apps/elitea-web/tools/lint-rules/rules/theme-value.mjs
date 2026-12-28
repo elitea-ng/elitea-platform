@@ -19,8 +19,10 @@
  * marks a selection or a drag target; a shadow with no blur, which is an edge.
  * Known limits: a value behind a name, a value that a call (`[…].join()`), a sum
  * or a function with a block body makes, a value inside `${…}`, the `font`
- * shorthand, a number in `theme.breakpoints.down()`, a focus ring drawn with
- * `boxShadow`, and `outline: 'none'` in a focus selector. Review holds them.
+ * shorthand, a number in `theme.breakpoints.down()`, a number in the
+ * `transitionDuration` prop of a MUI part (it takes no CSS variable), a focus
+ * ring drawn with `boxShadow`, and `outline: 'none'` in a focus selector.
+ * Review holds them.
  */
 import { READ, fixFor, isHandWritten, isWidthQuery, kindOf } from '../lib/theme-values.mjs';
 
@@ -92,7 +94,8 @@ function* cssParts(css) {
 
 /** False where item 4 leaves the kind out. */
 function countsIn(kind, selectors) {
-  if (kind === 'focus-ring') return /focus/i.test(selectors);
+  // `:focus-visible`, `.Mui-focused`, `[data-focus]`; a style that is only named `focusedRow` is not a selector.
+  if (kind === 'focus-ring') return /[:.[][\w-]*focus/i.test(selectors);
   if (kind === 'transition-duration') return !/autofill/.test(selectors);
   return true;
 }

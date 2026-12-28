@@ -22,6 +22,7 @@ const KIND_OF_KEY = {
   transitionDelay: 'transition-duration',
   WebkitTransition: 'transition-duration',
   boxShadow: 'raw-shadow',
+  WebkitBoxShadow: 'raw-shadow',
   textShadow: 'raw-shadow',
   outline: 'focus-ring',
   outlineOffset: 'focus-ring',
@@ -51,18 +52,27 @@ function withoutCalls(v) {
   return text;
 }
 
-/** True when a layer of the shadow has a blur, its third length: an edge or a ring has none. */
+/**
+ * True when a layer of the shadow has a blur, its third length: an edge or a
+ * ring has none. A read is a length when it has a unit or stands between two
+ * lengths; it keeps its place as 0. Any other read is the colour.
+ */
 function hasBlur(v) {
   const lengths = (layer) => layer.match(/(?<![\w.#-])-?(?:\d+\.?\d*|\.\d+)(?:px|rem|em)?(?![\w%])/g) ?? [];
   return withoutCalls(v)
+    .replace(/…(?:px|rem|em)\b/g, '0')
+    .replace(/(?<=[\d.](?:px|rem|em)?\s+)…(?=\s+-?[\d.])/g, '0')
     .replace(/…\w*/g, '')
     .split(',')
     .some((layer) => Number.parseFloat(lengths(layer)[2] ?? '0') > 0);
 }
 
+/** The value as text, with no `!important`. */
+const plain = (value) => String(value).replace(/!\s*important\s*$/, '').trim();
+
 /** True when `value`, a number or text, is written by hand for a key of `kind`. */
 export function isHandWritten(kind, value) {
-  const text = String(value).replace(/var\(--el-[^()]*\)/g, READ).trim();
+  const text = plain(value).replace(/var\(--el-[^()]*\)/g, READ);
   if (text === '' || text === READ || /^(inherit|initial|unset|revert)$/.test(text)) return false;
   switch (kind) {
     case 'font-weight':
@@ -126,15 +136,15 @@ function caseFix(value) {
 export function fixFor(kind, value) {
   switch (kind) {
     case 'font-weight':
-      return weightFix(value);
+      return weightFix(plain(value));
     case 'line-height':
       return 'use the line height of the text style';
     case 'letter-spacing':
       return 'use the letter spacing of the text style';
     case 'text-case':
-      return caseFix(value);
+      return caseFix(plain(value));
     case 'font-family':
-      return 'use monoFontFamily from shared/brand/typeScale';
+      return /mono/i.test(value) ? 'use monoFontFamily from shared/brand/typeScale' : 'remove it, the text style has the family of the brand';
     case 'transition-duration':
       return `use ${nearestDuration(typeof value === 'number' ? value : timesMs(value)[0])}`;
     case 'raw-shadow':

@@ -47,6 +47,7 @@ const CASES = [
   ['a value with a type', sx('fontWeight: 600 as const'), [W600]],
   ['a JSX prop', 'export const A = () => <Typography fontWeight={600} />;', [W600]],
   ['a key in quotes', sx("'font-weight': 600"), ['[font-weight] R-T18: font-weight: 600 — use the text style that has it: labelStrong']],
+  ['a value with !important', sx("fontWeight: '600 !important', lineHeight: '1 !important'"), [weight('"600 !important"', has('labelStrong'))]],
   ['a weight of the theme', sx("fontWeight: theme.typography.labelStrong.fontWeight, '& b': { fontWeight: 'inherit' }"), []],
   ['a computed key is not a style key', 'export const a = (fontWeight) => ({ [fontWeight]: 600 });', []],
   // line-height, letter-spacing, text-case, font-family
@@ -58,6 +59,7 @@ const CASES = [
   ['the case uppercase', sx("textTransform: 'uppercase'"), [textCase('uppercase', 'use the text style subtitle')]],
   ['another case', sx("textTransform: 'capitalize'"), [textCase('capitalize', 'write the text in its case')]],
   ['a generic family', sx("fontFamily: 'monospace'"), [mono('monospace')]],
+  ['a family that is not mono', sx("fontFamily: 'system-ui'"), ['[font-family] R-T18: fontFamily: "system-ui" — remove it, the text style has the family of the brand']],
   ['a family after a read', sx('fontFamily: `${x}, monospace`'), [mono('…, monospace')]],
   ['the mono family of the pack', sx('fontFamily: monoFontFamily, "& b": { fontFamily: `${x}` }, "& i": { fontFamily: "var(--el-font-mono, monospace)" }'), []],
   ['null and false are not values', sx('fontFamily: open ? null : x, textTransform: open || false, fontWeight: null'), []],
@@ -80,6 +82,9 @@ const CASES = [
   ['a shadow with a blur', sx("boxShadow: '0 8px 28px rgba(0, 0, 0, 0.3)'"), [shadow('boxShadow', '"0 8px 28px rgba(0, 0, 0, 0.3)"')]],
   ['a blur in the second layer', sx('boxShadow: `0 0 0 1px ${x}, 0 1px 2px color-mix(in srgb, ${x} 18%, transparent)`'), [shadow('boxShadow', '"0 0 0 1px …, 0 1px 2px color-mix(in srgb, … 18%, transparent)"')]],
   ['a blur after the colour', sx("boxShadow: 'inset #000 0 .25rem .5rem'"), [shadow('boxShadow', '"inset #000 0 .25rem .5rem"')]],
+  ['a blur after offsets that are reads', sx('boxShadow: `0 ${theme.spacing(0.5)} 16px ${x}`, "& b": { boxShadow: `0 ${x}px 12px ${x}` }'), [shadow('boxShadow', '"0 … 16px …"'), shadow('boxShadow', '"0 …px 12px …"')]],
+  ['a blur that is a read, and a spread', sx('boxShadow: `0 0 ${x}px ${x}`, "& b": { boxShadow: `0 0 0 ${x}px ${x}` }'), []],
+  ['a shadow with a prefix', sx("WebkitBoxShadow: '0 4px 12px'"), [shadow('WebkitBoxShadow', '"0 4px 12px"')]],
   ['a step of the MUI shadows', sx('boxShadow: 3'), [shadow('boxShadow', 3)]],
   ['a text shadow', sx('textShadow: `0 1px 2px ${x}`'), [shadow('textShadow', '"0 1px 2px …"')]],
   ['an edge', sx("boxShadow: `inset 0 0 0 2px ${x}`, '& b': { boxShadow: `2px 0 0 0 color-mix(in srgb, var(--x) 14%, rgb(1, 2, 3))` }"), []],
@@ -91,6 +96,8 @@ const CASES = [
   ['a ring in a focus selector', sx("'&:focus-visible': { outline: `2px solid ${x}`, outlineOffset: '-2px' }"), [ring('outline', '"2px solid …"'), ring('outlineOffset', '"-2px"')]],
   ['a ring in a nested focus selector', sx("'&:has(:focus-visible)': { '& td': { outlineWidth: 2 } }"), [ring('outlineWidth', 2)]],
   ['an outline outside a focus selector', sx("outline: '2px solid', '&[data-over]': { outline: '1px dashed' }"), []],
+  ['a style named after focus is not a selector', "export const a = { unfocusedRow: { outline: '1px dashed' } };", []],
+  ['a ring in a MUI state class', sx("'&.Mui-focusVisible': { outline: '2px solid' }"), [ring('outline', '"2px solid"')]],
   ['no outline', sx("'&:focus-visible': { outline: 'none', outlineOffset: 0 }"), []],
   ['the ring of the theme', sx("'&:focus-visible': focusRingSx(theme)"), []],
   // raw-breakpoint
@@ -128,6 +135,7 @@ const CASES = [
   ['a value that a call makes is not seen', sx("transition: ['top 0.35s', 'left 0.35s'].join(', ')"), []],
   ['a value inside a read is not seen', sx("transition: `opacity ${open ? '120ms' : '0s'}`"), []],
   ['a block body is not seen', sx('fontWeight: () => { return 600; }'), []],
+  ['a number in the prop of a MUI part is not seen', 'export const A = () => <Popover transitionDuration={250} />;', []],
   ['a ring drawn with a shadow is not seen', sx("'&:focus-visible': { boxShadow: `0 0 0 2px ${x}` }"), []],
 ];
 
