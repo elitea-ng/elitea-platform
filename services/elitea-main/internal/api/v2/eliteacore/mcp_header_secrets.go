@@ -101,7 +101,7 @@ func (h *Handler) resolveMCPSyncHeaders(w http.ResponseWriter, r *http.Request, 
 	switch {
 	case errors.As(err, &refusal):
 		// The refusal names the secret and the host, never a value.
-		writeJSON(w, http.StatusOK, map[string]any{"success": false, "error": refusal.Error()})
+		writeJSON(w, http.StatusOK, map[string]any{"success": false, "error": refusal.Error(), "code": string(refusal.Code())})
 		return nil, false
 	case err == nil:
 		for header, value := range resolved {

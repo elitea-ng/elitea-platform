@@ -852,6 +852,14 @@ const (
 	SandboxSignalReportUnconfigured Code = "sandbox.signal_report.unconfigured"
 	// The sandbox supervisor exited with an error.
 	SandboxSupervisorExitFailed Code = "sandbox.supervisor.exit_failed"
+	// The secret is limited to listed hosts, and this place does not name a host.
+	SecretDestinationUnknown Code = "secret.destination_unknown"
+	// The secret is limited to other hosts, so it was not sent to this host.
+	SecretHostNotAllowed Code = "secret.host_not_allowed"
+	// The secret has no list of allowed hosts, and this deployment requires one.
+	SecretHostsRequired Code = "secret.hosts_required"
+	// The list of allowed hosts could not be read, so the secret was not used.
+	SecretHostsUnreadable Code = "secret.hosts_unreadable"
 	// The skill chosen to be replaced has a base version that is not a draft, so it cannot be replaced.
 	SkillBaseNotDraft Code = "skill.base_not_draft"
 	// A skill with this name already exists in the project.

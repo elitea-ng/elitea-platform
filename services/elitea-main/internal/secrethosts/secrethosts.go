@@ -17,6 +17,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"net"
 	"net/url"
 	"sort"
@@ -195,6 +196,20 @@ type Refusal struct {
 	Secret string
 	Host   string
 	Kind   Kind
+}
+
+// Code is the registered fault code of the refusal (libs/go/faults).
+func (e *Refusal) Code() faults.Code {
+	switch e.Kind {
+	case KindNotListed:
+		return faults.SecretHostNotAllowed
+	case KindNoDestination:
+		return faults.SecretDestinationUnknown
+	case KindListRequired:
+		return faults.SecretHostsRequired
+	default:
+		return faults.SecretHostsUnreadable
+	}
 }
 
 func (e *Refusal) Error() string {
