@@ -254,7 +254,7 @@ func (h *chatHarness) seedChat(spec chatSpec) objectids.ConversationID {
 		id := objectids.New[objectids.ParticipantID]()
 		participants[key] = id
 		h.exec(fmt.Sprintf(`INSERT INTO %s.chat_participants (id, entity_name, entity_meta, meta) VALUES ($1, $2, $3::jsonb, $4::json)`, s), id, entity, meta, shown)
-		h.exec(fmt.Sprintf(`INSERT INTO %s.chat_participant_mapping (conversation_id, participant_id) VALUES ($1, $2)`, s), conversation, id)
+		h.exec(fmt.Sprintf(`INSERT INTO %s.chat_participant_mapping (conversation_id, participant_id, created_at, updated_at) VALUES ($1, $2, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`, s), conversation, id)
 	}
 	for _, user := range spec.users {
 		addParticipant(user.String(), "user", fmt.Sprintf(`{"id": %q}`, user.String()), `{"user_name": "Real Name Of A Person"}`)
@@ -282,19 +282,19 @@ func (h *chatHarness) seedChat(spec chatSpec) objectids.ConversationID {
 		if meta == "" {
 			meta = `{}`
 		}
-		h.exec(fmt.Sprintf(`INSERT INTO %s.chat_message_group (id, author_participant_id, conversation_id, reply_to_id, meta, created_at, task_id)
-			VALUES ($1, $2, $3, $4, $5::jsonb, $6, 'task-1')`, s), groups[index], author, conversation, reply, meta, message.at)
+		h.exec(fmt.Sprintf(`INSERT INTO %s.chat_message_group (id, author_participant_id, conversation_id, reply_to_id, meta, created_at, updated_at, task_id)
+			VALUES ($1, $2, $3, $4, $5::jsonb, $6, $6, 'task-1')`, s), groups[index], author, conversation, reply, meta, message.at)
 		items := 0
 		if message.text != "" {
 			item := objectids.New[objectids.ObjectID]()
-			h.exec(fmt.Sprintf(`INSERT INTO %s.chat_message_items (id, item_type, order_index, message_group_id, created_at) VALUES ($1, 'text_message', $2, $3, $4)`, s), item, items, groups[index], message.at)
+			h.exec(fmt.Sprintf(`INSERT INTO %s.chat_message_items (id, item_type, order_index, message_group_id, created_at, updated_at) VALUES ($1, 'text_message', $2, $3, $4, $4)`, s), item, items, groups[index], message.at)
 			h.exec(fmt.Sprintf(`INSERT INTO %s.chat_messages_text (id, content) VALUES ($1, $2)`, s), item, message.text)
 			items++
 		}
 		if message.attachment != "" {
 			item := objectids.New[objectids.ObjectID]()
 			key := conversation.String() + "/" + message.attachment
-			h.exec(fmt.Sprintf(`INSERT INTO %s.chat_message_items (id, item_type, order_index, message_group_id, created_at) VALUES ($1, 'attachment_message', $2, $3, $4)`, s), item, items, groups[index], message.at)
+			h.exec(fmt.Sprintf(`INSERT INTO %s.chat_message_items (id, item_type, order_index, message_group_id, created_at, updated_at) VALUES ($1, 'attachment_message', $2, $3, $4, $4)`, s), item, items, groups[index], message.at)
 			h.exec(fmt.Sprintf(`INSERT INTO %s.chat_messages_attachment (id, name, bucket, attachment_type, content) VALUES ($1, $2, 'attachments', 'document', '[]'::json)`, s), item, key)
 		}
 	}
@@ -317,7 +317,7 @@ func (h *chatHarness) storeSourceAttachment(conversation objectids.ConversationI
 
 func (h *chatHarness) memory(user objectids.UserID, content string) {
 	h.t.Helper()
-	h.exec(fmt.Sprintf(`INSERT INTO %s.personal_memory_entries (user_id, content, enabled) VALUES ($1, $2, TRUE)`, schemaOf(1)), user, content)
+	h.exec(fmt.Sprintf(`INSERT INTO %s.personal_memory_entries (user_id, content, enabled, created_at, updated_at) VALUES ($1, $2, TRUE, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`, schemaOf(1)), user, content)
 }
 
 // backup makes an archive of definitions and chats for the person.
