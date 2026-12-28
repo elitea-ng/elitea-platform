@@ -55,3 +55,35 @@ func LoadRequireSecretHosts(ctx context.Context, pool *pgxpool.Pool) (bool, erro
 	}
 	return RequireSecretHostsFromValues(values)
 }
+
+// RequireSecretHostsChange is the setting before and after a save of the
+// section: prior is the stored section, saved the keys the save carries. A
+// stored value that is not a boolean counts as on before the save, because the
+// resolver refuses on it. It is the one place that measures the change: the
+// route, the plan and the audit event ask it, so none can disagree on whether a
+// save turns the requirement off.
+func RequireSecretHostsChange(prior Values, saved map[string]any) (before, after bool, err error) {
+	before, err = RequireSecretHostsFromValues(prior)
+	if err != nil {
+		before = true
+	}
+	merged := Values{}
+	for key, value := range prior {
+		merged[key] = value
+	}
+	for key, value := range saved {
+		merged[key] = value
+	}
+	after, err = RequireSecretHostsFromValues(merged)
+	return before, after, err
+}
+
+// RequireSecretHostsTurnedOff says whether a save turns the requirement from
+// on to off. This is the weakening direction.
+func RequireSecretHostsTurnedOff(prior Values, saved map[string]any) (bool, error) {
+	before, after, err := RequireSecretHostsChange(prior, saved)
+	if err != nil {
+		return false, err
+	}
+	return before && !after, nil
+}

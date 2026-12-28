@@ -271,7 +271,7 @@ func (h *Handler) AdministrationPluginConfigValuesSave(w http.ResponseWriter, r 
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": invalid.reason})
 			return
 		}
-		if errors.Is(err, errAgenticReasonRequired) || errors.Is(err, errCodingClientsReasonRequired) || errors.Is(err, errMaintenanceReasonRequired) {
+		if errors.Is(err, errAgenticReasonRequired) || errors.Is(err, errCodingClientsReasonRequired) || errors.Is(err, errMaintenanceReasonRequired) || errors.Is(err, errSecretHostsReasonRequired) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{
 				"error": "this administration action needs a reason_code", "code": adminaccess.CodeReasonRequired,
 			})
@@ -558,6 +558,9 @@ func (h *Handler) storeSectionValues(
 		return err
 	}
 	if err := requireMaintenanceReason(ctx, section, maintenancePrior, values); err != nil {
+		return err
+	}
+	if err := requireSecretHostsReason(ctx, section, secretHostsPrior, values); err != nil {
 		return err
 	}
 	if err := validateCodingClientsValues(section, codingPrior, values); err != nil {

@@ -5342,6 +5342,8 @@
   "shared.nativeDevices.reason.settingOff": "נקודת הקצה כובתה על ידי מנהל",
   "pages.admin.configuration.codingClientsWiden.title": "הרחבת ההרשאות של לקוחות קוד",
   "pages.admin.configuration.codingClientsWiden.change": "פעולה זו מאפשרת ללקוחות קוד להתחבר לנקודת קצה שהייתה כבויה, או לזמן ארוך יותר. הפעלות שכיבוי נקודת קצה סיים אינן חוזרות. השינוי נרשם כאות אבטחה.",
+  "pages.admin.configuration.secretHostsOff.title": "כיבוי הדרישה למארחים מורשים",
+  "pages.admin.configuration.secretHostsOff.change": "סוד פרויקט ללא רשימת מארחים מורשים נשלח שוב לכל מארח. הפעולה נרשמת כאות אבטחה.",
   "features.agentEvaluation.analysis.caseIds": "מקרים {{ids}}",
   "features.agentEvaluation.engine.path": "מסלול צפוי",
   "features.agentEvaluation.enhance.inPlace": "עדכון של “{{name}}” במקום",

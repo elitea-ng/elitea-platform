@@ -532,8 +532,19 @@
     },
     {
       "tool": "plan_update_configuration_section",
-      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} default_secrets",
-      "name": "default_secrets",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} default_secrets:off",
+      "name": "default_secrets:off",
+      "level": "dangerous",
+      "permission": "platform.config.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} default_secrets:other",
+      "name": "default_secrets:other",
       "level": "none",
       "permission": "platform.config.manage",
       "roles": [

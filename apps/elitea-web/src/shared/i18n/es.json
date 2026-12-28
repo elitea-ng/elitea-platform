@@ -5342,6 +5342,8 @@
   "shared.nativeDevices.reason.settingOff": "Punto de acceso desactivado por un administrador",
   "pages.admin.configuration.codingClientsWiden.title": "Ampliar los clientes de código",
   "pages.admin.configuration.codingClientsWiden.change": "Esto permite que los clientes de código inicien sesión en un punto de acceso que estaba desactivado, o durante más tiempo. Las sesiones que terminó la desactivación de un punto de acceso no vuelven. Se registra como una señal de seguridad.",
+  "pages.admin.configuration.secretHostsOff.title": "Desactivar la exigencia de hosts permitidos",
+  "pages.admin.configuration.secretHostsOff.change": "Un secreto de proyecto sin lista de hosts permitidos se vuelve a enviar a cualquier host. Se registra como señal de seguridad.",
   "features.agentEvaluation.analysis.caseIds": "Casos {{ids}}",
   "features.agentEvaluation.engine.path": "Ruta esperada",
   "features.agentEvaluation.enhance.inPlace": "Actualizar «{{name}}» en el mismo lugar",

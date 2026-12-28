@@ -5342,6 +5342,8 @@
   "shared.nativeDevices.reason.settingOff": "Конечная точка отключена администратором",
   "pages.admin.configuration.codingClientsWiden.title": "Расширить доступ клиентов кодинга",
   "pages.admin.configuration.codingClientsWiden.change": "Это позволяет клиентам кодинга входить в ранее отключённую конечную точку или на больший срок. Сеансы, завершённые отключением конечной точки, не возвращаются. Изменение записывается как сигнал безопасности.",
+  "pages.admin.configuration.secretHostsOff.title": "Отключить требование разрешённых хостов",
+  "pages.admin.configuration.secretHostsOff.change": "Секрет проекта без списка разрешённых хостов снова отправляется на любой хост. Изменение записывается как сигнал безопасности.",
   "features.agentEvaluation.analysis.caseIds": "Случаи {{ids}}",
   "features.agentEvaluation.engine.path": "Ожидаемый путь",
   "features.agentEvaluation.enhance.inPlace": "Обновить «{{name}}» на месте",

@@ -5342,6 +5342,8 @@
   "shared.nativeDevices.reason.settingOff": "Endpoint disattivato da un amministratore",
   "pages.admin.configuration.codingClientsWiden.title": "Amplia i client di codice",
   "pages.admin.configuration.codingClientsWiden.change": "Questo consente ai client di codice di accedere a un endpoint che era disattivato, o per più tempo. Le sessioni terminate dalla disattivazione di un endpoint non tornano. La modifica viene registrata come segnale di sicurezza.",
+  "pages.admin.configuration.secretHostsOff.title": "Disattiva l’obbligo degli host consentiti",
+  "pages.admin.configuration.secretHostsOff.change": "Un segreto di progetto senza elenco di host consentiti viene di nuovo inviato a qualsiasi host. L’operazione viene registrata come segnale di sicurezza.",
   "features.agentEvaluation.analysis.caseIds": "Casi {{ids}}",
   "features.agentEvaluation.engine.path": "Percorso atteso",
   "features.agentEvaluation.enhance.inPlace": "Aggiorna «{{name}}» sul posto",

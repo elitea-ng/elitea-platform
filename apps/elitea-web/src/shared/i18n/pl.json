@@ -5341,6 +5341,8 @@
   "shared.nativeDevices.reason.settingOff": "Punkt końcowy wyłączony przez administratora",
   "pages.admin.configuration.codingClientsWiden.title": "Rozszerz klientów kodowania",
   "pages.admin.configuration.codingClientsWiden.change": "Pozwala to klientom kodowania logować się do wyłączonego punktu końcowego lub na dłużej. Sesje zakończone wyłączeniem punktu końcowego nie wracają. Zmiana jest zapisywana jako sygnał bezpieczeństwa.",
+  "pages.admin.configuration.secretHostsOff.title": "Wyłącz wymóg dozwolonych hostów",
+  "pages.admin.configuration.secretHostsOff.change": "Sekret projektu bez listy dozwolonych hostów jest znowu wysyłany do dowolnego hosta. Zmiana jest zapisywana jako sygnał bezpieczeństwa.",
   "features.agentEvaluation.analysis.caseIds": "Przypadki {{ids}}",
   "features.agentEvaluation.engine.path": "Oczekiwana ścieżka",
   "features.agentEvaluation.enhance.inPlace": "Zaktualizuj „{{name}}” w miejscu",

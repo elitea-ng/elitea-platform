@@ -5342,6 +5342,8 @@
   "shared.nativeDevices.reason.settingOff": "Eindpunt uitgezet door een beheerder",
   "pages.admin.configuration.codingClientsWiden.title": "Codeerclients verruimen",
   "pages.admin.configuration.codingClientsWiden.change": "Hiermee kunnen codeerclients inloggen op een eindpunt dat uitstond, of voor langere tijd. Sessies die door het uitzetten van een eindpunt zijn beëindigd, komen niet terug. Dit wordt vastgelegd als beveiligingssignaal.",
+  "pages.admin.configuration.secretHostsOff.title": "De verplichting van toegestane hosts uitschakelen",
+  "pages.admin.configuration.secretHostsOff.change": "Een projectgeheim zonder lijst met toegestane hosts wordt weer naar elke host verzonden. Dit wordt vastgelegd als beveiligingssignaal.",
   "features.agentEvaluation.analysis.caseIds": "Gevallen {{ids}}",
   "features.agentEvaluation.engine.path": "Verwacht pad",
   "features.agentEvaluation.enhance.inPlace": "“{{name}}” ter plaatse bijwerken",

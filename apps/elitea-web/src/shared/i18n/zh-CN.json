@@ -5342,6 +5342,8 @@
   "shared.nativeDevices.reason.settingOff": "管理员已关闭该端点",
   "pages.admin.configuration.codingClientsWiden.title": "扩大编码客户端的访问范围",
   "pages.admin.configuration.codingClientsWiden.change": "这会允许编码客户端登录原本关闭的端点，或登录更长时间。因关闭端点而结束的会话不会恢复。此更改将记录为安全信号。",
+  "pages.admin.configuration.secretHostsOff.title": "关闭允许主机的要求",
+  "pages.admin.configuration.secretHostsOff.change": "没有允许主机列表的项目密钥将再次发送到任何主机。此更改会记录为安全信号。",
   "features.agentEvaluation.analysis.caseIds": "用例 {{ids}}",
   "features.agentEvaluation.engine.path": "预期路径",
   "features.agentEvaluation.enhance.inPlace": "就地更新“{{name}}”",

@@ -26,20 +26,7 @@ func RecordSecretHostsRequirementChangeTx(ctx context.Context, tx pgx.Tx, prior 
 	if _, present := saved[platformconfig.KeyRequireSecretHosts]; !present {
 		return nil
 	}
-	before, err := platformconfig.RequireSecretHostsFromValues(prior)
-	if err != nil {
-		// A stored value that is not a boolean was read as "on" by the
-		// resolver's refusal; measure the change against that.
-		before = true
-	}
-	merged := platformconfig.Values{}
-	for key, value := range prior {
-		merged[key] = value
-	}
-	for key, value := range saved {
-		merged[key] = value
-	}
-	after, err := platformconfig.RequireSecretHostsFromValues(merged)
+	before, after, err := platformconfig.RequireSecretHostsChange(prior, saved)
 	if err != nil {
 		return fmt.Errorf("secret hosts config: %w", err)
 	}
@@ -61,7 +48,7 @@ func RecordSecretHostsRequirementChangeTx(ctx context.Context, tx pgx.Tx, prior 
 		ResourceType: securitySignalsConfigResource,
 		ResourceID:   securitySignalsConfigResource + ":" + platformconfig.SectionDefaultSecrets,
 	}
-	if before && !after {
+	if off, _ := platformconfig.RequireSecretHostsTurnedOff(prior, saved); off {
 		securityaudit.MarkControlDisabled(&event, securitysignal.ChangeSecretHostsRequirementOff)
 	}
 	if _, err := appender.AppendRecord(ctx, tx, event); err != nil {

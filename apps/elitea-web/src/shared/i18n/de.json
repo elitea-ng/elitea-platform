@@ -5342,6 +5342,8 @@
   "shared.nativeDevices.reason.settingOff": "Endpunkt von einem Administrator abgeschaltet",
   "pages.admin.configuration.codingClientsWiden.title": "Coding-Clients erweitern",
   "pages.admin.configuration.codingClientsWiden.change": "Damit können sich Coding-Clients an einem abgeschalteten Endpunkt oder für längere Zeit anmelden. Sitzungen, die das Abschalten eines Endpunkts beendet hat, kehren nicht zurück. Die Änderung wird als Sicherheitssignal aufgezeichnet.",
+  "pages.admin.configuration.secretHostsOff.title": "Pflicht für erlaubte Hosts ausschalten",
+  "pages.admin.configuration.secretHostsOff.change": "Ein Projekt-Secret ohne Liste erlaubter Hosts wird wieder an jeden Host gesendet. Die Änderung wird als Sicherheitssignal aufgezeichnet.",
   "features.agentEvaluation.analysis.caseIds": "Fälle {{ids}}",
   "features.agentEvaluation.engine.path": "Erwarteter Pfad",
   "features.agentEvaluation.enhance.inPlace": "„{{name}}“ direkt aktualisieren",

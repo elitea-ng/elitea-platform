@@ -5342,6 +5342,8 @@
   "shared.nativeDevices.reason.settingOff": "أوقف مسؤول نقطة النهاية",
   "pages.admin.configuration.codingClientsWiden.title": "توسيع صلاحيات عملاء البرمجة",
   "pages.admin.configuration.codingClientsWiden.change": "يتيح هذا لعملاء البرمجة تسجيل الدخول إلى نقطة نهاية كانت معطلة أو لمدة أطول. الجلسات التي أنهاها إيقاف نقطة النهاية لا تعود. يُسجَّل التغيير كإشارة أمان.",
+  "pages.admin.configuration.secretHostsOff.title": "إيقاف اشتراط المضيفين المسموح بهم",
+  "pages.admin.configuration.secretHostsOff.change": "يُرسل السر الذي لا تحتوي قائمته على مضيفين مسموح بهم إلى أي مضيف مرة أخرى. يُسجَّل ذلك كإشارة أمنية.",
   "features.agentEvaluation.analysis.caseIds": "الحالات {{ids}}",
   "features.agentEvaluation.engine.path": "المسار المتوقع",
   "features.agentEvaluation.enhance.inPlace": "تحديث «{{name}}» في مكانه",
