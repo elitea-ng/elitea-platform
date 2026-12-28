@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import en from './en.json';
-import { ADMIN_OMITTED_PREFIXES, APP_OMITTED_PREFIXES, omitPrefixes, omittedPrefixesFor, omittedPrefixIn } from './targetCatalogue';
+import { ADMIN_OMITTED_PREFIXES, APP_OMITTED_PREFIXES, omitPrefixes, omittedPrefixIn } from './targetCatalogue';
 
 describe('omitPrefixes', () => {
   it('leaves out the keys under a prefix and keeps a neighbour with a longer name', () => {
@@ -65,12 +65,9 @@ describe('the two targets', () => {
   const flat: Record<string, string> = en;
 
   it('leave out different groups, so every text is in at least one target and none is lost', () => {
-    const app = omittedPrefixesFor('app');
-    const admin = omittedPrefixesFor('admin');
-    expect(app).toBe(APP_OMITTED_PREFIXES);
-    expect(admin).toBe(ADMIN_OMITTED_PREFIXES);
-    expect(omittedPrefixesFor('desktop')).toBe(APP_OMITTED_PREFIXES);
-    for (const key of Object.keys(flat)) expect(inGroup(key, app) && inGroup(key, admin), key).toBe(false);
+    for (const key of Object.keys(flat)) {
+      expect(inGroup(key, APP_OMITTED_PREFIXES) && inGroup(key, ADMIN_OMITTED_PREFIXES), key).toBe(false);
+    }
   });
 
   it('name console groups that exist', () => {

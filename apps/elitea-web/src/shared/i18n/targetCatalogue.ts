@@ -106,11 +106,6 @@ export const APP_OMITTED_PREFIXES = [
   'pages.admin.workerEgress',
 ] as const;
 
-/** The groups a build leaves out of its catalogue: the console's, or the main app's. */
-export function omittedPrefixesFor(mode: string): readonly string[] {
-  return mode === 'admin' ? ADMIN_OMITTED_PREFIXES : APP_OMITTED_PREFIXES;
-}
-
 /** The catalogue without the keys under `prefixes`. */
 export function omitPrefixes(
   flat: Readonly<Record<string, string>>,
