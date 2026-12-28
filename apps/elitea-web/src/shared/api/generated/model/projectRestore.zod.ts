@@ -68,6 +68,22 @@ export const ProjectRestore = zod.object({
     )
     .optional(),
   reconnect: ReconnectList.optional(),
+  failed_parts: zod
+    .array(
+      zod.object({
+        part: zod.enum(["secrets", "members"]),
+        reason: zod.enum([
+          "backup.secrets_not_allowed",
+          "backup.members_not_allowed",
+          "backup.archive_unreadable",
+          "backup.restore_failed",
+        ]),
+      }),
+    )
+    .optional()
+    .describe(
+      "Only when `state` is `partial`: the parts that failed after the objects were written. The objects stay and a retry never writes them again. `reason` is the code of a registered fault.\n",
+    ),
   pending_memory_agents: zod
     .array(
       zod.object({

@@ -34355,6 +34355,20 @@ components:
               reason: { type: string }
               count: { type: integer }
         reconnect: { $ref: '#/components/schemas/ReconnectList' }
+        failed_parts:
+          type: array
+          description: >
+            Only when `state` is `partial`: the parts that failed after the
+            objects were written. The objects stay and a retry never writes them
+            again. `reason` is the code of a registered fault.
+          items:
+            type: object
+            required: [part, reason]
+            properties:
+              part: { type: string, enum: [secrets, members] }
+              reason:
+                type: string
+                enum: [backup.secrets_not_allowed, backup.members_not_allowed, backup.archive_unreadable, backup.restore_failed]
         pending_memory_agents:
           type: array
           description: >

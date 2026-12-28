@@ -1971,6 +1971,21 @@ export const getListProjectRestoresResponseMock = (
       },
       undefined,
     ]),
+    failed_parts: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        part: faker.helpers.arrayElement(["secrets", "members"] as const),
+        reason: faker.helpers.arrayElement([
+          "backup.secrets_not_allowed",
+          "backup.members_not_allowed",
+          "backup.archive_unreadable",
+          "backup.restore_failed",
+        ] as const),
+      })),
+      undefined,
+    ]),
     pending_memory_agents: faker.helpers.arrayElement([
       Array.from(
         { length: faker.number.int({ min: 1, max: 10 }) },
@@ -2181,6 +2196,21 @@ export const getStartProjectRestoreResponseMock = (
         undefined,
       ]),
     },
+    undefined,
+  ]),
+  failed_parts: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      part: faker.helpers.arrayElement(["secrets", "members"] as const),
+      reason: faker.helpers.arrayElement([
+        "backup.secrets_not_allowed",
+        "backup.members_not_allowed",
+        "backup.archive_unreadable",
+        "backup.restore_failed",
+      ] as const),
+    })),
     undefined,
   ]),
   pending_memory_agents: faker.helpers.arrayElement([
@@ -2394,6 +2424,21 @@ export const getGetProjectRestoreResponseMock = (
     },
     undefined,
   ]),
+  failed_parts: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      part: faker.helpers.arrayElement(["secrets", "members"] as const),
+      reason: faker.helpers.arrayElement([
+        "backup.secrets_not_allowed",
+        "backup.members_not_allowed",
+        "backup.archive_unreadable",
+        "backup.restore_failed",
+      ] as const),
+    })),
+    undefined,
+  ]),
   pending_memory_agents: faker.helpers.arrayElement([
     Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
@@ -2603,6 +2648,21 @@ export const getCancelProjectRestoreResponseMock = (
         undefined,
       ]),
     },
+    undefined,
+  ]),
+  failed_parts: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      part: faker.helpers.arrayElement(["secrets", "members"] as const),
+      reason: faker.helpers.arrayElement([
+        "backup.secrets_not_allowed",
+        "backup.members_not_allowed",
+        "backup.archive_unreadable",
+        "backup.restore_failed",
+      ] as const),
+    })),
     undefined,
   ]),
   pending_memory_agents: faker.helpers.arrayElement([
