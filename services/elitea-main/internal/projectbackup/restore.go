@@ -339,16 +339,26 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 			s.event(ctx, job, "project.restore.partial", map[string]any{"reason": reason})
 			return
 		}
-		if made.Valid() {
+		// The answer of the apply may be lost after its commit: the job row is
+		// the truth. A job that is marked applied has its objects, so nothing is
+		// removed and the job ends as partial. A job that cannot be read removes
+		// nothing now: the sweep finishes the cleanup from the saved ledger.
+		current, readErr := s.Store.Job(background, job.Project, job.ID)
+		if readErr == nil && current.AppliedAt != nil {
+			_ = s.Store.Finish(background, job.ID, s.Owner, StatePartial, reason, "", report())
+			s.event(ctx, job, "project.restore.partial", map[string]any{"reason": reason})
+			return
+		}
+		switch {
+		case readErr != nil:
+			cleanupFailed = made.Valid() || credWritten
+		case made.Valid():
 			_ = sink.RemoveProject(background, made)
-		} else if credWritten {
+		case credWritten:
 			// The credentials and values written before the objects go again. A
 			// restore into a new project loses its project whole; here the
 			// project stays, so they are removed one by one.
-			var led ledger
-			if current, err := s.Store.Job(background, job.Project, job.ID); err == nil {
-				led, _ = ledgerOf(current)
-			}
+			led, _ := ledgerOf(current)
 			cleanupFailed = !s.removeJobCredentials(background, credTarget, credPerson, job.ID, led)
 		}
 		failState := StateFailed

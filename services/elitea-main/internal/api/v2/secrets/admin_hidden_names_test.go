@@ -3,6 +3,7 @@ package secrets
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -73,3 +74,59 @@ func TestTheMakersOfPlatformHiddenNamesAreAllKnown(t *testing.T) {
 		}
 	}
 }
+
+// Allow rule, completeness: a backup carries a hidden name only in the form that
+// the writers of credentials and toolkit fields make (32 hex characters). Every
+// production file that handles hidden secrets is listed here. A new one must be
+// added after checking that a name it makes is either that form on purpose or
+// is not carried by a backup.
+func TestEveryWriterOfHiddenSecretsIsKnown(t *testing.T) {
+	known := map[string]string{
+		"api/project_backups_vault.go":              "the backup's own vault reader and writer",
+		"api/v2/secrets/admin_hidden.go":            "platform names, never carried",
+		"api/v2/secrets/handler.go":                 "the secrets routes",
+		"api/v2/secrets/secrets_header_value.go":    "a name read by the platform, never carried",
+		"api/v2/secrets/vault_data.go":              "the secrets routes",
+		"infra/centrysecrets/mutate.go":             "the vault",
+		"infra/centrysecrets/transfer.go":           "the vault",
+		"infra/centrysecrets/vault.go":              "the vault",
+		"infra/db/repos/configuration_mutations.go": "credentials: 32 hex, carried",
+		"infra/db/repos/model_default.go":           "default model keys, never carried",
+		"infra/db/repos/secret_vault.go":            "the vault repository",
+		"infra/db/repos/workspace_env_vault.go":     "workspace_env_<32 hex>, never carried",
+		"projectbackup/credentials.go":              "the backup",
+		"projectbackup/restore.go":                  "the backup",
+		"projectbackup/secrets.go":                  "the backup",
+	}
+	root := filepath.Join("..", "..", "..")
+	found := map[string]bool{}
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		data, readErr := os.ReadFile(path)
+		if readErr != nil {
+			return readErr
+		}
+		if hiddenWord.Match(data) {
+			rel, _ := filepath.Rel(root, path)
+			found[filepath.ToSlash(rel)] = true
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for file := range found {
+		if _, ok := known[file]; !ok {
+			t.Errorf("%s handles hidden secrets and is not listed: check that a backup never carries the names it makes, then list it", file)
+		}
+	}
+	for file := range known {
+		if !found[file] {
+			t.Errorf("%s is listed but no longer handles hidden secrets: remove it", file)
+		}
+	}
+}
+
+var hiddenWord = regexp.MustCompile(`\bHiddenSecrets\b`)

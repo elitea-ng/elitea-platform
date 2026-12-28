@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -280,23 +281,28 @@ func TestAHandMadeFileCannotWriteAPlatformTextOrAnUnknownSection(t *testing.T) {
 // the vault; a reference in a prompt or another field carries nothing, and the
 // platform's own names never travel. Removing the filter reads them all.
 func TestOnlyReferencedHiddenValuesAreCarriedAndPlatformNamesNever(t *testing.T) {
-	const platform = "webhook__abc_0a1b2c3d__secret"
-	vault := &fakeHiddenVault{hidden: map[string]SecretItem{}, hiddenR: map[string]SecretItem{
-		"row_ref":    {Name: "row_ref", Value: "v1"},
-		"tool_ref":   {Name: "tool_ref", Value: "v2"},
-		"prompt_ref": {Name: "prompt_ref", Value: "v3"},
-		"other_ref":  {Name: "other_ref", Value: "v4"},
-		platform:     {Name: platform, Value: "v5"},
-		"unrelated":  {Name: "unrelated", Value: "v6"},
-	}}
+	const (
+		rowRef    = "1111111111111111111111111111111a"
+		toolRef   = "2222222222222222222222222222222b"
+		promptRef = "3333333333333333333333333333333c"
+		otherRef  = "4444444444444444444444444444444d"
+		unrelated = "5555555555555555555555555555555e"
+		webhook   = "webhook__abc_0a1b2c3d__secret"
+		workspace = "workspace_env_66666666666666666666666666666666"
+		upper     = "7777777777777777777777777777777F"
+	)
+	vault := &fakeHiddenVault{hidden: map[string]SecretItem{}, hiddenR: map[string]SecretItem{}}
+	for name, value := range map[string]string{rowRef: "v1", toolRef: "v2", promptRef: "v3", otherRef: "v4", unrelated: "v6", webhook: "v5", workspace: "v7", upper: "v8", "secrets_header_value": "v9"} {
+		vault.hiddenR[name] = SecretItem{Name: name, Value: value}
+	}
 	creds := &readingStore{rows: []CredentialItem{{Section: "credentials", Type: "github", Title: "gh", Data: map[string]any{
-		"password": "{{secret.row_ref}}", "token": "{{secret." + platform + "}}"}}}}
-	s := &Service{Secrets: vault, Credentials: creds, Store: NewStore(&ledgerDB{}),
-		PlatformOwned: func(name string) bool { return strings.Contains(name, "__") }}
+		"password": "{{secret." + rowRef + "}}", "token": "{{secret." + webhook + "}}", "key": "{{secret." + workspace + "}}"}}}}
+	// PlatformOwned knows nothing here: the allow rule alone keeps the names out.
+	s := &Service{Secrets: vault, Credentials: creds, Store: NewStore(&ledgerDB{})}
 	defs := Definitions{
 		Toolkits: []map[string]any{{"name": "t", "settings": map[string]any{
-			"api_key": "{{secret.tool_ref}}", "description": "see {{secret.other_ref}}"}}},
-		Applications: []map[string]any{{"name": "a", "instructions": "use {{secret.prompt_ref}}"}},
+			"api_key": "{{secret." + toolRef + "}}", "description": "see {{secret." + otherRef + "}}", "token": "{{secret." + upper + "}}", "secret": "{{secret." + workspace + "}}"}}},
+		Applications: []map[string]any{{"name": "a", "instructions": "use {{secret." + promptRef + "}}"}},
 	}
 	var file SecretsFile
 	size := 0
@@ -308,8 +314,27 @@ func TestOnlyReferencedHiddenValuesAreCarriedAndPlatformNamesNever(t *testing.T)
 		got = append(got, item.Name)
 	}
 	slices.Sort(got)
-	if !slices.Equal(got, []string{"row_ref", "tool_ref"}) {
+	if !slices.Equal(got, []string{rowRef, toolRef}) {
 		t.Errorf("carried %v", got)
+	}
+}
+
+// A secret in a list is handled like one in a field: carried and exact gives
+// the value, anything else is left out. Removing the list case keeps the text.
+func TestAReferenceInAListIsReplacedOrLeftOut(t *testing.T) {
+	values := map[string]SecretItem{oldHidden: {Name: oldHidden, Value: rulesCanary}}
+	out := plainData(map[string]any{"scopes": []any{"read", "{{secret." + oldHidden + "}}", "{{secret.other}}", "a {{secret." + oldHidden + "}} b"}}, values)
+	list, _ := out["scopes"].([]any)
+	if len(list) != 2 || list[0] != "read" || list[1] != rulesCanary {
+		t.Errorf("list %v", list)
+	}
+}
+
+func TestACutTitleNeverSplitsACharacter(t *testing.T) {
+	title := strings.Repeat("\u00e9", 130)
+	got, renamed := freeTitle(title, map[string]string{strings.ToLower(title): ""}, nil)
+	if !renamed || !utf8.ValidString(got) || len(got) > MaxCredentialTitle || !strings.HasSuffix(got, CredentialRestoredSuffix) {
+		t.Errorf("%q %v", got, renamed)
 	}
 }
 
