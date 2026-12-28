@@ -1021,6 +1021,7 @@ export const getPreviewProjectBackupRestoreResponseMock = (
       ).map(() => ({
         reason: faker.helpers.arrayElement([
           "person_not_found",
+          "person_not_confirmed",
           "person_erased",
           "retention_would_remove",
           "secret_exists",
@@ -1031,6 +1032,29 @@ export const getPreviewProjectBackupRestoreResponseMock = (
           "secret_not_valid",
         ] as const),
         count: faker.number.int(),
+      })),
+      undefined,
+    ]),
+    people: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        email: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        roles: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+        action: faker.helpers.arrayElement([
+          "add",
+          "person_not_found",
+          "person_not_confirmed",
+          "person_erased",
+          "directory_managed",
+          "role_above_own",
+          "role_not_found",
+          "already_member",
+        ] as const),
       })),
       undefined,
     ]),
@@ -1239,6 +1263,7 @@ export const getPreviewProjectRestoreResponseMock = (
       ).map(() => ({
         reason: faker.helpers.arrayElement([
           "person_not_found",
+          "person_not_confirmed",
           "person_erased",
           "retention_would_remove",
           "secret_exists",
@@ -1249,6 +1274,29 @@ export const getPreviewProjectRestoreResponseMock = (
           "secret_not_valid",
         ] as const),
         count: faker.number.int(),
+      })),
+      undefined,
+    ]),
+    people: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        email: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        roles: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+        action: faker.helpers.arrayElement([
+          "add",
+          "person_not_found",
+          "person_not_confirmed",
+          "person_erased",
+          "directory_managed",
+          "role_above_own",
+          "role_not_found",
+          "already_member",
+        ] as const),
       })),
       undefined,
     ]),

@@ -102,6 +102,9 @@ type Plan struct {
 	// Skipped are objects that a restore would not write, with the reason
 	// (the preview shows them as cannot_restore).
 	Skipped []Skipped `json:"skipped,omitempty"`
+	// People are the members of the archive with the roles and what a restore
+	// does with each (members category only).
+	People []MemberLine `json:"-"`
 }
 
 // ApplyInput is what a restore writes.

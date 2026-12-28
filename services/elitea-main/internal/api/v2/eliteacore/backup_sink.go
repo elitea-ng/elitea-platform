@@ -198,7 +198,7 @@ func (k *BackupSink) Apply(ctx context.Context, in projectbackup.ApplyInput) (pr
 	historyWritten := 0
 	if in.WithHistory && in.History != nil {
 		var err error
-		if historyWritten, err = restoreRunHistory(ctx, tx, in.Target, in.Person, outcome, in.History); err != nil {
+		if historyWritten, err = restoreRunHistory(ctx, tx, in.Target, outcome, in.History); err != nil {
 			return result, err
 		}
 	}
