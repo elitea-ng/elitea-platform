@@ -294,6 +294,10 @@ export const getListConfigurationModelsResponseMock = (
       faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
       undefined,
     ]),
+    tools_in_requests: faker.helpers.arrayElement([
+      faker.helpers.arrayElement(["automatic", "send_all"] as const),
+      undefined,
+    ]),
     supports_reasoning: faker.helpers.arrayElement([
       faker.datatype.boolean(),
       undefined,

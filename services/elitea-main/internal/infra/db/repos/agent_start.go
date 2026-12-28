@@ -628,6 +628,14 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 					ParticipantContextHistory: row.ParticipantContextHistory,
 					ParticipantJoinedAt:       row.ParticipantJoinedAt,
 				}
+				// ADR-0073: the toolkits the author keeps ready, in the order of
+				// the agent page. A published version's rows never change, so
+				// the live read is what the release froze.
+				keepReady, keepErr := readKeepReadyToolkits(ctx, tx, schema(request.ProjectID.String()), target.ApplicationVersionID)
+				if keepErr != nil {
+					return keepErr
+				}
+				target.KeepReadyToolkits = keepReady
 				return nil
 			},
 		); err != nil {
@@ -1448,4 +1456,31 @@ func refusedByTheAnswerInProgress(err error) bool {
 		}
 	}
 	return false
+}
+
+// readKeepReadyToolkits reads the names of the toolkits a version keeps ready
+// (entity_tool_mapping.keep_ready, ADR-0073), in the order of the version's
+// links, which is the order of the agent page. A toolkit of type application
+// is an agent, not a toolkit, and is never listed.
+func readKeepReadyToolkits(ctx context.Context, q sqlExecutor, schemaName string, version objectids.ApplicationVersionID) ([]string, error) {
+	rows, err := q.Query(ctx, fmt.Sprintf(`
+		SELECT tool.name
+		FROM %[1]s.entity_tool_mapping AS mapping
+		JOIN %[1]s.elitea_tools AS tool ON tool.id = mapping.tool_id
+		WHERE mapping.entity_version_id = $1 AND mapping.entity_type = 'agent'
+		  AND mapping.keep_ready AND tool.type <> 'application'
+		ORDER BY mapping.id`, schemaName), version)
+	if err != nil {
+		return nil, fmt.Errorf("read the toolkits kept ready: %w", err)
+	}
+	defer rows.Close()
+	var names []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("read the toolkits kept ready: %w", err)
+		}
+		names = append(names, name)
+	}
+	return names, rows.Err()
 }

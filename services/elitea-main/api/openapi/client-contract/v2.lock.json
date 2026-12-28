@@ -5980,6 +5980,13 @@
                         "type": "boolean",
                         "nullable": true
                       },
+                      "tools_in_requests": {
+                        "type": "string",
+                        "enum": [
+                          "automatic",
+                          "send_all"
+                        ]
+                      },
                       "type": {
                         "type": "string"
                       }
@@ -7930,6 +7937,15 @@
                             "type": "string"
                           }
                         },
+                        "keep_ready_modules": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "min_length": 1,
+                            "max_length": 64
+                          },
+                          "max_items": 32
+                        },
                         "memory": {
                           "type": "object",
                           "nullable": true,
@@ -8317,6 +8333,9 @@
                             "type": "string",
                             "format": "uuid"
                           },
+                          "keep_ready": {
+                            "type": "boolean"
+                          },
                           "name": {
                             "type": "string"
                           },
@@ -8447,6 +8466,15 @@
                             "items": {
                               "type": "string"
                             }
+                          },
+                          "keep_ready_modules": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "min_length": 1,
+                              "max_length": 64
+                            },
+                            "max_items": 32
                           },
                           "memory": {
                             "type": "object",
@@ -13646,6 +13674,15 @@
                                   "items": {
                                     "type": "string"
                                   }
+                                },
+                                "keep_ready_modules": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "min_length": 1,
+                                    "max_length": 64
+                                  },
+                                  "max_items": 32
                                 },
                                 "memory": {
                                   "type": "object",
@@ -18877,6 +18914,15 @@
                             "items": {
                               "type": "string"
                             }
+                          },
+                          "keep_ready_modules": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "min_length": 1,
+                              "max_length": 64
+                            },
+                            "max_items": 32
                           },
                           "memory": {
                             "type": "object",

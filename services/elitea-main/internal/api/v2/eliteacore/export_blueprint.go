@@ -31,10 +31,15 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentmediaapi"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmedia"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/keepready"
 )
 
 // AgentFileSchema is the `schema` key every markdown export writes first.
 const AgentFileSchema = "elitea.agent/v1"
+
+// keepReadyModulesKey is the version meta key of "Keep ready" for the modules
+// (ADR-0073), carried by an export and an agent file beside internal_tools.
+const keepReadyModulesKey = keepready.MetaKey
 
 // richMetaKeys are the VersionMeta blocks the front matter carries verbatim,
 // in the order the format lists them.

@@ -48,6 +48,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agenttype"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/keepready"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -1653,8 +1654,8 @@ func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema,
 
 		// Clone entity_tool_mapping for the embedded version.
 		if _, err := q.Exec(ctx, fmt.Sprintf(`
-			INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
-			SELECT $2, $3, entity_type, tool_id, selected_tools, now() AT TIME ZONE 'UTC'
+			INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, keep_ready, created_at)
+			SELECT $2, $3, entity_type, tool_id, selected_tools, keep_ready, now() AT TIME ZONE 'UTC'
 			FROM %s.entity_tool_mapping WHERE entity_version_id = $1`, schema, schema),
 			ref.VersionID, embeddedVerID, embeddedAppID); err != nil {
 			return fmt.Errorf("copy the tool attachments of sub-agent version %s: %w", ref.VersionID, err)
@@ -2646,7 +2647,7 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 	tools := make([]map[string]any, 0)
 	toolRows, err := h.pool.Query(ctx, fmt.Sprintf(`
 		SELECT etm.tool_id, etm.entity_type, COALESCE(etm.selected_tools::text, '{}'),
-			t.name, t.type, t.settings
+			t.name, t.type, t.settings, etm.keep_ready
 		FROM %s.entity_tool_mapping etm
 		LEFT JOIN %s.elitea_tools t ON t.id = etm.tool_id
 		WHERE etm.entity_version_id = $1
@@ -2658,7 +2659,8 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 			var entityType, selectedToolsStr string
 			var tName, tType *string
 			var tSettings []byte
-			if toolRows.Scan(&toolID, &entityType, &selectedToolsStr, &tName, &tType, &tSettings) != nil {
+			var keepReady bool
+			if toolRows.Scan(&toolID, &entityType, &selectedToolsStr, &tName, &tType, &tSettings, &keepReady) != nil {
 				continue
 			}
 			var selectedTools any
@@ -2681,6 +2683,9 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 			}
 			if settings != nil {
 				tool["settings"] = settings
+			}
+			if keepReady {
+				tool["keep_ready"] = true
 			}
 			tools = append(tools, tool)
 		}
@@ -4180,6 +4185,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 						reusedOrder = append(reusedOrder, toolID)
 					}
 					link.add(effectiveToolNames(toolRef["selected_tools"], reusedFileSettings[refUUID]))
+					link.keepReady = link.keepReady || importedKeepReady(toolRef)
 					continue
 				}
 				if toolID, found := importUUIDToToolID[refUUID]; found {
@@ -4204,9 +4210,9 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 						continue
 					}
 					if _, err := q.Exec(ctx, fmt.Sprintf(`
-						INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
-						VALUES ($1, $2, $3, $4, $5::jsonb, now() AT TIME ZONE 'UTC')`, s),
-						vID, info.appID, toolrelation.EntityType, toolID, selToolsJSON); err != nil {
+						INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, keep_ready, created_at)
+						VALUES ($1, $2, $3, $4, $5::jsonb, $6, now() AT TIME ZONE 'UTC')`, s),
+						vID, info.appID, toolrelation.EntityType, toolID, selToolsJSON, importedKeepReady(toolRef)); err != nil {
 						slog.ErrorContext(ctx, "import: tool link insert failed",
 							"schema", s, "application_id", info.appID, "version_id", vID, "tool_id", toolID, "error", err)
 						linkInsertFailures = append(linkInsertFailures,
@@ -4230,9 +4236,9 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 
 			for _, toolID := range reusedOrder {
 				if _, err := q.Exec(ctx, fmt.Sprintf(`
-					INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
-					VALUES ($1, $2, $3, $4, $5::jsonb, now() AT TIME ZONE 'UTC')`, s),
-					vID, info.appID, toolrelation.EntityType, toolID, reusedLinks[toolID].selectedJSON()); err != nil {
+					INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, keep_ready, created_at)
+					VALUES ($1, $2, $3, $4, $5::jsonb, $6, now() AT TIME ZONE 'UTC')`, s),
+					vID, info.appID, toolrelation.EntityType, toolID, reusedLinks[toolID].selectedJSON(), reusedLinks[toolID].keepReady); err != nil {
 					slog.ErrorContext(ctx, "import: reused tool link insert failed",
 						"schema", s, "application_id", info.appID, "version_id", vID, "tool_id", toolID, "error", err)
 					linkInsertFailures = append(linkInsertFailures,
@@ -4749,6 +4755,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 			}
 			// #3751: a fork keeps no Code sandbox switch this install cannot serve.
 			internaltools.DropUnavailable(forkMeta)
+			keepready.Drop(forkMeta)
 			// Set parent info
 			sourceAppID, _ := app["id"].(string)
 			sourceOwnerID, _ := app["owner_id"].(string)
@@ -4945,9 +4952,9 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 					continue
 				}
 				if _, err := h.pool.Exec(ctx, fmt.Sprintf(`
-					INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
-					VALUES ($1, $2, $3, $4, $5::jsonb, now() AT TIME ZONE 'UTC')`, s),
-					vID, appID, toolrelation.EntityType, toolID, selectedJSON); err != nil {
+					INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, keep_ready, created_at)
+					VALUES ($1, $2, $3, $4, $5::jsonb, $6, now() AT TIME ZONE 'UTC')`, s),
+					vID, appID, toolrelation.EntityType, toolID, selectedJSON, importedKeepReady(toolRef)); err != nil {
 					slog.ErrorContext(ctx, "fork: tool link insert failed",
 						"schema", s, "version_id", vID, "tool_id", toolID, "error", err)
 					errorToolkits = append(errorToolkits, map[string]any{

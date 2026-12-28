@@ -304,14 +304,24 @@ func variableChangeDocuments(current, wanted []agentVariable) ([]any, []any) {
 func linkDocuments(links []toolLink, created []toolkitWish) []any {
 	documents := make([]map[string]any, 0, len(links)+len(created))
 	for _, link := range links {
-		documents = append(documents, map[string]any{"name": link.name, "type": link.kind, "tools": link.selected})
+		document := map[string]any{"name": link.name, "type": link.kind, "tools": link.selected}
+		if link.keepReady {
+			// Only when on, so the digest of a link that was never kept ready
+			// is the one an earlier apply recorded.
+			document["keep_ready"] = true
+		}
+		documents = append(documents, document)
 	}
 	for _, wish := range created {
 		var selected any = []any{}
 		if wish.selected != nil {
 			selected = wish.selected
 		}
-		documents = append(documents, map[string]any{"name": wish.name, "type": wish.kind, "tools": selected})
+		document := map[string]any{"name": wish.name, "type": wish.kind, "tools": selected}
+		if wish.keepReady {
+			document["keep_ready"] = true
+		}
+		documents = append(documents, document)
 	}
 	sort.SliceStable(documents, func(i, j int) bool {
 		left := fmt.Sprint(documents[i]["type"], "/", documents[i]["name"])

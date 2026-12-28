@@ -534,7 +534,7 @@ func applyInternalVersionUpdate(
 		}
 	}
 	for _, link := range update.toolLinks {
-		if err := toolrelation.Attach(ctx, tx, schema, state.id, state.applicationID, toolrelation.EntityType, link.toolkitID, link.selected); err != nil {
+		if err := toolrelation.Attach(ctx, tx, schema, state.id, state.applicationID, toolrelation.EntityType, link.toolkitID, link.selected, nil); err != nil {
 			return err
 		}
 	}
@@ -748,13 +748,13 @@ func cloneInternalVersion(
 		return internalVersionBackup{}, err
 	}
 	toolCopy := fmt.Sprintf(`INSERT INTO %s.entity_tool_mapping
-		(entity_version_id, entity_type, tool_id, selected_tools, created_at)
-		SELECT $2, entity_type, tool_id, selected_tools, now() AT TIME ZONE 'UTC'
+		(entity_version_id, entity_type, tool_id, selected_tools, keep_ready, created_at)
+		SELECT $2, entity_type, tool_id, selected_tools, keep_ready, now() AT TIME ZONE 'UTC'
 		FROM %s.entity_tool_mapping WHERE entity_version_id = $1`, schema, schema)
 	if toolMappingHasEntityID {
 		toolCopy = fmt.Sprintf(`INSERT INTO %s.entity_tool_mapping
-			(entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
-			SELECT $2, entity_id, entity_type, tool_id, selected_tools, now() AT TIME ZONE 'UTC'
+			(entity_version_id, entity_id, entity_type, tool_id, selected_tools, keep_ready, created_at)
+			SELECT $2, entity_id, entity_type, tool_id, selected_tools, keep_ready, now() AT TIME ZONE 'UTC'
 			FROM %s.entity_tool_mapping WHERE entity_version_id = $1`, schema, schema)
 	}
 	if _, err := tx.Exec(ctx, toolCopy, source.id, backup.id); err != nil {

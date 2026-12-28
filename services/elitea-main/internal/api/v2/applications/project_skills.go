@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/keepready"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/projectskills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -25,6 +26,11 @@ func (h *Handler) WithAuditRecorder(recorder audit.Recorder) *Handler {
 func checkProjectSkillsSetting(w http.ResponseWriter, body map[string]any) bool {
 	meta, _ := body["meta"].(map[string]any)
 	if err := projectskills.Check(meta); err != nil {
+		apierr.Write(w, apierr.BadRequest(err.Error()))
+		return false
+	}
+	// "Keep ready" of the modules (ADR-0073) is checked on the same routes.
+	if err := keepready.Check(meta); err != nil {
 		apierr.Write(w, apierr.BadRequest(err.Error()))
 		return false
 	}

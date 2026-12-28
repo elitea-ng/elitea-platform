@@ -999,7 +999,7 @@ FOR UPDATE OF m`, schema), versionID, toolkitID).Scan(&applicationID, &entityTyp
 			if err != nil {
 				return err
 			}
-			if err := toolrelation.Attach(ctx, tx, schema, versionID, applicationID, entityType, toolkitID, encoded); err != nil {
+			if err := toolrelation.Attach(ctx, tx, schema, versionID, applicationID, entityType, toolkitID, encoded, nil); err != nil {
 				return err
 			}
 		}

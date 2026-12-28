@@ -30,6 +30,11 @@ func (catalog *CurrentAvailableCatalog) addModelInputLimitSchema() error {
 		"description": "Optional provider input-only limit within the total context window. Leave empty when the provider specifies no separate input limit.",
 		"anyOf":       []any{map[string]any{"type": "integer", "minimum": 1, "maximum": 4294967295}, map[string]any{"type": "null"}},
 	}
+	fields[ToolsInRequestsField] = map[string]any{
+		"title": "Tools in requests", "default": ToolsInRequestsAutomatic,
+		"description": "Automatic lets the platform send a short index of the tools when their definitions are large for this model. Send all sends every tool definition in each request to this model, for every agent that uses it.",
+		"enum":        []any{ToolsInRequestsAutomatic, ToolsInRequestsSendAll},
+	}
 	encoded, err := json.Marshal(schema)
 	if err != nil {
 		return ErrInvalidCurrentAvailableSnapshot

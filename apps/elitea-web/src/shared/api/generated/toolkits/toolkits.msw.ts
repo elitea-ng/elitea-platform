@@ -1052,6 +1052,12 @@ export const getGetRuntimeCapabilitiesResponseMock = (
     ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
     undefined,
   ]),
+  internal_tool_tokens: faker.helpers.arrayElement([
+    {
+      [faker.string.alphanumeric(5)]: faker.number.int({ min: 1 }),
+    },
+    undefined,
+  ]),
   allow_project_own_llms: faker.helpers.arrayElement([
     faker.datatype.boolean(),
     undefined,

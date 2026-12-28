@@ -312,8 +312,8 @@ func (h *Handler) publishTx(ctx context.Context, tx pgx.Tx, p publishWrite) (pub
 	// same agent, and the chat read joins `entity_id` to that application
 	// (internal/db/queries/agent_chat.sql:107).
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
-		INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
-		SELECT $2, entity_id, entity_type, tool_id, selected_tools, now() AT TIME ZONE 'UTC'
+		INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, keep_ready, created_at)
+		SELECT $2, entity_id, entity_type, tool_id, selected_tools, keep_ready, now() AT TIME ZONE 'UTC'
 		FROM %s.entity_tool_mapping WHERE entity_version_id = $1`, s, s), p.versionID, cloneID); err != nil {
 		return publishOutcome{}, refuse(http.StatusInternalServerError, map[string]any{"error": "failed to publish agent tool attachments"})
 	}

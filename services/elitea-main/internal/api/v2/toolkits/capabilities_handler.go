@@ -9,6 +9,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/keepready"
 )
 
 // WithWorkerImplementation supplies the plain name ("rust", the only worker
@@ -160,6 +161,11 @@ type RuntimeCapabilitiesResponse struct {
 	// when the deployment states no policy; a client keeps its "Add model"
 	// button then.
 	AllowProjectOwnLLMs *bool `json:"allow_project_own_llms,omitempty"`
+	// InternalToolTokens maps a built-in module to about how many tokens its
+	// tool definitions add to a model request (ADR-0073). A module without a
+	// measured size is left out. The agent page shows the number beside "Keep
+	// ready"; the formula is keepready.TokensOfBytes and lives only there.
+	InternalToolTokens map[string]int `json:"internal_tool_tokens"`
 }
 
 // RuntimeCapabilities serves which worker this deployment runs and what it
@@ -212,6 +218,7 @@ func (h *Handler) RuntimeCapabilities(w http.ResponseWriter, r *http.Request) {
 		HiddenToolkitTypes:   hidden,
 		CodeSandboxLanguages: h.reportedCodeSandboxLanguages(),
 		AllowProjectOwnLLMs:  h.allowProjectOwnLLMs,
+		InternalToolTokens:   keepready.ModuleTokens(),
 	})
 }
 

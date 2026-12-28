@@ -16,6 +16,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/keepready"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/savedvalue"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/toolkitexport"
 )
@@ -36,6 +37,9 @@ type toolkitWish struct {
 	// settings.selected_tools; nil when neither is a list.
 	selected []any
 	meta     any
+	// keepReady is "Keep ready" (ADR-0073): the block's `keep_ready: true`. A
+	// block without the key leaves it off, as a file is the whole source.
+	keepReady bool
 }
 
 // path is the JSON path of one field of the block.
@@ -83,7 +87,7 @@ func frontObject(front map[string]any, key string) map[string]any {
 // agentMetaControlled are the meta keys a file owns: an apply replaces them,
 // and keeps every other key of the stored meta.
 func agentMetaControlled() []string {
-	return append([]string{"step_limit", "internal_tools", "notes"}, richMetaKeys...)
+	return append([]string{"step_limit", "internal_tools", keepReadyModulesKey, "notes"}, richMetaKeys...)
 }
 
 // buildAgentEntry maps the front matter of a file to an import entry.
@@ -117,6 +121,7 @@ func buildAgentEntry(file *agentFile) agentEntry {
 			meta[key] = value
 		}
 	}
+	keepready.Drop(meta)
 	tags := []any{}
 	for _, raw := range frontList(front, "tags") {
 		switch typed := raw.(type) {
@@ -178,6 +183,7 @@ func buildAgentEntry(file *agentFile) agentEntry {
 	for position, raw := range frontList(front, "toolkits") {
 		block, _ := raw.(map[string]any)
 		wish := toolkitWish{index: position, kind: frontText(block, "type"), meta: block["meta"]}
+		wish.keepReady, _ = block["keep_ready"].(bool)
 		if ref, isText := block["ref"].(string); isText && strings.TrimSpace(ref) != "" {
 			wish.ref, wish.name = true, strings.TrimSpace(ref)
 		} else {
@@ -311,7 +317,7 @@ func agentSecretPaths(front map[string]any, body string) []string {
 var agentFrontKeys = map[string]bool{
 	"schema": true, "key": true, "key_derived": true, "name": true, "description": true, "version": true,
 	"agent_type": true, "model": true, "temperature": true, "max_tokens": true, "top_p": true,
-	"reasoning_effort": true, "step_limit": true, "internal_tools": true, "notes": true,
+	"reasoning_effort": true, "step_limit": true, "internal_tools": true, keepReadyModulesKey: true, "notes": true,
 	"welcome_message": true, "conversation_starters": true, "variables": true, "tags": true,
 	"toolkits": true, "nested_agents": true, "nested_pipelines": true, "skills": true, "avatar": true,
 	"soul": true, "pipeline_settings": true, "evaluation": true, "memory_seeds": true,

@@ -399,8 +399,21 @@ type AgentExecutionInputV1 struct {
 	// whatever the input carried. Workers are upgraded before Main, because a
 	// worker from an earlier release refuses this tag.
 	ImageGenerationModel *string `protobuf:"bytes,82,opt,name=image_generation_model,json=imageGenerationModel,proto3,oneof" json:"image_generation_model,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// ADR-0073 (issue 4812), "Keep ready": the names of the toolkits whose tool
+	// definitions the author always sends to the model, in the order of the agent
+	// page, as the frozen version names them (`toolkit_name`). Main reads them
+	// from the version's links. The worker keeps their definitions direct while
+	// all of them together take at most 20% of the model's input: in this order,
+	// until the next one does not fit. EMPTY: nothing is kept ready, as before.
+	// Workers are upgraded before Main, because a worker from an earlier release
+	// refuses this tag.
+	KeepReadyToolkits []string `protobuf:"bytes,83,rep,name=keep_ready_toolkits,json=keepReadyToolkits,proto3" json:"keep_ready_toolkits,omitempty"`
+	// ADR-0073: the built-in modules kept ready, by the names of
+	// `internal_tools`, from the version's meta.keep_ready_modules. Same rule
+	// as `keep_ready_toolkits`; the modules come after the toolkits.
+	KeepReadyModules []string `protobuf:"bytes,84,rep,name=keep_ready_modules,json=keepReadyModules,proto3" json:"keep_ready_modules,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *AgentExecutionInputV1) Reset() {
@@ -837,6 +850,20 @@ func (x *AgentExecutionInputV1) GetImageGenerationModel() string {
 		return *x.ImageGenerationModel
 	}
 	return ""
+}
+
+func (x *AgentExecutionInputV1) GetKeepReadyToolkits() []string {
+	if x != nil {
+		return x.KeepReadyToolkits
+	}
+	return nil
+}
+
+func (x *AgentExecutionInputV1) GetKeepReadyModules() []string {
+	if x != nil {
+		return x.KeepReadyModules
+	}
+	return nil
 }
 
 // RunCapsCarriedV1 is the parked run's counters, carried across one wait.
@@ -2448,8 +2475,16 @@ type ModelContextLimitsV1 struct {
 	MaxOutputFallback     bool                   `protobuf:"varint,4,opt,name=max_output_fallback,json=maxOutputFallback,proto3" json:"max_output_fallback,omitempty"`
 	// A provider can impose an input-only maximum within its combined window.
 	MaxInputTokens *uint32 `protobuf:"varint,5,opt,name=max_input_tokens,json=maxInputTokens,proto3,oneof" json:"max_input_tokens,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// ADR-0073 (issue 4812), "Tools in requests" of the model: true is Send all.
+	// Every definition of every tool is sent in each request to this model, for
+	// every agent that uses it, and Keep ready has no effect. False, the
+	// default, is Automatic. Main reads it from the model's configuration when
+	// the run starts, so a change holds from the next run. A sub-agent with
+	// another model follows its own model's limits. Workers are upgraded before
+	// Main, because a worker from an earlier release refuses this tag.
+	SendAllTools  bool `protobuf:"varint,16,opt,name=send_all_tools,json=sendAllTools,proto3" json:"send_all_tools,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ModelContextLimitsV1) Reset() {
@@ -2515,6 +2550,13 @@ func (x *ModelContextLimitsV1) GetMaxInputTokens() uint32 {
 		return *x.MaxInputTokens
 	}
 	return 0
+}
+
+func (x *ModelContextLimitsV1) GetSendAllTools() bool {
+	if x != nil {
+		return x.SendAllTools
+	}
+	return false
 }
 
 // ProjectContextSnapshotV1 remains in the immutable input data plane.
@@ -2782,11 +2824,11 @@ type AgentExecutionResultV1 struct {
 	//
 	// INLINE, and deliberately so. The two candidate carriers were measured:
 	//
-	//   * This frame. `max_output_frame_bytes` is 64 KiB
+	//   - This frame. `max_output_frame_bytes` is 64 KiB
 	//     (runtimecomposition/composition.go's maxOutputFrameBytes, and the
 	//     worker's own _V1_OUTPUT_FRAME_BYTES); a terminal
 	//     AgentExecutionResultV1 frame measures ~1 KiB today, so ~62 KiB is free.
-	//   * `result_artifact`, which is not an object-store blob but the terminal
+	//   - `result_artifact`, which is not an object-store blob but the terminal
 	//     NodeEventV1 itself — elitea-main re-reads its bytes from
 	//     `agent_execution_node_events` and checks them against the digest here
 	//     (repos/agent_execution_results.go, loadCurrentAgentTerminal). That event
@@ -3018,7 +3060,7 @@ const file_elitea_runtime_v1_agent_proto_rawDesc = "" +
 	"\x10request_entry_id\x18\x01 \x01(\tR\x0erequestEntryId\x12(\n" +
 	"\x10client_stream_id\x18\x02 \x01(\tR\x0eclientStreamId\x12*\n" +
 	"\x11client_message_id\x18\x03 \x01(\tR\x0fclientMessageId\x12\x1b\n" +
-	"\tsio_event\x18\x04 \x01(\tR\bsioEventJ\x04\b\x05\x10\x10\"\xe7\x19\n" +
+	"\tsio_event\x18\x04 \x01(\tR\bsioEventJ\x04\b\x05\x10\x10\"\xc5\x1a\n" +
 	"\x15AgentExecutionInputV1\x12'\n" +
 	"\x0fschema_revision\x18\x01 \x01(\tR\x0eschemaRevision\x12\x10\n" +
 	"\x03llm\x18\x02 \x01(\fR\x03llm\x12!\n" +
@@ -3087,7 +3129,9 @@ const file_elitea_runtime_v1_agent_proto_rawDesc = "" +
 	"\vskill_items\x18P \x03(\v2'.elitea.runtime.v1.SkillExecutionItemV1R\n" +
 	"skillItems\x12M\n" +
 	"\x10run_caps_carried\x18Q \x01(\v2#.elitea.runtime.v1.RunCapsCarriedV1R\x0erunCapsCarried\x129\n" +
-	"\x16image_generation_model\x18R \x01(\tH\vR\x14imageGenerationModel\x88\x01\x01B\f\n" +
+	"\x16image_generation_model\x18R \x01(\tH\vR\x14imageGenerationModel\x88\x01\x01\x12.\n" +
+	"\x13keep_ready_toolkits\x18S \x03(\tR\x11keepReadyToolkits\x12,\n" +
+	"\x12keep_ready_modules\x18T \x03(\tR\x10keepReadyModulesB\f\n" +
 	"\n" +
 	"_thread_idB\x10\n" +
 	"\x0e_checkpoint_idB\x0e\n" +
@@ -3225,13 +3269,14 @@ const file_elitea_runtime_v1_agent_proto_rawDesc = "" +
 	"\x16SummaryModelSnapshotV1\x12!\n" +
 	"\fllm_settings\x18\x01 \x01(\fR\vllmSettings\x12Y\n" +
 	"\x14model_context_limits\x18\x02 \x01(\v2'.elitea.runtime.v1.ModelContextLimitsV1R\x12modelContextLimits\x12L\n" +
-	"\x0fmodel_reasoning\x18\x10 \x01(\v2#.elitea.runtime.v1.ModelReasoningV1R\x0emodelReasoningJ\x04\b\x03\x10\x10\"\xa8\x02\n" +
+	"\x0fmodel_reasoning\x18\x10 \x01(\v2#.elitea.runtime.v1.ModelReasoningV1R\x0emodelReasoningJ\x04\b\x03\x10\x10\"\xce\x02\n" +
 	"\x14ModelContextLimitsV1\x122\n" +
 	"\x15context_window_tokens\x18\x01 \x01(\rR\x13contextWindowTokens\x12*\n" +
 	"\x11max_output_tokens\x18\x02 \x01(\rR\x0fmaxOutputTokens\x126\n" +
 	"\x17context_window_fallback\x18\x03 \x01(\bR\x15contextWindowFallback\x12.\n" +
 	"\x13max_output_fallback\x18\x04 \x01(\bR\x11maxOutputFallback\x12-\n" +
-	"\x10max_input_tokens\x18\x05 \x01(\rH\x00R\x0emaxInputTokens\x88\x01\x01B\x13\n" +
+	"\x10max_input_tokens\x18\x05 \x01(\rH\x00R\x0emaxInputTokens\x88\x01\x01\x12$\n" +
+	"\x0esend_all_tools\x18\x10 \x01(\bR\fsendAllToolsB\x13\n" +
 	"\x11_max_input_tokensJ\x04\b\x06\x10\x10\"\xb3\x01\n" +
 	"\x18ProjectContextSnapshotV1\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
