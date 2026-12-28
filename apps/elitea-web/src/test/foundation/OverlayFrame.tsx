@@ -20,8 +20,8 @@ interface OverlayFrameProps {
  * theme sends each one to an element at the end of the frame, so it stands in
  * the light or dark half it belongs to and hides nothing from a screen reader.
  * A dialog and a menu take their place in the flow, so the frame is as high as
- * they are. Only the place changes: the surface, the size and the text are the
- * app's.
+ * they are, and a dialog has its full width in a narrow window too. The surface
+ * and the text are the app's.
  */
 export function OverlayFrame({ children, open, sx }: OverlayFrameProps): ReactNode {
   const [host, setHost] = useState<HTMLElement | null>(null);
@@ -37,7 +37,7 @@ export function OverlayFrame({ children, open, sx }: OverlayFrameProps): ReactNo
 /** With a transform, the frame is what `position: fixed` inside it is measured from. */
 const frameSx = { position: 'relative', width: 'max-content', transform: 'translateZ(0)' } as const;
 
-/** Without these two, Popper moves a tooltip that is out of the window to another side of its anchor. */
+/** With these two off, Popper keeps a tooltip that is out of the window on its side of the anchor. */
 const STAY_AT_THE_SIDE = [
   { name: 'flip', enabled: false },
   { name: 'preventOverflow', enabled: false },
@@ -48,12 +48,26 @@ interface Entry {
   readonly styleOverrides?: object | undefined;
 }
 
-/** What the theme says of a component, with something added. What the theme has stays. */
+/** The values of both by slot; a slot that both have takes the two joined. */
+function bySlot(own: object = {}, more: object = {}, join: (own: object, more: object) => object): object {
+  const slots: Record<string, object> = { ...own };
+  for (const [slot, value] of Object.entries(more) as [string, object][]) {
+    const has = slots[slot];
+    slots[slot] = has ? join(has, value) : value;
+  }
+  return slots;
+}
+
+const slotPropsOf = (props: { readonly slotProps?: object } | undefined) => props?.slotProps;
+
+/** What the theme says of a component, with something added. What the theme has stays, inside one slot too. */
 export function added<T extends Entry>(own: T | undefined, { defaultProps, styleOverrides }: Entry): T {
+  const [slots, moreSlots] = [slotPropsOf(own?.defaultProps), slotPropsOf(defaultProps)];
+  const slotProps = bySlot(slots, moreSlots, (has, more) => ({ ...has, ...more }));
   return {
     ...own,
-    defaultProps: { ...own?.defaultProps, ...defaultProps },
-    styleOverrides: { ...own?.styleOverrides, ...styleOverrides },
+    defaultProps: { ...own?.defaultProps, ...defaultProps, ...((slots ?? moreSlots) && { slotProps }) },
+    styleOverrides: bySlot(own?.styleOverrides, styleOverrides, (has, more) => [has, more]),
   } as T;
 }
 
@@ -67,7 +81,13 @@ function inPlace(host: HTMLElement, open: Overlay | undefined) {
       components: {
         ...own,
         MuiPopper: added(own.MuiPopper, { defaultProps: { container: host, modifiers: STAY_AT_THE_SIDE } }),
-        MuiTooltip: added(own.MuiTooltip, isOpen('tooltip')),
+        // A tooltip with modifiers of its own drops those of Popper; it adds its options to them.
+        MuiTooltip: added(own.MuiTooltip, {
+          defaultProps: {
+            ...isOpen('tooltip').defaultProps,
+            slotProps: { popper: { popperOptions: { modifiers: STAY_AT_THE_SIDE } } },
+          },
+        }),
         MuiSelect: added(own.MuiSelect, isOpen('select')),
         MuiModal: added(own.MuiModal, {
           defaultProps: {

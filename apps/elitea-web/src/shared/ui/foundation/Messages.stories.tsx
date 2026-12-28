@@ -420,6 +420,8 @@ const SKELETONS: readonly StateGridRow[] = [
   ),
 }));
 
+const LOADING_TEXT = 'The agent is reviewing the code…';
+
 export const LoadingPage: Story = {
   name: 'Loading',
   render: () => (
@@ -430,7 +432,7 @@ export const LoadingPage: Story = {
     >
       <Schemes>
         <Example label="AnimatedLoadingText">
-          <AnimatedLoadingText text="The agent is reviewing the code…" />
+          <AnimatedLoadingText text={LOADING_TEXT} />
         </Example>
         {CIRCLE_BLOCKS.map(({ size, rows }) => (
           <Example key={size} label={`CircularProgress · size ${size}`}>
@@ -449,8 +451,9 @@ export const LoadingPage: Story = {
       </Schemes>
     </ElementPage>
   ),
-  // A known duration is told as a value, an unknown one is not.
+  // The animated text keeps its words apart. A known duration is told as a value, an unknown one is not.
   play: async ({ canvasElement }) => {
+    await expect(canvasElement).toHaveTextContent(LOADING_TEXT);
     const valueOf = (state: string) =>
       within(cellOf(canvasElement, '40 · primary', state))
         .getByRole('progressbar')

@@ -288,7 +288,7 @@ let copies = 0;
 /** `BasicAccordion` numbers its ids from 0 each time, so each copy on the page takes ids of its own. */
 function ownIds(root: HTMLElement | null): void {
   root?.querySelectorAll<HTMLElement>('[aria-controls]').forEach((summary) => {
-    const panel = root.querySelector<HTMLElement>('[role="region"]');
+    const panel = root.querySelector<HTMLElement>(`#${CSS.escape(summary.getAttribute('aria-controls') ?? '')}`);
     if (!panel || summary.id.startsWith('own-')) return;
     copies += 1;
     const id = `own-${copies}`;

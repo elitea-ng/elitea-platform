@@ -1,6 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
+import ButtonBase from '@mui/material/ButtonBase';
+
 import { COLOR_SCHEME_ATTRIBUTE, FONT_FACE_STYLE_ATTRIBUTE } from '@/shared/brand';
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
@@ -65,6 +67,20 @@ describe('foundation page frame', () => {
     halves(container, 'dark')[0]?.append(late);
     await waitFor(() => expect(late.tabIndex).toBe(-1));
     late.remove();
+  });
+
+  it('keeps a button out of the Tab order when it turns on later', async () => {
+    const sample = (disabled: boolean) => (
+      <Schemes>
+        <ButtonBase disabled={disabled}>Delete</ButtonBase>
+      </Schemes>
+    );
+    const { rerender } = renderWithTheme(sample(true));
+    rerender(sample(false));
+    for (const button of screen.getAllByRole('button', { name: 'Delete' })) {
+      expect(button).toBeEnabled();
+      await waitFor(() => expect(button.tabIndex).toBe(-1));
+    }
   });
 
   it('keeps a layout child whole that holds examples', () => {

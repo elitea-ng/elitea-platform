@@ -643,8 +643,11 @@ export const FormSectionPage: Story = {
       </Schemes>
     </ElementPage>
   ),
-  // The form with errors marks its two wrong fields; every field of the disabled one is off.
+  // Each section and each group has its name; the form with errors marks its two wrong fields; the disabled one is off.
   play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByRole('region', { name: 'Agent memory' })).toHaveLength(2 * FORMS.length);
+    await expect(canvas.getAllByRole('group', { name: 'Quiet hours' })).toHaveLength(2 * FORMS.length);
     const fieldsOf = (label: string) => {
       const form = canvasElement.querySelector<HTMLElement>(`[data-form="${label}"]`);
       return within(form ?? canvasElement).getAllByRole('textbox');

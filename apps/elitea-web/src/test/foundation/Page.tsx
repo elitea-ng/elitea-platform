@@ -187,9 +187,14 @@ export function Schemes({ children }: { readonly children: ReactNode }): ReactNo
   );
 }
 
-const TAB_STOPS = 'a[href], button, input, textarea, [tabindex]';
+const TAB_STOPS =
+  'a[href], button, input, select, textarea, summary, iframe, [contenteditable], audio[controls], video[controls], [tabindex]';
 
-/** The samples take no Tab stop, those that draw themselves later too: a page has hundreds, and none does anything. */
+/**
+ * The samples take no Tab stop: a page has hundreds, and none does anything.
+ * That includes a sample drawn later, and a button that turns on later, which
+ * gets its `tabindex` back from MUI.
+ */
 function leaveTabOrder(half: HTMLElement | null) {
   if (!half) return undefined;
   const leave = () =>
@@ -198,7 +203,7 @@ function leaveTabOrder(half: HTMLElement | null) {
     });
   leave();
   const observer = new MutationObserver(leave);
-  observer.observe(half, { childList: true, subtree: true });
+  observer.observe(half, { childList: true, subtree: true, attributeFilter: ['tabindex'] });
   return () => observer.disconnect();
 }
 

@@ -38,10 +38,22 @@ describe('overlay frame', () => {
   });
 
   it('adds to what the theme says of a component, and drops nothing of it', () => {
-    const own = { defaultProps: { arrow: true }, styleOverrides: { tooltip: { opacity: 1 } }, variants: [] };
-    expect(added(own, { defaultProps: { open: true }, styleOverrides: { popper: { zIndex: 1 } } })).toEqual({
-      defaultProps: { arrow: true, open: true },
-      styleOverrides: { tooltip: { opacity: 1 }, popper: { zIndex: 1 } },
+    const own = {
+      defaultProps: { arrow: true, slotProps: { popper: { id: 'theme' } } },
+      styleOverrides: { tooltip: { opacity: 1 }, popper: { opacity: 1 } },
+      variants: [],
+    };
+    const more = {
+      defaultProps: { open: true, slotProps: { popper: { role: 'note' }, arrow: { id: 'more' } } },
+      styleOverrides: { popper: { zIndex: 1 } },
+    };
+    expect(added(own, more)).toEqual({
+      defaultProps: {
+        arrow: true,
+        open: true,
+        slotProps: { popper: { id: 'theme', role: 'note' }, arrow: { id: 'more' } },
+      },
+      styleOverrides: { tooltip: { opacity: 1 }, popper: [{ opacity: 1 }, { zIndex: 1 }] },
       variants: [],
     });
   });

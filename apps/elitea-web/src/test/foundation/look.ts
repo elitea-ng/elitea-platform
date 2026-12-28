@@ -34,11 +34,24 @@ export function lookOf(canvasElement: HTMLElement, row: string, state: string): 
     .join('\n');
 }
 
-/** Each state of the row has a look of its own: it differs from the default. */
+/** Nothing in the cell is on its way to its place or its colour; a loader never ends, so it does not count. */
+const isAtRest = (cell: HTMLElement): boolean =>
+  cell
+    .getAnimations({ subtree: true })
+    .every(
+      (animation) => animation.playState !== 'running' || animation.effect?.getComputedTiming().endTime === Infinity,
+    );
+
+/** Each state of the row has a look of its own: it differs from the default when both are at rest. */
 export async function expectDrawn(canvasElement: HTMLElement, row: string, states: readonly string[]): Promise<void> {
   for (const state of states) {
-    await waitFor(() =>
-      expect(lookOf(canvasElement, row, state), `${row}, ${state}`).not.toBe(lookOf(canvasElement, row, 'default')),
-    );
+    await waitFor(async () => {
+      for (const name of [state, 'default']) {
+        await expect(isAtRest(cellOf(canvasElement, row, name)), `${row}, ${name}, at rest`).toBe(true);
+      }
+      await expect(lookOf(canvasElement, row, state), `${row}, ${state}`).not.toBe(
+        lookOf(canvasElement, row, 'default'),
+      );
+    });
   }
 }
