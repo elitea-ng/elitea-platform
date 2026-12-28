@@ -58,21 +58,6 @@ function PlatformTextsBody() {
     <>
       <AdminViewOnlyNotice />
       {texts.isError ? <Alert severity="error">{t('pages.admin.platformTexts.loadFailed', 'The texts could not be loaded.')}</Alert> : null}
-      <Stack spacing={1} component="section" aria-labelledby="platform-texts-instructions-title">
-        <Typography id="platform-texts-instructions-title" variant="headingSmall" component="h2">
-          {t('pages.admin.platformTexts.instructions.title', 'AI instructions')}
-        </Typography>
-        <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }}>
-          {t('pages.admin.platformTexts.instructions.subtitle', 'The texts the platform sends to a model on a person’s behalf. A change takes effect for everyone on their next request.')}
-        </Typography>
-        <AiInstructionsTable
-          rows={instructions}
-          isLoading={texts.isLoading}
-          viewOnly={viewOnly}
-          onEdit={setEditing}
-          onReset={reset}
-        />
-      </Stack>
       <Stack spacing={1} component="section" aria-labelledby="platform-texts-display-title">
         <Typography id="platform-texts-display-title" variant="headingSmall" component="h2">
           {t('pages.admin.platformTexts.display.title', 'Display settings')}
@@ -87,6 +72,21 @@ function PlatformTextsBody() {
           isSaving={texts.isSaving}
           serverError={error}
           onSave={(data) => void run(() => saveEnvironment(data))}
+        />
+      </Stack>
+      <Stack spacing={1} component="section" aria-labelledby="platform-texts-instructions-title">
+        <Typography id="platform-texts-instructions-title" variant="headingSmall" component="h2">
+          {t('pages.admin.platformTexts.instructions.title', 'AI instructions')}
+        </Typography>
+        <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }}>
+          {t('pages.admin.platformTexts.instructions.subtitle', 'The texts the platform sends to a model on a person’s behalf. A change takes effect for everyone on their next request.')}
+        </Typography>
+        <AiInstructionsTable
+          rows={instructions}
+          isLoading={texts.isLoading}
+          viewOnly={viewOnly}
+          onEdit={setEditing}
+          onReset={reset}
         />
       </Stack>
       {row !== undefined ? (

@@ -79,9 +79,13 @@ export function usedInText(key: string): string {
   }
 }
 
-/** The human name of a key: `edit_application_draft` reads "Edit application draft". */
+/** The human name of a key: `edit_application_draft` reads "Edit application draft", `llm_task_assistant` "LLM task assistant". */
 export function instructionLabel(key: string): string {
-  const words = key.split(/[_-]+/).filter(Boolean).join(' ');
+  const words = key
+    .split(/[_-]+/)
+    .filter(Boolean)
+    .map((word) => (word === 'llm' ? 'LLM' : word))
+    .join(' ');
   return words === '' ? key : words.charAt(0).toUpperCase() + words.slice(1);
 }
 

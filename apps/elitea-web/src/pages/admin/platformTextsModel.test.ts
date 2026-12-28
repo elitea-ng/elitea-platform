@@ -55,3 +55,12 @@ describe('buildInstructionRows', () => {
     expect(buildInstructionRows(data, types)[0]).toMatchObject({ text: 'Write code', changed: false });
   });
 });
+
+describe('labels', () => {
+  it('writes LLM in capitals', () => {
+    const rows = buildInstructionRows(undefined, [
+      { type: 'service_prompt', config_schema: { properties: { data: { properties: { key: { enum: ['llm_task_assistant'] } } } } } },
+    ]);
+    expect(rows[0]?.label).toBe('LLM task assistant');
+  });
+});

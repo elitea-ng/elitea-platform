@@ -47,6 +47,7 @@ export const AiInstructionsTable = memo(function AiInstructionsTable({
         field: 'usedIn',
         label: t('pages.admin.platformTexts.column.usedIn', 'Used in'),
         width: 'minmax(14rem, 2fr)',
+        hideBelow: 760,
         render: (row) => (
           <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }}>
             {row.usedIn}
@@ -57,6 +58,7 @@ export const AiInstructionsTable = memo(function AiInstructionsTable({
         field: 'changed',
         label: t('pages.admin.platformTexts.column.state', 'Text'),
         width: '9rem',
+        hideBelow: 520,
         render: (row) =>
           row.changed ? (
             <StatusChip tone="info" variant="chip" label={t('pages.admin.platformTexts.changed', 'Changed')} />
