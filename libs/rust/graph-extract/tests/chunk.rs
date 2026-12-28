@@ -352,7 +352,7 @@ fn a_copy_of_the_schema_is_asked_again_and_the_next_answer_is_used() {
     let script = Script::new(vec![Ok(SCHEMA_COPY.to_owned()), Ok(PAGE_ANSWER.to_owned())]);
     let extraction = block_on(extract(&script.model(), &page(), &[], 3)).expect("answered");
     assert_eq!(script.asked(), 2);
-    assert!(!extraction.entities.is_empty());
+    assert_ne!(extraction.entities.len(), 0);
 }
 
 #[test]

@@ -83,13 +83,11 @@ pub struct StructureParseError(pub String);
 ///
 /// A fenced block or brace span that is not JSON.
 pub fn structure_json(raw: &str) -> Result<Value, StructureParseError> {
-    match structure_candidate(raw)? {
-        Some(value) => Ok(value),
-        None => {
-            tracing::warn!("Could not parse LLM JSON response, using fallback structure");
-            Ok(fallback_structure())
-        }
+    if let Some(value) = structure_candidate(raw)? {
+        return Ok(value);
     }
+    tracing::warn!("Could not parse LLM JSON response, using fallback structure");
+    Ok(fallback_structure())
 }
 
 /// [`structure_json`] without the fallback: `None` when the answer holds no

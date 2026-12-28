@@ -320,7 +320,7 @@ fn listed(
 ) -> Result<Vec<Value>, String> {
     let answer = elitea_graph_extract::ask::unwrap_list(answer, &[key], is_item);
     let total = answer.len();
-    let items: Vec<Value> = answer.into_iter().filter(|item| is_item(item)).collect();
+    let items: Vec<Value> = answer.into_iter().filter(is_item).collect();
     if items.is_empty() && total > 0 {
         return Err(format!("none of the {total} items is {what}"));
     }

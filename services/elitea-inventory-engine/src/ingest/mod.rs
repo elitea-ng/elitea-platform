@@ -1075,28 +1075,25 @@ pub fn incomplete_warning(outcome: &Outcome) -> Option<String> {
     if files == 0 && left_out == 0 {
         return None;
     }
-    let mut warning = String::new();
+    let mut parts = Vec::new();
     if files > 0 {
         let (file_word, them) = if files == 1 {
             ("file", "it")
         } else {
             ("files", "them")
         };
-        warning = format!(
+        parts.push(format!(
             "Completed with {files} {file_word} failed: the model failed on part of {them} after every retry. The next run reads {them} again."
-        );
+        ));
+    } else {
+        parts.push("Completed with a warning.".to_owned());
     }
     if left_out > 0 {
-        if warning.is_empty() {
-            warning.push_str("Completed with a warning. ");
-        } else {
-            warning.push(' ');
-        }
-        warning.push_str(&format!(
+        parts.push(format!(
             "Model answers left out: {left_out}. They came back as text that is not JSON, in the wrong form, or refused, after every retry. They are not read again until the file changes or a full rebuild runs."
         ));
     }
-    Some(warning)
+    Some(parts.join(" "))
 }
 
 /// A process-unique suffix for a scratch directory.
