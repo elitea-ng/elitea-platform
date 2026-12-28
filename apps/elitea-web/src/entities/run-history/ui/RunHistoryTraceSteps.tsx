@@ -34,14 +34,14 @@ import { formatRunDuration } from "../lib/formatRunDuration";
 const containerSx: SxProps<Theme> = {
   display: "flex",
   flexDirection: "column",
-  gap: "0.75rem",
+  gap: 1.5,
   height: "100%",
 };
 const listSx: SxProps<Theme> = { maxHeight: "100%", overflowY: "auto" };
 const detailBoxSx: SxProps<Theme> = {
   borderTop: 1,
   borderColor: "divider",
-  paddingTop: "0.75rem",
+  paddingTop: 1.5,
   maxHeight: "40%",
   overflowY: "auto",
 };
@@ -206,7 +206,6 @@ function StepTiming({
   return (
     <Typography
       variant="bodySmall"
-      color="text.secondary"
       data-testid="run-history-trace-timing"
     >
       {t(
@@ -297,7 +296,7 @@ function StepToolOutput({
         <Typography
           variant="bodySmall"
           data-testid="run-history-trace-output-partial"
-          sx={{ color: "warning.main", fontWeight: 600 }}
+          sx={{ color: "role.warning", fontWeight: 600 }}
         >
           {t(
             "entities.runHistory.trace.partialOutput",

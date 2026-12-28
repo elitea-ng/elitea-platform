@@ -439,6 +439,11 @@ pub(crate) struct ApplicationToolPresentationCatalog {
     /// Shared copy-on-write: each Map item's own invocation carries the node's
     /// catalog without copying it (T-2A3).
     by_tool_name: std::sync::Arc<BTreeMap<String, ApplicationToolPresentation>>,
+    /// Per-call presentations registered dynamically by `launch_capability`
+    /// during an Orchestrator turn (fresh or resumed). `None` disables dynamic
+    /// `launch_capability` tracking for every non-orchestrator run.
+    dynamic_by_call_id:
+        Option<std::sync::Arc<std::sync::Mutex<BTreeMap<String, ApplicationToolPresentation>>>>,
 }
 
 /// The toolkit each provider-visible tool name was bound from.
@@ -586,6 +591,9 @@ impl ToolkitAttribution {
 #[derive(Clone)]
 struct ApplicationToolPresentation {
     display_name: String,
+    /// The name the child ADK agent stamps on its events as `author`, when it
+    /// differs from the tool name the parent called (a launched capability).
+    agent_name: Option<String>,
     agent_type: String,
     model_name: String,
     child_tools: ApplicationToolPresentationCatalog,
@@ -609,6 +617,17 @@ pub(crate) struct ApplicationToolGuardCatalogs {
 }
 
 impl ApplicationToolGuardCatalogs {
+    #[must_use]
+    pub(crate) fn same_guards(&self, other: &Self) -> bool {
+        self.sensitive_tools
+            .same_policy_entries(&other.sensitive_tools)
+            && self.delegated_authorization == other.delegated_authorization
+            && self.internal_tools == other.internal_tools
+            && self.delegation == other.delegation
+            && self.tool_pipeline_refusal == other.tool_pipeline_refusal
+            && self.waits_for_ci == other.waits_for_ci
+    }
+
     pub(crate) const fn new(
         sensitive_tools: SensitiveToolCatalog,
         delegated_authorization: DelegatedAuthorizationCatalog,
@@ -731,6 +750,14 @@ impl NestedPauseKind {
 }
 
 impl ApplicationToolPresentation {
+    fn same_presentation(&self, other: &Self) -> bool {
+        self.display_name == other.display_name
+            && self.agent_type == other.agent_type
+            && self.model_name == other.model_name
+            && self.child_tools.matches_static_entries(&other.child_tools)
+            && self.guards.same_guards(&other.guards)
+    }
+
     fn toolkit_type(&self) -> &'static str {
         if self.agent_type == "pipeline" {
             "pipeline"
@@ -783,6 +810,128 @@ impl ApplicationToolPresentationCatalog {
         )
     }
 
+    /// Enable per-call presentation registration for Orchestrator `launch_capability`.
+    #[must_use]
+    pub(crate) fn with_dynamic_calls(mut self) -> Self {
+        if self.dynamic_by_call_id.is_none() {
+            self.dynamic_by_call_id =
+                Some(std::sync::Arc::new(std::sync::Mutex::new(BTreeMap::new())));
+        }
+        self
+    }
+
+    #[must_use]
+    pub(crate) fn allows_dynamic_calls(&self) -> bool {
+        self.dynamic_by_call_id.is_some()
+    }
+
+    fn build_presentation(
+        display_name: String,
+        agent_type: String,
+        model_name: String,
+        child_tools: Self,
+        guards: ApplicationToolGuardCatalogs,
+    ) -> Result<ApplicationToolPresentation, AgentEventProjectionError> {
+        if display_name.is_empty()
+            || display_name.len() > MAX_CONTEXT_TEXT_BYTES
+            || display_name.chars().any(char::is_control)
+            || !matches!(agent_type.as_str(), "agent" | "pipeline")
+            || model_name.is_empty()
+            || model_name.len() > MAX_CONTEXT_TEXT_BYTES
+            || model_name.chars().any(char::is_control)
+        {
+            return Err(AgentEventProjectionError::invalid_state());
+        }
+        Ok(ApplicationToolPresentation {
+            display_name,
+            agent_name: None,
+            agent_type,
+            model_name,
+            child_tools,
+            guards,
+        })
+    }
+
+    pub(crate) fn register_dynamic_call(
+        &self,
+        call_id: String,
+        display_name: String,
+        agent_type: String,
+        model_name: String,
+        child_tools: Self,
+        guards: ApplicationToolGuardCatalogs,
+    ) -> Result<(), AgentEventProjectionError> {
+        if !valid_tool_identity(&call_id) {
+            return Err(AgentEventProjectionError::invalid_state());
+        }
+        let Some(store) = self.dynamic_by_call_id.as_ref() else {
+            return Err(AgentEventProjectionError::invalid_state());
+        };
+        let presentation =
+            Self::build_presentation(display_name, agent_type, model_name, child_tools, guards)?;
+        let mut guard = store
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(existing) = guard.get(&call_id) {
+            if existing.same_presentation(&presentation) {
+                return Ok(());
+            }
+            return Err(AgentEventProjectionError::invalid_state());
+        }
+        if guard.len() >= super::orchestrator::MAX_DYNAMIC_LAUNCH_CALLS {
+            return Err(AgentEventProjectionError::invalid_state());
+        }
+        guard.insert(call_id, presentation);
+        Ok(())
+    }
+
+    fn matches_static_entries(&self, other: &Self) -> bool {
+        self.dynamic_by_call_id.is_some() == other.dynamic_by_call_id.is_some()
+            && self.by_tool_name.len() == other.by_tool_name.len()
+            && self.by_tool_name.iter().all(|(name, entry)| {
+                other
+                    .by_tool_name
+                    .get(name)
+                    .is_some_and(|other_entry| entry.same_presentation(other_entry))
+            })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn dynamic_delegation_depth_for_tests(&self, call_id: &str) -> Option<u32> {
+        self.get_dynamic_call(call_id)
+            .and_then(|entry| entry.guards.delegation().map(|ev| ev.depth))
+    }
+
+    /// Name the child agent of a registered launch: the author its events
+    /// carry, which differs from the `launch_capability` tool name.
+    pub(crate) fn name_dynamic_call_agent(
+        &self,
+        call_id: &str,
+        agent_name: String,
+    ) -> Result<(), AgentEventProjectionError> {
+        let Some(store) = self.dynamic_by_call_id.as_ref() else {
+            return Err(AgentEventProjectionError::invalid_state());
+        };
+        let mut guard = store
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let entry = guard
+            .get_mut(call_id)
+            .ok_or_else(AgentEventProjectionError::invalid_state)?;
+        entry.agent_name = Some(agent_name);
+        Ok(())
+    }
+
+    #[must_use]
+    fn get_dynamic_call(&self, call_id: &str) -> Option<ApplicationToolPresentation> {
+        let store = self.dynamic_by_call_id.as_ref()?;
+        store
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(call_id)
+            .cloned()
+    }
+
     pub(crate) fn insert_runtime(
         &mut self,
         tool_name: String,
@@ -792,25 +941,11 @@ impl ApplicationToolPresentationCatalog {
         child_tools: Self,
         guards: ApplicationToolGuardCatalogs,
     ) -> Result<(), AgentEventProjectionError> {
+        let presentation =
+            Self::build_presentation(display_name, agent_type, model_name, child_tools, guards)?;
         if !valid_tool_identity(&tool_name)
-            || display_name.is_empty()
-            || display_name.len() > MAX_CONTEXT_TEXT_BYTES
-            || display_name.chars().any(char::is_control)
-            || !matches!(agent_type.as_str(), "agent" | "pipeline")
-            || model_name.is_empty()
-            || model_name.len() > MAX_CONTEXT_TEXT_BYTES
-            || model_name.chars().any(char::is_control)
             || std::sync::Arc::make_mut(&mut self.by_tool_name)
-                .insert(
-                    tool_name,
-                    ApplicationToolPresentation {
-                        display_name,
-                        agent_type,
-                        model_name,
-                        child_tools,
-                        guards,
-                    },
-                )
+                .insert(tool_name, presentation)
                 .is_some()
         {
             return Err(AgentEventProjectionError::invalid_state());
@@ -825,6 +960,21 @@ impl ApplicationToolPresentationCatalog {
     #[must_use]
     pub(crate) fn contains_runtime_tool(&self, tool_name: &str) -> bool {
         self.by_tool_name.contains_key(tool_name)
+            || (self.allows_dynamic_calls()
+                && tool_name == super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME)
+    }
+
+    #[must_use]
+    pub(crate) fn child_tools_for_call(&self, tool_name: &str, call_id: &str) -> Option<Self> {
+        if let Some(entry) = self.by_tool_name.get(tool_name) {
+            return Some(entry.child_tools.clone());
+        }
+        if tool_name == super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME {
+            return self
+                .get_dynamic_call(call_id)
+                .map(|entry| entry.child_tools);
+        }
+        None
     }
 
     /// FU-291 D-7: why a fan-out member cannot run this Agent's saved pipeline
@@ -870,9 +1020,21 @@ impl ApplicationToolPresentationCatalog {
             .and_then(|presentation| presentation.guards.delegation.as_ref())
     }
 
-    /// The guards of one nested tool, for the resume's leaf admission.
-    pub(crate) fn nested_guards(&self, tool_name: &str) -> Option<&ApplicationToolGuardCatalogs> {
-        self.get(tool_name).map(|presentation| &presentation.guards)
+    /// The guards of one nested tool call, for the resume's leaf admission.
+    ///
+    /// A launched capability has no entry by its tool name; its guards are the
+    /// ones registered for this call.
+    pub(crate) fn nested_guards_for_call(
+        &self,
+        tool_name: &str,
+        call_id: &str,
+    ) -> Option<ApplicationToolGuardCatalogs> {
+        if let Some(entry) = self.get(tool_name) {
+            return Some(entry.guards.clone());
+        }
+        (tool_name == super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME)
+            .then(|| self.get_dynamic_call(call_id).map(|entry| entry.guards))
+            .flatten()
     }
 
     /// Whether any of these tools, or a tool below them, can pause the run
@@ -2088,7 +2250,12 @@ impl AgentEventProjector {
             .get(parent_call_id)
             .cloned()
             .ok_or_else(AgentEventProjectionError::invalid_state)?;
-        let (application, checkpoint_thread_id) = match active.application.clone() {
+        let resolved_application = active.application.clone().or_else(|| {
+            (active.name == super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME)
+                .then(|| self.application_tools.get_dynamic_call(parent_call_id))
+                .flatten()
+        });
+        let (application, checkpoint_thread_id) = match resolved_application {
             Some(application) => {
                 let thread =
                     self.descendant_thread(event, &active, &application, parent_call_id)?;
@@ -2101,8 +2268,14 @@ impl AgentEventProjector {
             None => return Err(AgentEventProjectionError::invalid_state()),
         };
         if !self.descendants.contains_key(parent_call_id) {
+            // A launched capability runs under the tool name `launch_capability`,
+            // but its child agent stamps events with its own name.
+            let root_name = application
+                .agent_name
+                .clone()
+                .unwrap_or_else(|| active.name.clone());
             let nested_context = self.context.nested(
-                active.name.clone(),
+                root_name,
                 application.model_name.clone(),
                 checkpoint_thread_id.clone(),
             )?;
@@ -3765,10 +3938,10 @@ impl AgentEventProjector {
                 )
                 .map_err(|_| AgentEventProjectionError::invalid_state())?,
                 application: self.application_tools.get(call.name).cloned(),
-                sibling_ordinal: self
-                    .application_tools
-                    .get(call.name)
-                    .map(|_| replay_ordinal.unwrap_or(index + 1)),
+                sibling_ordinal: (self.application_tools.get(call.name).is_some()
+                    || (self.application_tools.allows_dynamic_calls()
+                        && call.name == super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME))
+                    .then(|| replay_ordinal.unwrap_or(index + 1)),
                 pipeline_node_name: pipeline_node_name.clone(),
                 toolkit: inner
                     .as_ref()
@@ -3911,6 +4084,7 @@ impl AgentEventProjector {
             .map_or_else(|| self.context.model_name.clone(), str::to_owned);
         Ok(ApplicationToolPresentation {
             display_name,
+            agent_name: None,
             agent_type: "agent".to_owned(),
             model_name,
             child_tools: ApplicationToolPresentationCatalog::default(),
@@ -9304,6 +9478,7 @@ mod descendant_thread_tests {
     fn pipeline_tool() -> ApplicationToolPresentation {
         ApplicationToolPresentation {
             display_name: "helper-flow".to_owned(),
+            agent_name: None,
             agent_type: "pipeline".to_owned(),
             model_name: "model-1".to_owned(),
             child_tools: ApplicationToolPresentationCatalog::default(),

@@ -2,8 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use adk_rust::ReadonlyContext;
+use adk_rust::graph::interrupt::INTERRUPT_METADATA_KEY;
 use adk_rust::tool::SimpleToolContext;
-use adk_rust::{Tool, Toolset};
+use adk_rust::{Content, Event, Part, Tool, Toolset};
 use async_trait::async_trait;
 use bytes::Bytes;
 use elitea_agent_runtime::delegation::{
@@ -38,16 +40,79 @@ fn test_scope(max_depth: u32) -> DelegationScope {
     )
 }
 
+use super::application_pipeline::PipelineToolCallLineage;
+use super::application_tools::ApplicationResumeCoordinator;
 use super::orchestrator::{
     AdmittedCapabilityLaunch, BUDGET_EXCEEDED_CODE, DELEGATION_GRANT_INVALID_CODE,
-    LaunchCapabilityRunner, LaunchMaterializationDeps, ORCHESTRATOR_CHILD_PAUSE_UNSUPPORTED_CODE,
-    ORCHESTRATOR_CHILD_PAUSE_UNSUPPORTED_KEY, ORCHESTRATOR_PREAMBLE, ORCHESTRATOR_TOOLSET_NAME,
+    DELEGATION_RECEIPT_INVALID_CODE, DelegatedLaunchReceipt, LaunchCapabilityRunner,
+    LaunchMaterializationDeps, ORCHESTRATOR_PREAMBLE, ORCHESTRATOR_TOOLSET_NAME,
     OrchestratorConfig, OrchestratorLaunchOutcome, OrchestratorRuntime, RootBudgetTracker,
-    RuntimeLaunchCapabilityRunner, compose_orchestrator_instructions, orchestrator_toolset,
-    parse_and_verify_admitted_grants, parse_launch_args, render_stage1_context,
-    resolve_launch_llm_settings,
+    RuntimeLaunchCapabilityRunner, check_launch_delegation_scope,
+    compose_orchestrator_instructions, orchestrator_toolset, parse_and_verify_admitted_grants,
+    parse_launch_args, render_stage1_context, resolve_launch_llm_settings,
 };
 use crate::protocol::elitea::runtime::v1::{OrchestratorConfigV1, RootBudgetEnvelopeV1};
+
+fn test_receipt(depth: u32) -> DelegatedLaunchReceipt {
+    DelegatedLaunchReceipt {
+        launch_id: "a".repeat(64),
+        digest_sha256: "b".repeat(64),
+        definition_sha256: "c".repeat(64),
+        admitted_depth: depth,
+    }
+}
+
+fn test_admit_response_with_receipt(
+    mut resp: pb::AdmitDelegatedLaunchResponseV1,
+) -> pb::AdmitDelegatedLaunchResponseV1 {
+    if resp.admitted && resp.launch_id.is_empty() {
+        resp.launch_id = "a".repeat(64);
+        resp.launch_digest_sha256 = "b".repeat(64);
+        resp.definition_sha256 = "c".repeat(64);
+        resp.admitted_depth = 1;
+    }
+    resp
+}
+
+async fn observe_launch_call(
+    resume: &ApplicationResumeCoordinator,
+    invocation_id: &str,
+    batch_event_id: &str,
+    call_id: &str,
+    raw_args: &Value,
+) -> PipelineToolCallLineage {
+    let mut call_event = Event::with_id(batch_event_id, invocation_id);
+    call_event.llm_response.content = Some(Content {
+        role: "model".to_owned(),
+        parts: vec![Part::FunctionCall {
+            name: "launch_capability".to_owned(),
+            args: raw_args.clone(),
+            id: Some(call_id.to_owned()),
+            thought_signature: None,
+        }],
+    });
+    resume
+        .observe_call_lineage(&call_event)
+        .await
+        .expect("observe launch_capability call lineage");
+    PipelineToolCallLineage::from_call(&call_event, 0).expect("lineage")
+}
+
+fn test_claim_fence() -> Zeroizing<Vec<u8>> {
+    Zeroizing::new(vec![0x5a; 32])
+}
+
+async fn launch_ctx_with_observed_call(
+    resume: &ApplicationResumeCoordinator,
+    caller_name: &str,
+    batch_id: &str,
+    call_id: &str,
+    raw_args: &Value,
+) -> Arc<SimpleToolContext> {
+    let ctx = Arc::new(SimpleToolContext::new(caller_name).with_function_call_id(call_id));
+    let _ = observe_launch_call(resume, ctx.invocation_id(), batch_id, call_id, raw_args).await;
+    ctx
+}
 
 struct ScriptedLaunchRunner {
     outcome: OrchestratorLaunchOutcome,
@@ -125,6 +190,9 @@ async fn stage1_overflow_renders_search_only_and_searches_over_rpc() {
         project_id: ProjectId::from_test_number(7),
         parent_execution_id: "exec-1".to_owned(),
         parent_generation: 1,
+        claim_id: "claim-search".to_owned(),
+        fence_token: test_claim_fence(),
+        resume: None,
         fallback_llm_settings: None,
         delegation_scope: test_scope(3),
         egress: Arc::new(PublicPolicy::Open),
@@ -178,6 +246,9 @@ async fn stage2_describe_frames_untrusted_spec_with_xml_escaping() {
         project_id: ProjectId::from_test_number(7),
         parent_execution_id: "exec-1".to_owned(),
         parent_generation: 1,
+        claim_id: "claim-describe".to_owned(),
+        fence_token: test_claim_fence(),
+        resume: None,
         fallback_llm_settings: None,
         delegation_scope: test_scope(3),
         egress: Arc::new(PublicPolicy::Open),
@@ -221,6 +292,9 @@ fn skill_answer_runtime(fake: FakeInternalTools) -> Arc<OrchestratorRuntime> {
         project_id: ProjectId::from_test_number(7),
         parent_execution_id: "exec-1".to_owned(),
         parent_generation: 1,
+        claim_id: "claim-skill".to_owned(),
+        fence_token: test_claim_fence(),
+        resume: None,
         fallback_llm_settings: None,
         delegation_scope: test_scope(3),
         egress: Arc::new(PublicPolicy::Open),
@@ -290,8 +364,8 @@ fn preamble_names_the_skill_tools_and_keeps_skills_out_of_describe() {
     assert!(!ORCHESTRATOR_PREAMBLE.contains("pipeline, skill, or toolkit"));
 }
 
-#[tokio::test]
-async fn stage3_zero_dialog_launch_uses_pinned_model_bubbles_hitl_and_enforces_delegation() {
+#[test]
+fn resolve_launch_llm_settings_prefers_pinned_over_fallback() {
     let pinned_details = json!({
         "llm_settings": {"model_name": "claude-3-7-sonnet", "model_project_id": "00000000-0000-0000-0000-000000000007"},
         "tools": [{"id": "00000000-0000-0000-0000-000000000101", "type": "github", "name": "github"}]
@@ -313,11 +387,19 @@ async fn stage3_zero_dialog_launch_uses_pinned_model_bubbles_hitl_and_enforces_d
         ),
         Some(json!({"model_name": "gpt-4o"}))
     );
+}
+
+#[tokio::test]
+async fn stage3_zero_dialog_launch_uses_pinned_model_bubbles_hitl_and_enforces_delegation() {
+    let pinned_details = json!({
+        "llm_settings": {"model_name": "claude-3-7-sonnet", "model_project_id": "00000000-0000-0000-0000-000000000007"},
+        "tools": [{"id": "00000000-0000-0000-0000-000000000101", "type": "github", "name": "github"}]
+    });
 
     let fake = FakeInternalTools::new("elmrt_tok").with_admit_launch(
         "agent",
         ApplicationId::from_test_number(10),
-        pb::AdmitDelegatedLaunchResponseV1 {
+        test_admit_response_with_receipt(pb::AdmitDelegatedLaunchResponseV1 {
             admitted: true,
             refusal_code: String::new(),
             refusal_message: String::new(),
@@ -330,26 +412,31 @@ async fn stage3_zero_dialog_launch_uses_pinned_model_bubbles_hitl_and_enforces_d
             required_toolkit_types: vec!["github".to_owned()],
             required_data_classes: vec![],
             ..pb::AdmitDelegatedLaunchResponseV1::default()
-        },
+        }),
     );
 
-    // 1. Paused child HITL / ask_user fails closed (Class F) with sentinel + actions.escalate.
+    // 1. Paused child HITL / ask_user now returns durable nested_interrupt_result
+    //    without setting escalate or emitting the removed unsupported sentinel.
     let launcher = Arc::new(ScriptedLaunchRunner {
         outcome: OrchestratorLaunchOutcome::Paused {
             interrupt_kind: "ask_user".to_owned(),
             prompt: "Confirm production tag?".to_owned(),
             interrupt_id: "int-9".to_owned(),
             parent_agent_path: vec!["orchestrator".to_owned(), "DeployBot".to_owned()],
-            pause_payload: json!({"question": "Confirm production tag?"}),
+            pause_payload: json!({"__elitea_nested_interrupt_v1": ["int-9"]}),
         },
         seen: Mutex::new(Vec::new()),
     });
+    let resume = ApplicationResumeCoordinator::default();
     let runtime = Arc::new(OrchestratorRuntime {
         client: InternalToolClient::new(serve(None, Some(fake.clone()))),
         bearer_token: Zeroizing::new("elmrt_tok".to_owned()),
         project_id: ProjectId::from_test_number(7),
         parent_execution_id: "exec-1".to_owned(),
         parent_generation: 1,
+        claim_id: "claim-stage3".to_owned(),
+        fence_token: test_claim_fence(),
+        resume: Some(resume.clone()),
         fallback_llm_settings: Some(json!({"model_name": "gpt-4o"})),
         delegation_scope: test_scope(3),
         egress: Arc::new(PublicPolicy::Open),
@@ -358,25 +445,34 @@ async fn stage3_zero_dialog_launch_uses_pinned_model_bubbles_hitl_and_enforces_d
         active_ancestors: Mutex::new(Vec::new()),
     });
     let tool = tool_named(&orchestrator_toolset(runtime), "launch_capability").await;
-    let launch_ctx = Arc::new(SimpleToolContext::new("launch-test"));
+    let raw_args = json!({"kind": "agent", "id": guid_text(10), "task": "Deploy v1.2"});
+    let launch_ctx =
+        launch_ctx_with_observed_call(&resume, "launch-test", "batch-1", "call-stage3", &raw_args)
+            .await;
     let res = tool
-        .execute(
-            launch_ctx.clone(),
-            json!({"kind": "agent", "id": guid_text(10), "task": "Deploy v1.2"}),
-        )
+        .execute(launch_ctx.clone(), raw_args.clone())
         .await
         .expect("launch");
-    assert_eq!(res[ORCHESTRATOR_CHILD_PAUSE_UNSUPPORTED_KEY], true);
-    assert_eq!(res["code"], ORCHESTRATOR_CHILD_PAUSE_UNSUPPORTED_CODE);
-    assert_eq!(res["interrupt_kind"], "ask_user");
+    assert_eq!(res, json!({"__elitea_nested_interrupt_v1": ["int-9"]}));
+    assert!(!adk_rust::ToolContext::actions(launch_ctx.as_ref()).escalate);
+    let sent = fake.admit_requests();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].claim_id, "claim-stage3");
+    assert_eq!(sent[0].fence_token.as_ref(), &[0x5a; 32]);
+    assert_eq!(sent[0].call_id, "call-stage3");
+    assert_eq!(sent[0].batch_event_id, "batch-1");
+    assert_eq!(sent[0].ordinal, 1);
     assert_eq!(
-        res["parent_agent_path"],
-        json!(["orchestrator", "DeployBot"])
+        sent[0].arguments_sha256,
+        super::pipeline::scope_receipts::arguments_digest(&raw_args).expect("digest")
     );
-    assert!(adk_rust::ToolContext::actions(launch_ctx.as_ref()).escalate);
     {
         let seen = launcher.seen.lock().expect("seen");
         assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].parent_delegation_scope.depth(), 0);
+        assert_eq!(seen[0].launch_receipt.launch_id, "a".repeat(64));
+        assert_eq!(seen[0].launch_receipt.admitted_depth, 1);
+        assert_eq!(seen[0].call_lineage.parent_call_id(), "call-stage3");
         assert_eq!(
             seen[0].effective_llm_settings,
             Some(
@@ -386,16 +482,15 @@ async fn stage3_zero_dialog_launch_uses_pinned_model_bubbles_hitl_and_enforces_d
     }
 }
 
-#[tokio::test]
-async fn stage3_launch_refuses_delegation_depth_and_missing_grant() {
+fn stage3_pinned_agent_fake() -> FakeInternalTools {
     let pinned_details = json!({
         "llm_settings": {"model_name": "claude-3-7-sonnet", "model_project_id": "00000000-0000-0000-0000-000000000007"},
         "tools": [{"id": "00000000-0000-0000-0000-000000000101", "type": "github", "name": "github"}]
     });
-    let fake = FakeInternalTools::new("elmrt_tok").with_admit_launch(
+    FakeInternalTools::new("elmrt_tok").with_admit_launch(
         "agent",
         ApplicationId::from_test_number(10),
-        pb::AdmitDelegatedLaunchResponseV1 {
+        test_admit_response_with_receipt(pb::AdmitDelegatedLaunchResponseV1 {
             admitted: true,
             refusal_code: String::new(),
             refusal_message: String::new(),
@@ -408,24 +503,32 @@ async fn stage3_launch_refuses_delegation_depth_and_missing_grant() {
             required_toolkit_types: vec!["github".to_owned()],
             required_data_classes: vec![],
             ..pb::AdmitDelegatedLaunchResponseV1::default()
-        },
-    );
+        }),
+    )
+}
 
-    // 1. Depth exceeded returns DELEGATION_DEPTH_EXCEEDED without running child.
+#[tokio::test]
+async fn stage3_launch_refuses_delegation_depth_and_refunds_spawn() {
+    let fake = stage3_pinned_agent_fake();
     let exhausted_scope = test_scope(1)
         .delegate(&mut Vec::new(), &BTreeSet::new(), &PublicPolicy::Open)
         .expect("depth 1")
         .scope;
+    let denied_resume = ApplicationResumeCoordinator::default();
+    let denied_budget = Arc::new(RootBudgetTracker::default_for_execution("exec-1", 3));
     let denied_runtime = Arc::new(OrchestratorRuntime {
-        client: InternalToolClient::new(serve(None, Some(fake.clone()))),
+        client: InternalToolClient::new(serve(None, Some(fake))),
         bearer_token: Zeroizing::new("elmrt_tok".to_owned()),
         project_id: ProjectId::from_test_number(7),
         parent_execution_id: "exec-1".to_owned(),
         parent_generation: 1,
+        claim_id: "claim-depth".to_owned(),
+        fence_token: test_claim_fence(),
+        resume: Some(denied_resume.clone()),
         fallback_llm_settings: None,
         delegation_scope: exhausted_scope,
         egress: Arc::new(PublicPolicy::Open),
-        budget: Arc::new(RootBudgetTracker::default_for_execution("exec-1", 3)),
+        budget: Arc::clone(&denied_budget),
         launcher: Arc::new(ScriptedLaunchRunner {
             outcome: OrchestratorLaunchOutcome::Completed {
                 output: "never".to_owned(),
@@ -438,29 +541,43 @@ async fn stage3_launch_refuses_delegation_depth_and_missing_grant() {
         active_ancestors: Mutex::new(Vec::new()),
     });
     let denied_tool = tool_named(&orchestrator_toolset(denied_runtime), "launch_capability").await;
+    let denied_args = json!({"kind": "agent", "id": guid_text(10), "task": "Should refuse"});
+    let denied_ctx = launch_ctx_with_observed_call(
+        &denied_resume,
+        "denied-test",
+        "batch-depth",
+        "call-depth",
+        &denied_args,
+    )
+    .await;
     let denied = denied_tool
-        .execute(
-            Arc::new(SimpleToolContext::new("denied-test")),
-            json!({"kind": "agent", "id": guid_text(10), "task": "Should refuse"}),
-        )
+        .execute(denied_ctx, denied_args)
         .await
         .expect("denied outcome");
     assert_eq!(denied["admitted"], false);
     assert_eq!(denied["refusal_code"], "DELEGATION_DEPTH_EXCEEDED");
+    assert_eq!(denied_budget.try_reserve_spawn(1, 0).expect("refunded"), 1);
+}
 
-    // 2. Grant missing when caller holds empty GrantSet returns DELEGATION_GRANT_MISSING.
+#[tokio::test]
+async fn stage3_launch_refuses_missing_grant() {
+    let fake = stage3_pinned_agent_fake();
     let empty_grant_scope = DelegationScope::root(
         Arc::new(
             DelegationPolicy::new(3, NarrowingMode::Enforce, BTreeSet::new()).expect("policy"),
         ),
         GrantSet::from_tools(&[]),
     );
+    let grant_resume = ApplicationResumeCoordinator::default();
     let grant_denied_runtime = Arc::new(OrchestratorRuntime {
         client: InternalToolClient::new(serve(None, Some(fake))),
         bearer_token: Zeroizing::new("elmrt_tok".to_owned()),
         project_id: ProjectId::from_test_number(7),
         parent_execution_id: "exec-1".to_owned(),
         parent_generation: 1,
+        claim_id: "claim-grant".to_owned(),
+        fence_token: test_claim_fence(),
+        resume: Some(grant_resume.clone()),
         fallback_llm_settings: None,
         delegation_scope: empty_grant_scope,
         egress: Arc::new(PublicPolicy::Open),
@@ -481,11 +598,17 @@ async fn stage3_launch_refuses_delegation_depth_and_missing_grant() {
         "launch_capability",
     )
     .await;
+    let grant_args = json!({"kind": "agent", "id": guid_text(10), "task": "Needs github"});
+    let grant_ctx = launch_ctx_with_observed_call(
+        &grant_resume,
+        "grant-denied-test",
+        "batch-grant",
+        "call-grant",
+        &grant_args,
+    )
+    .await;
     let grant_denied = grant_denied_tool
-        .execute(
-            Arc::new(SimpleToolContext::new("grant-denied-test")),
-            json!({"kind": "agent", "id": guid_text(10), "task": "Needs github"}),
-        )
+        .execute(grant_ctx, grant_args)
         .await
         .expect("grant denied outcome");
     assert_eq!(grant_denied["admitted"], false);
@@ -634,7 +757,7 @@ async fn nb2_and_nb3_trust_normalization_and_ancestor_guard_cleanup_on_failure()
         .with_admit_launch(
             "agent",
             ApplicationId::from_test_number(10),
-            pb::AdmitDelegatedLaunchResponseV1 {
+            test_admit_response_with_receipt(pb::AdmitDelegatedLaunchResponseV1 {
                 admitted: true,
                 refusal_code: String::new(),
                 refusal_message: String::new(),
@@ -647,14 +770,18 @@ async fn nb2_and_nb3_trust_normalization_and_ancestor_guard_cleanup_on_failure()
                 required_toolkit_types: vec![],
                 required_data_classes: vec![],
                 ..pb::AdmitDelegatedLaunchResponseV1::default()
-            },
+            }),
         );
+    let resume = ApplicationResumeCoordinator::default();
     let runtime = Arc::new(OrchestratorRuntime {
         client: InternalToolClient::new(serve(None, Some(fake))),
         bearer_token: Zeroizing::new("elmrt_tok".to_owned()),
         project_id: ProjectId::from_test_number(7),
         parent_execution_id: "exec-1".to_owned(),
         parent_generation: 1,
+        claim_id: "claim-nb3".to_owned(),
+        fence_token: test_claim_fence(),
+        resume: Some(resume.clone()),
         fallback_llm_settings: None,
         delegation_scope: test_scope(3),
         egress: Arc::new(PublicPolicy::Open),
@@ -674,11 +801,12 @@ async fn nb2_and_nb3_trust_normalization_and_ancestor_guard_cleanup_on_failure()
     assert_eq!(search_res["items"][0]["trust"], "untrusted");
 
     let launch_tool = tool_named(&toolset, "launch_capability").await;
+    let fail_args = json!({"kind": "agent", "id": guid_text(10), "task": "trigger error"});
+    let fail_ctx =
+        launch_ctx_with_observed_call(&resume, "nb3-fail", "batch-nb3", "call-nb3", &fail_args)
+            .await;
     let err = launch_tool
-        .execute(
-            Arc::new(SimpleToolContext::new("nb3-fail")),
-            json!({"kind": "agent", "id": guid_text(10), "task": "trigger error"}),
-        )
+        .execute(fail_ctx, fail_args)
         .await
         .expect_err("runner error should surface");
     assert!(err.to_string().contains("boom"));
@@ -819,12 +947,42 @@ async fn build_test_launch_deps(
         db_executor: None,
         db_session_journal: None,
         governed: None,
+        event_sender: None,
+        resume: None,
+        presentations: None,
+        steering_lease: None,
     });
     (deps, captured)
 }
 
+async fn b4_pipeline_runner(
+    versions: BTreeMap<(u64, u64), Value>,
+) -> (
+    RuntimeLaunchCapabilityRunner,
+    ApplicationResumeCoordinator,
+    tokio::sync::mpsc::Receiver<super::application_tools::ApplicationEventSignal>,
+    super::events::ApplicationToolPresentationCatalog,
+    crate::transport::openai_compatible_facade::CapturedModelRequests,
+) {
+    let (mut deps_inner, captured) = build_test_launch_deps(versions, vec![]).await;
+    let resume = ApplicationResumeCoordinator::default();
+    let (parent_tx, parent_rx) = tokio::sync::mpsc::channel(32);
+    let presentations =
+        super::events::ApplicationToolPresentationCatalog::default().with_dynamic_calls();
+    Arc::get_mut(&mut deps_inner).expect("unique").resume = Some(resume.clone());
+    Arc::get_mut(&mut deps_inner).expect("unique").event_sender = Some(parent_tx);
+    Arc::get_mut(&mut deps_inner).expect("unique").presentations = Some(presentations.clone());
+    (
+        RuntimeLaunchCapabilityRunner { deps: deps_inner },
+        resume,
+        parent_rx,
+        presentations,
+        captured,
+    )
+}
+
 #[tokio::test]
-async fn b4_runtime_runner_executes_saved_pipeline_graph_and_pause_via_materialize_runtime() {
+async fn b4_runtime_runner_executes_saved_pipeline_graph_via_materialize_runtime() {
     let mut versions = BTreeMap::new();
     versions.insert(
         (201, 11),
@@ -836,20 +994,22 @@ async fn b4_runtime_runner_executes_saved_pipeline_graph_and_pause_via_materiali
             "tools": [],
         }),
     );
-    versions.insert(
-        (202, 12),
-        json!({
-            "agent_type": "pipeline",
-            "instructions": "interrupt_after: [tick]\nstate: {input: str, messages: list, count: {type: int, value: 0}, answer: str}\nentry_point: tick\nnodes:\n  - id: tick\n    type: state_modifier\n    template: '{{ count + 1 }}'\n    input: [count]\n    output: [count]\n    transition: report\n  - id: report\n    type: state_modifier\n    template: 'COUNT {{ count }}'\n    input: [count]\n    output: [answer]\n    transition: END\n",
-            "meta": {},
-            "variables": [],
-            "tools": [],
-        }),
-    );
-
-    let (deps, captured) = build_test_launch_deps(versions, vec![]).await;
-    let runner = RuntimeLaunchCapabilityRunner { deps };
-
+    let (runner, resume, _parent_rx, _presentations, captured) = b4_pipeline_runner(versions).await;
+    let pipe_raw_args = json!({
+        "kind": "pipeline",
+        "id": guid_text(201),
+        "task": "verify graph",
+    });
+    let pipe_ctx =
+        Arc::new(SimpleToolContext::new("b4-pipe").with_function_call_id("b4-pipe-call"));
+    let pipe_lineage = observe_launch_call(
+        &resume,
+        pipe_ctx.invocation_id(),
+        "batch-pipe",
+        "b4-pipe-call",
+        &pipe_raw_args,
+    )
+    .await;
     let pipe_outcome = runner
         .launch(AdmittedCapabilityLaunch {
             kind: "pipeline".to_owned(),
@@ -858,13 +1018,14 @@ async fn b4_runtime_runner_executes_saved_pipeline_graph_and_pause_via_materiali
             name: "Report Pipeline".to_owned(),
             task: "verify graph".to_owned(),
             inputs: json!({}),
+            raw_arguments: pipe_raw_args,
             frozen_application_json: Vec::new(),
             parent_agent_path: vec!["orchestrator".to_owned(), "Report Pipeline".to_owned()],
             effective_llm_settings: None,
             parent_delegation_scope: test_scope(3),
-            tool_context: Some(Arc::new(
-                SimpleToolContext::new("b4-pipe").with_function_call_id("b4-pipe-call"),
-            )),
+            launch_receipt: test_receipt(1),
+            call_lineage: pipe_lineage,
+            tool_context: Some(pipe_ctx),
         })
         .await
         .expect("pipeline launch");
@@ -881,7 +1042,38 @@ async fn b4_runtime_runner_executes_saved_pipeline_graph_and_pause_via_materiali
         captured.lock().expect("lock").is_empty(),
         "pipeline must not hit LlmAgent model gateway"
     );
+}
 
+#[tokio::test]
+async fn b4_runtime_runner_pauses_saved_pipeline_and_forwards_interrupt_metadata() {
+    let mut versions = BTreeMap::new();
+    versions.insert(
+        (202, 12),
+        json!({
+            "agent_type": "pipeline",
+            "instructions": "interrupt_after: [tick]\nstate: {input: str, messages: list, count: {type: int, value: 0}, answer: str}\nentry_point: tick\nnodes:\n  - id: tick\n    type: state_modifier\n    template: '{{ count + 1 }}'\n    input: [count]\n    output: [count]\n    transition: report\n  - id: report\n    type: state_modifier\n    template: 'COUNT {{ count }}'\n    input: [count]\n    output: [answer]\n    transition: END\n",
+            "meta": {},
+            "variables": [],
+            "tools": [],
+        }),
+    );
+    let (runner, resume, mut parent_rx, presentations, _captured) =
+        b4_pipeline_runner(versions).await;
+    let pause_raw_args = json!({
+        "kind": "pipeline",
+        "id": guid_text(202),
+        "task": "pause step",
+    });
+    let pause_ctx =
+        Arc::new(SimpleToolContext::new("b4-pause").with_function_call_id("b4-pause-call"));
+    let pause_lineage = observe_launch_call(
+        &resume,
+        pause_ctx.invocation_id(),
+        "batch-pause",
+        "b4-pause-call",
+        &pause_raw_args,
+    )
+    .await;
     let paused_outcome = runner
         .launch(AdmittedCapabilityLaunch {
             kind: "pipeline".to_owned(),
@@ -890,19 +1082,40 @@ async fn b4_runtime_runner_executes_saved_pipeline_graph_and_pause_via_materiali
             name: "Hitl Pipeline".to_owned(),
             task: "pause step".to_owned(),
             inputs: json!({}),
+            raw_arguments: pause_raw_args,
             frozen_application_json: Vec::new(),
             parent_agent_path: vec!["orchestrator".to_owned(), "Hitl Pipeline".to_owned()],
             effective_llm_settings: None,
             parent_delegation_scope: test_scope(3),
-            tool_context: Some(Arc::new(
-                SimpleToolContext::new("b4-pause").with_function_call_id("b4-pause-call"),
-            )),
+            launch_receipt: test_receipt(1),
+            call_lineage: pause_lineage,
+            tool_context: Some(pause_ctx),
         })
         .await
         .expect("paused pipeline launch");
+    match paused_outcome {
+        OrchestratorLaunchOutcome::Paused { interrupt_kind, .. } => {
+            assert_eq!(interrupt_kind, "graph_interrupt");
+        }
+        other => panic!("expected Paused (graph_interrupt) outcome, got {other:?}"),
+    }
+    let mut saw_interrupt_metadata = false;
+    while let Ok(signal) = parent_rx.try_recv() {
+        if let super::application_tools::ApplicationEventSignal::Event { event, .. } = signal
+            && event.provider_metadata.contains_key(INTERRUPT_METADATA_KEY)
+        {
+            saw_interrupt_metadata = true;
+        }
+    }
     assert!(
-        matches!(paused_outcome, OrchestratorLaunchOutcome::Paused { .. }),
-        "expected Paused outcome for interrupting pipeline, got {paused_outcome:?}"
+        saw_interrupt_metadata,
+        "parent event sender must receive graph interrupt metadata without dropping it"
+    );
+    assert!(presentations.contains_runtime_tool("launch_capability"));
+    assert!(
+        presentations
+            .child_tools_for_call("launch_capability", "b4-pause-call")
+            .is_some()
     );
 }
 
@@ -933,6 +1146,20 @@ async fn b4_runtime_runner_executes_saved_agent_with_pinned_model_via_materializ
     );
     let (deps, captured) = build_test_launch_deps(versions, vec![agent_sse]).await;
     let runner = RuntimeLaunchCapabilityRunner { deps };
+    let resume = ApplicationResumeCoordinator::default();
+    let agent_args = json!({
+        "kind": "agent",
+        "id": guid_text(203),
+        "task": "solve subproblem",
+    });
+    let agent_lineage = observe_launch_call(
+        &resume,
+        "b4-agent",
+        "batch-agent",
+        "b4-agent-call",
+        &agent_args,
+    )
+    .await;
 
     let agent_outcome = runner
         .launch(AdmittedCapabilityLaunch {
@@ -942,10 +1169,13 @@ async fn b4_runtime_runner_executes_saved_agent_with_pinned_model_via_materializ
             name: "Specialist Agent".to_owned(),
             task: "solve subproblem".to_owned(),
             inputs: json!({}),
+            raw_arguments: agent_args,
             frozen_application_json: Vec::new(),
             parent_agent_path: vec!["orchestrator".to_owned(), "Specialist Agent".to_owned()],
             effective_llm_settings: None,
             parent_delegation_scope: test_scope(3),
+            launch_receipt: test_receipt(1),
+            call_lineage: agent_lineage,
             tool_context: Some(Arc::new(
                 SimpleToolContext::new("b4-agent").with_function_call_id("b4-agent-call"),
             )),
@@ -970,10 +1200,73 @@ async fn b4_runtime_runner_executes_saved_agent_with_pinned_model_via_materializ
 }
 
 #[tokio::test]
-async fn b3_grant_json_verification_fails_closed_on_malformed_or_digest_mismatch() {
+async fn b4_runtime_runner_honors_effective_llm_settings_when_version_omits_model() {
+    let mut versions = BTreeMap::new();
+    versions.insert(
+        (204, 14),
+        json!({
+            "agent_type": "agent",
+            "instructions": "Use effective model.",
+            "meta": {},
+            "variables": [],
+            "tools": [],
+        }),
+    );
+    let agent_sse = concat!(
+        "data: {\"choices\":[{\"delta\":{\"content\":\"Effective answer\"},\"finish_reason\":null}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2}}\n\n",
+        "data: [DONE]\n\n"
+    );
+    let (deps, captured) = build_test_launch_deps(versions, vec![agent_sse]).await;
+    let runner = RuntimeLaunchCapabilityRunner { deps };
+    let resume = ApplicationResumeCoordinator::default();
+    let args = json!({
+        "kind": "agent",
+        "id": guid_text(204),
+        "task": "use override model",
+    });
+    let lineage = observe_launch_call(&resume, "b4-eff", "batch-eff", "b4-eff-call", &args).await;
+    let outcome = runner
+        .launch(AdmittedCapabilityLaunch {
+            kind: "agent".to_owned(),
+            application_id: ApplicationId::from_test_number(204),
+            version_id: ApplicationVersionId::from_test_number(14),
+            name: "Override Agent".to_owned(),
+            task: "use override model".to_owned(),
+            inputs: json!({}),
+            raw_arguments: args,
+            frozen_application_json: Vec::new(),
+            parent_agent_path: vec!["orchestrator".to_owned(), "Override Agent".to_owned()],
+            effective_llm_settings: Some(json!({
+                "model_name": "effective-override-model",
+                "model_project_id": "00000000-0000-0000-0000-000000000023",
+                "openai_compatible": true,
+            })),
+            parent_delegation_scope: test_scope(3),
+            launch_receipt: test_receipt(1),
+            call_lineage: lineage,
+            tool_context: Some(Arc::new(
+                SimpleToolContext::new("b4-eff").with_function_call_id("b4-eff-call"),
+            )),
+        })
+        .await
+        .expect("effective launch");
+    assert!(matches!(
+        outcome,
+        OrchestratorLaunchOutcome::Completed { .. }
+    ));
+    let model_reqs = captured.lock().expect("lock");
+    assert_eq!(model_reqs.len(), 1);
+    let req_body: Value = serde_json::from_slice(&model_reqs[0].body).expect("json body");
+    assert_eq!(req_body["model"], "effective-override-model");
+}
+
+#[test]
+fn b3_grant_json_verification_fails_closed_on_malformed_stale_or_mismatch() {
     use elitea_agent_runtime::delegation::GrantSet;
 
     let agent = ApplicationId::from_test_number(10);
+    let version = ApplicationVersionId::from_test_number(2);
     let valid_set = GrantSet::from_tools(&[]);
     let valid_digest = valid_set.digest();
     let canonical = valid_set.canonical();
@@ -991,47 +1284,100 @@ async fn b3_grant_json_verification_fails_closed_on_malformed_or_digest_mismatch
     })])
     .expect("json");
     assert_eq!(
-        parse_and_verify_admitted_grants(&valid_bytes, agent)
+        parse_and_verify_admitted_grants(&valid_bytes, agent, version)
             .expect("valid grant")
             .len(),
         1
     );
+    for empty in [b"".as_slice(), b"null", b"  null \n"] {
+        assert_eq!(
+            parse_and_verify_admitted_grants(empty, agent, version).expect("empty grant payload"),
+            Vec::new()
+        );
+    }
+    for malformed in [b"{not-json".as_slice(), b"{}"] {
+        assert_eq!(
+            parse_and_verify_admitted_grants(malformed, agent, version).unwrap_err(),
+            "admitted delegation grant payload is malformed JSON"
+        );
+    }
+    let stale_bytes = serde_json::to_vec(&vec![json!({
+        "id": guid_text(9),
+        "caller_entity_id": guid_text(1),
+        "callee_entity_id": guid_text(10),
+        "edge_kind": "agent_tool",
+        "callee_version_id": guid_text(2),
+        "grant_set": canonical,
+        "digest": valid_digest,
+        "state": "stale",
+        "governed": true,
+    })])
+    .expect("json");
+    assert_eq!(
+        parse_and_verify_admitted_grants(&stale_bytes, agent, version).unwrap_err(),
+        "admitted delegation grant is not approved"
+    );
+    let wrong_version_bytes = serde_json::to_vec(&vec![json!({
+        "id": guid_text(9),
+        "caller_entity_id": guid_text(1),
+        "callee_entity_id": guid_text(10),
+        "edge_kind": "agent_tool",
+        "callee_version_id": guid_text(99),
+        "grant_set": canonical,
+        "digest": valid_digest,
+        "state": "approved",
+        "governed": true,
+    })])
+    .expect("json");
+    assert_eq!(
+        parse_and_verify_admitted_grants(&wrong_version_bytes, agent, version).unwrap_err(),
+        "admitted delegation grant targets a different callee version"
+    );
+    let missing_governed_bytes = serde_json::to_vec(&vec![json!({
+        "id": guid_text(9),
+        "caller_entity_id": guid_text(1),
+        "callee_entity_id": guid_text(10),
+        "edge_kind": "agent_tool",
+        "callee_version_id": guid_text(2),
+        "grant_set": canonical,
+        "digest": valid_digest,
+        "state": "approved",
+    })])
+    .expect("json");
+    assert_eq!(
+        parse_and_verify_admitted_grants(&missing_governed_bytes, agent, version).unwrap_err(),
+        "admitted delegation grant payload is malformed JSON"
+    );
+}
 
-    assert_eq!(
-        parse_and_verify_admitted_grants(b"", agent).expect("empty grant payload"),
-        Vec::new()
-    );
-    assert_eq!(
-        parse_and_verify_admitted_grants(b"null", agent).expect("null grant payload"),
-        Vec::new()
-    );
-    assert_eq!(
-        parse_and_verify_admitted_grants(b"  null \n", agent)
-            .expect("whitespace-padded null grant payload"),
-        Vec::new()
-    );
-    assert!(parse_and_verify_admitted_grants(b"{not-json", agent).is_err());
-    assert!(parse_and_verify_admitted_grants(b"{}", agent).is_err());
+#[tokio::test]
+async fn b3_launch_rejects_grant_digest_mismatch_before_running_child() {
+    use elitea_agent_runtime::delegation::GrantSet;
 
+    let agent = ApplicationId::from_test_number(10);
+    let version = ApplicationVersionId::from_test_number(2);
+    let canonical = GrantSet::from_tools(&[]).canonical();
     let bad_digest_bytes = serde_json::to_vec(&vec![json!({
         "id": guid_text(9),
         "caller_entity_id": guid_text(1),
         "callee_entity_id": guid_text(10),
         "edge_kind": "agent_tool",
+        "callee_version_id": guid_text(2),
         "grant_set": canonical,
         "digest": "0".repeat(64),
         "state": "approved",
+        "governed": true,
     })])
     .expect("json");
     let fake = FakeInternalTools::new("elmrt_tok").with_admit_launch(
         "agent",
         agent,
-        pb::AdmitDelegatedLaunchResponseV1 {
+        test_admit_response_with_receipt(pb::AdmitDelegatedLaunchResponseV1 {
             admitted: true,
             refusal_code: String::new(),
             refusal_message: String::new(),
             application_id: agent.to_string(),
-            version_id: ApplicationVersionId::from_test_number(2).to_string(),
+            version_id: version.to_string(),
             kind: "agent".to_owned(),
             name: "DeployBot".to_owned(),
             frozen_application_json: Bytes::from(r#"{"tools":[]}"#),
@@ -1039,7 +1385,7 @@ async fn b3_grant_json_verification_fails_closed_on_malformed_or_digest_mismatch
             required_toolkit_types: vec![],
             required_data_classes: vec![],
             ..pb::AdmitDelegatedLaunchResponseV1::default()
-        },
+        }),
     );
     let launcher = Arc::new(ScriptedLaunchRunner {
         outcome: OrchestratorLaunchOutcome::Completed {
@@ -1050,12 +1396,16 @@ async fn b3_grant_json_verification_fails_closed_on_malformed_or_digest_mismatch
         },
         seen: Mutex::new(Vec::new()),
     });
+    let resume = ApplicationResumeCoordinator::default();
     let runtime = Arc::new(OrchestratorRuntime {
         client: InternalToolClient::new(serve(None, Some(fake))),
         bearer_token: Zeroizing::new("elmrt_tok".to_owned()),
         project_id: ProjectId::from_test_number(7),
         parent_execution_id: "exec-1".to_owned(),
         parent_generation: 1,
+        claim_id: "claim-grant-digest".to_owned(),
+        fence_token: test_claim_fence(),
+        resume: Some(resume.clone()),
         fallback_llm_settings: None,
         delegation_scope: test_scope(3),
         egress: Arc::new(PublicPolicy::Open),
@@ -1064,161 +1414,92 @@ async fn b3_grant_json_verification_fails_closed_on_malformed_or_digest_mismatch
         active_ancestors: Mutex::new(Vec::new()),
     });
     let tool = tool_named(&orchestrator_toolset(runtime), "launch_capability").await;
-    let res = tool
-        .execute(
-            Arc::new(SimpleToolContext::new("grant-digest-test")),
-            json!({"kind": "agent", "id": guid_text(10), "task": "Run"}),
-        )
-        .await
-        .expect("refusal outcome");
+    let raw_args = json!({"kind": "agent", "id": guid_text(10), "task": "Run"});
+    let ctx = launch_ctx_with_observed_call(
+        &resume,
+        "grant-digest-test",
+        "batch-digest",
+        "call-digest",
+        &raw_args,
+    )
+    .await;
+    let res = tool.execute(ctx, raw_args).await.expect("refusal outcome");
     assert_eq!(res["admitted"], false);
     assert_eq!(res["refusal_code"], DELEGATION_GRANT_INVALID_CODE);
     assert!(launcher.seen.lock().expect("lock").is_empty());
 }
 
-fn build_b4_guarded_orchestrator(deps: Arc<LaunchMaterializationDeps>) -> Arc<dyn adk_rust::Agent> {
-    let bound = deps
-        .model_facade
-        .bind(
-            crate::transport::model_facade::ModelAdapterKind::OpenAiCompatible,
-            deps.elitea_context.as_ref(),
-            ProjectId::from_test_number(23),
-            crate::transport::model_facade::ModelInvocation {
-                response_schema: None,
-                allow_text_continuation: false,
-                context_budget: deps.fallback_profile.context_budget(),
-                model_name: "root-orch-model".to_owned(),
-                system_instruction: ORCHESTRATOR_PREAMBLE.to_owned(),
-                max_tokens: Some(512),
-                reasoning_effort: None,
-                reasoning: None,
-                temperature: Some(0.0),
-                max_model_turns: 4,
-                run_caps: None,
-                preamble: None,
-            },
-        )
-        .expect("bind root model");
-    let chat = bound.admitted_chat();
-    let orch_runtime = Arc::new(OrchestratorRuntime {
-        client: InternalToolClient::new(serve(
-            None,
-            Some(FakeInternalTools::new("elmrt_tok").with_admit_launch(
-                "pipeline",
-                ApplicationId::from_test_number(202),
-                pb::AdmitDelegatedLaunchResponseV1 {
-                    admitted: true,
-                    refusal_code: String::new(),
-                    refusal_message: String::new(),
-                    application_id: ApplicationId::from_test_number(202).to_string(),
-                    version_id: ApplicationVersionId::from_test_number(12).to_string(),
-                    kind: "pipeline".to_owned(),
-                    name: "Hitl Pipeline".to_owned(),
-                    frozen_application_json: Bytes::from(r#"{"tools":[]}"#),
-                    grant_json: Bytes::new(),
-                    required_toolkit_types: vec![],
-                    required_data_classes: vec![],
-                    ..pb::AdmitDelegatedLaunchResponseV1::default()
-                },
-            )),
-        )),
+#[tokio::test]
+async fn stage3_missing_or_malformed_receipt_fails_closed_and_refunds_budget() {
+    let app = ApplicationId::from_test_number(10);
+    let version = ApplicationVersionId::from_test_number(2);
+    let fake = FakeInternalTools::new("elmrt_tok").with_admit_launch(
+        "agent",
+        app,
+        pb::AdmitDelegatedLaunchResponseV1 {
+            admitted: true,
+            application_id: app.to_string(),
+            version_id: version.to_string(),
+            kind: "agent".to_owned(),
+            name: "NoReceiptBot".to_owned(),
+            frozen_application_json: Bytes::from(r#"{"tools":[]}"#),
+            ..pb::AdmitDelegatedLaunchResponseV1::default()
+        },
+    );
+    let budget = Arc::new(RootBudgetTracker::from_proto(&RootBudgetEnvelopeV1 {
+        root_execution_id: "exec-receipt".to_owned(),
+        max_total_tokens: 1_000,
+        max_total_cost_micros: 1_000,
+        hard_deadline_unix_ms: i64::MAX,
+        max_child_spawns: 1,
+        max_delegation_depth: 3,
+    }));
+    let resume = ApplicationResumeCoordinator::default();
+    let runtime = Arc::new(OrchestratorRuntime {
+        client: InternalToolClient::new(serve(None, Some(fake))),
         bearer_token: Zeroizing::new("elmrt_tok".to_owned()),
         project_id: ProjectId::from_test_number(7),
         parent_execution_id: "exec-1".to_owned(),
         parent_generation: 1,
+        claim_id: "claim-receipt".to_owned(),
+        fence_token: test_claim_fence(),
+        resume: Some(resume.clone()),
         fallback_llm_settings: None,
         delegation_scope: test_scope(3),
         egress: Arc::new(PublicPolicy::Open),
-        budget: Arc::new(RootBudgetTracker::default_for_execution("exec-1", 3)),
-        launcher: Arc::new(RuntimeLaunchCapabilityRunner { deps }),
+        budget: Arc::clone(&budget),
+        launcher: Arc::new(ScriptedLaunchRunner {
+            outcome: OrchestratorLaunchOutcome::Completed {
+                output: "never".to_owned(),
+                tokens_used: 0,
+                cost_micros: 0,
+                parent_agent_path: vec![],
+            },
+            seen: Mutex::new(Vec::new()),
+        }),
         active_ancestors: Mutex::new(Vec::new()),
     });
-    let llm_agent = adk_rust::agent::LlmAgentBuilder::new("orchestrator")
-        .description("Root orchestrator test")
-        .model(chat.model)
-        .generate_content_config(chat.config)
-        .toolset(orchestrator_toolset(orch_runtime))
-        .build()
-        .expect("build root llm agent");
-    super::session::orchestrator_pause_guard_agent(Arc::new(llm_agent), true)
-}
-
-#[tokio::test]
-async fn b4_pause_guard_stops_root_llm_runner_with_typed_error_and_zero_followup_turns() {
-    use adk_rust::futures::StreamExt as _;
-    use adk_rust::session::{CreateRequest, InMemorySessionService, SessionService};
-    use adk_rust::{Content, RunConfig, StreamingMode};
-
-    let mut versions = BTreeMap::new();
-    versions.insert(
-        (202, 12),
-        json!({
-            "agent_type": "pipeline",
-            "instructions": "interrupt_after: [tick]\nstate: {input: str, messages: list, count: {type: int, value: 0}, answer: str}\nentry_point: tick\nnodes:\n  - id: tick\n    type: state_modifier\n    template: '{{ count + 1 }}'\n    input: [count]\n    output: [count]\n    transition: report\n  - id: report\n    type: state_modifier\n    template: 'COUNT {{ count }}'\n    input: [count]\n    output: [answer]\n    transition: END\n",
-            "meta": {},
-            "variables": [],
-            "tools": [],
-        }),
-    );
-
-    let first_turn_tool_call = concat!(
-        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_pause_1\",\"type\":\"function\",\"function\":{\"name\":\"launch_capability\",\"arguments\":\"{\\\"kind\\\":\\\"pipeline\\\",\\\"id\\\":\\\"00000000-0000-0000-0000-000000000202\\\",\\\"task\\\":\\\"pause step\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
-        "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n",
-        "data: [DONE]\n\n"
-    );
-    let unreachable_followup = concat!(
-        "data: {\"choices\":[{\"delta\":{\"content\":\"MUST NOT HAPPEN\"},\"finish_reason\":null}]}\n\n",
-        "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
-        "data: [DONE]\n\n"
-    );
-    let (deps, captured) =
-        build_test_launch_deps(versions, vec![first_turn_tool_call, unreachable_followup]).await;
-    let guarded = build_b4_guarded_orchestrator(deps);
-
-    let sessions = Arc::new(InMemorySessionService::new());
-    sessions
-        .create(CreateRequest {
-            app_name: "orch-pause-guard-test".to_owned(),
-            user_id: "user-1".to_owned(),
-            session_id: Some("sess-1".to_owned()),
-            state: std::collections::HashMap::new(),
-        })
-        .await
-        .expect("session");
-    let runner = adk_rust::runner::Runner::builder()
-        .app_name("orch-pause-guard-test")
-        .agent(guarded)
-        .session_service(sessions)
-        .run_config(RunConfig {
-            streaming_mode: StreamingMode::None,
-            ..RunConfig::default()
-        })
-        .build()
-        .expect("runner");
-
-    let mut stream = runner
-        .run(
-            adk_rust::UserId::new("user-1").expect("user"),
-            adk_rust::SessionId::new("sess-1").expect("session"),
-            Content::new("user").with_text("Run the hitl pipeline"),
-        )
-        .await
-        .expect("runner start");
-
-    let mut terminal_err = None;
-    while let Some(item) = stream.next().await {
-        if let Err(err) = item {
-            terminal_err = Some(err);
-            break;
-        }
-    }
-    let err = terminal_err.expect("OrchestratorPauseGuardAgent must fail root runner on pause");
-    assert_eq!(err.code, ORCHESTRATOR_CHILD_PAUSE_UNSUPPORTED_CODE);
+    let tool = tool_named(&orchestrator_toolset(runtime), "launch_capability").await;
+    let raw_args = json!({"kind": "agent", "id": guid_text(10), "task": "Run"});
+    let ctx = launch_ctx_with_observed_call(
+        &resume,
+        "missing-receipt-test",
+        "batch-receipt",
+        "call-receipt",
+        &raw_args,
+    )
+    .await;
+    let res = tool.execute(ctx, raw_args).await.expect("refusal payload");
+    assert_eq!(res["admitted"], false);
+    assert_eq!(res["refusal_code"], DELEGATION_RECEIPT_INVALID_CODE);
     assert_eq!(
-        captured.lock().expect("lock").len(),
-        1,
-        "root LLM must make ZERO follow-up turns after child pause"
+        res["refusal_message"],
+        "admitted launch receipt is missing or malformed"
     );
+    assert_eq!(budget.try_reserve_spawn(1, 0).expect("refunded slot"), 1);
+    budget.refund_spawn();
+    budget.refund_spawn();
+    assert_eq!(budget.try_reserve_spawn(1, 0).expect("floor zero"), 1);
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -1246,7 +1527,7 @@ async fn launch_capability_refusals_include_resolved_entity_name() {
     assert_eq!(denied["refusal_code"], "DELEGATION_REFUSED");
 
     let bad_grant = run_launch_refusal_fixture(
-        pb::AdmitDelegatedLaunchResponseV1 {
+        test_admit_response_with_receipt(pb::AdmitDelegatedLaunchResponseV1 {
             admitted: true,
             refusal_code: String::new(),
             refusal_message: String::new(),
@@ -1259,7 +1540,7 @@ async fn launch_capability_refusals_include_resolved_entity_name() {
             required_toolkit_types: vec![],
             required_data_classes: vec![],
             ..pb::AdmitDelegatedLaunchResponseV1::default()
-        },
+        }),
         ApplicationId::from_test_number(2),
     )
     .await;
@@ -1284,12 +1565,16 @@ async fn run_launch_refusal_fixture(
     }
 
     let fake = FakeInternalTools::new("elmrt_tok").with_admit_launch("agent", id, admission);
+    let resume = ApplicationResumeCoordinator::default();
     let runtime = Arc::new(OrchestratorRuntime {
         client: InternalToolClient::new(serve(None, Some(fake))),
         bearer_token: Zeroizing::new("elmrt_tok".to_owned()),
         project_id: ProjectId::from_test_number(7),
         parent_execution_id: "exec-1".to_owned(),
         parent_generation: 1,
+        claim_id: "claim-ref".to_owned(),
+        fence_token: test_claim_fence(),
+        resume: Some(resume.clone()),
         fallback_llm_settings: None,
         delegation_scope: test_scope(3),
         egress: Arc::new(PublicPolicy::Open),
@@ -1299,11 +1584,12 @@ async fn run_launch_refusal_fixture(
     });
     let toolset = orchestrator_toolset(runtime);
     let launch_tool = tool_named(&toolset, "launch_capability").await;
+    let raw_args = json!({"kind": "agent", "id": id, "task": "analyze"});
+    let ctx =
+        launch_ctx_with_observed_call(&resume, "ref-test", "batch-ref", "call-ref", &raw_args)
+            .await;
     launch_tool
-        .execute(
-            Arc::new(SimpleToolContext::new("ref-test")),
-            json!({"kind": "agent", "id": id, "task": "analyze"}),
-        )
+        .execute(ctx, raw_args)
         .await
         .expect("refusal payload")
 }
@@ -1330,4 +1616,1666 @@ fn a_launch_without_a_version_asks_for_the_latest() {
         parse_launch_args(&json!({"kind": "agent", "id": id, "task": "go", "version_id": nil}))
             .is_err()
     );
+}
+
+#[test]
+fn check_launch_delegation_scope_enforces_grants_and_increments_depth() {
+    use elitea_agent_runtime::delegation::GrantSet;
+    use elitea_platform_rpc::internal_tools::AdmitDelegatedLaunchResponse;
+
+    let base_scope = test_scope(6);
+    assert_eq!(base_scope.depth(), 0);
+    let callee_id = ApplicationId::from_test_number(10);
+    let version_id = ApplicationVersionId::from_test_number(2);
+    let empty_grant = GrantSet::from_tools(&[]);
+    let valid_grant_json = serde_json::to_vec(&vec![json!({
+        "id": guid_text(9),
+        "caller_entity_id": guid_text(1),
+        "callee_entity_id": guid_text(10),
+        "edge_kind": "agent_tool",
+        "callee_version_id": guid_text(2),
+        "grant_set": empty_grant.canonical(),
+        "digest": empty_grant.digest(),
+        "state": "approved",
+        "governed": true,
+    })])
+    .expect("grant json");
+
+    let valid_admission = AdmitDelegatedLaunchResponse {
+        admitted: true,
+        application_id: Some(callee_id),
+        version_id: Some(version_id),
+        kind: "agent".to_owned(),
+        name: "saved-child".to_owned(),
+        frozen_application_json: Bytes::from_static(br#"{"tools":[]}"#),
+        grant_json: Bytes::from(valid_grant_json),
+        ..AdmitDelegatedLaunchResponse::default()
+    };
+    let checked = check_launch_delegation_scope(&base_scope, &PublicPolicy::Open, &valid_admission)
+        .expect("valid grant admits child scope");
+    assert_eq!(checked.caller_scope.depth(), 0);
+    assert_eq!(checked.child_scope.depth(), 1);
+
+    let missing_version = AdmitDelegatedLaunchResponse {
+        version_id: None,
+        ..valid_admission.clone()
+    };
+    let err = check_launch_delegation_scope(&base_scope, &PublicPolicy::Open, &missing_version)
+        .expect_err("missing version must fail closed");
+    assert_eq!(err.code, DELEGATION_GRANT_INVALID_CODE);
+
+    let bad_grant = AdmitDelegatedLaunchResponse {
+        grant_json: Bytes::from_static(b"{malformed"),
+        ..valid_admission.clone()
+    };
+    let err = check_launch_delegation_scope(&base_scope, &PublicPolicy::Open, &bad_grant)
+        .expect_err("malformed grant must fail closed");
+    assert_eq!(err.code, DELEGATION_GRANT_INVALID_CODE);
+
+    let at_limit = test_scope(1)
+        .delegate(&mut Vec::new(), &BTreeSet::new(), &PublicPolicy::Open)
+        .expect("depth 1")
+        .scope;
+    let err = check_launch_delegation_scope(&at_limit, &PublicPolicy::Open, &valid_admission)
+        .expect_err("depth limit must reject launch");
+    assert_eq!(err.code, "DELEGATION_DEPTH_EXCEEDED");
+}
+
+fn pipeline_admit_response(
+    app: ApplicationId,
+    version: ApplicationVersionId,
+    admitted: bool,
+    kind: &str,
+    grant_json: Bytes,
+) -> pb::AdmitDelegatedLaunchResponseV1 {
+    test_admit_response_with_receipt(pb::AdmitDelegatedLaunchResponseV1 {
+        admitted,
+        refusal_code: if admitted {
+            String::new()
+        } else {
+            "DELEGATION_REFUSED".to_owned()
+        },
+        refusal_message: if admitted {
+            String::new()
+        } else {
+            "denied".to_owned()
+        },
+        application_id: app.to_string(),
+        version_id: version.to_string(),
+        kind: kind.to_owned(),
+        name: "Report Pipeline".to_owned(),
+        frozen_application_json: Bytes::from_static(br#"{"tools":[]}"#),
+        grant_json,
+        ..pb::AdmitDelegatedLaunchResponseV1::default()
+    })
+}
+
+async fn test_resume_preparer(
+    versions: BTreeMap<(u64, u64), Value>,
+    fake: FakeInternalTools,
+    scope: DelegationScope,
+    claim_id: &str,
+    fence_token: Vec<u8>,
+) -> super::orchestrator::RuntimeLaunchResumePreparer {
+    let (deps, _) = build_test_launch_deps(versions, vec![]).await;
+    super::orchestrator::RuntimeLaunchResumePreparer {
+        deps,
+        client: InternalToolClient::new(serve(None, Some(fake))),
+        bearer_token: Zeroizing::new("elmrt_tok".to_owned()),
+        project_id: ProjectId::from_test_number(7),
+        parent_execution_id: "exec-1".to_owned(),
+        parent_generation: 1,
+        claim_id: claim_id.to_owned(),
+        fence_token: Zeroizing::new(fence_token),
+        delegation_scope: scope,
+        egress: Arc::new(PublicPolicy::Open),
+        fallback_llm_settings: None,
+    }
+}
+
+fn report_pipeline_versions() -> BTreeMap<(u64, u64), Value> {
+    BTreeMap::from([(
+        (201, 11),
+        json!({
+            "agent_type": "pipeline",
+            "instructions": "state: {input: str, messages: list, answer: str}\nentry_point: step\nnodes:\n  - id: step\n    type: state_modifier\n    template: 'DONE {{ input }}'\n    input: [input]\n    output: [answer]\n    transition: END\n",
+            "meta": {},
+            "variables": [],
+            "tools": [],
+        }),
+    )])
+}
+
+#[tokio::test]
+async fn stage3_launch_rejects_mismatched_kind_id_and_version_and_refunds() {
+    let req_app = ApplicationId::from_test_number(10);
+    let req_ver = ApplicationVersionId::from_test_number(2);
+    let cases = [
+        ("pipeline", req_app, req_ver),
+        ("agent", ApplicationId::from_test_number(11), req_ver),
+        ("agent", req_app, ApplicationVersionId::from_test_number(3)),
+    ];
+    for (idx, (admitted_kind, admitted_id, admitted_ver)) in cases.into_iter().enumerate() {
+        let fake = FakeInternalTools::new("elmrt_tok").with_admit_launch(
+            "agent",
+            req_app,
+            pipeline_admit_response(admitted_id, admitted_ver, true, admitted_kind, Bytes::new()),
+        );
+        let budget = Arc::new(RootBudgetTracker::from_proto(&RootBudgetEnvelopeV1 {
+            root_execution_id: format!("exec-mismatch-{idx}"),
+            max_total_tokens: 1_000,
+            max_total_cost_micros: 1_000,
+            hard_deadline_unix_ms: i64::MAX,
+            max_child_spawns: 1,
+            max_delegation_depth: 3,
+        }));
+        let launcher = Arc::new(ScriptedLaunchRunner {
+            outcome: OrchestratorLaunchOutcome::Completed {
+                output: "never".to_owned(),
+                tokens_used: 0,
+                cost_micros: 0,
+                parent_agent_path: vec![],
+            },
+            seen: Mutex::new(Vec::new()),
+        });
+        let resume = ApplicationResumeCoordinator::default();
+        let runtime = Arc::new(OrchestratorRuntime {
+            client: InternalToolClient::new(serve(None, Some(fake))),
+            bearer_token: Zeroizing::new("elmrt_tok".to_owned()),
+            project_id: ProjectId::from_test_number(7),
+            parent_execution_id: "exec-1".to_owned(),
+            parent_generation: 1,
+            claim_id: "claim-mismatch".to_owned(),
+            fence_token: test_claim_fence(),
+            resume: Some(resume.clone()),
+            fallback_llm_settings: None,
+            delegation_scope: test_scope(3),
+            egress: Arc::new(PublicPolicy::Open),
+            budget: Arc::clone(&budget),
+            launcher: launcher.clone(),
+            active_ancestors: Mutex::new(Vec::new()),
+        });
+        let tool = tool_named(&orchestrator_toolset(runtime), "launch_capability").await;
+        let args = json!({
+            "kind": "agent",
+            "id": req_app.to_string(),
+            "version_id": req_ver.to_string(),
+            "task": "check identity",
+        });
+        let ctx = launch_ctx_with_observed_call(
+            &resume,
+            "mismatch-test",
+            &format!("batch-mm-{idx}"),
+            &format!("call-mm-{idx}"),
+            &args,
+        )
+        .await;
+        let res = tool.execute(ctx, args).await.expect("refusal payload");
+        assert_eq!(res["admitted"], false);
+        assert_eq!(res["refusal_code"], DELEGATION_RECEIPT_INVALID_CODE);
+        assert_eq!(
+            res["refusal_message"],
+            "admitted capability identity does not match request"
+        );
+        assert_eq!(budget.try_reserve_spawn(1, 0).expect("refunded"), 1);
+        assert!(launcher.seen.lock().expect("seen").is_empty());
+    }
+}
+
+#[test]
+fn collect_root_launch_capability_calls_filters_dedups_and_bounds() {
+    use super::events::{APPLICATION_BRANCH_ROOT, DESCENDANT_PARENT_CALL_KEY};
+    use super::runtime::NativeAgentAssemblyErrorCode;
+    use super::session::collect_root_launch_capability_calls;
+
+    let call_part = |id: &str, task: &str| Part::FunctionCall {
+        name: "launch_capability".to_owned(),
+        args: json!({"kind": "pipeline", "id": guid_text(201), "task": task}),
+        id: Some(id.to_owned()),
+        thought_signature: None,
+    };
+    let started_event = |id: &str, call_id: &str, depth: usize| {
+        let mut ev = Event::with_id(id, "inv");
+        ev.branch = if depth == 1 {
+            format!("{APPLICATION_BRANCH_ROOT}.application_1")
+        } else {
+            format!("{APPLICATION_BRANCH_ROOT}.application_1.application_2")
+        };
+        ev.provider_metadata
+            .insert(DESCENDANT_PARENT_CALL_KEY.to_owned(), call_id.to_owned());
+        ev
+    };
+    let mut root_empty = Event::with_id("e1", "inv");
+    root_empty.llm_response.content = Some(Content {
+        role: "model".to_owned(),
+        parts: vec![
+            call_part("c1", "first"),
+            call_part("c2", "answered"),
+            call_part("c_held", "never-started"),
+            call_part("c_deep", "spoofed-depth2"),
+        ],
+    });
+    let mut root_dup = Event::with_id("e2", "inv");
+    root_dup.branch = APPLICATION_BRANCH_ROOT.to_owned();
+    root_dup.llm_response.content = Some(Content {
+        role: "model".to_owned(),
+        parts: vec![call_part("c1", "duplicate"), call_part("c3", "third")],
+    });
+    let mut nested = started_event("e3", "c1", 1);
+    nested.llm_response.content = Some(Content {
+        role: "model".to_owned(),
+        parts: vec![call_part("c4", "nested")],
+    });
+    let mut answer = Event::with_id("e4", "inv");
+    answer.branch = APPLICATION_BRANCH_ROOT.to_owned();
+    answer.llm_response.content = Some(Content {
+        role: "tool".to_owned(),
+        parts: vec![Part::FunctionResponse {
+            function_response: adk_rust::FunctionResponseData::new(
+                "launch_capability",
+                json!({"status": "completed"}),
+            ),
+            id: Some("c2".to_owned()),
+            annotations: None,
+        }],
+    });
+    let events = vec![
+        root_empty,
+        root_dup,
+        nested,
+        started_event("e5", "c2", 1),
+        started_event("e6", "c3", 1),
+        started_event("e7", "c_deep", 2),
+        answer,
+    ];
+    let collected = collect_root_launch_capability_calls(&events).expect("valid root launch calls");
+    assert_eq!(collected.len(), 2);
+    assert_eq!(collected[0].0, "c1");
+    assert_eq!(collected[0].1["task"], "first");
+    assert_eq!(collected[1].0, "c3");
+
+    let max = super::orchestrator::MAX_DYNAMIC_LAUNCH_CALLS;
+    let mut at_cap = Event::with_id("cap", "inv");
+    at_cap.llm_response.content = Some(Content {
+        role: "model".to_owned(),
+        parts: (0..max)
+            .map(|i| call_part(&format!("k-{i}"), "ok"))
+            .collect(),
+    });
+    let mut at_cap_events = vec![at_cap];
+    at_cap_events.extend((0..max).map(|i| started_event(&format!("s-{i}"), &format!("k-{i}"), 1)));
+    assert_eq!(
+        collect_root_launch_capability_calls(&at_cap_events)
+            .expect("at cap")
+            .len(),
+        max
+    );
+    let mut over_cap = Event::with_id("over", "inv");
+    over_cap.llm_response.content = Some(Content {
+        role: "model".to_owned(),
+        parts: (0..=max)
+            .map(|i| call_part(&format!("k-{i}"), "ok"))
+            .collect(),
+    });
+    let mut over_cap_events = vec![over_cap];
+    over_cap_events
+        .extend((0..=max).map(|i| started_event(&format!("s-{i}"), &format!("k-{i}"), 1)));
+    let err = collect_root_launch_capability_calls(&over_cap_events)
+        .expect_err("over cap must fail closed");
+    assert_eq!(
+        err.code(),
+        NativeAgentAssemblyErrorCode::InvalidConfiguration
+    );
+}
+
+#[test]
+fn dynamic_presentation_catalog_enforces_cap_and_strict_duplicates() {
+    use super::events::{
+        AgentEventProjectionErrorCode, ApplicationToolGuardCatalogs,
+        ApplicationToolPresentationCatalog,
+    };
+    use super::internal_tools::InternalToolCatalog;
+    use super::sensitive_tools::SensitiveToolCatalog;
+    use crate::toolkits::DelegatedAuthorizationCatalog;
+
+    let catalog = ApplicationToolPresentationCatalog::default().with_dynamic_calls();
+    let max = super::orchestrator::MAX_DYNAMIC_LAUNCH_CALLS;
+    let mut child = ApplicationToolPresentationCatalog::default();
+    child
+        .insert("sub".to_owned(), "Sub".to_owned(), "agent".to_owned())
+        .expect("child entry");
+    let guards = ApplicationToolGuardCatalogs::new(
+        SensitiveToolCatalog::default(),
+        DelegatedAuthorizationCatalog::default(),
+        InternalToolCatalog::empty(),
+    );
+    for i in 0..max {
+        catalog
+            .register_dynamic_call(
+                format!("dyn-{i}"),
+                "Saved".to_owned(),
+                "pipeline".to_owned(),
+                "m".to_owned(),
+                child.clone(),
+                guards.clone(),
+            )
+            .expect("within cap");
+    }
+    catalog
+        .register_dynamic_call(
+            "dyn-0".to_owned(),
+            "Saved".to_owned(),
+            "pipeline".to_owned(),
+            "m".to_owned(),
+            child.clone(),
+            guards.clone(),
+        )
+        .expect("identical duplicate at cap");
+    let over_err = catalog
+        .register_dynamic_call(
+            "dyn-overflow".to_owned(),
+            "Saved".to_owned(),
+            "pipeline".to_owned(),
+            "m".to_owned(),
+            child.clone(),
+            guards.clone(),
+        )
+        .expect_err("cap overflow");
+    assert_eq!(over_err.code(), AgentEventProjectionErrorCode::InvalidState);
+
+    let mut other_child = ApplicationToolPresentationCatalog::default();
+    other_child
+        .insert("other".to_owned(), "Other".to_owned(), "agent".to_owned())
+        .expect("other child");
+    let child_err = catalog
+        .register_dynamic_call(
+            "dyn-0".to_owned(),
+            "Saved".to_owned(),
+            "pipeline".to_owned(),
+            "m".to_owned(),
+            other_child,
+            guards.clone(),
+        )
+        .expect_err("different child_tools");
+    assert_eq!(
+        child_err.code(),
+        AgentEventProjectionErrorCode::InvalidState
+    );
+
+    let guards_err = catalog
+        .register_dynamic_call(
+            "dyn-0".to_owned(),
+            "Saved".to_owned(),
+            "pipeline".to_owned(),
+            "m".to_owned(),
+            child,
+            guards.with_external_wait(true),
+        )
+        .expect_err("different guards");
+    assert_eq!(
+        guards_err.code(),
+        AgentEventProjectionErrorCode::InvalidState
+    );
+}
+
+#[tokio::test]
+async fn resume_preparer_registers_dynamic_presentation_with_depth_one() {
+    use super::events::ApplicationToolPresentationCatalog;
+    use super::orchestrator::LaunchResumePreparer;
+
+    let app = ApplicationId::from_test_number(201);
+    let ver = ApplicationVersionId::from_test_number(11);
+    let fake = FakeInternalTools::new("elmrt_tok").with_admit_launch(
+        "pipeline",
+        app,
+        pb::AdmitDelegatedLaunchResponseV1 {
+            name: "Report Pipeline".to_owned(),
+            ..pipeline_admit_response(app, ver, true, "pipeline", Bytes::new())
+        },
+    );
+    let preparer = test_resume_preparer(
+        report_pipeline_versions(),
+        fake,
+        test_scope(3),
+        "claim-resume",
+        vec![0x5a; 32],
+    )
+    .await;
+    let raw_args = json!({
+        "kind": "pipeline",
+        "id": app.to_string(),
+        "version_id": ver.to_string(),
+        "task": "resume report",
+    });
+    let mut call_event = Event::with_id("batch-r1", "inv-r1");
+    call_event.llm_response.content = Some(Content {
+        role: "model".to_owned(),
+        parts: vec![
+            Part::FunctionCall {
+                name: "other_tool".to_owned(),
+                args: json!({}),
+                id: Some("resume-call-1".to_owned()),
+                thought_signature: None,
+            },
+            Part::FunctionCall {
+                name: "launch_capability".to_owned(),
+                args: raw_args.clone(),
+                id: Some("resume-call-1".to_owned()),
+                thought_signature: None,
+            },
+        ],
+    });
+    let catalog = ApplicationToolPresentationCatalog::default().with_dynamic_calls();
+    preparer
+        .prepare_resume_calls(
+            &[call_event],
+            &[("resume-call-1".to_owned(), raw_args)],
+            &catalog,
+        )
+        .await
+        .expect("resume preparation succeeds");
+    assert!(
+        catalog
+            .child_tools_for_call("launch_capability", "resume-call-1")
+            .is_some()
+    );
+    assert_eq!(
+        catalog.dynamic_delegation_depth_for_tests("resume-call-1"),
+        Some(1)
+    );
+}
+
+#[tokio::test]
+async fn resume_preparer_registers_dynamic_presentation_for_saved_agent() {
+    use super::events::ApplicationToolPresentationCatalog;
+    use super::orchestrator::LaunchResumePreparer;
+
+    let app = ApplicationId::from_test_number(203);
+    let ver = ApplicationVersionId::from_test_number(13);
+    let versions = BTreeMap::from([(
+        (203, 13),
+        json!({
+            "agent_type": "agent",
+            "instructions": "Concise specialist.",
+            "meta": {},
+            "variables": [],
+            "tools": [],
+            "llm_settings": {
+                "model_name": "pinned-child-model",
+                "model_project_id": "00000000-0000-0000-0000-000000000023",
+                "max_tokens": 256,
+                "temperature": 0.1,
+                "openai_compatible": true
+            }
+        }),
+    )]);
+    let fake = FakeInternalTools::new("elmrt_tok").with_admit_launch(
+        "agent",
+        app,
+        pb::AdmitDelegatedLaunchResponseV1 {
+            name: "Saved Agent".to_owned(),
+            ..pipeline_admit_response(app, ver, true, "agent", Bytes::new())
+        },
+    );
+    let preparer =
+        test_resume_preparer(versions, fake, test_scope(3), "claim-agent", vec![0x5a; 32]).await;
+    let raw_args = json!({
+        "kind": "agent",
+        "id": app.to_string(),
+        "version_id": ver.to_string(),
+        "task": "resume agent",
+        "inputs": {"note": "kept-agent"},
+    });
+    let mut call_event = Event::with_id("batch-ra", "inv-ra");
+    call_event.llm_response.content = Some(Content {
+        role: "model".to_owned(),
+        parts: vec![Part::FunctionCall {
+            name: "launch_capability".to_owned(),
+            args: raw_args.clone(),
+            id: Some("resume-agent-1".to_owned()),
+            thought_signature: None,
+        }],
+    });
+    let catalog = ApplicationToolPresentationCatalog::default().with_dynamic_calls();
+    preparer
+        .prepare_resume_calls(
+            &[call_event],
+            &[("resume-agent-1".to_owned(), raw_args)],
+            &catalog,
+        )
+        .await
+        .expect("saved agent resume preparation succeeds");
+    assert!(
+        catalog
+            .child_tools_for_call("launch_capability", "resume-agent-1")
+            .is_some()
+    );
+    assert_eq!(
+        catalog.dynamic_delegation_depth_for_tests("resume-agent-1"),
+        Some(1)
+    );
+}
+
+struct ResumeNegativeCase {
+    label: &'static str,
+    resp: pb::AdmitDelegatedLaunchResponseV1,
+    scope: DelegationScope,
+    claim_id: &'static str,
+    fence: Vec<u8>,
+    dynamic: bool,
+}
+
+fn resume_preparer_negative_cases(
+    app: ApplicationId,
+    ver: ApplicationVersionId,
+) -> Vec<ResumeNegativeCase> {
+    let valid_resp = pipeline_admit_response(app, ver, true, "pipeline", Bytes::new());
+    let no_receipt = pb::AdmitDelegatedLaunchResponseV1 {
+        launch_id: String::new(),
+        launch_digest_sha256: String::new(),
+        definition_sha256: String::new(),
+        ..valid_resp.clone()
+    };
+    let stale_grant = serde_json::to_vec(&vec![json!({
+        "id": guid_text(9),
+        "caller_entity_id": guid_text(1),
+        "callee_entity_id": app.to_string(),
+        "edge_kind": "agent_tool",
+        "callee_version_id": ver.to_string(),
+        "grant_set": GrantSet::from_tools(&[]).canonical(),
+        "digest": GrantSet::from_tools(&[]).digest(),
+        "state": "stale",
+        "governed": true,
+    })])
+    .expect("grant json");
+    let at_limit = test_scope(1)
+        .delegate(&mut Vec::new(), &BTreeSet::new(), &PublicPolicy::Open)
+        .expect("depth 1")
+        .scope;
+    let base = |label, resp| ResumeNegativeCase {
+        label,
+        resp,
+        scope: test_scope(3),
+        claim_id: "claim",
+        fence: vec![0x5a; 32],
+        dynamic: true,
+    };
+    let other_app = ApplicationId::from_test_number(202);
+    let other_ver = ApplicationVersionId::from_test_number(12);
+    vec![
+        base(
+            "denied",
+            pipeline_admit_response(app, ver, false, "pipeline", Bytes::new()),
+        ),
+        base("no_receipt", no_receipt),
+        base(
+            "kind_mismatch",
+            pipeline_admit_response(app, ver, true, "agent", Bytes::new()),
+        ),
+        base(
+            "id_mismatch",
+            pipeline_admit_response(other_app, ver, true, "pipeline", Bytes::new()),
+        ),
+        base(
+            "version_mismatch",
+            pipeline_admit_response(app, other_ver, true, "pipeline", Bytes::new()),
+        ),
+        ResumeNegativeCase {
+            claim_id: "",
+            ..base("empty_claim", valid_resp.clone())
+        },
+        ResumeNegativeCase {
+            fence: vec![0x5a; 16],
+            ..base("short_fence", valid_resp.clone())
+        },
+        ResumeNegativeCase {
+            dynamic: false,
+            ..base("non_dynamic", valid_resp.clone())
+        },
+        base(
+            "malformed_grant",
+            pipeline_admit_response(app, ver, true, "pipeline", Bytes::from_static(b"{bad")),
+        ),
+        base(
+            "stale_grant",
+            pipeline_admit_response(app, ver, true, "pipeline", Bytes::from(stale_grant)),
+        ),
+        ResumeNegativeCase {
+            scope: at_limit,
+            ..base("depth_exceeded", valid_resp)
+        },
+    ]
+}
+
+#[tokio::test]
+async fn resume_preparer_rejects_invalid_admissions_and_bindings() {
+    use super::events::ApplicationToolPresentationCatalog;
+    use super::orchestrator::LaunchResumePreparer;
+    use super::runtime::NativeAgentAssemblyErrorCode;
+
+    let app = ApplicationId::from_test_number(201);
+    let ver = ApplicationVersionId::from_test_number(11);
+    let raw_args = json!({
+        "kind": "pipeline",
+        "id": app.to_string(),
+        "version_id": ver.to_string(),
+        "task": "resume report",
+    });
+    let mut call_event = Event::with_id("batch-neg", "inv-neg");
+    call_event.llm_response.content = Some(Content {
+        role: "model".to_owned(),
+        parts: vec![Part::FunctionCall {
+            name: "launch_capability".to_owned(),
+            args: raw_args.clone(),
+            id: Some("rc".to_owned()),
+            thought_signature: None,
+        }],
+    });
+    for ResumeNegativeCase {
+        label,
+        resp,
+        scope,
+        claim_id,
+        fence,
+        dynamic,
+    } in resume_preparer_negative_cases(app, ver)
+    {
+        let fake = FakeInternalTools::new("elmrt_tok").with_admit_launch("pipeline", app, resp);
+        let preparer =
+            test_resume_preparer(report_pipeline_versions(), fake, scope, claim_id, fence).await;
+        let catalog = if dynamic {
+            ApplicationToolPresentationCatalog::default().with_dynamic_calls()
+        } else {
+            ApplicationToolPresentationCatalog::default()
+        };
+        let err = preparer
+            .prepare_resume_calls(
+                &[call_event.clone()],
+                &[("rc".to_owned(), raw_args.clone())],
+                &catalog,
+            )
+            .await
+            .expect_err(label);
+        assert_eq!(
+            err.code(),
+            NativeAgentAssemblyErrorCode::InvalidConfiguration,
+            "{label}"
+        );
+        assert!(
+            err.to_string()
+                .contains("delegated launch resume preparation failed"),
+            "{label}: {err}"
+        );
+    }
+}
+
+struct RootAgentTurnContext {
+    invocation_id: String,
+    call_id: String,
+    content: Content,
+    actions: Mutex<adk_rust::EventActions>,
+}
+
+#[async_trait]
+impl ReadonlyContext for RootAgentTurnContext {
+    fn invocation_id(&self) -> &str {
+        &self.invocation_id
+    }
+    fn agent_name(&self) -> &'static str {
+        "root-agent"
+    }
+    fn user_id(&self) -> &'static str {
+        "user-1"
+    }
+    fn app_name(&self) -> &'static str {
+        "elitea-agent-v1"
+    }
+    fn session_id(&self) -> &'static str {
+        "session-1"
+    }
+    fn branch(&self) -> &str {
+        super::events::APPLICATION_BRANCH_ROOT
+    }
+    fn user_content(&self) -> &Content {
+        &self.content
+    }
+}
+
+#[async_trait]
+impl adk_rust::CallbackContext for RootAgentTurnContext {
+    fn artifacts(&self) -> Option<Arc<dyn adk_rust::Artifacts>> {
+        None
+    }
+}
+
+#[async_trait]
+impl adk_rust::ToolContext for RootAgentTurnContext {
+    fn function_call_id(&self) -> &str {
+        &self.call_id
+    }
+    fn actions(&self) -> adk_rust::EventActions {
+        self.actions
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+    fn set_actions(&self, actions: adk_rust::EventActions) {
+        *self
+            .actions
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = actions;
+    }
+    async fn search_memory(&self, _query: &str) -> adk_rust::Result<Vec<adk_rust::MemoryEntry>> {
+        Ok(Vec::new())
+    }
+}
+
+async fn test_dispatch_journal() -> super::dispatch_journal::DispatchJournal {
+    use adk_rust::session::{CreateRequest, InMemorySessionService, SessionService};
+    let sessions = Arc::new(InMemorySessionService::new());
+    sessions
+        .create(CreateRequest {
+            app_name: "elitea-agent-v1".to_owned(),
+            user_id: "user-1".to_owned(),
+            session_id: Some("session-1".to_owned()),
+            state: std::collections::HashMap::new(),
+        })
+        .await
+        .expect("session");
+    super::dispatch_journal::DispatchJournal::new(
+        sessions,
+        adk_rust::AdkIdentity::new(
+            adk_rust::AppName::new("elitea-agent-v1").expect("app"),
+            adk_rust::UserId::new("user-1").expect("user"),
+            adk_rust::SessionId::new("session-1").expect("session"),
+        ),
+        super::dispatch_journal::DispatchOwner::new("exec-1", 1),
+        super::dispatch_journal::DispatchAbort::default(),
+    )
+}
+
+fn hitl_pipeline_versions() -> BTreeMap<(u64, u64), Value> {
+    BTreeMap::from([(
+        (202, 12),
+        json!({
+            "agent_type": "pipeline",
+            "instructions": "interrupt_after: [tick]\nstate: {input: str, saved_input: str, messages: list, count: {type: int, value: 0}, answer: str}\nentry_point: capture\nnodes:\n  - id: capture\n    type: state_modifier\n    template: '{{ input }}'\n    input: [input]\n    output: [saved_input]\n    transition: tick\n  - id: tick\n    type: state_modifier\n    template: '{{ count + 1 }}'\n    input: [count]\n    output: [count]\n    transition: report\n  - id: report\n    type: state_modifier\n    template: 'COUNT {{ count }} {{ saved_input }}'\n    input: [count, saved_input]\n    output: [answer]\n    transition: END\n",
+            "meta": {},
+            "variables": [],
+            "tools": [],
+        }),
+    )])
+}
+
+async fn run_paused_hitl_pipeline(
+    versions: BTreeMap<(u64, u64), Value>,
+    app: ApplicationId,
+    ver: ApplicationVersionId,
+    raw_args: &Value,
+) -> (Event, Vec<Event>, BTreeSet<String>) {
+    use super::application_tools::{application_signal_event, nested_application_interrupt_ids};
+    use super::events::APPLICATION_BRANCH_ROOT;
+
+    let (pause_runner, pause_resume, mut parent_rx, _p_cat, _cap) =
+        b4_pipeline_runner(versions).await;
+    let pause_ctx: Arc<dyn adk_rust::ToolContext> = Arc::new(RootAgentTurnContext {
+        invocation_id: "pause-turn".to_owned(),
+        call_id: "pr-call-1".to_owned(),
+        content: Content::new("user"),
+        actions: Mutex::default(),
+    });
+    let mut original = Event::with_id("batch-pr", pause_ctx.invocation_id());
+    original.author = "root-agent".to_owned();
+    original.branch = APPLICATION_BRANCH_ROOT.to_owned();
+    original.llm_response.content = Some(Content {
+        role: "model".to_owned(),
+        parts: vec![Part::FunctionCall {
+            name: "launch_capability".to_owned(),
+            args: raw_args.clone(),
+            id: Some("pr-call-1".to_owned()),
+            thought_signature: None,
+        }],
+    });
+    pause_resume
+        .observe_call_lineage(&original)
+        .await
+        .expect("observe pause lineage");
+    let pause_lineage = PipelineToolCallLineage::from_call(&original, 0).expect("lineage");
+    let paused = pause_runner
+        .launch(AdmittedCapabilityLaunch {
+            kind: "pipeline".to_owned(),
+            application_id: app,
+            version_id: ver,
+            name: "Hitl Pipeline".to_owned(),
+            task: "pause step".to_owned(),
+            inputs: json!({"note": "kept"}),
+            raw_arguments: raw_args.clone(),
+            frozen_application_json: Vec::new(),
+            parent_agent_path: vec!["orchestrator".to_owned(), "Hitl Pipeline".to_owned()],
+            effective_llm_settings: None,
+            parent_delegation_scope: test_scope(3),
+            launch_receipt: test_receipt(1),
+            call_lineage: pause_lineage,
+            tool_context: Some(pause_ctx),
+        })
+        .await
+        .expect("pause launch");
+    let OrchestratorLaunchOutcome::Paused { pause_payload, .. } = paused else {
+        panic!("expected Paused outcome");
+    };
+    let ids = nested_application_interrupt_ids(&pause_payload).expect("interrupt ids");
+    let mut events = vec![original.clone()];
+    while let Ok(signal) = parent_rx.try_recv() {
+        events.push(application_signal_event(signal).expect("forwarded event"));
+    }
+    (original, events, ids)
+}
+
+fn hitl_continue_meta(
+    pause_id: &str,
+    thread_id: &str,
+    parent_call_id: &str,
+) -> serde_json::Map<String, Value> {
+    serde_json::Map::from_iter([(
+        "pipeline_static_tool_resume_v1".to_owned(),
+        json!({"revision": 1, "decisions": [{
+            "pause_id": pause_id,
+            "child_thread_id": thread_id,
+            "tool_call_id": parent_call_id,
+            "action": "continue",
+            "value": "finish",
+        }]}),
+    )])
+}
+
+fn hitl_replay_event(mut replay: Event, ids: &BTreeSet<String>) -> Event {
+    replay.id = "replayed-pr".to_owned();
+    replay.invocation_id = "resumed-turn".to_owned();
+    replay.llm_response.provider_metadata = Some(json!({
+        "elitea.application.replay_batch.v1": {
+            "event_id": "batch-pr",
+            "interrupt_ids": ids,
+            "call_ordinals": {"pr-call-1": 1},
+        }
+    }));
+    replay
+}
+
+fn hitl_admit_fake(app: ApplicationId, ver: ApplicationVersionId) -> FakeInternalTools {
+    FakeInternalTools::new("elmrt_tok").with_admit_launch(
+        "pipeline",
+        app,
+        pb::AdmitDelegatedLaunchResponseV1 {
+            name: "Hitl Pipeline".to_owned(),
+            ..pipeline_admit_response(app, ver, true, "pipeline", Bytes::new())
+        },
+    )
+}
+
+fn hitl_launch_request(
+    app: ApplicationId,
+    ver: ApplicationVersionId,
+    raw_args: Value,
+    call_lineage: PipelineToolCallLineage,
+    tool_context: Arc<dyn adk_rust::ToolContext>,
+) -> AdmittedCapabilityLaunch {
+    AdmittedCapabilityLaunch {
+        kind: "pipeline".to_owned(),
+        application_id: app,
+        version_id: ver,
+        name: "Hitl Pipeline".to_owned(),
+        task: "pause step".to_owned(),
+        inputs: json!({"note": "kept"}),
+        raw_arguments: raw_args,
+        frozen_application_json: Vec::new(),
+        parent_agent_path: vec!["orchestrator".to_owned(), "Hitl Pipeline".to_owned()],
+        effective_llm_settings: None,
+        parent_delegation_scope: test_scope(3),
+        launch_receipt: test_receipt(1),
+        call_lineage,
+        tool_context: Some(tool_context),
+    }
+}
+
+async fn test_journal_with_store(
+    session_id: &str,
+) -> (
+    Arc<adk_rust::session::InMemorySessionService>,
+    super::dispatch_journal::DispatchJournal,
+) {
+    use adk_rust::session::{CreateRequest, InMemorySessionService, SessionService};
+    let sessions = Arc::new(InMemorySessionService::new());
+    sessions
+        .create(CreateRequest {
+            app_name: "elitea-agent-v1".to_owned(),
+            user_id: "user-1".to_owned(),
+            session_id: Some(session_id.to_owned()),
+            state: std::collections::HashMap::new(),
+        })
+        .await
+        .expect("session");
+    let journal = super::dispatch_journal::DispatchJournal::new(
+        sessions.clone(),
+        adk_rust::AdkIdentity::new(
+            adk_rust::AppName::new("elitea-agent-v1").expect("app"),
+            adk_rust::UserId::new("user-1").expect("user"),
+            adk_rust::SessionId::new(session_id).expect("session"),
+        ),
+        super::dispatch_journal::DispatchOwner::new("exec-1", 1),
+        super::dispatch_journal::DispatchAbort::default(),
+    );
+    (sessions, journal)
+}
+
+struct CountingLaunchTool(Arc<std::sync::atomic::AtomicUsize>);
+
+#[async_trait]
+impl Tool for CountingLaunchTool {
+    fn name(&self) -> &str {
+        super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME
+    }
+    fn description(&self) -> &'static str {
+        "launch"
+    }
+    async fn execute(
+        &self,
+        _context: Arc<dyn adk_rust::ToolContext>,
+        _arguments: Value,
+    ) -> adk_rust::Result<Value> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        Ok(json!({"status": "completed"}))
+    }
+}
+
+#[tokio::test]
+async fn orchestrator_pipeline_pause_then_resume_runs_report_without_repeating_tick() {
+    use super::application_pipeline::static_pipeline_tool_pause;
+    use super::application_tools::prepare_static_application_resume;
+    use super::graph::static_tool_pause::parse_static_tool_decisions;
+    use super::orchestrator::LaunchResumePreparer;
+    use super::session::collect_root_launch_capability_calls;
+
+    let app = ApplicationId::from_test_number(202);
+    let ver = ApplicationVersionId::from_test_number(12);
+    let versions = hitl_pipeline_versions();
+    let raw_args = json!({
+        "kind": "pipeline",
+        "id": app.to_string(),
+        "version_id": ver.to_string(),
+        "task": "pause step",
+        "inputs": {"note": "kept"},
+    });
+    let (original, events, ids) =
+        run_paused_hitl_pipeline(versions.clone(), app, ver, &raw_args).await;
+    let pause = events
+        .iter()
+        .find_map(|event| static_pipeline_tool_pause(event).expect("parse pause"))
+        .expect("static pause event");
+    let meta = hitl_continue_meta(&pause.pause_id, &pause.thread_id, &pause.parent_call_id);
+    let decisions = parse_static_tool_decisions(&meta)
+        .expect("parse decisions")
+        .expect("decisions");
+    let preparer = test_resume_preparer(
+        versions.clone(),
+        hitl_admit_fake(app, ver),
+        test_scope(3),
+        "claim-pr",
+        vec![0x5a; 32],
+    )
+    .await;
+    let (resume_runner, resume_coord, _r_rx, resume_presentations, _rcap) =
+        b4_pipeline_runner(versions).await;
+    let calls = collect_root_launch_capability_calls(&events).expect("collect calls");
+    assert_eq!(calls.len(), 1);
+    preparer
+        .prepare_resume_calls(&events, &calls, &resume_presentations)
+        .await
+        .expect("prepare resume");
+    let journal = test_dispatch_journal().await;
+    let _prepared = prepare_static_application_resume(
+        &events,
+        decisions,
+        &resume_presentations,
+        &resume_coord,
+        Arc::new(adk_rust::model::MockLlm::new("delegate")),
+        &journal,
+        "root-agent",
+    )
+    .await
+    .expect("install static resume");
+    let replay = hitl_replay_event(original, &ids);
+    resume_coord
+        .observe_call_lineage(&replay)
+        .await
+        .expect("observe replay lineage");
+    let replay_lineage = PipelineToolCallLineage::from_call(&replay, 0).expect("replay lineage");
+    let resume_ctx: Arc<dyn adk_rust::ToolContext> = Arc::new(RootAgentTurnContext {
+        invocation_id: "resumed-turn".to_owned(),
+        call_id: "pr-call-1".to_owned(),
+        content: Content::new("user"),
+        actions: Mutex::default(),
+    });
+    let resumed = resume_runner
+        .launch(hitl_launch_request(
+            app,
+            ver,
+            raw_args,
+            replay_lineage,
+            resume_ctx,
+        ))
+        .await
+        .expect("resumed launch");
+    match resumed {
+        OrchestratorLaunchOutcome::Completed { output, .. } => {
+            assert!(output.contains("COUNT 1"), "unexpected output: {output}");
+            assert!(
+                output.contains("kept"),
+                "inputs missing from resumed output: {output}"
+            );
+            assert!(!output.contains("COUNT 2"), "tick ran twice: {output}");
+        }
+        other => panic!("expected Completed on resume, got {other:?}"),
+    }
+}
+
+fn append_launch_call(event: &mut Event, call_id: &str, args: Value) {
+    event
+        .llm_response
+        .content
+        .as_mut()
+        .expect("content")
+        .parts
+        .push(Part::FunctionCall {
+            name: "launch_capability".to_owned(),
+            args,
+            id: Some(call_id.to_owned()),
+            thought_signature: None,
+        });
+}
+
+async fn assert_session_completed_call(
+    sessions: &adk_rust::session::InMemorySessionService,
+    session_id: &str,
+    pause_id: &str,
+    call_id: &str,
+) {
+    use adk_rust::session::{GetRequest, SessionService};
+    let stored = sessions
+        .get(GetRequest {
+            app_name: "elitea-agent-v1".to_owned(),
+            user_id: "user-1".to_owned(),
+            session_id: session_id.to_owned(),
+            num_recent_events: None,
+            after: None,
+        })
+        .await
+        .expect("get");
+    let recorded = super::dispatch_journal::recorded_dispatches_answering(
+        &stored.events().all(),
+        "pause-turn",
+        |id| id == pause_id,
+    )
+    .expect("journal");
+    assert!(recorded.completed.contains_key(call_id));
+}
+
+#[tokio::test]
+async fn multi_launch_capability_pause_holds_sibling_and_reemits_on_resume() {
+    use super::application_pipeline::static_pipeline_tool_pause;
+    use super::application_tools::prepare_static_application_resume;
+    use super::graph::static_tool_pause::parse_static_tool_decisions;
+    use super::session::collect_root_launch_capability_calls;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let app = ApplicationId::from_test_number(202);
+    let ver = ApplicationVersionId::from_test_number(12);
+    let args_a = json!({"kind": "pipeline", "id": app.to_string(), "version_id": ver.to_string(), "task": "pause step", "inputs": {"note": "kept"}});
+    let args_b = json!({"kind": "agent", "id": guid_text(203), "task": "sibling step"});
+    let (_orig_a, mut events, _ids) =
+        run_paused_hitl_pipeline(hitl_pipeline_versions(), app, ver, &args_a).await;
+    append_launch_call(&mut events[0], "pr-call-2", args_b.clone());
+    let calls = collect_root_launch_capability_calls(&events).expect("started calls");
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].0, "pr-call-1");
+    let pause = events
+        .iter()
+        .find_map(|ev| static_pipeline_tool_pause(ev).expect("pause"))
+        .expect("pause event");
+    let meta = hitl_continue_meta(&pause.pause_id, &pause.thread_id, &pause.parent_call_id);
+    let decisions = parse_static_tool_decisions(&meta)
+        .expect("parse")
+        .expect("decisions");
+    let (sessions, journal) = test_journal_with_store("session-multi").await;
+    let (_runner, coord, _rx, presentations, _cap) =
+        b4_pipeline_runner(hitl_pipeline_versions()).await;
+    let preparer = test_resume_preparer(
+        hitl_pipeline_versions(),
+        hitl_admit_fake(app, ver),
+        test_scope(3),
+        "claim-m",
+        vec![0x5a; 32],
+    )
+    .await;
+    super::orchestrator::LaunchResumePreparer::prepare_resume_calls(
+        &preparer,
+        &events,
+        &calls,
+        &presentations,
+    )
+    .await
+    .expect("prepare A only");
+    let _prepared = prepare_static_application_resume(
+        &events,
+        decisions,
+        &presentations,
+        &coord,
+        Arc::new(adk_rust::model::MockLlm::new("delegate")),
+        &journal,
+        "root-agent",
+    )
+    .await
+    .expect("install resume");
+    let count_b = Arc::new(AtomicUsize::new(0));
+    let orch = coord
+        .turn_hold()
+        .hold_orchestrator(Arc::new(adk_rust::tool::BasicToolset::new(
+            super::orchestrator::ORCHESTRATOR_TOOLSET_NAME,
+            vec![Arc::new(CountingLaunchTool(Arc::clone(&count_b))) as Arc<dyn Tool>],
+        )));
+    let ctx: Arc<dyn adk_rust::ToolContext> = Arc::new(RootAgentTurnContext {
+        invocation_id: "resumed-multi".to_owned(),
+        call_id: "pr-call-2".to_owned(),
+        content: Content::new("user"),
+        actions: Mutex::default(),
+    });
+    let tool = orch.tools(ctx.clone()).await.expect("tools").remove(0);
+    assert_eq!(
+        tool.execute(ctx, args_b).await.expect("run B"),
+        json!({"status": "completed"})
+    );
+    assert_eq!(count_b.load(Ordering::Acquire), 1);
+    assert_session_completed_call(&sessions, "session-multi", &pause.pause_id, "pr-call-2").await;
+}
+
+#[test]
+fn parse_launch_args_rejects_unknown_keys_bad_inputs_and_invalid_task() {
+    let id = guid_text(10);
+    let Err(err) = parse_launch_args(&json!({"kind": "agent", "id": id, "task": "ok", "extra": 1}))
+    else {
+        panic!("unknown key must be rejected");
+    };
+    assert_eq!(
+        err.message,
+        "launch_capability contains an unsupported argument key"
+    );
+    for bad_inputs in [json!([]), json!("str"), json!(42)] {
+        let Err(err) = parse_launch_args(
+            &json!({"kind": "agent", "id": id, "task": "ok", "inputs": bad_inputs}),
+        ) else {
+            panic!("bad inputs must be rejected");
+        };
+        assert_eq!(err.message, "launch_capability inputs must be an object");
+    }
+    let huge = "x".repeat(super::application_tools::MAX_APPLICATION_TASK_BYTES + 1);
+    for bad_task in ["", "   ", "bad\0task", huge.as_str()] {
+        let Err(err) = parse_launch_args(&json!({"kind": "agent", "id": id, "task": bad_task}))
+        else {
+            panic!("bad task must be rejected");
+        };
+        assert_eq!(
+            err.message,
+            "launch_capability requires a non-empty bounded task without NUL bytes"
+        );
+    }
+    for bad_inputs in [json!({"k": huge}), json!({"k": "a\0b"})] {
+        let Err(err) = parse_launch_args(
+            &json!({"kind": "agent", "id": id, "task": "ok", "inputs": bad_inputs}),
+        ) else {
+            panic!("oversized or NUL inputs must be rejected");
+        };
+        assert_eq!(
+            err.message,
+            "launch_capability inputs exceed task byte bound or contain NUL bytes"
+        );
+    }
+}
+
+#[test]
+fn debug_redacts_task_and_tool_call_error_bounds_refusal_body() {
+    use elitea_platform_rpc::internal_tools::{Refusal, ToolCallError};
+
+    let launch = AdmittedCapabilityLaunch {
+        kind: "agent".to_owned(),
+        application_id: ApplicationId::from_test_number(10),
+        version_id: ApplicationVersionId::from_test_number(2),
+        name: "SecretTaskBot".to_owned(),
+        task: "SENSITIVE_PROMPT_PAYLOAD".to_owned(),
+        inputs: json!({}),
+        raw_arguments: json!({}),
+        frozen_application_json: Vec::new(),
+        parent_agent_path: vec!["orchestrator".to_owned()],
+        effective_llm_settings: None,
+        parent_delegation_scope: test_scope(3),
+        launch_receipt: test_receipt(1),
+        call_lineage: {
+            let mut event = Event::with_id("b", "i");
+            event.llm_response.content = Some(Content {
+                role: "model".to_owned(),
+                parts: vec![Part::FunctionCall {
+                    name: "launch_capability".to_owned(),
+                    args: json!({}),
+                    id: Some("c".to_owned()),
+                    thought_signature: None,
+                }],
+            });
+            PipelineToolCallLineage::from_call(&event, 0).expect("lineage")
+        },
+        tool_context: None,
+    };
+    let rendered = format!("{launch:?}");
+    assert!(rendered.contains("<redacted>"));
+    assert!(!rendered.contains("SENSITIVE_PROMPT_PAYLOAD"));
+
+    let safe_err = super::orchestrator::tool_call_adk_error(ToolCallError::Refused(Refusal {
+        http_status: 403,
+        body: Bytes::from_static(br#"{"code":"POLICY_DENIED","detail":"secret-payload-xyz"}"#),
+    }));
+    assert_eq!(
+        safe_err.message,
+        "capability request refused (HTTP 403, code=POLICY_DENIED)"
+    );
+    let oversized_err = super::orchestrator::tool_call_adk_error(ToolCallError::Refused(Refusal {
+        http_status: 502,
+        body: Bytes::from(vec![b'x'; 5000]),
+    }));
+    assert_eq!(
+        oversized_err.message,
+        "capability request refused (HTTP 502)"
+    );
+}
+
+fn approved_grant_json(app: ApplicationId, ver: ApplicationVersionId, governed: bool) -> Vec<u8> {
+    let valid_set = GrantSet::from_tools(&[]);
+    serde_json::to_vec(&vec![json!({
+        "id": guid_text(9),
+        "caller_entity_id": guid_text(1),
+        "callee_entity_id": app.to_string(),
+        "edge_kind": "agent_tool",
+        "callee_version_id": ver.to_string(),
+        "grant_set": valid_set.canonical(),
+        "digest": valid_set.digest(),
+        "state": "approved",
+        "governed": governed,
+    })])
+    .expect("json")
+}
+
+#[test]
+fn info10_grant_and_receipt_validation() {
+    use elitea_agent_runtime::delegation::MAX_GRANT_EDGES;
+    use elitea_platform_rpc::internal_tools::AdmitDelegatedLaunchResponse;
+
+    let app = ApplicationId::from_test_number(10);
+    let ver = ApplicationVersionId::from_test_number(2);
+    let valid_set = GrantSet::from_tools(&[]);
+    let ungoverned = approved_grant_json(app, ver, false);
+    assert_eq!(
+        parse_and_verify_admitted_grants(&ungoverned, app, ver)
+            .expect("ungoverned approved grant allowed")
+            .len(),
+        1
+    );
+    let extra_field = serde_json::to_vec(&vec![json!({
+        "id": guid_text(9),
+        "caller_entity_id": guid_text(1),
+        "callee_entity_id": app.to_string(),
+        "edge_kind": "agent_tool",
+        "callee_version_id": ver.to_string(),
+        "grant_set": valid_set.canonical(),
+        "digest": valid_set.digest(),
+        "state": "approved",
+        "governed": true,
+        "extra": 1,
+    })])
+    .expect("json");
+    assert_eq!(
+        parse_and_verify_admitted_grants(&extra_field, app, ver).unwrap_err(),
+        "admitted delegation grant payload is malformed JSON"
+    );
+    let too_many: Vec<Value> = (0..=MAX_GRANT_EDGES)
+        .map(|i| {
+            json!({
+                "id": guid_text(u128::try_from(i).expect("usize fits") + 100),
+                "caller_entity_id": guid_text(1),
+                "callee_entity_id": app.to_string(),
+                "edge_kind": "agent_tool",
+                "callee_version_id": ver.to_string(),
+                "grant_set": valid_set.canonical(),
+                "digest": valid_set.digest(),
+                "state": "approved",
+                "governed": true,
+            })
+        })
+        .collect();
+    assert_eq!(
+        parse_and_verify_admitted_grants(&serde_json::to_vec(&too_many).expect("json"), app, ver)
+            .unwrap_err(),
+        "admitted delegation grant list exceeds limit"
+    );
+    for bad_hex in ["abc".to_owned(), "A".repeat(64), "z".repeat(64)] {
+        let resp = AdmitDelegatedLaunchResponse {
+            launch_id: bad_hex,
+            launch_digest_sha256: "b".repeat(64),
+            definition_sha256: "c".repeat(64),
+            admitted_depth: 1,
+            ..AdmitDelegatedLaunchResponse::default()
+        };
+        assert_eq!(
+            DelegatedLaunchReceipt::from_admission(&resp).unwrap_err(),
+            "admitted launch receipt is missing or malformed"
+        );
+    }
+    for bad_depth in [0, 7] {
+        let resp = AdmitDelegatedLaunchResponse {
+            launch_id: "a".repeat(64),
+            launch_digest_sha256: "b".repeat(64),
+            definition_sha256: "c".repeat(64),
+            admitted_depth: bad_depth,
+            ..AdmitDelegatedLaunchResponse::default()
+        };
+        assert_eq!(
+            DelegatedLaunchReceipt::from_admission(&resp).unwrap_err(),
+            "admitted launch depth is outside 1..=6"
+        );
+    }
+}
+
+#[test]
+fn info10_non_root_scope_rebuild_refused() {
+    use elitea_platform_rpc::internal_tools::AdmitDelegatedLaunchResponse;
+
+    let app = ApplicationId::from_test_number(10);
+    let ver = ApplicationVersionId::from_test_number(2);
+    let grant = approved_grant_json(app, ver, false);
+    let root_with_app = DelegationScope::root(
+        Arc::new(
+            DelegationPolicy::new(4, NarrowingMode::Enforce, BTreeSet::new())
+                .expect("policy")
+                .with_grants(Some(ApplicationId::from_test_number(1)), vec![])
+                .expect("grants"),
+        ),
+        GrantSet::default(),
+    );
+    let non_root = root_with_app
+        .delegate(&mut Vec::new(), &BTreeSet::new(), &PublicPolicy::Open)
+        .expect("depth 1")
+        .scope;
+    let err = check_launch_delegation_scope(
+        &non_root,
+        &PublicPolicy::Open,
+        &AdmitDelegatedLaunchResponse {
+            admitted: true,
+            application_id: Some(app),
+            version_id: Some(ver),
+            kind: "agent".to_owned(),
+            frozen_application_json: Bytes::from_static(br#"{"tools":[]}"#),
+            grant_json: Bytes::from(grant),
+            ..AdmitDelegatedLaunchResponse::default()
+        },
+    )
+    .expect_err("non-root policy rebuild must fail closed");
+    assert_eq!(err.code, DELEGATION_GRANT_INVALID_CODE);
+    assert_eq!(
+        err.message,
+        "cannot rebuild delegation policy from non-root scope"
+    );
+}
+
+#[tokio::test]
+async fn info10_launch_rejects_empty_claim_and_short_fence() {
+    let app = ApplicationId::from_test_number(201);
+    let raw_args = json!({"kind": "pipeline", "id": app.to_string(), "task": "check"});
+    for (label, claim_id, fence) in [
+        ("empty_claim", "", vec![0x5a; 32]),
+        ("short_fence", "claim-ok", vec![0x5a; 16]),
+        ("long_fence", "claim-ok", vec![0x5a; 33]),
+    ] {
+        let resume = ApplicationResumeCoordinator::default();
+        let runtime = Arc::new(OrchestratorRuntime {
+            client: InternalToolClient::new(serve(None, Some(FakeInternalTools::new("elmrt_tok")))),
+            bearer_token: Zeroizing::new("elmrt_tok".to_owned()),
+            project_id: ProjectId::from_test_number(7),
+            parent_execution_id: "exec-1".to_owned(),
+            parent_generation: 1,
+            claim_id: claim_id.to_owned(),
+            fence_token: Zeroizing::new(fence),
+            resume: Some(resume.clone()),
+            fallback_llm_settings: None,
+            delegation_scope: test_scope(3),
+            egress: Arc::new(PublicPolicy::Open),
+            budget: Arc::new(RootBudgetTracker::default_for_execution("exec-1", 3)),
+            launcher: Arc::new(ScriptedLaunchRunner {
+                outcome: OrchestratorLaunchOutcome::Completed {
+                    output: "never".to_owned(),
+                    tokens_used: 0,
+                    cost_micros: 0,
+                    parent_agent_path: vec![],
+                },
+                seen: Mutex::new(Vec::new()),
+            }),
+            active_ancestors: Mutex::new(Vec::new()),
+        });
+        let tool = tool_named(&orchestrator_toolset(runtime), "launch_capability").await;
+        let ctx =
+            launch_ctx_with_observed_call(&resume, label, "b-bind", "c-bind", &raw_args).await;
+        let res = tool.execute(ctx, raw_args.clone()).await.expect("refusal");
+        assert_eq!(res["admitted"], false, "{label}");
+        assert_eq!(
+            res["refusal_code"], DELEGATION_RECEIPT_INVALID_CODE,
+            "{label}"
+        );
+        assert_eq!(
+            res["refusal_message"],
+            "delegated launch requires a live claim and 32-byte fence token",
+            "{label}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn info10_invalid_llm_settings_and_pipeline_steering_withheld() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct CountingLease(AtomicUsize);
+    impl crate::state::StateWriterLease for CountingLease {
+        fn ensure_current(&self) -> Result<(), crate::state::StateWriterLeaseLost> {
+            Ok(())
+        }
+        fn subagent_steering_source(
+            &self,
+            _call_id: &str,
+        ) -> Option<Arc<dyn crate::state::TurnSteering>> {
+            self.0.fetch_add(1, Ordering::AcqRel);
+            None
+        }
+    }
+
+    let app = ApplicationId::from_test_number(201);
+    let ver = ApplicationVersionId::from_test_number(11);
+    let raw_args = json!({"kind": "pipeline", "id": app.to_string(), "task": "check"});
+    let (mut deps, _) = build_test_launch_deps(report_pipeline_versions(), vec![]).await;
+    let lease = Arc::new(CountingLease(AtomicUsize::new(0)));
+    let resume = ApplicationResumeCoordinator::default();
+    Arc::get_mut(&mut deps).expect("unique").resume = Some(resume.clone());
+    Arc::get_mut(&mut deps).expect("unique").steering_lease = Some(lease.clone());
+    let runner = RuntimeLaunchCapabilityRunner { deps };
+    let bad_llm_ctx = Arc::new(SimpleToolContext::new("bad-llm").with_function_call_id("c-llm"));
+    let bad_llm_lineage = observe_launch_call(
+        &resume,
+        bad_llm_ctx.invocation_id(),
+        "b-llm",
+        "c-llm",
+        &raw_args,
+    )
+    .await;
+    let bad_llm_err = runner
+        .launch(AdmittedCapabilityLaunch {
+            kind: "pipeline".to_owned(),
+            application_id: app,
+            version_id: ver,
+            name: "Report Pipeline".to_owned(),
+            task: "check".to_owned(),
+            inputs: json!({}),
+            raw_arguments: raw_args.clone(),
+            frozen_application_json: Vec::new(),
+            parent_agent_path: vec!["orchestrator".to_owned(), "Report Pipeline".to_owned()],
+            effective_llm_settings: Some(
+                json!({"model_name": "m", "model_project_id": "not-a-guid"}),
+            ),
+            parent_delegation_scope: test_scope(3),
+            launch_receipt: test_receipt(1),
+            call_lineage: bad_llm_lineage,
+            tool_context: Some(bad_llm_ctx),
+        })
+        .await
+        .expect_err("invalid effective llm_settings must fail closed");
+    assert_eq!(
+        bad_llm_err,
+        "invalid effective launch llm_settings: native_agent.invalid_input"
+    );
+
+    let ok_ctx = Arc::new(SimpleToolContext::new("ok-pipe").with_function_call_id("c-ok-pipe"));
+    let ok_lineage = observe_launch_call(
+        &resume,
+        ok_ctx.invocation_id(),
+        "b-ok",
+        "c-ok-pipe",
+        &raw_args,
+    )
+    .await;
+    let ok_outcome = runner
+        .launch(AdmittedCapabilityLaunch {
+            kind: "pipeline".to_owned(),
+            application_id: app,
+            version_id: ver,
+            name: "Report Pipeline".to_owned(),
+            task: "check".to_owned(),
+            inputs: json!({}),
+            raw_arguments: raw_args,
+            frozen_application_json: Vec::new(),
+            parent_agent_path: vec!["orchestrator".to_owned(), "Report Pipeline".to_owned()],
+            effective_llm_settings: None,
+            parent_delegation_scope: test_scope(3),
+            launch_receipt: test_receipt(1),
+            call_lineage: ok_lineage,
+            tool_context: Some(ok_ctx),
+        })
+        .await
+        .expect("pipeline launch");
+    assert!(matches!(
+        ok_outcome,
+        OrchestratorLaunchOutcome::Completed { .. }
+    ));
+    assert_eq!(lease.0.load(Ordering::Acquire), 0);
+}
+
+#[tokio::test]
+async fn mixed_root_workspace_toolset_is_held_after_launch_capability_pause() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use super::events::ApplicationToolPresentationCatalog;
+    use super::sensitive_tools::SensitiveToolCatalog;
+    use super::session::{ApplicationRuntimeProjection, OrdinaryRuntimeBindings};
+    use super::turn_hold::is_held_call_result;
+    use crate::toolkits::DelegatedAuthorizationCatalog;
+
+    struct FixedTool {
+        name: &'static str,
+        calls: Arc<AtomicUsize>,
+        response: Value,
+    }
+
+    #[async_trait]
+    impl Tool for FixedTool {
+        fn name(&self) -> &str {
+            self.name
+        }
+        fn description(&self) -> &'static str {
+            "probe"
+        }
+        async fn execute(
+            &self,
+            _context: Arc<dyn adk_rust::ToolContext>,
+            _arguments: Value,
+        ) -> adk_rust::Result<Value> {
+            self.calls.fetch_add(1, Ordering::AcqRel);
+            Ok(self.response.clone())
+        }
+    }
+
+    let resume = ApplicationResumeCoordinator::default();
+    let hold = resume.turn_hold().clone();
+    hold.mark_mixed_root();
+    let pausing =
+        super::application_tools::nested_interrupt_result(&BTreeSet::from(["int-ws".to_owned()]));
+    let launch_calls = Arc::new(AtomicUsize::new(0));
+    let workspace_calls = Arc::new(AtomicUsize::new(0));
+    let orch = Arc::new(adk_rust::tool::BasicToolset::new(
+        super::orchestrator::ORCHESTRATOR_TOOLSET_NAME,
+        vec![Arc::new(FixedTool {
+            name: super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME,
+            calls: Arc::clone(&launch_calls),
+            response: pausing.clone(),
+        }) as Arc<dyn Tool>],
+    ));
+    let workspace = Arc::new(adk_rust::tool::BasicToolset::new(
+        "workspace",
+        vec![Arc::new(FixedTool {
+            name: "run_command",
+            calls: Arc::clone(&workspace_calls),
+            response: json!({"ok": true}),
+        }) as Arc<dyn Tool>],
+    ));
+    let bindings = OrdinaryRuntimeBindings::new(
+        vec![hold.hold_orchestrator(orch)],
+        SensitiveToolCatalog::default(),
+        DelegatedAuthorizationCatalog::default(),
+        ApplicationRuntimeProjection::coordinated_fixture(
+            ApplicationToolPresentationCatalog::default().with_dynamic_calls(),
+            resume,
+        ),
+    )
+    .with_workspace_toolset(workspace);
+    let ctx = |call_id: &str| -> Arc<dyn adk_rust::ToolContext> {
+        Arc::new(RootAgentTurnContext {
+            invocation_id: "inv-ws-hold".to_owned(),
+            call_id: call_id.to_owned(),
+            content: Content::new("user"),
+            actions: Mutex::default(),
+        })
+    };
+    let orch_tool = bindings.toolsets_for_tests()[0]
+        .tools(ctx("lookup"))
+        .await
+        .expect("orch tools")
+        .remove(0);
+    let ws_tool = bindings.toolsets_for_tests()[1]
+        .tools(ctx("lookup"))
+        .await
+        .expect("workspace tools")
+        .remove(0);
+    assert_eq!(
+        orch_tool
+            .execute(ctx("c-launch"), json!({"kind": "agent"}))
+            .await
+            .expect("launch pauses"),
+        pausing
+    );
+    let ws_result = ws_tool
+        .execute(ctx("c-ws"), json!({"cmd": "ls"}))
+        .await
+        .expect("workspace held");
+    assert!(is_held_call_result(&ws_result));
+    assert_eq!(launch_calls.load(Ordering::Acquire), 1);
+    assert_eq!(workspace_calls.load(Ordering::Acquire), 0);
 }
