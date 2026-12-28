@@ -1,3 +1,4 @@
+import { sizeRem } from '../sizes';
 import type { EliteaComponents } from '../theme-types';
 import { typeScale } from '../typeScale';
 
@@ -57,13 +58,13 @@ export const MuiButtonStyleOverrides: NonNullable<EliteaComponents['MuiButton']>
     ...typeScale(theme.typography.labelSmall),
     borderRadius: theme.vars.shape.radiusPill,
     gap: theme.spacing(1),
-    height: '1.75rem',
+    height: sizeRem(28),
     padding: theme.spacing(0.75, 2),
-    minWidth: '3rem',
+    minWidth: sizeRem(48),
     '& .MuiButton-startIcon': {
       margin: 0,
-      width: '1rem',
-      height: '1rem',
+      width: sizeRem(16),
+      height: sizeRem(16),
       flexShrink: 0,
       display: 'flex',
       alignItems: 'center',
@@ -71,7 +72,7 @@ export const MuiButtonStyleOverrides: NonNullable<EliteaComponents['MuiButton']>
       '& > svg': { display: 'block', maxWidth: '100%', maxHeight: '100%' },
     },
     '& .MuiButton-endIcon': {
-      '& > svg': { display: 'block', maxWidth: '1rem', maxHeight: '1rem' },
+      '& > svg': { display: 'block', maxWidth: sizeRem(16), maxHeight: sizeRem(16) },
     },
     '& .MuiCircularProgress-root': { color: theme.vars.palette.primary.main },
   }),

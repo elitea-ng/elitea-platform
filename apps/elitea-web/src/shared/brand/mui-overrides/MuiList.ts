@@ -1,3 +1,4 @@
+import { BORDER_WIDTH } from '../sizes';
 import type { EliteaComponents } from '../theme-types';
 
 /**
@@ -34,7 +35,7 @@ export const MuiList: EliteaComponents['MuiList'] = {
         padding: `${theme.spacing(1)} 0`,
         backgroundColor: theme.vars.palette.background.secondary,
         borderRadius: theme.vars.shape.radiusMd,
-        border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+        border: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.border.lines}`,
         boxShadow: theme.vars.palette.boxShadow.default,
       }),
     },

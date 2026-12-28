@@ -1,3 +1,4 @@
+import { BORDER_WIDTH } from '../sizes';
 import type { EliteaComponents } from '../theme-types';
 
 /**
@@ -21,7 +22,7 @@ export const MuiDrawer: EliteaComponents['MuiDrawer'] = {
       props: { anchor: 'left' },
       style: ({ theme }) => ({
         '& .MuiDrawer-paper': {
-          borderRight: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+          borderRight: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.border.lines}`,
         },
       }),
     },
@@ -29,7 +30,7 @@ export const MuiDrawer: EliteaComponents['MuiDrawer'] = {
       props: { anchor: 'right' },
       style: ({ theme }) => ({
         '& .MuiDrawer-paper': {
-          borderLeft: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+          borderLeft: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.border.lines}`,
         },
       }),
     },

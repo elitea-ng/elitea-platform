@@ -1,3 +1,4 @@
+import { sizeRem } from '../sizes';
 import type { EliteaComponents } from '../theme-types';
 
 /**
@@ -23,8 +24,8 @@ export const MuiCheckbox: EliteaComponents['MuiCheckbox'] = {
         // that rule targets text sizing; SvgIcon's font-size-driven `1em`
         // default is overridden the same visual way via explicit box size).
         '& .MuiSvgIcon-root': {
-          width: '1rem',
-          height: '1rem',
+          width: sizeRem(16),
+          height: sizeRem(16),
         },
         '&&:not(.Mui-checked):not(.MuiCheckbox-indeterminate) .MuiSvgIcon-root': {
           color: palette.checkbox.default,
@@ -74,23 +75,23 @@ export const MuiCheckbox: EliteaComponents['MuiCheckbox'] = {
   variants: [
     {
       props: { size: 'xs' },
-      style: { padding: '0.25rem', '& .MuiSvgIcon-root': { width: '0.75rem', height: '0.75rem' } },
+      style: { padding: '0.25rem', '& .MuiSvgIcon-root': { width: sizeRem(12), height: sizeRem(12) } },
     },
     {
       props: { size: 'small' },
-      style: { padding: '0.375rem', '& .MuiSvgIcon-root': { width: '0.875rem', height: '0.875rem' } },
+      style: { padding: '0.375rem', '& .MuiSvgIcon-root': { width: sizeRem(14), height: sizeRem(14) } },
     },
     {
       props: { size: 'medium' },
-      style: { padding: '0.5rem', '& .MuiSvgIcon-root': { width: '1rem', height: '1rem' } },
+      style: { padding: '0.5rem', '& .MuiSvgIcon-root': { width: sizeRem(16), height: sizeRem(16) } },
     },
     {
       props: { size: 'large' },
-      style: { padding: '0.625rem', '& .MuiSvgIcon-root': { width: '1.25rem', height: '1.25rem' } },
+      style: { padding: '0.625rem', '& .MuiSvgIcon-root': { width: sizeRem(20), height: sizeRem(20) } },
     },
     {
       props: { size: 'xl' },
-      style: { padding: '0.75rem', '& .MuiSvgIcon-root': { width: '1.5rem', height: '1.5rem' } },
+      style: { padding: '0.75rem', '& .MuiSvgIcon-root': { width: sizeRem(24), height: sizeRem(24) } },
     },
   ],
 };
