@@ -17,7 +17,7 @@
 # the gateway request log, re-identification, evidence references, and any
 # route whose action entry is `token: never` or `elevation: deny`.
 #
-# Areas not listed yet: projects, agents_governance, platform, and the
+# Areas not listed yet: projects, agents_governance, and the
 # gateway routes (providers, models, usage, governance). Those routes are not
 # in the contract yet, so they have no schema to generate.
 version: 1
@@ -193,4 +193,19 @@ tools:
         operation: getSecuritySignalPosture
         permission: security.signals.view
         personal_data: false
+        paging: { style: none }
+
+  - name: read_platform
+    area: platform
+    title: Read platform settings
+    summary: Reads how the platform sends e-mail.
+    views:
+      - name: email_settings
+        summary: The outbound e-mail settings, which layer decided each, and whether a message can be sent; the login password is never in the answer, only whether one is set (relay_login_set).
+        route: /api/v2/console/email/console
+        operation: getAdminEmailSettings
+        permission: platform.email.manage
+        personal_data: false
+        # The login name of the relay can be a mailbox of a person, and the tool has no use for it.
+        omit: [password_set, password_source, username]
         paging: { style: none }

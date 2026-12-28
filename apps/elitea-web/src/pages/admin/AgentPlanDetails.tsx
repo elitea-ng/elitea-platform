@@ -15,7 +15,7 @@ import { t } from '@/shared/i18n';
 import { DataTable, type GridTableColumn } from '@/shared/ui/grid-table';
 import { StatusChip } from '@/shared/ui/status-chip';
 
-import { planNotice, planStateLabel, planStateTone, stepMarks, stepStatusLabel, stepStatusTone } from './agentPlanCopy';
+import { planClientName, planNotice, planStateLabel, planStateTone, stepMarks, stepStatusLabel, stepStatusTone } from './agentPlanCopy';
 import { formatTimestamp } from './auditFormat';
 
 function Fact({ label, value, testId }: { readonly label: string; readonly value: string; readonly testId?: string }) {
@@ -69,7 +69,7 @@ export function AgentPlanSummary({ plan }: { readonly plan: AgentPlan }) {
               testId="agent-plan-target"
             />
           )}
-          <Fact label={t('pages.admin.agentPlan.client', 'Made by the client')} value={plan.client} />
+          <Fact label={t('pages.admin.agentPlan.client', 'Made by the client')} value={planClientName(plan)} />
           <Fact
             label={t('pages.admin.agentPlan.people', 'People reached')}
             value={reached(plan.people)}

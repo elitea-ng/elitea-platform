@@ -105,6 +105,16 @@ impl ModelFacade {
         Self { gateway }
     }
 
+    /// A test facade whose platform channel is a fake listener.
+    #[cfg(test)]
+    pub(crate) fn with_platform_channel_for_test(
+        mut self,
+        channel: tonic::transport::Channel,
+    ) -> Self {
+        self.gateway = self.gateway.with_platform_channel_for_test(channel);
+        self
+    }
+
     /// The channel to elitea-main's platform listener the model calls ride
     /// (`None` over a test transport): the artifact store and the internal
     /// tools are served there too (#1359 U5).

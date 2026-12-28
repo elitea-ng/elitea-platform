@@ -61,7 +61,8 @@ use crate::llm::ChatMessage;
 use crate::pyjson;
 use indexmap::{IndexMap, IndexSet};
 use serde_json::{Map, Value, json};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::Mutex;
 
 /// `_MAX_SPLIT_SUBPAGES`.
 const MAX_SPLIT_SUBPAGES: usize = 5;
@@ -139,6 +140,35 @@ impl From<NotAString> for SectionFailure {
     }
 }
 
+/// The sections and pages the model gave no usable name for, so that they
+/// carry a default name ("Section 2", "Page 3"). A set of ids, so a
+/// section or page that fails in two steps counts once.
+#[derive(Debug, Default)]
+struct NamingGaps {
+    sections: Mutex<BTreeSet<i64>>,
+    pages: Mutex<BTreeSet<(i64, i64)>>,
+}
+
+impl NamingGaps {
+    fn section(&self, macro_id: i64) {
+        if let Ok(mut sections) = self.sections.lock() {
+            sections.insert(macro_id);
+        }
+    }
+
+    fn page(&self, macro_id: i64, micro_id: i64) {
+        if let Ok(mut pages) = self.pages.lock() {
+            pages.insert((macro_id, micro_id));
+        }
+    }
+
+    fn counts(&self) -> (usize, usize) {
+        let sections = self.sections.lock().map_or(0, |sections| sections.len());
+        let pages = self.pages.lock().map_or(0, |pages| pages.len());
+        (sections, pages)
+    }
+}
+
 /// The planner over one index.
 pub struct ClusterPlanner<'a> {
     index: &'a PlannerIndex,
@@ -149,6 +179,8 @@ pub struct ClusterPlanner<'a> {
     /// identifier): the document id of the repository text in the naming
     /// prompts (ADR-0058 E1.7b #2648).
     record: Option<String>,
+    /// What the model gave no usable name for ([`Self::naming_notices`]).
+    gaps: NamingGaps,
 }
 
 impl<'a> ClusterPlanner<'a> {
@@ -163,7 +195,30 @@ impl<'a> ClusterPlanner<'a> {
                 .repo_identifier
                 .as_deref()
                 .map(crate::wiki::compose::normalize_wiki_id),
+            gaps: NamingGaps::default(),
         }
+    }
+
+    /// What the run should tell the person who started it after
+    /// [`Self::plan_structure`]: a line when the model gave no usable name
+    /// for some sections or pages (they carry a default name), else none.
+    #[must_use]
+    pub fn naming_notices(&self) -> Vec<String> {
+        let (sections, pages) = self.gaps.counts();
+        if sections == 0 && pages == 0 {
+            return Vec::new();
+        }
+        let mut what = Vec::new();
+        if pages > 0 {
+            what.push(format!("{pages} pages"));
+        }
+        if sections > 0 {
+            what.push(format!("{sections} sections"));
+        }
+        vec![format!(
+            "The model gave no usable name for {} of the wiki structure. They have a default name such as \"Section 2\" or \"Page 3\".",
+            what.join(" and ")
+        )]
     }
 
     /// `plan_structure`.
@@ -204,6 +259,7 @@ impl<'a> ClusterPlanner<'a> {
                     tracing::warn!(
                         "LLM naming failed for macro {macro_id}, using fallback: {reason}"
                     );
+                    self.gaps.section(macro_id);
                     self.fallback_section(macro_id, pages, section_order)
                 }
             };
@@ -517,6 +573,9 @@ impl<'a> ClusterPlanner<'a> {
                     Value::Object(Map::new())
                 }
             };
+            if !parsed.get("page_name").is_some_and(truthy) {
+                self.gaps.page(macro_id, micro_id);
+            }
             names.insert(micro_id, parsed);
         }
         Ok(names)
@@ -566,6 +625,7 @@ impl<'a> ClusterPlanner<'a> {
             Ok(answer) => {
                 let Value::Object(object) = naming_json(&answer) else {
                     tracing::warn!("Section-from-pages naming failed for macro {macro_id}");
+                    self.gaps.section(macro_id);
                     return Ok(None);
                 };
                 Ok(Some(object))
@@ -573,6 +633,7 @@ impl<'a> ClusterPlanner<'a> {
             Err(error) if is_cancelled(&error) => Err(SectionFailure::Cancelled(error)),
             Err(error) => {
                 tracing::warn!("Section-from-pages naming failed for macro {macro_id}: {error}");
+                self.gaps.section(macro_id);
                 Ok(None)
             }
         }

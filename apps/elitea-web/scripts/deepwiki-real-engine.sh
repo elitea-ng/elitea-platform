@@ -107,7 +107,8 @@ export E2E_REAL_ENGINE_BRANCH="$NATIVE_REF"
 export E2E_REAL_ENGINE_COMMIT="$HEAD_SHA"
 # The anonymous repository toolkit `seed-deepwiki-public` writes: the
 # seed's 9010 carries a literal token GitHub refuses with 401.
-export E2E_REAL_ENGINE_CODE_TOOLKIT=9011
+# An object id is a GUID; this is the test GUID of 9011 (testGuid in e2e).
+export E2E_REAL_ENGINE_CODE_TOOLKIT=00000000-0000-4000-8000-000000009011
 export CHAT_STREAM_EXTRA_SEEDS="seed-deepwiki-public ${CHAT_STREAM_EXTRA_SEEDS:-}"
 
 # `image inspect`, not podman's `image exists`: `docker image exists` is not a

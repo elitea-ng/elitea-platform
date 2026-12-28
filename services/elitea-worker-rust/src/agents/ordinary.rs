@@ -71,6 +71,8 @@ use elitea_agent_runtime::toolkits::{
 };
 use sqlx::PgPool;
 
+mod console_assistant;
+
 /// Shared ordinary application/ad-hoc assembler used after `AUTHORIZED_NOW`.
 ///
 /// Both clients own reusable shared HTTP/2 channels whose total concurrency is
@@ -380,6 +382,39 @@ impl OrdinaryNativeAgentAssembler {
         };
         let context = Arc::new(claim_context);
         let runtime_context = Arc::new(runtime_context);
+        // A turn of the console assistant (ADR-0064 section 4): chosen by the
+        // field Main served on this claim, never by the stored agent. It binds
+        // the two console tools and no other source, and it is the only branch
+        // that does; everything below is the ordinary turn.
+        if let console_assistant::TurnMode::ConsoleAssistant(grant) =
+            console_assistant::turn_mode(&context)
+        {
+            if context.workspace().is_some() || context.browser().is_some() {
+                return Err(console_assistant::refuse_other_sources());
+            }
+            let runtime = self
+                .console_assistant_runtime(grant, &context, &tool_policy)?
+                .with_event_source(event_source);
+            let output_continuation = matches!(&start, AdmittedNativeStart::OutputContinuation);
+            let model = self.bind_model(
+                &profile,
+                &runtime.instruction_suffix(profile.instructions()),
+                context.as_ref(),
+                output_continuation,
+                &tool_policy,
+            )?;
+            tracing::Span::current().record("stage", "runner");
+            return Ok(OrdinaryRunnerInputs {
+                model,
+                plan,
+                runtime,
+                mode: NativeToolExecutionMode::Sequential,
+                sessions,
+                start,
+                workspace: None,
+                browser: None,
+            });
+        }
         // ADR-0044 Amendment 1: the root's own toolkits are limited to what
         // the run principal may use.
         let tool_snapshot =

@@ -46,7 +46,7 @@ func TestToolsListGoldenForTheAssistant(t *testing.T) {
 		t.Fatal(err)
 	}
 	scopes := assistantScopes(agenticadmin.State{AssistantModelInternal: true}, superAdmin.Set())
-	listed := assistantList(catalogue, scopes)
+	listed := assistantList(catalogue, scopes, false)
 
 	names := []string{}
 	for _, definition := range listed {
@@ -67,7 +67,7 @@ func TestToolsListGoldenForTheAssistant(t *testing.T) {
 
 	// Without the personal data scope, a tool whose every view is personal data
 	// is not listed: the assistant of an external model with the setting off.
-	without := assistantList(catalogue, assistantScopes(agenticadmin.State{}, superAdmin.Set()))
+	without := assistantList(catalogue, assistantScopes(agenticadmin.State{}, superAdmin.Set()), false)
 	if len(without) >= len(listed) {
 		t.Errorf("without personal data the list is %d tools, with it %d", len(without), len(listed))
 	}
@@ -82,7 +82,7 @@ func TestToolsListGoldenForTheAssistant(t *testing.T) {
 	if got := assistantScopes(agenticadmin.State{AssistantModelInternal: true}, nil); len(got) != 0 {
 		t.Errorf("a person who holds no area has the scopes %v", got)
 	}
-	for _, definition := range assistantList(catalogue, people) {
+	for _, definition := range assistantList(catalogue, people, false) {
 		if definition["name"] == "read_budgets" {
 			t.Error("a person who holds no spend area is offered read_budgets")
 		}
@@ -90,12 +90,70 @@ func TestToolsListGoldenForTheAssistant(t *testing.T) {
 }
 
 func TestEveryToolThatWritesIsRefusedToTheAssistant(t *testing.T) {
+	// A tool that writes and makes no plan is refused whatever its name: a
+	// name that starts with plan_ opens nothing.
 	for _, name := range []string{ToolApplyPlan, ToolDiscardPlan, ToolShowPlan, "plan_set_budget", "plan_anything"} {
 		if assistantMayCall(writingTool(name)) {
 			t.Errorf("%s is offered to the assistant", name)
 		}
 	}
+	planning := writingTool("any_name")
+	planning.Declaration = &WriteDecl{}
+	if !assistantMayCall(planning) {
+		t.Error("a tool that makes a plan is not offered")
+	}
 	if !assistantMayCall(Tool{Name: "read_users"}) {
 		t.Error("a read is not offered")
 	}
+}
+
+// With the deployment's writes on, the assistant is offered the tools that make
+// a plan and nothing else that writes: the exact set is pinned in the golden.
+func TestToolsListGoldenForTheAssistantWithWritesOn(t *testing.T) {
+	superAdmin, _ := adminaccess.LookupBuiltInRole(adminaccess.RoleSuperAdmin)
+	rig := newReadRig(t, superAdmin.Set()...)
+	all := slices.Clone(rig.handRig.tools)
+	for _, tool := range rig.tools {
+		all = append(all, tool)
+	}
+	all = append(all, PlanVerbTools(PlanDeps{})...)
+	all = append(all, BudgetTools(BudgetDeps{})...)
+	all = append(all, OnboardTools(OnboardDeps{})...)
+	all = append(all, AccessTools(AccessDeps{})...)
+	all = append(all, SSOTools(SSODeps{})...)
+	all = append(all, ConfigTools(ConfigDeps{})...)
+	all = append(all, BrandingEmailTools(BrandingEmailDeps{})...)
+	all = append(all, UserTools(UserDeps{})...)
+	all = append(all, ProviderTools(ProviderDeps{})...)
+	catalogue, err := NewTools(all...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopes := assistantScopes(agenticadmin.State{AssistantModelInternal: true}, superAdmin.Set())
+	listed := assistantList(catalogue, scopes, true)
+	names := []string{}
+	for _, definition := range listed {
+		names = append(names, definition["name"].(string))
+	}
+	for _, refused := range []string{ToolApplyPlan, ToolDiscardPlan, ToolShowPlan} {
+		if slices.Contains(names, refused) {
+			t.Errorf("the assistant is offered %s", refused)
+		}
+	}
+	for _, name := range names {
+		tool, _ := catalogue.lookup(name)
+		if tool.Writes && tool.Declaration == nil {
+			t.Errorf("the assistant is offered %s, which writes and makes no plan", name)
+		}
+	}
+	if !slices.Contains(names, ToolPlanSetBudget) {
+		t.Errorf("the assistant is not offered %s", ToolPlanSetBudget)
+	}
+	// Writes off: no plan tool is listed.
+	for _, definition := range assistantList(catalogue, scopes, false) {
+		if tool, _ := catalogue.lookup(definition["name"].(string)); tool.Writes {
+			t.Errorf("%s is listed while writes are off", tool.Name)
+		}
+	}
+	goldenJSON(t, "assistant_writes_on", map[string]any{"granted_scopes": slices.Sorted(slices.Values(scopes)), "tools": listed})
 }

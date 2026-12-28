@@ -434,6 +434,15 @@ components:
       required: true
       description: The index of a step of the plan, from 0.
       schema: { type: integer, minimum: 0, maximum: 49, example: 0 }
+    ConsoleAssistantPanelID:
+      name: panelID
+      in: path
+      required: true
+      description: The id of a panel of the console assistant the caller opened.
+      schema:
+        type: string
+        format: uuid
+        example: 6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b
     PlanID:
       name: planID
       in: path
@@ -26370,6 +26379,35 @@ components:
             `admin.auth.users.super_admin` through a standing role, otherwise
             `admin`. The console shows it before the approver confirms.
 
+    ConsoleAssistantPanel:
+      type: object
+      description: An opened panel of the console assistant.
+      required: [panel_id, expires_at, personal_data]
+      properties:
+        panel_id: { type: string, format: uuid }
+        expires_at:
+          type: string
+          format: date-time
+          description: When the panel's turn grants end at the latest, fifteen minutes after the opening.
+        personal_data:
+          type: string
+          enum: [shown, hidden]
+          description: Whether the assistant's reads may show personal data.
+    ConsoleAssistantTurnRequest:
+      type: object
+      description: One question to the console assistant.
+      required: [message]
+      additionalProperties: false
+      properties:
+        message: { type: string, minLength: 1, maxLength: 8192 }
+    ConsoleAssistantTurn:
+      type: object
+      description: A started turn and where its events are read.
+      required: [turn_id, execution_id, events_url]
+      properties:
+        turn_id: { type: string, format: uuid }
+        execution_id: { type: string }
+        events_url: { type: string }
     AgentPlanRefusal:
       type: object
       description: Why a call on an agent's plan was refused, with a stable code.
@@ -29991,9 +30029,43 @@ components:
             counts down from `expires_at` against it, not against the
             browser's clock alone.
 
+    AdminEmailRelay:
+      type: object
+      required: [host, port, username, tls, from, reply_to, public_base_url]
+      description: One layer of the outbound e-mail settings. It holds no password.
+      properties:
+        host: { type: string }
+        port: { type: integer }
+        username: { type: string, description: 'The login name of the relay, not its password.' }
+        tls: { type: string }
+        from: { type: string }
+        reply_to: { type: string }
+        public_base_url: { type: string }
+
+    AdminEmailSettings:
+      type: object
+      required: [settings, effective, sources, password_set, password_source, relay_login_set, relay_login_source, configured]
+      description: >
+        NOTE(W2): internal/api/v2/admin/email.go:128 - the outbound e-mail
+        settings of the console. It never holds the password of the relay.
+      properties:
+        settings: { $ref: '#/components/schemas/AdminEmailRelay' }
+        effective: { $ref: '#/components/schemas/AdminEmailRelay' }
+        sources:
+          type: object
+          description: Which layer decided each field, `database`, `environment` or `unset`.
+          additionalProperties: { type: string }
+        password_set: { type: boolean, description: 'Whether a password is in force. The password itself is never returned.' }
+        password_source: { type: string }
+        relay_login_set: { type: boolean, description: 'The same fact as password_set, under a name the read tool of the console assistant may return.' }
+        relay_login_source: { type: string, description: 'The same fact as password_source.' }
+        configured: { type: boolean, description: 'Whether a message can be submitted now.' }
+        reason: { type: string, description: 'Why not, when it cannot.' }
+        saved: { type: boolean }
+
     AdminConsoleDocument:
       type: object
-      required: [areas, actions, roles, elevation]
+      required: [areas, actions, roles, elevation, assistant_available]
       description: >
         NOTE(W2): internal/api/v2/adminaccess/console.go:135 — the console
         capability document (ADR-0059 decision 6). It names areas, items,
@@ -30023,6 +30095,17 @@ components:
             - $ref: '#/components/schemas/AdminConsoleElevation'
           nullable: true
           description: The active elevation, null when there is none.
+        assistant_available:
+          type: boolean
+          description: >
+            True when the console assistant could be opened by this browser
+            session now, but for the age of its sign-in: both switches are on,
+            the hidden project is ready, a model resolves, and the caller holds
+            a standing administration set with no elevation running, in a
+            browser session that is not sealed. It is decided by the same
+            function as the opening of a panel (adminassistant Availability),
+            and is false when that cannot be decided; it never fails the
+            document.
 
     AdminConsoleGrantingRole:
       type: object
@@ -35978,6 +36061,31 @@ paths:
   # role and the grant history without the user directory. The names of
   # administrators are shown only here (ADR-0059 decision 6).
   # ==========================================================================
+  /console/email/console:
+    get:
+      operationId: getAdminEmailSettings
+      summary: Read the outbound e-mail settings
+      description: >
+        The stored layer, the settings the next message will use, which layer
+        decided each, and whether a message can be sent now. Gated on
+        `platform.email.manage` in the administration mode. The login password
+        is never in the answer: `password_set` says only whether one is in
+        force, and `password_source` which layer holds it.
+      tags: [admin]
+      responses:
+        '200':
+          description: The e-mail settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminEmailSettings' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '503':
+          description: The settings store is not configured
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /console/capabilities:
     get:
       operationId: getAdminConsoleDocument
@@ -36011,25 +36119,25 @@ paths:
               examples:
                 super_admin:
                   summary: Global administrator
-                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "users", "label_key": "pages.admin.console.item.users", "level": "write"}, {"id": "access", "label_key": "pages.admin.console.item.access", "level": "write"}, {"id": "identity-providers", "label_key": "pages.admin.console.item.identity-providers", "level": "write"}, {"id": "identity-trust", "label_key": "pages.admin.console.item.identity-trust", "level": "write"}, {"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "write"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "write"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "write"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}, {"id": "agents_governance", "label_key": "pages.admin.console.area.agents_governance", "items": [{"id": "agent-registry", "label_key": "pages.admin.console.item.agent-registry", "level": "write"}, {"id": "connector-requests", "label_key": "pages.admin.console.item.connector-requests", "level": "write"}, {"id": "delegation-review", "label_key": "pages.admin.console.item.delegation-review", "level": "write"}, {"id": "toolkits", "label_key": "pages.admin.console.item.toolkits", "level": "write"}, {"id": "credential-inventory", "label_key": "pages.admin.console.item.credential-inventory", "level": "write"}, {"id": "permission-trimming", "label_key": "pages.admin.console.item.permission-trimming", "level": "write"}, {"id": "kill-switch", "label_key": "pages.admin.console.item.kill-switch", "level": "write"}, {"id": "agent-policies", "label_key": "pages.admin.console.item.agent-policies", "level": "write"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "security-signals", "label_key": "pages.admin.console.item.security-signals", "level": "read"}, {"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "access-history", "label_key": "pages.admin.console.item.access-history", "level": "write"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}, {"id": "data-retention", "label_key": "pages.admin.console.item.data-retention", "level": "write"}]}, {"id": "platform", "label_key": "pages.admin.console.area.platform", "items": [{"id": "configuration", "label_key": "pages.admin.console.item.configuration", "level": "write"}, {"id": "branding", "label_key": "pages.admin.console.item.branding", "level": "write"}, {"id": "email", "label_key": "pages.admin.console.item.email", "level": "write"}, {"id": "schedules-tasks", "label_key": "pages.admin.console.item.schedules-tasks", "level": "write"}, {"id": "service-descriptors", "label_key": "pages.admin.console.item.service-descriptors", "level": "write"}, {"id": "secrets", "label_key": "pages.admin.console.item.secrets", "level": "write"}, {"id": "client-applications", "label_key": "pages.admin.console.item.client-applications", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_approve", "break_glass_manage", "break_glass_request", "break_glass_review", "descriptor_activate", "entitlements_export", "guardrails_manage", "legal_hold_manage", "llm_policy_manage", "mcp_catalogue_manage", "microsoft_apps_manage", "native_clients_manage", "operations_manage", "project_create", "project_delete", "projects_edit", "retention_manage", "role_create", "role_delete", "role_permissions_edit", "role_permissions_view", "role_rename", "runs_evidence_read", "safety_suspend", "schedules_edit", "secrets_create", "secrets_delete", "secrets_edit", "secrets_reveal", "security_export_manage", "security_signals_manage", "security_signals_review", "toolkit_type_manage", "users_manage"], "roles": [{"name": "super_admin", "display_name": "Global administrator", "built_in": true}], "elevation": null}
+                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "users", "label_key": "pages.admin.console.item.users", "level": "write"}, {"id": "access", "label_key": "pages.admin.console.item.access", "level": "write"}, {"id": "identity-providers", "label_key": "pages.admin.console.item.identity-providers", "level": "write"}, {"id": "identity-trust", "label_key": "pages.admin.console.item.identity-trust", "level": "write"}, {"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "write"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "write"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "write"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}, {"id": "agents_governance", "label_key": "pages.admin.console.area.agents_governance", "items": [{"id": "agent-registry", "label_key": "pages.admin.console.item.agent-registry", "level": "write"}, {"id": "connector-requests", "label_key": "pages.admin.console.item.connector-requests", "level": "write"}, {"id": "delegation-review", "label_key": "pages.admin.console.item.delegation-review", "level": "write"}, {"id": "toolkits", "label_key": "pages.admin.console.item.toolkits", "level": "write"}, {"id": "credential-inventory", "label_key": "pages.admin.console.item.credential-inventory", "level": "write"}, {"id": "permission-trimming", "label_key": "pages.admin.console.item.permission-trimming", "level": "write"}, {"id": "kill-switch", "label_key": "pages.admin.console.item.kill-switch", "level": "write"}, {"id": "agent-policies", "label_key": "pages.admin.console.item.agent-policies", "level": "write"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "security-signals", "label_key": "pages.admin.console.item.security-signals", "level": "read"}, {"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "access-history", "label_key": "pages.admin.console.item.access-history", "level": "write"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}, {"id": "data-retention", "label_key": "pages.admin.console.item.data-retention", "level": "write"}]}, {"id": "platform", "label_key": "pages.admin.console.area.platform", "items": [{"id": "configuration", "label_key": "pages.admin.console.item.configuration", "level": "write"}, {"id": "branding", "label_key": "pages.admin.console.item.branding", "level": "write"}, {"id": "email", "label_key": "pages.admin.console.item.email", "level": "write"}, {"id": "schedules-tasks", "label_key": "pages.admin.console.item.schedules-tasks", "level": "write"}, {"id": "service-descriptors", "label_key": "pages.admin.console.item.service-descriptors", "level": "write"}, {"id": "secrets", "label_key": "pages.admin.console.item.secrets", "level": "write"}, {"id": "client-applications", "label_key": "pages.admin.console.item.client-applications", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_approve", "break_glass_manage", "break_glass_request", "break_glass_review", "descriptor_activate", "entitlements_export", "guardrails_manage", "legal_hold_manage", "llm_policy_manage", "mcp_catalogue_manage", "microsoft_apps_manage", "native_clients_manage", "operations_manage", "project_create", "project_delete", "projects_edit", "retention_manage", "role_create", "role_delete", "role_permissions_edit", "role_permissions_view", "role_rename", "runs_evidence_read", "safety_suspend", "schedules_edit", "secrets_create", "secrets_delete", "secrets_edit", "secrets_reveal", "security_export_manage", "security_signals_manage", "security_signals_review", "toolkit_type_manage", "users_manage"], "roles": [{"name": "super_admin", "display_name": "Global administrator", "built_in": true}], "elevation": null, "assistant_available": false}
                 admin:
                   summary: Platform administrator
-                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "users", "label_key": "pages.admin.console.item.users", "level": "write"}, {"id": "access", "label_key": "pages.admin.console.item.access", "level": "write"}, {"id": "identity-providers", "label_key": "pages.admin.console.item.identity-providers", "level": "write"}, {"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "write"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "write"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "write"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}, {"id": "agents_governance", "label_key": "pages.admin.console.area.agents_governance", "items": [{"id": "agent-registry", "label_key": "pages.admin.console.item.agent-registry", "level": "write"}, {"id": "connector-requests", "label_key": "pages.admin.console.item.connector-requests", "level": "write"}, {"id": "delegation-review", "label_key": "pages.admin.console.item.delegation-review", "level": "write"}, {"id": "toolkits", "label_key": "pages.admin.console.item.toolkits", "level": "write"}, {"id": "credential-inventory", "label_key": "pages.admin.console.item.credential-inventory", "level": "write"}, {"id": "permission-trimming", "label_key": "pages.admin.console.item.permission-trimming", "level": "write"}, {"id": "kill-switch", "label_key": "pages.admin.console.item.kill-switch", "level": "write"}, {"id": "agent-policies", "label_key": "pages.admin.console.item.agent-policies", "level": "write"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "security-signals", "label_key": "pages.admin.console.item.security-signals", "level": "read"}, {"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "access-history", "label_key": "pages.admin.console.item.access-history", "level": "write"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}, {"id": "data-retention", "label_key": "pages.admin.console.item.data-retention", "level": "write"}]}, {"id": "platform", "label_key": "pages.admin.console.area.platform", "items": [{"id": "configuration", "label_key": "pages.admin.console.item.configuration", "level": "write"}, {"id": "branding", "label_key": "pages.admin.console.item.branding", "level": "write"}, {"id": "email", "label_key": "pages.admin.console.item.email", "level": "write"}, {"id": "schedules-tasks", "label_key": "pages.admin.console.item.schedules-tasks", "level": "write"}, {"id": "service-descriptors", "label_key": "pages.admin.console.item.service-descriptors", "level": "write"}, {"id": "secrets", "label_key": "pages.admin.console.item.secrets", "level": "write"}, {"id": "client-applications", "label_key": "pages.admin.console.item.client-applications", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_approve", "break_glass_manage", "break_glass_request", "break_glass_review", "descriptor_activate", "entitlements_export", "guardrails_manage", "legal_hold_manage", "llm_policy_manage", "mcp_catalogue_manage", "microsoft_apps_manage", "native_clients_manage", "operations_manage", "project_create", "project_delete", "projects_edit", "retention_manage", "role_create", "role_delete", "role_permissions_edit", "role_permissions_view", "role_rename", "runs_evidence_read", "safety_suspend", "schedules_edit", "secrets_create", "secrets_delete", "secrets_edit", "secrets_reveal", "security_export_manage", "security_signals_manage", "security_signals_review", "toolkit_type_manage", "users_manage"], "roles": [{"name": "admin", "display_name": "Platform administrator", "built_in": true}], "elevation": null}
+                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "users", "label_key": "pages.admin.console.item.users", "level": "write"}, {"id": "access", "label_key": "pages.admin.console.item.access", "level": "write"}, {"id": "identity-providers", "label_key": "pages.admin.console.item.identity-providers", "level": "write"}, {"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "write"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "write"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "write"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}, {"id": "agents_governance", "label_key": "pages.admin.console.area.agents_governance", "items": [{"id": "agent-registry", "label_key": "pages.admin.console.item.agent-registry", "level": "write"}, {"id": "connector-requests", "label_key": "pages.admin.console.item.connector-requests", "level": "write"}, {"id": "delegation-review", "label_key": "pages.admin.console.item.delegation-review", "level": "write"}, {"id": "toolkits", "label_key": "pages.admin.console.item.toolkits", "level": "write"}, {"id": "credential-inventory", "label_key": "pages.admin.console.item.credential-inventory", "level": "write"}, {"id": "permission-trimming", "label_key": "pages.admin.console.item.permission-trimming", "level": "write"}, {"id": "kill-switch", "label_key": "pages.admin.console.item.kill-switch", "level": "write"}, {"id": "agent-policies", "label_key": "pages.admin.console.item.agent-policies", "level": "write"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "security-signals", "label_key": "pages.admin.console.item.security-signals", "level": "read"}, {"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "access-history", "label_key": "pages.admin.console.item.access-history", "level": "write"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}, {"id": "data-retention", "label_key": "pages.admin.console.item.data-retention", "level": "write"}]}, {"id": "platform", "label_key": "pages.admin.console.area.platform", "items": [{"id": "configuration", "label_key": "pages.admin.console.item.configuration", "level": "write"}, {"id": "branding", "label_key": "pages.admin.console.item.branding", "level": "write"}, {"id": "email", "label_key": "pages.admin.console.item.email", "level": "write"}, {"id": "schedules-tasks", "label_key": "pages.admin.console.item.schedules-tasks", "level": "write"}, {"id": "service-descriptors", "label_key": "pages.admin.console.item.service-descriptors", "level": "write"}, {"id": "secrets", "label_key": "pages.admin.console.item.secrets", "level": "write"}, {"id": "client-applications", "label_key": "pages.admin.console.item.client-applications", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_approve", "break_glass_manage", "break_glass_request", "break_glass_review", "descriptor_activate", "entitlements_export", "guardrails_manage", "legal_hold_manage", "llm_policy_manage", "mcp_catalogue_manage", "microsoft_apps_manage", "native_clients_manage", "operations_manage", "project_create", "project_delete", "projects_edit", "retention_manage", "role_create", "role_delete", "role_permissions_edit", "role_permissions_view", "role_rename", "runs_evidence_read", "safety_suspend", "schedules_edit", "secrets_create", "secrets_delete", "secrets_edit", "secrets_reveal", "security_export_manage", "security_signals_manage", "security_signals_review", "toolkit_type_manage", "users_manage"], "roles": [{"name": "admin", "display_name": "Platform administrator", "built_in": true}], "elevation": null, "assistant_available": false}
                 llm_manager:
                   summary: LLM manager
-                  value: {"areas": [{"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "read"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "read"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "read"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}], "actions": ["llm_policy_manage"], "roles": [{"name": "llm_manager", "display_name": "LLM manager", "built_in": true}], "elevation": null}
+                  value: {"areas": [{"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "read"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "read"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "read"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}], "actions": ["llm_policy_manage"], "roles": [{"name": "llm_manager", "display_name": "LLM manager", "built_in": true}], "elevation": null, "assistant_available": false}
                 project_administrator:
                   summary: Project administrator (all projects)
-                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "read"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "read"}]}], "actions": ["project_create", "project_delete", "projects_edit"], "roles": [{"name": "project_administrator", "display_name": "Project administrator (all projects)", "built_in": true}], "elevation": null}
+                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "read"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "read"}]}], "actions": ["project_create", "project_delete", "projects_edit"], "roles": [{"name": "project_administrator", "display_name": "Project administrator (all projects)", "built_in": true}], "elevation": null, "assistant_available": false}
                 security_auditor:
                   summary: Security auditor
-                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "access", "label_key": "pages.admin.console.item.access", "level": "read"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "security-signals", "label_key": "pages.admin.console.item.security-signals", "level": "read"}, {"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "access-history", "label_key": "pages.admin.console.item.access-history", "level": "read"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_review", "runs_evidence_read"], "roles": [{"name": "security_auditor", "display_name": "Security auditor", "built_in": true}], "elevation": null}
+                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "access", "label_key": "pages.admin.console.item.access", "level": "read"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "security-signals", "label_key": "pages.admin.console.item.security-signals", "level": "read"}, {"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "access-history", "label_key": "pages.admin.console.item.access-history", "level": "read"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_review", "runs_evidence_read"], "roles": [{"name": "security_auditor", "display_name": "Security auditor", "built_in": true}], "elevation": null, "assistant_available": false}
                 emergency_access:
                   summary: Emergency access
-                  value: {"areas": [{"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}]}], "actions": ["break_glass_request"], "roles": [{"name": "emergency_access", "display_name": "Emergency access", "built_in": true}], "elevation": null}
+                  value: {"areas": [{"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}]}], "actions": ["break_glass_request"], "roles": [{"name": "emergency_access", "display_name": "Emergency access", "built_in": true}], "elevation": null, "assistant_available": false}
                 no_administration_role:
                   summary: A signed-in user with no administration permission
-                  value: {"areas": [], "actions": [], "roles": [], "elevation": null}
+                  value: {"areas": [], "actions": [], "roles": [], "elevation": null, "assistant_available": false}
         '401': { $ref: '#/components/responses/401' }
         '500': { $ref: '#/components/responses/500' }
         '503':
@@ -37971,6 +38079,166 @@ paths:
               example:
                 error: This plan is not as it was when the page was opened, so nothing was confirmed or applied.
                 code: admin_mcp.plan_changed
+  /console/assistant/panels:
+    post:
+      operationId: openConsoleAssistantPanel
+      summary: Open the panel of the console assistant
+      description: |
+        Opens the panel the caller talks to the console assistant in. This is
+        the one place the recent sign-in is asked: a sign-in older than the
+        deployment's limit answers 401 with `reauth_required`. A panel and every
+        turn grant of it end at most fifteen minutes after the opening. A person
+        in an elevation, a deployment with the assistant switched off and a
+        sealed session are refused. A browser session only.
+      tags: [admin]
+      responses:
+        '201':
+          description: The opened panel
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsoleAssistantPanel'
+              example:
+                panel_id: 6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b
+                expires_at: '2026-12-22T10:15:00Z'
+                personal_data: hidden
+        '401':
+          description: >-
+            Not signed in, or the sign-in is not recent enough
+            (`reauth_required`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            The assistant is switched off (`admin_assistant.switched_off`), an
+            elevation is running (`admin_assistant.elevation_active`), the
+            session is sealed (`admin_assistant.sealed_session`), the credential
+            is not a browser session (`admin_mcp.plan_browser_only`), or the
+            caller holds no administration permission
+            (`admin.permission_not_held`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: The console assistant is switched off.
+                code: admin_assistant.switched_off
+        '503':
+          description: The assistant is not ready (`admin_assistant.not_ready`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+  /console/assistant/panels/{panelID}:
+    delete:
+      operationId: closeConsoleAssistantPanel
+      summary: Close the panel of the console assistant
+      description: |
+        Closes the panel and ends its turn grants at once. A plan the assistant
+        made stays open for the caller to read and apply until its own time ends.
+        A panel that is closed already, and the panel of another person, answer
+        the same 204.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/ConsoleAssistantPanelID'
+      responses:
+        '204':
+          description: The panel is closed.
+        '401':
+          description: Not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The credential is not a browser session (`admin_mcp.plan_browser_only`), or the session is sealed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+  /console/assistant/panels/{panelID}/turns:
+    post:
+      operationId: startConsoleAssistantTurn
+      summary: Ask the console assistant a question
+      description: |
+        Starts one turn in the caller's open panel and answers where its events
+        are read. The assistant reads the console and prepares plans; it changes
+        nothing, and the caller applies a plan on its page. The events are read
+        from `events_url` by the person who started the turn only.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/ConsoleAssistantPanelID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConsoleAssistantTurnRequest'
+            example:
+              message: Which projects have no budget?
+      responses:
+        '202':
+          description: The turn started.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsoleAssistantTurn'
+              example:
+                turn_id: 0b7d4c1e-3f52-4a86-9d10-5e6f7a8b9c0d
+                execution_id: 5c1f0a2e-9b3d-4e7f-8a6b-1d2c3e4f5a6b
+                events_url: /api/v2/console/assistant/turns/7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d/5c1f0a2e-9b3d-4e7f-8a6b-1d2c3e4f5a6b/events
+        '400':
+          description: The message is empty or too long.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            The assistant is switched off, an elevation is running, the session is
+            sealed, or the credential is not a browser session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+        '404':
+          description: The panel is not the caller's (`admin_assistant.panel_closed`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+        '409':
+          description: >-
+            The panel is closed or its fifteen minutes passed
+            (`admin_assistant.panel_closed`), or the last turn of the panel has
+            no run yet (`admin_assistant.turn_pending`, retry in a moment).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: The panel is closed.
+                code: admin_assistant.panel_closed
+        '502':
+          description: The run could not be started.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+        '503':
+          description: The assistant is not ready (`admin_assistant.not_ready`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
   /console/plans/{planID}/slots/{step}:
     get:
       operationId: getAgentPlanSlot

@@ -63,6 +63,7 @@ import type {
   AdminAuthUsersPage,
   AdminConsoleDocument,
   AdminConsoleItem,
+  AdminEmailSettings,
   AdminRoleRefusal,
   AdministrationAccessTokens,
   AdministrationForbiddenResponse,
@@ -125,6 +126,9 @@ import type {
   ConnectorRefusal,
   ConnectorRequest,
   ConnectorRequestList,
+  ConsoleAssistantPanel,
+  ConsoleAssistantTurn,
+  ConsoleAssistantTurnRequest,
   CredentialConsentResult,
   CredentialConsentStart,
   CredentialConsentStartRequest,
@@ -3986,6 +3990,201 @@ export function useAdminAuthUsersAction<
     adminAuthUsersActionRequest,
     options,
   );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getAdminEmailSettingsResponse200 = {
+  data: AdminEmailSettings;
+  status: 200;
+};
+
+export type getAdminEmailSettingsResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getAdminEmailSettingsResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getAdminEmailSettingsResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type getAdminEmailSettingsResponseSuccess =
+  getAdminEmailSettingsResponse200 & {
+    headers: Headers;
+  };
+export type getAdminEmailSettingsResponseError = (
+  | getAdminEmailSettingsResponse401
+  | getAdminEmailSettingsResponse403
+  | getAdminEmailSettingsResponse503
+) & {
+  headers: Headers;
+};
+
+export type getAdminEmailSettingsResponse =
+  getAdminEmailSettingsResponseSuccess | getAdminEmailSettingsResponseError;
+
+export const getGetAdminEmailSettingsUrl = () => {
+  return `/console/email/console`;
+};
+
+/**
+ * The stored layer, the settings the next message will use, which layer decided each, and whether a message can be sent now. Gated on `platform.email.manage` in the administration mode. The login password is never in the answer: `password_set` says only whether one is in force, and `password_source` which layer holds it.
+ * @summary Read the outbound e-mail settings
+ */
+export const getAdminEmailSettings = async (
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getAdminEmailSettingsResponse> => {
+  return eliteaFetch<getAdminEmailSettingsResponse>(
+    getGetAdminEmailSettingsUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetAdminEmailSettingsQueryKey = () => {
+  return [`/console/email/console`] as const;
+};
+
+export const getGetAdminEmailSettingsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAdminEmailSettings>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof getAdminEmailSettings>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof eliteaFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetAdminEmailSettingsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAdminEmailSettings>>
+  > = ({ signal }) => getAdminEmailSettings({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAdminEmailSettings>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetAdminEmailSettingsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAdminEmailSettings>>
+>;
+export type GetAdminEmailSettingsQueryError =
+  N401Response | N403Response | ErrorResponse;
+
+export function useGetAdminEmailSettings<
+  TData = Awaited<ReturnType<typeof getAdminEmailSettings>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAdminEmailSettings>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminEmailSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminEmailSettings>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAdminEmailSettings<
+  TData = Awaited<ReturnType<typeof getAdminEmailSettings>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAdminEmailSettings>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminEmailSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminEmailSettings>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAdminEmailSettings<
+  TData = Awaited<ReturnType<typeof getAdminEmailSettings>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAdminEmailSettings>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Read the outbound e-mail settings
+ */
+
+export function useGetAdminEmailSettings<
+  TData = Awaited<ReturnType<typeof getAdminEmailSettings>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAdminEmailSettings>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetAdminEmailSettingsQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
@@ -9271,6 +9470,703 @@ export function useDiscardAgentPlan<
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
   const queryOptions = getDiscardAgentPlanQueryOptions(planID, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type openConsoleAssistantPanelResponse201 = {
+  data: ConsoleAssistantPanel;
+  status: 201;
+};
+
+export type openConsoleAssistantPanelResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type openConsoleAssistantPanelResponse403 = {
+  data: AgentPlanRefusal;
+  status: 403;
+};
+
+export type openConsoleAssistantPanelResponse503 = {
+  data: AgentPlanRefusal;
+  status: 503;
+};
+
+export type openConsoleAssistantPanelResponseSuccess =
+  openConsoleAssistantPanelResponse201 & {
+    headers: Headers;
+  };
+export type openConsoleAssistantPanelResponseError = (
+  | openConsoleAssistantPanelResponse401
+  | openConsoleAssistantPanelResponse403
+  | openConsoleAssistantPanelResponse503
+) & {
+  headers: Headers;
+};
+
+export type openConsoleAssistantPanelResponse =
+  | openConsoleAssistantPanelResponseSuccess
+  | openConsoleAssistantPanelResponseError;
+
+export const getOpenConsoleAssistantPanelUrl = () => {
+  return `/console/assistant/panels`;
+};
+
+/**
+ * Opens the panel the caller talks to the console assistant in. This is
+ * the one place the recent sign-in is asked: a sign-in older than the
+ * deployment's limit answers 401 with `reauth_required`. A panel and every
+ * turn grant of it end at most fifteen minutes after the opening. A person
+ * in an elevation, a deployment with the assistant switched off and a
+ * sealed session are refused. A browser session only.
+ * @summary Open the panel of the console assistant
+ */
+export const openConsoleAssistantPanel = async (
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<openConsoleAssistantPanelResponse> => {
+  return eliteaFetch<openConsoleAssistantPanelResponse>(
+    getOpenConsoleAssistantPanelUrl(),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getOpenConsoleAssistantPanelQueryKey = () => {
+  return ["POST", `/console/assistant/panels`] as const;
+};
+
+export const getOpenConsoleAssistantPanelQueryOptions = <
+  TData = Awaited<ReturnType<typeof openConsoleAssistantPanel>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof openConsoleAssistantPanel>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof eliteaFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getOpenConsoleAssistantPanelQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof openConsoleAssistantPanel>>
+  > = ({ signal }) => openConsoleAssistantPanel({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof openConsoleAssistantPanel>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type OpenConsoleAssistantPanelQueryResult = NonNullable<
+  Awaited<ReturnType<typeof openConsoleAssistantPanel>>
+>;
+export type OpenConsoleAssistantPanelQueryError =
+  ErrorResponse | AgentPlanRefusal;
+
+export function useOpenConsoleAssistantPanel<
+  TData = Awaited<ReturnType<typeof openConsoleAssistantPanel>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof openConsoleAssistantPanel>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof openConsoleAssistantPanel>>,
+          TError,
+          Awaited<ReturnType<typeof openConsoleAssistantPanel>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useOpenConsoleAssistantPanel<
+  TData = Awaited<ReturnType<typeof openConsoleAssistantPanel>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof openConsoleAssistantPanel>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof openConsoleAssistantPanel>>,
+          TError,
+          Awaited<ReturnType<typeof openConsoleAssistantPanel>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useOpenConsoleAssistantPanel<
+  TData = Awaited<ReturnType<typeof openConsoleAssistantPanel>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof openConsoleAssistantPanel>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Open the panel of the console assistant
+ */
+
+export function useOpenConsoleAssistantPanel<
+  TData = Awaited<ReturnType<typeof openConsoleAssistantPanel>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof openConsoleAssistantPanel>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getOpenConsoleAssistantPanelQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type closeConsoleAssistantPanelResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type closeConsoleAssistantPanelResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type closeConsoleAssistantPanelResponse403 = {
+  data: AgentPlanRefusal;
+  status: 403;
+};
+
+export type closeConsoleAssistantPanelResponseSuccess =
+  closeConsoleAssistantPanelResponse204 & {
+    headers: Headers;
+  };
+export type closeConsoleAssistantPanelResponseError = (
+  closeConsoleAssistantPanelResponse401 | closeConsoleAssistantPanelResponse403
+) & {
+  headers: Headers;
+};
+
+export type closeConsoleAssistantPanelResponse =
+  | closeConsoleAssistantPanelResponseSuccess
+  | closeConsoleAssistantPanelResponseError;
+
+export const getCloseConsoleAssistantPanelUrl = (panelID: string) => {
+  return `/console/assistant/panels/${panelID}`;
+};
+
+/**
+ * Closes the panel and ends its turn grants at once. A plan the assistant
+ * made stays open for the caller to read and apply until its own time ends.
+ * A panel that is closed already, and the panel of another person, answer
+ * the same 204.
+ * @summary Close the panel of the console assistant
+ */
+export const closeConsoleAssistantPanel = async (
+  panelID: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<closeConsoleAssistantPanelResponse> => {
+  return eliteaFetch<closeConsoleAssistantPanelResponse>(
+    getCloseConsoleAssistantPanelUrl(panelID),
+    {
+      ...options,
+      method: "DELETE",
+    },
+  );
+};
+
+export const getCloseConsoleAssistantPanelQueryKey = (panelID: string) => {
+  return ["DELETE", `/console/assistant/panels/${panelID}`] as const;
+};
+
+export const getCloseConsoleAssistantPanelQueryOptions = <
+  TData = Awaited<ReturnType<typeof closeConsoleAssistantPanel>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  panelID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof closeConsoleAssistantPanel>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getCloseConsoleAssistantPanelQueryKey(panelID);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof closeConsoleAssistantPanel>>
+  > = ({ signal }) =>
+    closeConsoleAssistantPanel(panelID, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: panelID !== null && panelID !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof closeConsoleAssistantPanel>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type CloseConsoleAssistantPanelQueryResult = NonNullable<
+  Awaited<ReturnType<typeof closeConsoleAssistantPanel>>
+>;
+export type CloseConsoleAssistantPanelQueryError =
+  ErrorResponse | AgentPlanRefusal;
+
+export function useCloseConsoleAssistantPanel<
+  TData = Awaited<ReturnType<typeof closeConsoleAssistantPanel>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  panelID: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof closeConsoleAssistantPanel>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof closeConsoleAssistantPanel>>,
+          TError,
+          Awaited<ReturnType<typeof closeConsoleAssistantPanel>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCloseConsoleAssistantPanel<
+  TData = Awaited<ReturnType<typeof closeConsoleAssistantPanel>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  panelID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof closeConsoleAssistantPanel>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof closeConsoleAssistantPanel>>,
+          TError,
+          Awaited<ReturnType<typeof closeConsoleAssistantPanel>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCloseConsoleAssistantPanel<
+  TData = Awaited<ReturnType<typeof closeConsoleAssistantPanel>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  panelID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof closeConsoleAssistantPanel>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Close the panel of the console assistant
+ */
+
+export function useCloseConsoleAssistantPanel<
+  TData = Awaited<ReturnType<typeof closeConsoleAssistantPanel>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  panelID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof closeConsoleAssistantPanel>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getCloseConsoleAssistantPanelQueryOptions(
+    panelID,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type startConsoleAssistantTurnResponse202 = {
+  data: ConsoleAssistantTurn;
+  status: 202;
+};
+
+export type startConsoleAssistantTurnResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type startConsoleAssistantTurnResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type startConsoleAssistantTurnResponse403 = {
+  data: AgentPlanRefusal;
+  status: 403;
+};
+
+export type startConsoleAssistantTurnResponse404 = {
+  data: AgentPlanRefusal;
+  status: 404;
+};
+
+export type startConsoleAssistantTurnResponse409 = {
+  data: AgentPlanRefusal;
+  status: 409;
+};
+
+export type startConsoleAssistantTurnResponse502 = {
+  data: AgentPlanRefusal;
+  status: 502;
+};
+
+export type startConsoleAssistantTurnResponse503 = {
+  data: AgentPlanRefusal;
+  status: 503;
+};
+
+export type startConsoleAssistantTurnResponseSuccess =
+  startConsoleAssistantTurnResponse202 & {
+    headers: Headers;
+  };
+export type startConsoleAssistantTurnResponseError = (
+  | startConsoleAssistantTurnResponse400
+  | startConsoleAssistantTurnResponse401
+  | startConsoleAssistantTurnResponse403
+  | startConsoleAssistantTurnResponse404
+  | startConsoleAssistantTurnResponse409
+  | startConsoleAssistantTurnResponse502
+  | startConsoleAssistantTurnResponse503
+) & {
+  headers: Headers;
+};
+
+export type startConsoleAssistantTurnResponse =
+  | startConsoleAssistantTurnResponseSuccess
+  | startConsoleAssistantTurnResponseError;
+
+export const getStartConsoleAssistantTurnUrl = (panelID: string) => {
+  return `/console/assistant/panels/${panelID}/turns`;
+};
+
+/**
+ * Starts one turn in the caller's open panel and answers where its events
+ * are read. The assistant reads the console and prepares plans; it changes
+ * nothing, and the caller applies a plan on its page. The events are read
+ * from `events_url` by the person who started the turn only.
+ * @summary Ask the console assistant a question
+ */
+export const startConsoleAssistantTurn = async (
+  panelID: string,
+  consoleAssistantTurnRequest: ConsoleAssistantTurnRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<startConsoleAssistantTurnResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<startConsoleAssistantTurnResponse>(
+    getStartConsoleAssistantTurnUrl(panelID),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(consoleAssistantTurnRequest),
+    },
+  );
+};
+
+export const getStartConsoleAssistantTurnQueryKey = (
+  panelID: string,
+  consoleAssistantTurnRequest?: ConsoleAssistantTurnRequest,
+) => {
+  return [
+    "POST",
+    `/console/assistant/panels/${panelID}/turns`,
+    consoleAssistantTurnRequest,
+  ] as const;
+};
+
+export const getStartConsoleAssistantTurnQueryOptions = <
+  TData = Awaited<ReturnType<typeof startConsoleAssistantTurn>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  panelID: string,
+  consoleAssistantTurnRequest: ConsoleAssistantTurnRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof startConsoleAssistantTurn>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getStartConsoleAssistantTurnQueryKey(panelID, consoleAssistantTurnRequest);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof startConsoleAssistantTurn>>
+  > = ({ signal }) =>
+    startConsoleAssistantTurn(panelID, consoleAssistantTurnRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: panelID !== null && panelID !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof startConsoleAssistantTurn>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type StartConsoleAssistantTurnQueryResult = NonNullable<
+  Awaited<ReturnType<typeof startConsoleAssistantTurn>>
+>;
+export type StartConsoleAssistantTurnQueryError =
+  ErrorResponse | AgentPlanRefusal;
+
+export function useStartConsoleAssistantTurn<
+  TData = Awaited<ReturnType<typeof startConsoleAssistantTurn>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  panelID: string,
+  consoleAssistantTurnRequest: ConsoleAssistantTurnRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof startConsoleAssistantTurn>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof startConsoleAssistantTurn>>,
+          TError,
+          Awaited<ReturnType<typeof startConsoleAssistantTurn>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useStartConsoleAssistantTurn<
+  TData = Awaited<ReturnType<typeof startConsoleAssistantTurn>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  panelID: string,
+  consoleAssistantTurnRequest: ConsoleAssistantTurnRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof startConsoleAssistantTurn>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof startConsoleAssistantTurn>>,
+          TError,
+          Awaited<ReturnType<typeof startConsoleAssistantTurn>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useStartConsoleAssistantTurn<
+  TData = Awaited<ReturnType<typeof startConsoleAssistantTurn>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  panelID: string,
+  consoleAssistantTurnRequest: ConsoleAssistantTurnRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof startConsoleAssistantTurn>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Ask the console assistant a question
+ */
+
+export function useStartConsoleAssistantTurn<
+  TData = Awaited<ReturnType<typeof startConsoleAssistantTurn>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  panelID: string,
+  consoleAssistantTurnRequest: ConsoleAssistantTurnRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof startConsoleAssistantTurn>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getStartConsoleAssistantTurnQueryOptions(
+    panelID,
+    consoleAssistantTurnRequest,
+    options,
+  );
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,

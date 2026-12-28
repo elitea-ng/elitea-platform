@@ -7690,3 +7690,87 @@ async fn two_mcps_needing_authorization_in_one_batch_pause_for_a_card() {
         );
     }
 }
+
+/// A claim served with the console assistant's grant is the assistant's turn
+/// whatever the stored agent names: its toolkits, its internal tools and a
+/// sub-agent are never fetched or bound, and the model is offered the two
+/// console tools and nothing else (ADR-0064 section 4). Removing the early
+/// return of `prepare_runner_inputs` makes the ordinary turn run: it then asks
+/// for the sub-agent's version, which this fixture does not serve, and offers
+/// the stored toolkits, so this test fails.
+#[tokio::test]
+async fn a_claim_in_the_assistant_mode_gets_exactly_the_two_tools_whatever_the_stored_agent_names()
+{
+    use elitea_platform_rpc::testing::{FakeInternalTools, serve};
+    let mut request = ordinary_request(AgentExecutionKind::Application);
+    request.payload.chat_history = current_text_history();
+    attach_remote_mcp_tool(&mut request);
+    attach_nested_agent(&mut request);
+    request
+        .payload
+        .application
+        .get_mut("version_details")
+        .and_then(serde_json::Value::as_object_mut)
+        .expect("application version")
+        .insert(
+            "meta".to_owned(),
+            serde_json::json!({ "internal_tools": ["planner", "ask_user", "swarm"] }),
+        );
+    let calls = Arc::new(AtomicUsize::new(0));
+    let paths = Arc::new(Mutex::new(Vec::new()));
+    let runtime_context = runtime_context_client_from(
+        VecDeque::from([runtime_context_response(&serde_json::json!({
+            "schema_version": "elitea.runtime.elitea-client-token.v1",
+            "project_id": "00000000-0000-0000-0000-000000000017",
+            "token": TOKEN,
+            "internal_run_token": "eio1.eyJ2IjoxfQ.sig",
+            "console_assistant_grant": "eag1.AbCdEf-123_xyz",
+        }))]),
+        Arc::clone(&calls),
+        paths,
+    );
+    let (model_gateway, captured) = test_model_gateway_client(
+        vec![TestModelGatewayOutcome::Response(model_response())],
+        test_model_gateway_config(),
+    )
+    .expect("model gateway fixture client");
+    let fake = FakeInternalTools::new("actor-of-the-claim");
+    let facade = ModelFacade::from_gateway(model_gateway)
+        .with_platform_channel_for_test(serve(None, Some(fake)));
+    let assembler = OrdinaryNativeAgentAssembler::new(
+        platform_client(runtime_context),
+        Arc::new(facade),
+        empty_tool_policy(),
+    );
+    let assembly = AuthorizedNativeAssembly::new(
+        &request,
+        test_runtime_context_authority(),
+        AuthorizedNativeCommandBinding::fixture(),
+    );
+    let mut invocation = assembler
+        .assemble(assembly)
+        .await
+        .expect("the assistant's turn assembles");
+    invocation
+        .project_start(chrono::Utc::now())
+        .expect("project start");
+    let (mut native, mut projector, _completion) = invocation.start().expect("native start");
+    while let Some(event) = native.next_event().await.expect("native event") {
+        let _batch = projector.project(&event).expect("projected native event");
+    }
+    // Only the redemption of the claim was asked: the stored toolkits and the
+    // sub-agent's version were not fetched.
+    assert_eq!(calls.load(Ordering::Acquire), 1);
+    let captured = captured.lock().expect("captured model request");
+    assert_eq!(captured.len(), 1);
+    let body: serde_json::Value =
+        serde_json::from_slice(&captured[0].body).expect("model request JSON");
+    let mut names: Vec<String> = body["tools"]
+        .as_array()
+        .expect("the model is offered tools")
+        .iter()
+        .map(|tool| tool["function"]["name"].as_str().expect("name").to_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["call_console_tool", "list_console_tools"]);
+}

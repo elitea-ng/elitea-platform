@@ -48,6 +48,8 @@ type RuntimeContextAccept struct {
 	GovernedRun bool
 	// InternalRunToken: the worker reads the `internal_run_token` eio1. field.
 	InternalRunToken bool
+	// ConsoleAssistantGrant: the worker reads the `console_assistant_grant` field.
+	ConsoleAssistantGrant bool
 }
 
 // ResolveAccepting resolves the runtime context with only the optional
@@ -74,6 +76,9 @@ func (s *EliteaClientTokenService) ResolveAccepting(
 		return EliteaClientTokenContext{}, err
 	}
 	if err := s.resolveBrowser(ctx, claim, authorization, accept, &value); err != nil {
+		return EliteaClientTokenContext{}, err
+	}
+	if err := s.resolveConsoleAssistant(ctx, claim, authorization, accept, &value); err != nil {
 		return EliteaClientTokenContext{}, err
 	}
 	if s.workspace == nil {

@@ -31,6 +31,11 @@ type PublicRoutes struct {
 	ExternalWaits   agentexecutionapi.ExternalWaitUseCase
 	Validation      http.Handler
 	ExecutionEvents http.Handler
+	// ConsoleAssistantEvents streams the turns of the console assistant, which
+	// run in the hidden project. It is the same stream as ExecutionEvents with
+	// its own authorizer: the person who started the turn, on a browser
+	// session, with the switches on. Nil when no authorizer is given.
+	ConsoleAssistantEvents http.Handler
 	// BrowserView is the cloud browser view relay (ADR-0049 decision 6,
 	// #1597): Main binds it to the /api/v2 group's authentication. Nil
 	// when ELITEA_RUNTIME_BROWSER_VIEW_CONFIG is unset.
@@ -117,6 +122,7 @@ func newPublicRoutes(
 	replayCapacity int,
 	streamLimits executionapi.SSEStreamLimits,
 	delegationReviewer delegationnotice.Reviewer,
+	assistantEvents executionapi.EventAuthorizer,
 ) (PublicRoutes, error) {
 	validation, err := configurationapi.NewValidationHandler(authorizer, submitter)
 	if err != nil {
@@ -136,12 +142,25 @@ func newPublicRoutes(
 	if delegationReviewer != nil {
 		events.WithDelegationReviewer(delegationReviewer)
 	}
+	var assistantStream http.Handler
+	if assistantEvents != nil {
+		assistant, err := executionapi.NewEventHandlerWithStreamLimits(
+			assistantEvents, replay, waiter, replayCapacity, streamLimits)
+		if err != nil {
+			return PublicRoutes{}, err
+		}
+		if delegationReviewer != nil {
+			assistant.WithDelegationReviewer(delegationReviewer)
+		}
+		assistantStream = http.HandlerFunc(assistant.Stream)
+	}
 	return PublicRoutes{
-		Validation:      http.HandlerFunc(validation.Submit),
-		ExecutionEvents: http.HandlerFunc(events.Stream),
-		IndexStart:      indexStart,
-		AgentStart:      agentStart,
-		ToolkitCallTool: toolkitCallTool,
+		Validation:             http.HandlerFunc(validation.Submit),
+		ConsoleAssistantEvents: assistantStream,
+		ExecutionEvents:        http.HandlerFunc(events.Stream),
+		IndexStart:             indexStart,
+		AgentStart:             agentStart,
+		ToolkitCallTool:        toolkitCallTool,
 	}, nil
 }
 

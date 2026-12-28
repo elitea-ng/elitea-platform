@@ -359,3 +359,24 @@ func TestARefusedAssistantCallLeavesARowWithoutTheCredential(t *testing.T) {
 		}
 	}
 }
+
+// A call is refused once the panel of its grant is closed, even when the row of
+// the grant was never revoked (a close that raced a redemption, or a
+// revoke that failed): the admission of every call asks the panel.
+func TestACallIsRefusedAfterTheCloseOfItsPanelEvenWithAGrantThatWasNotRevoked(t *testing.T) {
+	turn := newAssistantTurn(t)
+	credential := turn.issue()
+	panel, err := assistantgrant.OpenPanel(turn.ctx(), turn.f.pool, turn.person, turn.session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	turn.f.exec(`UPDATE elitea_auth.admin_assistant_grants SET panel_id = $2::uuid WHERE digest = $1`, assistantgrant.Digest(credential), panel.ID)
+	if answer, err := turn.call(credential, "whoami", `{}`); err != nil || answer.IsError {
+		t.Fatalf("a call of an open panel: %+v, %v", answer, err)
+	}
+	turn.f.exec(`UPDATE elitea_auth.admin_assistant_panels SET closed_at = now() WHERE id = $1::uuid`, panel.ID)
+	_, err = turn.call(credential, "whoami", `{}`)
+	if code := refusedWith(err); code != string(faults.AdminAssistantGrantInvalid) {
+		t.Fatalf("a call of a closed panel: %v (code %q)", err, code)
+	}
+}

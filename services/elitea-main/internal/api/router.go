@@ -40,6 +40,7 @@ import (
 	scimapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/scim"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	v2adminconsole "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminassistant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminmcp"
 	v2agentheartbeat "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentheartbeat"
 	v2agentidentity "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentidentity"
@@ -851,6 +852,13 @@ type RouterConfig struct {
 	// (history stays readable), which is the honest degrade for a deployment
 	// that runs no agent execution.
 	SupportAssistantStart v2support.StartUseCase
+	// ConsoleAssistantCancel is the chat's stop use case; the console assistant's
+	// start route stops a run whose turn could not be bound with it. Nil leaves
+	// such a run to end on its own (it has no grant).
+	ConsoleAssistantCancel adminassistant.CancelUseCase
+	// ConsoleAssistantModels is the model catalogue the console assistant checks
+	// its model against before a turn; without it no turn starts.
+	ConsoleAssistantModels adminassistant.ModelCatalog
 	// MCPAgentStart is the agent-execution use case the MCP server's
 	// `tools/call` drives — again the SAME use case CurrentAgentStart's route
 	// and the support assistant drive, for the same reason. Left nil (which is
@@ -3649,6 +3657,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// The page of a plan an agent made (ADR-0064 section 5): a browser
 				// session only, the caller's own plans only.
 				adminPlanPages(adminPlans, permissionResolver, cfg.FreshSignIn, cfg.FreshSessions).Register(r)
+				// The console assistant's panel (ADR-0064 section 4): a browser
+				// session only; the panel, the turns and the plans it makes are
+				// the caller's own.
+				adminAssistantPanel(cfg, permissionResolver, auditRecorder).Register(r)
 				elevationsHandler.Register(r, v2adminconsole.ElevationGates{
 					Request: central(adminaccess.AccessBreakglassRequest),
 					Approve: central(adminaccess.AccessBreakglassApprove),
@@ -4470,6 +4482,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					consoleElevations = v2adminconsole.NewPostgresElevationReader(cfg.Pool)
 				}
 				v2adminconsole.NewHandler(permissionResolver, consoleRoles, consoleElevations).
+					WithAssistantAvailability(adminAssistantPanel(cfg, permissionResolver, auditRecorder).Available).
 					Register(r, apimw.MarkAdministrationRoute)
 
 				// The entitlement export (ADR-0044 decision 5, #1501): who
