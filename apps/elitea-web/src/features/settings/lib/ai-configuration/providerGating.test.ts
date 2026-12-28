@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as runtimeConfig from '@/shared/config';
 
-import { computeProjectGating } from './configurationsPanel.helpers';
+import { computeProjectGating } from './providerGating';
 
 function pageSays(allowProjectOwnLlms: unknown): void {
   vi.spyOn(runtimeConfig, 'getConfig').mockReturnValue({
