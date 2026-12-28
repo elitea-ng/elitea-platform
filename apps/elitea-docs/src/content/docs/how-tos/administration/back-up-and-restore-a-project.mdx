@@ -37,7 +37,7 @@ If a text is too long to check, or the check fails, the backup fails. It does no
 3. Optional: set a passphrase of at least 14 characters. The whole file is then encrypted. A lost passphrase cannot be recovered.
 4. Start the backup. One backup or restore can run in a project at a time.
 
-The server keeps the file for 7 days, and at most 10 files for each project. You can download it or delete it. Every download is written to the audit log before the first byte is sent. If the audit log cannot be written, nothing is sent.
+The server keeps the file for 7 days, and at most 10 files for each project. A file that you upload only to read a restore preview is kept for 24 hours. It does not use one of the 10 places, and you can delete it at once. A project holds at most 5 of them. You can download it or delete it. Every download is written to the audit log before the first byte is sent. If the audit log cannot be written, nothing is sent.
 
 ## Restore
 
@@ -51,8 +51,25 @@ Rules of a restore:
 - A name that is taken gets the suffix " (restored)". Nothing is replaced or merged.
 - Every object gets a new id. You become the owner and the author.
 - Triggers, schedules, webhooks and the heartbeat come back switched off. A webhook has no usable secret: use **Regenerate** to see a new one once.
-- Restored agent memory is put in the review queue of each agent, as a new memory seed is. It is not used before the owner approves it.
+- Restored agent memory is put in the review queue of each agent, as a new memory seed is. It is not used before the owner approves it. The preview and the result say how many entries wait. On the Memory tab of an agent, **Approve all** approves the waiting entries at once (200 for each step, one transaction). It needs the same right as approving one entry. A restore can also be named, so that only its entries are approved.
 - A file that was edited by hand cannot add a credential, an id of another project, a system application or any authority. Every object passes the same checks as a normal import.
+
+## Legal hold
+
+A legal hold does not stop a backup. A backup only reads, and it makes a copy of the definitions. Deleting a backup file, or letting it expire, never deletes held data, because the file is a copy and the held data stays where it is. A restore into a project under a legal hold only adds objects. It never deletes or replaces anything, so the hold is not touched. The preview shows the notice `legal_hold_additive_only`.
+
+## Platform settings
+
+In the console, **Configuration**, the section **Project backups** has two switches. Both are off by default. Turning one on needs a reason and a recent sign-in, and raises a security signal.
+
+- **Project backups may contain passwords and keys.**
+- **Project backups may contain the chats of other members.**
+
+When a switch is off, the matching category is shown in the dialog with the reason.
+
+## The list of restores
+
+The list of restores shows, for each restore, where its file came from: a kept backup (with its date), or an uploaded file (with its date and, when the file says it, the project that made it).
 
 ## Connect again after a restore
 
