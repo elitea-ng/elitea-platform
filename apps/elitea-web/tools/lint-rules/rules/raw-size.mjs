@@ -15,23 +15,23 @@
  *
  * Not counted (item 4): `0`, `auto`, `%`, a fraction in `sx`, `calc()` and the
  * other CSS functions, `vh` and `ch`; the width of a table column, which is
- * data; a text hidden from the eye, whose 1px is its recipe; a size prop of a
- * part that is not from MUI, which can take a number for its own arithmetic; a
- * position, a grid track and `flexBasis`.
+ * data; the 1px of a text hidden from the eye (an object with `clip` and
+ * `overflow`); a size prop of a part that is not from MUI, which can take a
+ * number for its own arithmetic; a position, a grid track and `flexBasis`.
  * Known limits: a value behind a name, `theme.spacing()` in a size, a value
  * inside `${…}`, and a value that a call, a sum or a function with a block body
- * makes. Review holds them.
+ * makes are not seen; the 1px of a hidden text in a CSS template is counted.
+ * Review holds them.
  */
 import { fixFor, kindOf, writtenPx } from '../lib/sizes.mjs';
 import { withStyleContext } from '../lib/style-context.mjs';
 import { cssParts, keyText, shown, templateText, writtenValues } from '../lib/style-values.mjs';
 
-/** True for an object whose size is not a size of the look: a table column, or a text hidden from the eye. */
-function isLeftOut(object) {
+/** What an object with a size can be when that size is not a size of the look: a table column, or a text hidden from the eye. */
+function purposeOf(object) {
   const keys = object.properties.filter((property) => property.type === 'Property').map(keyText);
-  const isColumn = keys.includes('field') || keys.includes('headerName');
-  const isHiddenText = keys.includes('overflow') && (keys.includes('clip') || keys.includes('clipPath'));
-  return isColumn || isHiddenText;
+  if (keys.includes('field') || keys.includes('headerName')) return 'column';
+  return keys.includes('overflow') && (keys.includes('clip') || keys.includes('clipPath')) ? 'hidden-text' : null;
 }
 
 export const rawSize = {
@@ -44,9 +44,11 @@ export const rawSize = {
     /** Local names of the parts imported from MUI. */
     const muiParts = new Set();
 
-    const check = (node, key, value, numberContext) => {
+    const check = (node, key, value, numberContext, purpose = null) => {
       const kind = kindOf(key);
       const px = kind && writtenPx(kind, value, numberContext);
+      // Only the 1px of a hidden text is its recipe: a clipped picture has a size as any other part.
+      if (purpose === 'hidden-text' && kind === 'raw-size' && px === 1) return;
       if (px) context.report({ node, message: `[${kind}] R-T19: ${key}: ${shown(value)} — ${fixFor(kind, key, value, px)}` });
     };
 
@@ -57,8 +59,10 @@ export const rawSize = {
       },
       Property(node) {
         const key = keyText(node);
-        if (!kindOf(key) || node.parent.type !== 'ObjectExpression' || isLeftOut(node.parent)) return;
-        for (const [at, value] of writtenValues(node.value)) check(at, key, value, styleContext());
+        if (!kindOf(key) || node.parent.type !== 'ObjectExpression') return;
+        const purpose = purposeOf(node.parent);
+        if (purpose === 'column') return;
+        for (const [at, value] of writtenValues(node.value)) check(at, key, value, styleContext(), purpose);
       },
       JSXAttribute(node) {
         const name = node.name.name;

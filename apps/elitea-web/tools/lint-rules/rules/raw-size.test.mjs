@@ -66,6 +66,7 @@ const CASES = [
   ['a position, a track and flexBasis', object("top: '1rem', inset: '1rem', gridTemplateColumns: '16rem 1fr', flexBasis: '16rem'"), []],
   ['a table column', "export const columns = [{ field: 'name', width: '7rem' }, { headerName: 'Size', minWidth: '7rem' }];", []],
   ['a text hidden from the eye', object("clip: 'rect(0 0 0 0)', overflow: 'hidden', width: '1px', height: '1px'"), []],
+  ['a clipped picture with a size', object("clipPath: 'circle(50%)', overflow: 'hidden', width: '3rem', border: '1px solid'"), [step('width', '"3rem"', 48), border('border', '"1px solid"', 'thin')]],
   ['a clipped part that is not hidden', object("clipPath: 'inset(0)', width: '1rem'"), [step('width', '"1rem"', 16)]],
   // raw-size: a JSX prop
   ['a size prop of a MUI part', "import { Skeleton } from '@mui/material';\nexport const A = () => <Skeleton width={200} height=\"1rem\" />;", [near('width', 200, 200, 192, 256), step('height', '"1rem"', 16)]],
@@ -99,6 +100,7 @@ const CASES = [
   ['a value behind a name is not seen', "const SIZE = '2rem';\nexport const a = { height: SIZE };", []],
   ['theme.spacing() in a size is not seen', sx('width: theme.spacing(40)'), []],
   ['a value inside a read is not seen', object("border: `${open ? '1px' : '2px'} solid`"), []],
+  ['a hidden text in a CSS template is counted', 'export const A = styled.span`clip-path: inset(50%); overflow: hidden; width: 1px;`;', [line('width', '"1px"', 'thin')]],
   ['a block body is not seen', object("height: () => { return '1rem'; }"), []],
 ];
 
