@@ -192,6 +192,11 @@ func (s *Store) Jobs(ctx context.Context, project, kind string, limit int) ([]Jo
 // owner, and returns it with its sealed key. The row is locked with SKIP LOCKED
 // so two workers never take the same one.
 func (s *Store) Claim(ctx context.Context, owner string, lease time.Duration) (Job, bool, error) {
+	// A job that nobody can finish is ended first, so its key is gone before a
+	// worker could take the job again.
+	if _, err := s.EndStuck(ctx); err != nil {
+		return Job{}, false, err
+	}
 	var id string
 	var sealed []byte
 	err := s.db.QueryRow(ctx, `
@@ -419,4 +424,33 @@ func (s *Store) Attempt(ctx context.Context, person string, max int, window time
 		return false, err
 	}
 	return true, tx.Commit(ctx)
+}
+
+// MaxJobAge is how long a job may stay unfinished. A job older than this ends
+// as failed, and its sealed key is deleted with it.
+const MaxJobAge = 24 * time.Hour
+
+// MaxAttempts is how often a job may be taken. A job whose worker keeps dying
+// ends as failed after this many tries.
+const MaxAttempts = 5
+
+// EndStuck ends the jobs that cannot go on, and deletes their sealed keys in
+// the same statement:
+//
+//   - a running job that was cancelled and whose worker died (the lease ran
+//     out) ends as canceled, and is not resumed;
+//   - a job older than MaxJobAge, or taken MaxAttempts times, ends as failed.
+//
+// It is the cleanup for a crash: the key of a job never outlives the job.
+func (s *Store) EndStuck(ctx context.Context) (int64, error) {
+	tag, err := s.db.Exec(ctx, `
+		UPDATE centry.project_backup_jobs SET
+			state = CASE WHEN cancel_requested THEN 'canceled' ELSE 'failed' END,
+			error_reason = CASE WHEN cancel_requested THEN NULL ELSE 'expired' END,
+			finished_at = clock_timestamp(), lease_until = NULL, sealed_key = NULL
+		WHERE state IN ('queued', 'running') AND (
+			(state = 'running' AND cancel_requested AND lease_until < clock_timestamp())
+			OR created_at < clock_timestamp() - $1::interval
+			OR attempts >= $2)`, fmt.Sprintf("%d hours", int(MaxJobAge.Hours())), MaxAttempts)
+	return tag.RowsAffected(), err
 }
