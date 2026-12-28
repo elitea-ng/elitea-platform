@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
@@ -14,7 +15,7 @@ const rows = Object.entries(pairs as Record<string, { icon: string; rotate?: num
 const iconModules = new Set(
   Object.keys(import.meta.glob('../*.tsx')).map((path) => path.slice('../'.length, -'.tsx'.length)),
 );
-const MUI_ICONS = resolve(process.cwd(), 'node_modules/@mui/icons-material');
+const MUI_ICONS = dirname(createRequire(import.meta.url).resolve('@mui/icons-material/package.json'));
 
 describe('mui-pairs.json', () => {
   it('names an icon that the set has, in each row', () => {

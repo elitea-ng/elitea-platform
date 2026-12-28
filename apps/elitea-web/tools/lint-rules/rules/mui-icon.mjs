@@ -16,8 +16,11 @@
  * not of elements: screens pass an icon as a value (`icon: CloseIcon`). A
  * type-only import or export is not counted. The whole package, `import * as`
  * or `export *` from the barrel, is one finding.
+ * What the package has beside icons, the type `SvgIconComponent` and helpers
+ * such as `utils/createSvgIcon`, is not counted.
  * Known limits: a second use of an icon that the file already imports, and a
- * dynamic `import()`, are not seen.
+ * dynamic `import()`, are not seen. `import '@mui/icons-material/Close'` with no
+ * name puts no icon on the screen and is not counted.
  */
 import { readFileSync } from 'node:fs';
 
@@ -39,6 +42,9 @@ function message(muiIcon) {
   return `[mui-icon] ${muiIcon} → ${exportName(pair.icon)} from shared/ui/icons/${pair.icon}${turned}`;
 }
 
+/** The name of each icon starts with a capital. */
+const isIcon = (name) => /^[A-Z]/.test(name) && name !== 'SvgIconComponent';
+
 const WHOLE_PACKAGE = `[mui-icon] all of ${PACKAGE} at once: take each icon from shared/ui/icons`;
 
 const nameOf = (node) => (node.type === 'Identifier' ? node.name : node.value);
@@ -54,10 +60,9 @@ export const muiIcon = {
     const check = (node, names) => {
       const source = node.source?.value;
       if (typeof source !== 'string') return;
-      if (source.startsWith(`${PACKAGE}/`)) context.report({ node, message: message(source.split('/').pop()) });
-      if (source !== PACKAGE) return;
-      if (names === null) context.report({ node, message: WHOLE_PACKAGE });
-      else for (const name of names) context.report({ node, message: message(name) });
+      if (source === PACKAGE && names === null) context.report({ node, message: WHOLE_PACKAGE });
+      const taken = source.startsWith(`${PACKAGE}/`) ? [source.split('/').pop()] : source === PACKAGE ? (names ?? []) : [];
+      for (const name of taken.filter(isIcon)) context.report({ node, message: message(name) });
     };
     return {
       ImportDeclaration(node) {

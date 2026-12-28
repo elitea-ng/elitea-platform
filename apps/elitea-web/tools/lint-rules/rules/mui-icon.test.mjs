@@ -26,7 +26,6 @@ const CASES = [
   ['a pair turned right', "import A from '@mui/icons-material/ExpandMore';", FOO, ['[mui-icon] ExpandMore → ArrowRightIcon from shared/ui/icons/arrow-right-icon, turned 90°']],
   ['a pair turned left', "import A from '@mui/icons-material/ArrowUpward';", FOO, ['[mui-icon] ArrowUpward → ArrowForwardIcon from shared/ui/icons/arrow-forward-icon, turned -90°']],
   ['no pair', "import A from '@mui/icons-material/MoreVert';", FOO, [noPair('MoreVert')]],
-  ['a name that every object has', "import A from '@mui/icons-material/constructor';", FOO, [noPair('constructor')]],
   ['two icons', "import A from '@mui/icons-material/Close';\nimport B from '@mui/icons-material/MoreVert';", FOO, [CLOSE, noPair('MoreVert')]],
   ['the barrel, each icon', "import { Close, Delete as Bin, type MoreVert } from '@mui/icons-material';", FOO, [CLOSE, DELETE]],
   ['the whole barrel', "import * as Icons from '@mui/icons-material';", FOO, [WHOLE]],
@@ -41,6 +40,9 @@ const CASES = [
   ['type-only names of the barrel', "import { type Close } from '@mui/icons-material';\nexport type T = typeof Close;", FOO, []],
   ['a type-only re-export', "export type { Close } from '@mui/icons-material';\nexport type * from '@mui/icons-material/Delete';", FOO, []],
   ['an icon of the set', "import { CloseIcon } from '@/shared/ui/icons/close-icon';\nexport { CloseIcon };", FOO, []],
+  ['a helper of the package is not an icon', "import createSvgIcon from '@mui/icons-material/utils/createSvgIcon';\nexport { createSvgIcon };", FOO, []],
+  ['the type of an icon, with no type keyword', "import { SvgIconComponent } from '@mui/icons-material';\nexport const a = {} as { icon: SvgIconComponent };", FOO, []],
+  ['an import with no name', "import '@mui/icons-material/Close';", FOO, []],
   ['another package with the same start', "import A from '@mui/icons-material-extra/Close';\nexport { A };", FOO, []],
   // Known limit: a dynamic import is not seen.
   ['a dynamic import is not seen', "export const load = () => import('@mui/icons-material/Close');", FOO, []],
