@@ -49,3 +49,18 @@ fn an_empty_object_or_a_bare_scalar_is_no_answer() {
     assert_eq!(parse_model_json("42"), None);
     assert_eq!(parse_model_json("\"text\""), None);
 }
+
+#[test]
+fn three_backticks_inside_a_string_do_not_close_the_fence() {
+    let text = "```json\n[{\"name\": \"x\", \"description\": \"run ```make``` first\"}]\n```";
+    assert_eq!(
+        parse_model_json(text),
+        Some(json!([{"name": "x", "description": "run ```make``` first"}]))
+    );
+    // A closing fence after the answer still closes it, whatever follows.
+    let text = "```json\n[{\"a\": \"1\"}]\n```\nNote: use \"quotes\" and ``` more";
+    assert_eq!(parse_model_json(text), Some(json!([{"a": "1"}])));
+    // Quotes that do not balance leave the first three backticks as the end.
+    let text = "```json\n[{'a': 'say \"hi'}]\n```";
+    assert_eq!(parse_model_json(text), Some(json!([{"a": "say \"hi"}])));
+}

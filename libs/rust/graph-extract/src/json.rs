@@ -20,13 +20,41 @@ use serde_json::Value;
 
 /// The first fenced block (` ``` ` or ` ```json `), else the trimmed text. An
 /// unclosed fence (a cut-off answer) runs to the end.
+///
+/// The fence closes at the first three backticks outside a double-quoted
+/// string: three backticks inside a string value (a code sample in a
+/// description) are content, not the end of the answer. When no such closing
+/// is found (the quotes do not balance, as in an answer cut off inside a
+/// string), the first three backticks close it.
 fn fenced(text: &str) -> &str {
     let Some(start) = text.find("```") else {
         return text.trim();
     };
     let body = &text[start + 3..];
     let body = body.strip_prefix("json").unwrap_or(body);
-    body.split("```").next().unwrap_or(body).trim()
+    let end = closing_fence(body).or_else(|| body.find("```"));
+    end.map_or(body, |end| &body[..end]).trim()
+}
+
+/// Where the first three backticks outside a double-quoted string start.
+fn closing_fence(body: &str) -> Option<usize> {
+    let mut in_string = false;
+    let mut escaped = false;
+    for (index, c) in body.char_indices() {
+        if in_string {
+            match c {
+                _ if escaped => escaped = false,
+                '\\' => escaped = true,
+                '"' => in_string = false,
+                _ => {}
+            }
+        } else if c == '"' {
+            in_string = true;
+        } else if c == '`' && body[index..].starts_with("```") {
+            return Some(index);
+        }
+    }
+    None
 }
 
 /// `_SINGLE_QUOTE_VALUE_RE` substitution: `: 'value'` becomes `: "value"`

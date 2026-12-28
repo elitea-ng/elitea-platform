@@ -97,6 +97,12 @@ pub struct Outcome {
     /// every retry for a passing reason (a timeout, a busy or failing
     /// model); a chunk that fails the same way every time is not counted.
     pub failed_model_chunks: usize,
+    /// Model answers (a chunk's entities or facts, a file's relations) that
+    /// were unusable after every retry for a lasting reason: not JSON, JSON
+    /// of the wrong form, or a refused request. Unlike
+    /// [`Self::failed_model_chunks`] the file is not read again, so the run
+    /// reports the count (`incomplete_warning`).
+    pub unreadable_model_answers: usize,
     /// Files with one or more such chunks, or whose model relation step
     /// failed. Each is recorded with [`INCOMPLETE_VERSION`], not the
     /// version read, so the next run reads it again instead of keeping a
@@ -427,6 +433,7 @@ pub fn assemble(
         if let Some(model) = modelled.get(&file.path) {
             entities.extend(model.entities.iter());
             outcome.failed_model_chunks += model.failed_chunks;
+            outcome.unreadable_model_answers += model.unreadable_chunks;
             if model.failed_chunks > 0 {
                 outcome.mark_incomplete(&file.path);
             }
@@ -718,6 +725,7 @@ mod tests {
                 extract::ModelExtraction {
                     entities: Vec::new(),
                     failed_chunks: 2,
+                    unreadable_chunks: 0,
                 },
             ),
             ("docs/b.md".to_owned(), extract::ModelExtraction::default()),

@@ -360,6 +360,11 @@ pub struct ModelRelations {
     /// passing reason, or a refusal ([`Self::halted`]) stopped the step
     /// before them. Each is recorded as incomplete (#3925).
     pub unread: Vec<String>,
+    /// The files whose relation answer was unusable after every retry for a
+    /// lasting reason (not JSON, the wrong form, a refused request): they
+    /// give no relation and are not read again, but the run counts and
+    /// reports them ([`Outcome::unreadable_model_answers`]).
+    pub unreadable: usize,
     /// The refusal that stopped the step ([`extract::halting`]); the
     /// relations read before it are kept.
     pub halted: Option<EngineError>,
@@ -407,6 +412,7 @@ pub async fn model_relations(
     let mut asked: HashMap<&str, (&str, String)> = HashMap::new();
     let mut pending = std::collections::BTreeSet::new();
     let mut reused = 0usize;
+    let mut unreadable = 0usize;
     for file in to_read {
         let Some(entities) = per_file.get(&file.path).filter(|e| e.len() >= 2) else {
             continue;
@@ -471,8 +477,10 @@ pub async fn model_relations(
                 by_file.insert(path, relations);
             }
             // A lasting failure: no relation, as in Python, and nothing is
-            // kept of it.
-            Ok(extract::RelationAnswer::Nothing) => {
+            // kept of it. The run counts it and says so.
+            Ok(extract::RelationAnswer::Nothing(reason)) => {
+                tracing::warn!(%path, %reason, "the model gave no usable relations for the file; they are left out and the file is not read again");
+                unreadable += 1;
                 progress.file_finished(&path, false);
                 pending.remove(&path);
             }
@@ -496,6 +504,7 @@ pub async fn model_relations(
     Ok(ModelRelations {
         relations: by_file.into_values().flatten().collect(),
         unread: pending.into_iter().collect(),
+        unreadable,
         halted,
     })
 }
@@ -593,6 +602,7 @@ async fn build(
         for path in &found.unread {
             outcome.mark_incomplete(path);
         }
+        outcome.unreadable_model_answers += found.unreadable;
         halted = found.halted;
     }
     progress.phase(Phase::Quality, 0);
@@ -1052,21 +1062,41 @@ async fn run_started(
 }
 
 /// What a completed run says about the files the model read only in part
-/// (#3925); `None` when there are none.
+/// (#3925) and the model answers it left out; `None` when there are none.
+///
+/// A model answer is left out when it stays unusable after every retry for
+/// a lasting reason: text that is not JSON, JSON of the wrong form, or a
+/// refused request. The file is not read again until it changes, so the
+/// warning says how many there are.
 #[must_use]
 pub fn incomplete_warning(outcome: &Outcome) -> Option<String> {
     let files = outcome.failed_model_files;
-    if files == 0 {
+    let left_out = outcome.unreadable_model_answers;
+    if files == 0 && left_out == 0 {
         return None;
     }
-    let (file_word, them) = if files == 1 {
-        ("file", "it")
-    } else {
-        ("files", "them")
-    };
-    Some(format!(
-        "Completed with {files} {file_word} failed: the model failed on part of {them} after every retry. The next run reads {them} again."
-    ))
+    let mut warning = String::new();
+    if files > 0 {
+        let (file_word, them) = if files == 1 {
+            ("file", "it")
+        } else {
+            ("files", "them")
+        };
+        warning = format!(
+            "Completed with {files} {file_word} failed: the model failed on part of {them} after every retry. The next run reads {them} again."
+        );
+    }
+    if left_out > 0 {
+        if warning.is_empty() {
+            warning.push_str("Completed with a warning. ");
+        } else {
+            warning.push(' ');
+        }
+        warning.push_str(&format!(
+            "Model answers left out: {left_out}. They came back as text that is not JSON, in the wrong form, or refused, after every retry. They are not read again until the file changes or a full rebuild runs."
+        ));
+    }
+    Some(warning)
 }
 
 /// A process-unique suffix for a scratch directory.

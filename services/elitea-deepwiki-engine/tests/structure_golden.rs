@@ -391,3 +391,30 @@ async fn analysis_fallbacks_match_python() {
         std::fs::remove_dir_all(&base).expect("cleanup");
     }
 }
+
+/// A model whose every answer is JSON of the wrong form.
+struct WrongForm;
+
+impl ChatModel for WrongForm {
+    fn complete(
+        &self,
+        _request: &ChatRequest,
+    ) -> impl std::future::Future<Output = Result<String, EngineError>> + Send {
+        std::future::ready(Ok("[1, 2, 3]".to_owned()))
+    }
+}
+
+#[tokio::test]
+async fn names_the_model_did_not_give_are_counted_and_told() {
+    let cluster = fixture("cluster.json");
+    let index = index_of(&cluster);
+    let planner = ClusterPlanner::new(&index, ClusterSettings::default());
+    let spec = planner.plan_structure(&WrongForm).await.expect("plans");
+    assert!(!spec.sections.is_empty(), "the sections keep default names");
+    let notices = planner.naming_notices();
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert!(
+        notices[0].contains("gave no usable name") && notices[0].contains("default name"),
+        "{notices:?}"
+    );
+}

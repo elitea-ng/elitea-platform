@@ -35,6 +35,7 @@ use analysis::{NO_README, RepositoryAnalysis};
 use cluster::{ClusterPlanner, ClusterSettings};
 use index::PlannerIndex;
 use model::{ChatModel, user_request};
+use serde_json::Value;
 use spec::WikiStructureSpec;
 
 /// The structure planner the request names (`_resolve_planner_choice`).
@@ -176,7 +177,17 @@ pub fn py_int(text: &str) -> Option<i64> {
     Some(i64::try_from(value).unwrap_or(if negative { i64::MIN } else { i64::MAX }))
 }
 
-/// `generate_wiki_structure`.
+/// A planned structure, and what the run should tell the person who
+/// started it about the model's answers behind it (an answer that could not
+/// be used, names the model did not give). Each notice is one line of
+/// progress text.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Planned {
+    pub spec: WikiStructureSpec,
+    pub notices: Vec<String>,
+}
+
+/// `generate_wiki_structure`, with the notices of [`Planned`].
 ///
 /// `cluster_index` is the index after Phase 3; without it the cluster
 /// planner cannot run, and the choice falls back to `auto` as Python's did
@@ -191,18 +202,21 @@ pub fn py_int(text: &str) -> Option<i64> {
 ///
 /// A failed classic model call, a classic answer that holds broken JSON,
 /// or a stop.
-pub async fn plan_wiki_structure(
+pub async fn plan_wiki_structure_noted(
     model: &impl ChatModel,
     choice: PlannerChoice,
     analysis: &RepositoryAnalysis,
     cluster_index: Option<&PlannerIndex>,
     settings: &StructureSettings,
-) -> Result<WikiStructureSpec, EngineError> {
+) -> Result<Planned, EngineError> {
     if choice == PlannerChoice::Cluster {
         if let Some(index) = cluster_index {
-            return ClusterPlanner::new(index, settings.cluster)
-                .plan_structure(model)
-                .await;
+            let planner = ClusterPlanner::new(index, settings.cluster);
+            let spec = planner.plan_structure(model).await?;
+            return Ok(Planned {
+                spec,
+                notices: planner.naming_notices(),
+            });
         }
         tracing::warn!(
             "Cluster-based structure planner failed, falling back to deepagents: no cluster index"
@@ -223,7 +237,24 @@ pub async fn plan_wiki_structure(
             "Deepagents structure planner failed, falling back to LLM: {DEEPAGENTS_UNSUPPORTED}"
         );
     }
-    classic_structure(model, analysis).await
+    classic_structure_noted(model, analysis).await
+}
+
+/// [`plan_wiki_structure_noted`] without the notices.
+///
+/// # Errors
+///
+/// As [`plan_wiki_structure_noted`].
+pub async fn plan_wiki_structure(
+    model: &impl ChatModel,
+    choice: PlannerChoice,
+    analysis: &RepositoryAnalysis,
+    cluster_index: Option<&PlannerIndex>,
+    settings: &StructureSettings,
+) -> Result<WikiStructureSpec, EngineError> {
+    plan_wiki_structure_noted(model, choice, analysis, cluster_index, settings)
+        .await
+        .map(|planned| planned.spec)
 }
 
 /// The most pages a classic answer creates. Real answers hold tens of
@@ -308,33 +339,88 @@ pub fn classic_messages(analysis: &RepositoryAnalysis) -> Result<Vec<ChatMessage
 ///
 /// # Errors
 ///
-/// The model call's failure, or an answer whose JSON candidate does not
-/// parse (Python failed the node with "Structure generation failed").
+/// As [`classic_structure_noted`].
 pub async fn classic_structure(
     model: &impl ChatModel,
     analysis: &RepositoryAnalysis,
 ) -> Result<WikiStructureSpec, EngineError> {
+    classic_structure_noted(model, analysis)
+        .await
+        .map(|planned| planned.spec)
+}
+
+/// [`classic_structure`], and when the answer cannot be used (it holds no
+/// JSON, or JSON that is not a wiki structure) the notice that says the wiki
+/// has one page, Overview, so the person who started the run sees it. An
+/// answer that wrapped the structure in a copy of the schema
+/// (`{"type": "object", "properties": {...}}`) is unwrapped.
+///
+/// # Errors
+///
+/// The model call's failure, or an answer whose JSON candidate does not
+/// parse (Python failed the node with "Structure generation failed").
+pub async fn classic_structure_noted(
+    model: &impl ChatModel,
+    analysis: &RepositoryAnalysis,
+) -> Result<Planned, EngineError> {
     let messages = classic_messages(analysis)?;
     let answer = model.complete(&user_request(messages)).await?;
-    let data = parse::structure_json(&answer).map_err(|error| {
+    let candidate = parse::structure_candidate(&answer).map_err(|error| {
         EngineError::new(
             ErrorType::Runtime,
             format!("Structure generation failed: {}", error.0),
         )
     })?;
-    match WikiStructureSpec::validate(&data) {
+    let Some(data) = candidate else {
+        tracing::warn!("Could not parse LLM JSON response, using fallback structure");
+        return one_page_structure("the answer holds no JSON");
+    };
+    match WikiStructureSpec::validate(&unwrap_schema_copy(data)) {
         Ok(mut spec) => {
             cap_pages(&mut spec, MAX_CLASSIC_PAGES);
-            Ok(spec)
+            Ok(Planned {
+                spec,
+                notices: Vec::new(),
+            })
         }
         Err(error) => {
             tracing::warn!(
                 "WikiStructureSpec validation failed; using fallback structure. Error: {error}"
             );
-            WikiStructureSpec::validate(&parse::fallback_structure())
-                .map_err(|e| EngineError::new(ErrorType::Runtime, e.to_string()))
+            one_page_structure("the answer is not in the form of a wiki structure")
         }
     }
+}
+
+/// The fallback structure (one "Overview" page) with the notice that tells
+/// the run's user why the wiki has one page.
+fn one_page_structure(why: &str) -> Result<Planned, EngineError> {
+    let spec = WikiStructureSpec::validate(&parse::fallback_structure())
+        .map_err(|e| EngineError::new(ErrorType::Runtime, e.to_string()))?;
+    Ok(Planned {
+        spec,
+        notices: vec![format!(
+            "The model's answer for the wiki structure could not be used ({why}), so the wiki has one page, Overview."
+        )],
+    })
+}
+
+/// The structure inside a copy of the schema: an answer without `sections`
+/// whose `properties` object has a `sections` list. Any other answer is
+/// returned as it is.
+fn unwrap_schema_copy(data: Value) -> Value {
+    let inner = match &data {
+        Value::Object(map) if !map.contains_key("sections") => match map.get("properties") {
+            Some(inner @ Value::Object(properties))
+                if properties.get("sections").is_some_and(Value::is_array) =>
+            {
+                Some(inner.clone())
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    inner.unwrap_or(data)
 }
 
 #[cfg(test)]

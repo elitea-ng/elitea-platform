@@ -1636,6 +1636,9 @@ fn report(
             // the next run reads those files again (#3925).
             "failed_files": counts.failed_model_files,
             "failed_chunks": counts.failed_model_chunks,
+            // Model answers that stayed unusable (not JSON, the wrong
+            // form, refused) and were left out; the file is not read again.
+            "unreadable_answers": counts.unreadable_model_answers,
             "errors": errors.iter().take(10).collect::<Vec<_>>(),
             "duration_seconds": seconds,
             // Each step's seconds, in run order (#3980).
@@ -2091,6 +2094,37 @@ mod tests {
             status.contains("  - Warning: Completed with 2 files failed\n"),
             "{status}"
         );
+    }
+
+    #[test]
+    fn a_run_with_unreadable_answers_reports_them() {
+        let outcome = Outcome {
+            documents_processed: 5,
+            unreadable_model_answers: 4,
+            ..Outcome::default()
+        };
+        let text = report("repo", "github", Ok(&outcome), &timed(1.0), false);
+        assert!(
+            text.contains("**Warning:** Completed with a warning. Model answers left out: 4."),
+            "{text}"
+        );
+        let as_json: Value =
+            serde_json::from_str(&report("repo", "github", Ok(&outcome), &timed(1.0), true))
+                .unwrap_or_default();
+        assert_eq!(as_json["unreadable_answers"], json!(4));
+        // Both kinds say both things, the failed files first.
+        let both = Outcome {
+            failed_model_files: 1,
+            unreadable_model_answers: 2,
+            ..Outcome::default()
+        };
+        let warning = ingest::incomplete_warning(&both).unwrap_or_default();
+        assert!(
+            warning.starts_with("Completed with 1 file failed"),
+            "{warning}"
+        );
+        assert!(warning.contains("Model answers left out: 2."), "{warning}");
+        assert_eq!(ingest::incomplete_warning(&Outcome::default()), None);
     }
 
     #[test]

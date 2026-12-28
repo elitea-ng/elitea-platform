@@ -499,7 +499,7 @@ impl Pipeline<'_> {
         drop(discovery);
         context.checkpoint()?;
         context.thinking("Planning the wiki structure");
-        let spec = structure::plan_wiki_structure(
+        let planned = structure::plan_wiki_structure_noted(
             &model,
             self.environment.planner,
             &analysis,
@@ -508,6 +508,12 @@ impl Pipeline<'_> {
         )
         .await?;
         drop(planner_index);
+        // What the model's answers cost the structure (one page, default
+        // names) is said to the person who started the run.
+        for notice in &planned.notices {
+            context.thinking(notice.as_str());
+        }
+        let spec = planned.spec;
         context.thinking(format!(
             "Wiki structure planned: {} sections, {} pages",
             spec.sections.len(),

@@ -83,9 +83,26 @@ pub struct StructureParseError(pub String);
 ///
 /// A fenced block or brace span that is not JSON.
 pub fn structure_json(raw: &str) -> Result<Value, StructureParseError> {
+    match structure_candidate(raw)? {
+        Some(value) => Ok(value),
+        None => {
+            tracing::warn!("Could not parse LLM JSON response, using fallback structure");
+            Ok(fallback_structure())
+        }
+    }
+}
+
+/// [`structure_json`] without the fallback: `None` when the answer holds no
+/// JSON candidate at all, so the caller can tell that answer from the
+/// fallback structure and say so.
+///
+/// # Errors
+///
+/// A fenced block or brace span that is not JSON.
+pub fn structure_candidate(raw: &str) -> Result<Option<Value>, StructureParseError> {
     let text = pystr::strip(raw);
     if let Some(value) = loads(text) {
-        return Ok(value);
+        return Ok(Some(value));
     }
     let candidate = [&JSON_FENCE, &BARE_FENCE]
         .iter()
@@ -102,10 +119,9 @@ pub fn structure_json(raw: &str) -> Result<Value, StructureParseError> {
                 .map(|m| pystr::strip(m.as_str()).to_owned())
         });
     let Some(candidate) = candidate else {
-        tracing::warn!("Could not parse LLM JSON response, using fallback structure");
-        return Ok(fallback_structure());
+        return Ok(None);
     };
-    loads(&candidate).ok_or_else(|| {
+    loads(&candidate).map(Some).ok_or_else(|| {
         StructureParseError("the structure answer holds JSON that does not parse".to_owned())
     })
 }
@@ -168,6 +184,11 @@ mod tests {
         );
         assert!(structure_json("pre {not json} post").is_err());
         assert_eq!(structure_json("no json here"), Ok(fallback_structure()));
+        assert_eq!(structure_candidate("no json here"), Ok(None));
+        assert_eq!(
+            structure_candidate(" {\"a\": 1} "),
+            Ok(Some(json!({"a": 1})))
+        );
         assert_eq!(structure_json(""), Ok(fallback_structure()));
     }
 }
