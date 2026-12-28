@@ -61,6 +61,14 @@ func reconnectView(in projectbackup.Reconnect) generated.ReconnectList {
 		names := in.SecretNames
 		out.SecretNames = &names
 	}
+	if len(in.SecretsKept) > 0 {
+		names := in.SecretsKept
+		out.SecretsKept = &names
+	}
+	if len(in.HostsMissing) > 0 {
+		names := in.HostsMissing
+		out.HostsMissing = &names
+	}
 	if len(in.EnterAgain) > 0 {
 		names := in.EnterAgain
 		out.EnterAgain = &names
@@ -76,7 +84,7 @@ func reconnectView(in projectbackup.Reconnect) generated.ReconnectList {
 }
 
 // previewView turns a plan and a manifest into the answer of a preview.
-func (h *Handler) previewView(archive projectbackup.Archive, manifest projectbackup.Manifest, plan projectbackup.Plan, newAllowed bool) generated.RestorePreview {
+func (h *Handler) previewView(ctx context.Context, project objectids.ProjectID, person objectids.UserID, archive projectbackup.Archive, manifest projectbackup.Manifest, plan projectbackup.Plan, newAllowed bool) generated.RestorePreview {
 	var out generated.RestorePreview
 	out.Id = uuidOf(archive.ID)
 	out.ExpiresAt = archive.ExpiresAt
@@ -88,15 +96,15 @@ func (h *Handler) previewView(archive projectbackup.Archive, manifest projectbac
 		inArchive := manifest.Included(category)
 		item := generated.RestoreCategoryPlan{
 			Category: generated.BackupCategoryId(category), InArchive: inArchive, Count: manifest.Count(category),
-			Selectable: inArchive && buildable(category), SelectedByDefault: inArchive && category.DefaultSelected(),
+			Selectable: inArchive && h.categoryReason(ctx, project, person, category) == "", SelectedByDefault: inArchive && category.DefaultSelected(),
 		}
 		restorable := item.Count
 		item.RestorableCount = &restorable
 		if !inArchive {
 			reason := generated.BackupCategoryUnavailableReason(projectbackup.ReasonNotInArchive)
 			item.UnavailableReason = &reason
-		} else if !buildable(category) {
-			reason := generated.BackupCategoryUnavailableReason(projectbackup.ReasonNotYetAvailable)
+		} else if why := h.categoryReason(ctx, project, person, category); why != "" {
+			reason := generated.BackupCategoryUnavailableReason(why)
 			item.UnavailableReason = &reason
 		}
 		out.Categories = append(out.Categories, item)
@@ -164,7 +172,7 @@ func (h *Handler) previewOf(w http.ResponseWriter, r *http.Request, project obje
 	if h.CanCreateProject != nil {
 		newAllowed, _ = h.CanCreateProject(r)
 	}
-	writeJSON(w, http.StatusOK, h.previewView(archive, opened.Manifest, plan, newAllowed))
+	writeJSON(w, http.StatusOK, h.previewView(r.Context(), project, person, archive, opened.Manifest, plan, newAllowed))
 }
 
 // PreviewBackup previews a restore of a backup that the server keeps.
@@ -477,8 +485,8 @@ func (h *Handler) StartRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, category := range categories {
-		if !buildable(category) {
-			httperr.Write(w, r, h.logger(), http.StatusConflict, faults.New(faults.BackupCategoryUnavailable, errors.New("category not available")))
+		if why := h.categoryReason(ctx, project, person, category); why != "" {
+			h.refuseCategory(w, r, why)
 			return
 		}
 	}

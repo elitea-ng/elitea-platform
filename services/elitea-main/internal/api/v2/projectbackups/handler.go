@@ -136,7 +136,8 @@ func idParam(r *http.Request, name string) (string, bool) {
 
 // Options answers GET backup_options.
 func (h *Handler) Options(w http.ResponseWriter, r *http.Request) {
-	if _, _, _, ok := h.who(w, r); !ok {
+	project, person, _, ok := h.who(w, r)
+	if !ok {
 		return
 	}
 	var out generated.ProjectBackupOptions
@@ -147,9 +148,9 @@ func (h *Handler) Options(w http.ResponseWriter, r *http.Request) {
 		}
 		recommend := category.RecommendPassphrase()
 		option.RecommendPassphrase = &recommend
-		if !buildable(category) {
+		if why := h.categoryReason(r.Context(), project, person, category); why != "" {
 			option.Available = false
-			reason := generated.BackupCategoryUnavailableReason(projectbackup.ReasonNotYetAvailable)
+			reason := generated.BackupCategoryUnavailableReason(why)
 			option.UnavailableReason = &reason
 		}
 		out.Categories = append(out.Categories, option)
@@ -165,9 +166,28 @@ func (h *Handler) Options(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// buildable lists the categories that this version makes.
-func buildable(c projectbackup.Category) bool {
-	return c == projectbackup.CategoryDefinitions || c == projectbackup.CategoryAgentMemory
+// categoryReason says why a person cannot choose a category now, as one of the
+// wire reasons, or "" when it is available. Passwords and keys also need the
+// platform setting and the person's right to manage the project's secrets; an
+// unreadable setting reads as off.
+func (h *Handler) categoryReason(ctx context.Context, project objectids.ProjectID, person objectids.UserID, category projectbackup.Category) string {
+	if !h.Service.Builds(category) {
+		return projectbackup.ReasonNotYetAvailable
+	}
+	if category != projectbackup.CategorySecrets {
+		return ""
+	}
+	allowed, err := h.Service.SecretsPolicy.AllowSecrets(ctx)
+	if err != nil {
+		return projectbackup.ReasonSettingUnreadable
+	}
+	if !allowed {
+		return projectbackup.ReasonSettingOff
+	}
+	if may, err := h.Service.SecretsPolicy.MayManageSecrets(ctx, project, person); err != nil || !may {
+		return projectbackup.ReasonPermissionMissing
+	}
+	return ""
 }
 
 const (
@@ -185,6 +205,18 @@ func (h *Handler) allow(ctx context.Context, person string) bool {
 		return false
 	}
 	return ok
+}
+
+// refuseCategory answers a request that names a category that cannot be used.
+func (h *Handler) refuseCategory(w http.ResponseWriter, r *http.Request, why string) {
+	switch why {
+	case projectbackup.ReasonSettingOff, projectbackup.ReasonSettingUnreadable:
+		httperr.Write(w, r, h.logger(), http.StatusForbidden, faults.New(faults.BackupSecretsNotAllowed, errors.New("category not allowed by the platform")))
+	case projectbackup.ReasonPermissionMissing:
+		httperr.Write(w, r, h.logger(), http.StatusForbidden, faults.New(faults.BackupMembersNotAllowed, errors.New("category needs a right the person lacks")))
+	default:
+		httperr.Write(w, r, h.logger(), http.StatusConflict, faults.New(faults.BackupCategoryUnavailable, errors.New("category not available")))
+	}
 }
 
 func (h *Handler) refuseForPassphrase(w http.ResponseWriter, r *http.Request, err error) bool {

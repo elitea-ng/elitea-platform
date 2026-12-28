@@ -104,13 +104,19 @@ func (h *Handler) CreateBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, category := range categories {
-		if !buildable(category) {
-			httperr.Write(w, r, h.logger(), http.StatusConflict, faults.New(faults.BackupCategoryUnavailable, errors.New("category not available")))
+		if why := h.categoryReason(r.Context(), project, person, category); why != "" {
+			h.refuseCategory(w, r, why)
 			return
 		}
 	}
 	passphrase := derefString(body.Passphrase)
 	body.Passphrase = nil
+	for _, category := range categories {
+		if category.NeedsPassphrase() && passphrase == "" {
+			h.refuseForPassphrase(w, r, projectbackup.ErrPassphraseRequired)
+			return
+		}
+	}
 	jobID := uuid.NewString()
 	in := projectbackup.NewJob{
 		ID: jobID, Project: project.String(), Kind: projectbackup.KindBackup, CreatedBy: person.String(), Categories: categories,

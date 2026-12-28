@@ -33988,6 +33988,8 @@ components:
               type: { type: string }
         secret_names: { type: array, items: { type: string } }
         enter_again: { type: array, items: { type: string }, description: Names of values that are hidden from people and so were not in the archive. }
+        secrets_kept: { type: array, items: { type: string }, description: Names of secrets that the target already held. They were not changed. }
+        hosts_missing: { type: array, items: { type: string }, description: Names of restored secrets that came without a list of allowed hosts. They have none until a person sets one. }
         models_missing: { type: array, items: { type: string } }
         webhooks:
           type: array

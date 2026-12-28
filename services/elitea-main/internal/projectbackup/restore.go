@@ -130,7 +130,7 @@ func (s *Service) Preview(ctx context.Context, sink Sink, o *Opened, target obje
 		return Plan{}, err
 	}
 	for _, category := range AllCategories {
-		if category != CategoryDefinitions && o.Manifest.Included(category) && !buildable(category) {
+		if category != CategoryDefinitions && o.Manifest.Included(category) && !s.Builds(category) {
 			plan.Warnings = append(plan.Warnings, "category_not_restorable:"+string(category))
 		}
 	}
@@ -227,6 +227,21 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		return fail(restoreReason(err), err)
 	}
 	withMemory := opened.Manifest.Included(CategoryAgentMemory) && wants(job.Categories, CategoryAgentMemory)
+	// Passwords and keys: the platform setting and the person's rights are read
+	// again here, before anything is written; an unencrypted archive that holds
+	// them is refused whole.
+	var secrets SecretsFile
+	withSecrets := opened.Manifest.Included(CategorySecrets) && wants(job.Categories, CategorySecrets)
+	if withSecrets {
+		if err := s.allowSecrets(ctx, target, person); err != nil {
+			return fail(restoreReason(err), err)
+		}
+		if secrets, err = readSecrets(opened, job.Encrypted); err != nil {
+			return fail(restoreReason(err), err)
+		}
+	} else if _, present := opened.Manifest.Entry(SecretsName); present && !job.Encrypted {
+		return fail("archive_unreadable", ErrUnreadable)
+	}
 	input := ApplyInput{
 		Target: target, Person: person, Definitions: defs, Files: index.Files, WithMemory: withMemory,
 		OpenFile: func(sha string) (io.ReadCloser, error) { return opened.Reader.Open(FilesPrefix + sha) },
@@ -241,8 +256,22 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		}
 		return fail("restore_failed", err)
 	}
+	reconnect := ComputeReconnect(defs)
+	if withSecrets {
+		outcome, err := s.restoreSecrets(ctx, target, secrets)
+		clear(secrets.Secrets)
+		if err != nil {
+			// A new project that this restore made is removed with its objects.
+			return fail("secrets_failed", errors.New("projectbackup: the secrets could not be written"))
+		}
+		reconnect.SecretsKept, reconnect.HostsMissing = outcome.Existing, outcome.HostsMissing
+		result.Objects = append(result.Objects, ObjectPlan{Type: "secret", Create: outcome.Written})
+		if outcome.Invalid > 0 {
+			result.Skipped = append(result.Skipped, Skipped{Category: CategorySecrets, Reason: "secret_not_valid", Count: outcome.Invalid})
+		}
+	}
 	made = objectids.ProjectID{} // the project is kept from here on
-	report := map[string]any{"objects": result.Objects, "skipped": result.Skipped, "reconnect": ComputeReconnect(defs)}
+	report := map[string]any{"objects": result.Objects, "skipped": result.Skipped, "reconnect": reconnect}
 	if err := s.Store.Finish(ctx, job.ID, s.Owner, StateSucceeded, "", "", report); err != nil {
 		return fail("failed", err)
 	}
@@ -278,6 +307,8 @@ func restoreReason(err error) string {
 		return "archive_limits_exceeded"
 	case errors.Is(err, ErrUnreadable):
 		return "archive_unreadable"
+	case errors.Is(err, ErrSecretsNotAllowed):
+		return "secrets_not_allowed"
 	case errors.Is(err, ErrScan):
 		return "scan_failed"
 	case errors.Is(err, ErrTargetSuspended):
