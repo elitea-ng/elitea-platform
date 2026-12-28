@@ -23,6 +23,7 @@ import Typography from '@mui/material/Typography';
 
 import { BaseBtn } from '../BaseBtn';
 import { t } from '@/shared/i18n';
+import { useScrollableRegion } from './useScrollableRegion';
 
 /** @public */
 export type ModalVariant = 'simple' | 'complex';
@@ -319,6 +320,7 @@ export function BaseModal({
   // additional manual `if (event.key === 'Escape') onClose?.()` here would
   // double-invoke `onClose` for every Escape press. `onKeyDown` is passed
   // straight through for any OTHER key handling a caller needs.
+  const region = useScrollableRegion(titleId);
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
       onKeyDown?.(event);
@@ -348,7 +350,13 @@ export function BaseModal({
         titleId={titleId}
       />
 
-      <DialogContent sx={contentSx(isSimple, isFullscreen, hasActions)}>{content}</DialogContent>
+      <DialogContent
+        ref={region.ref}
+        sx={contentSx(isSimple, isFullscreen, hasActions)}
+        {...region.props}
+      >
+        {content}
+      </DialogContent>
 
       {hasActions && !isFullscreen && (
         <DialogActions
