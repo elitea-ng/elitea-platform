@@ -62,8 +62,8 @@ export function AiInstructionDialog({ row, isSaving, serverError, onClose, onSav
           ) : null}
           <TextField
             multiline
-            minRows={10}
-            maxRows={24}
+            minRows={6}
+            maxRows={10}
             fullWidth
             label={t('pages.admin.platformTexts.dialog.text', 'Instruction text')}
             value={text}
