@@ -58,7 +58,7 @@ describe('motion', () => {
     }
   });
 
-  it('offers no plain value, which keeps its time under reduced motion', () => {
+  it('keeps the plain value, which reduced motion does not reach, out of the Theme type', () => {
     // @ts-expect-error `Theme` declares `vars.brandMotion` only
     expect(theme.brandMotion).toMatchObject({ fast: MOTION_TOKENS.fast });
   });
