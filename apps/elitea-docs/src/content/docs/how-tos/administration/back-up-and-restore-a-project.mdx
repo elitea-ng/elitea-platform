@@ -19,7 +19,7 @@ Only a project administrator can do this. Three permissions control it: `project
 
 The backup also lists what it **does not** hold, with a count, so you can see the gap: for example the files of the project buckets.
 
-Some categories are shown in the dialog but cannot be chosen yet: chats, members, run history, and passwords and keys. The dialog says why for each one.
+The dialog lists all six categories. A category that you cannot choose stays in the list, switched off, with the reason under it: the platform does not allow it, you lack a right, or this server does not offer it yet. Chats, members, run history, and passwords and keys are off by default. Passwords and keys always need a passphrase, and only when an administrator of the platform has allowed them.
 
 ## What a backup never holds
 
@@ -32,19 +32,38 @@ If a text is too long to check, or the check fails, the backup fails. It does no
 
 ## Make a backup
 
-1. Open the project and choose **Back up**.
-2. Choose the categories.
-3. Optional: set a passphrase of at least 14 characters. The whole file is then encrypted. A lost passphrase cannot be recovered.
-4. Start the backup. One backup or restore can run in a project at a time.
+1. Open **Settings**, then **Backup and restore**.
+2. Choose **Back up**.
+3. Choose the categories. **Definitions and skill files** are always in the file. **Agent memory** is on and you can clear it.
+4. Optional: type a passphrase of at least 14 characters, and type it again. The whole file is then encrypted. It is required for passwords and keys and recommended when chats, members or run history are chosen. A lost passphrase cannot be recovered, not even by an administrator of the platform.
+5. Choose **Start backup**. One backup or restore can run in a project at a time.
 
-The server keeps the file for 7 days, and at most 10 files for each project. You can download it or delete it. Every download is written to the audit log before the first byte is sent. If the audit log cannot be written, nothing is sent.
+<Screenshot id="settings-backup-create" alt="The Back up dialog with the categories and the passphrase fields" />
+
+The list on the page shows each backup with its state (*Waiting*, *Running*, *Ready*, *Failed*, *Canceled*, *Expired*), its size, what it holds, who made it, when, and until when the server keeps it. The page asks the server again by itself while a backup runs.
+
+<Screenshot id="settings-backup-list" alt="The list of backups of a project" />
+
+The actions of a row:
+
+- **Details** shows the count of each category, what the backup never holds, the texts that were cut out (by object and field, never the text) and what a restore will ask you to connect again.
+- **Download** saves the file. It is not offered to a person without `project.backup.download`.
+- **Restore** opens the restore of this backup. It is not offered to a person without `project.restore.apply`.
+- **Cancel backup** stops a backup that is waiting or running.
+- **Delete** removes the backup after you confirm. A backup that still runs cannot be deleted: cancel it first.
+
+The server keeps the file for 7 days, and at most 10 files for each project. Every download is written to the audit log before the first byte is sent. If the audit log cannot be written, nothing is sent.
 
 ## Restore
 
-1. Choose **Restore**. Pick a kept backup, or upload a file.
-2. Read the **preview**. It writes nothing. It shows what will be created, which names are taken, and what you must connect again.
-3. Choose the target: **a new project** (you need the right to create projects in the console) or **this project**.
-4. Start the restore. It runs as one step for the definitions: it all happens or none of it happens.
+1. Choose **Restore** on a kept backup, or choose **Restore from file** at the top of the page and **Choose a file**. If the file is encrypted, type its passphrase. Choose **Show preview**.
+2. Read the **preview**. It writes nothing. It shows what will be created, renamed and left out for each type, which names are taken, the texts that were cut out of the file, and what you must connect again. A file that you upload is kept on the server like a backup and counts as one of the 10.
+3. Clear the categories you do not want. A category that the file does not hold, or that the platform does not allow here, is switched off with the reason.
+4. Choose where to restore: **A new project** (you need the right to create projects in the console; give it a name) or **This project**. A way that is not allowed is switched off with the reason. A project under a legal hold takes a restore as an addition only.
+5. Choose **Start restore**. The dialog shows the progress. You can choose **Cancel restore** until the definitions are written. You can also close the dialog and open it again from the same button: the restore keeps running.
+6. When it is done, the result shows what was made, and the list of what to connect again. Each group links to the page of the project that you restore to. Choose **Done**.
+
+<Screenshot id="settings-backup-restore-preview" alt="The restore preview with the counts, the categories and the target" />
 
 Rules of a restore:
 
@@ -56,12 +75,19 @@ Rules of a restore:
 
 ## Connect again after a restore
 
-The result lists, by name only:
+The preview and the result list, by name only, with a link to the page where you deal with each group:
 
-- the credential fields of toolkits that you must enter again;
-- the saved credentials and providers that the toolkits used, which you must pick again;
-- the names of secrets that agents refer to;
-- the models that this installation does not have.
+- the credential fields of toolkits that you must enter again (**Open the toolkits**);
+- the saved credentials and providers that the toolkits used, which you must pick again (**Open the credentials**);
+- the names of secrets that agents refer to (**Open the secrets**);
+- the values that are hidden from people and so were not in the file;
+- the models that this installation does not have (**Open the AI providers**);
+- the webhooks that need a new secret (**Open the inbound webhooks**);
+- the triggers, schedules, webhooks and heartbeats that are switched off until you switch them on;
+- the toolkits that need indexing again;
+- the people who were not found in the target. Nobody is created or invited.
+
+<Screenshot id="settings-backup-restore-result" alt="The result of a restore with the list of what to connect again" />
 
 ## Limits
 

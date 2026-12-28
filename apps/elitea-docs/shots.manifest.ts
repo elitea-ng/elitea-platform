@@ -1033,4 +1033,49 @@ export const shots: readonly Shot[] = [
     notes:
       "Heatmap plus filtered table; the actions from other admin shots produce rows — capture this shot last.",
   },
+  {
+    id: "settings-backup-list",
+    route: "/app/settings/backup",
+    viewport: DEFAULT_VIEWPORT,
+    persona: "admin",
+    selector: '[data-testid="backup-table"]',
+    notes:
+      "Settings > Backup and restore with one ready backup, one running and one failed. Seed the three through the API before the shot.",
+  },
+  {
+    id: "settings-backup-create",
+    route: "/app/settings/backup",
+    viewport: DEFAULT_VIEWPORT,
+    persona: "admin",
+    selector: '[data-testid="backup-create-dialog"]',
+    actions: [
+      { type: "click", selector: '[data-testid="backup-create-button"]' },
+      { type: "wait-for", selector: '[data-testid="backup-passphrase"]' },
+    ],
+    notes:
+      "The Back up dialog: definitions fixed on, agent memory on, the closed categories shown with their reason, the passphrase fields and the warning.",
+  },
+  {
+    id: "settings-backup-restore-preview",
+    route: "/app/settings/backup",
+    viewport: DEFAULT_VIEWPORT,
+    persona: "admin",
+    selector: '[data-testid="restore-dialog"]',
+    actions: [
+      { type: "click", selector: '[data-testid="backup-action-restore"]' },
+      { type: "click", selector: '[data-testid="restore-preview-button"]' },
+      { type: "wait-for", selector: '[data-testid="restore-preview"]' },
+    ],
+    notes:
+      "The restore preview of a kept backup: what is created and renamed, the categories to restore, what must be connected again, and the target.",
+  },
+  {
+    id: "settings-backup-restore-result",
+    route: "/app/settings/backup",
+    viewport: DEFAULT_VIEWPORT,
+    persona: "admin",
+    selector: '[data-testid="restore-dialog"]',
+    notes:
+      "The result of a restore with the reconnect list and its links. Capture it on a scratch project: the restore adds objects.",
+  },
 ];
