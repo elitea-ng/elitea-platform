@@ -164,6 +164,6 @@ const styles: Record<string, SxProps<Theme>> = {
   input: {
     // Padding handled by MuiInputBase override (mui-overrides/MuiInputBase.ts).
     // The row grows with the field: keep its border off the lines of the row.
-    marginBlock: '0.5rem',
+    marginBlock: 1,
   },
 };
