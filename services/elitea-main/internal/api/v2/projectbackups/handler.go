@@ -146,9 +146,9 @@ func (h *Handler) Options(w http.ResponseWriter, r *http.Request) {
 	for _, category := range projectbackup.AllCategories {
 		option := generated.BackupCategoryOption{
 			Category: generated.BackupCategoryId(category), Available: true,
-			SelectedByDefault: projectbackup.DefaultSelected(category), RequiresPassphrase: projectbackup.NeedsPassphrase(category),
+			SelectedByDefault: category.DefaultSelected(), RequiresPassphrase: category.NeedsPassphrase(),
 		}
-		recommend := projectbackup.RecommendPassphrase(category)
+		recommend := category.RecommendPassphrase()
 		option.RecommendPassphrase = &recommend
 		if !buildable(category) {
 			option.Available = false

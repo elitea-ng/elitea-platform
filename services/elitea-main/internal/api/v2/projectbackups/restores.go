@@ -88,7 +88,7 @@ func (h *Handler) previewView(archive projectbackup.Archive, manifest projectbac
 		inArchive := manifest.Included(category)
 		item := generated.RestoreCategoryPlan{
 			Category: generated.BackupCategoryId(category), InArchive: inArchive, Count: manifest.Count(category),
-			Selectable: inArchive && buildable(category), SelectedByDefault: inArchive && projectbackup.DefaultSelected(category),
+			Selectable: inArchive && buildable(category), SelectedByDefault: inArchive && category.DefaultSelected(),
 		}
 		restorable := item.Count
 		item.RestorableCount = &restorable
