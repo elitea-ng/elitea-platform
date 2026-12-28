@@ -1867,7 +1867,9 @@ async fn every_request_of_an_anthropic_run_begins_as_the_one_before_it() {
             answers.push(response_part(name, &id, answer));
         }
         if step == 2 {
-            // The run refused the call of an unknown tool: the answer says so.
+            // The run refused the call of an unknown tool: the toolset counts the
+            // refusal and the answer says so.
+            refuse_once(&control);
             let first = model
                 .parts
                 .iter()
