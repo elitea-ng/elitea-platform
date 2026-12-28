@@ -3,33 +3,37 @@ title: "AI Providers"
 description: "Configure LLM, embedding, image generation, speech recognition, and text-to-speech models for the project."
 ---
 
-AI Providers is where a project registers the models and storage it uses, and picks defaults for each category. Settings here apply at the project level for every member.
+AI Providers is where a project connects the services its AI runs on, adds their models, and picks the default model for each kind of work. Settings here apply at the project level for every member.
 
-<Screenshot id="settings-ai-providers" alt="AI Providers configuration cards grouped by category" />
+<Screenshot id="settings-ai-providers" alt="AI Providers page with the defaults on top and the providers with their models below" />
 
-## Categories
+## What the page shows
 
-<CardGroup cols={3}>
-  <Card title="LLMs" icon="brain">Language models, with Default, High-tier, and Low-tier selections.</Card>
-  <Card title="Embedding Models" icon="database">Used for indexing and semantic search.</Card>
-  <Card title="Image Generation" icon="image">Powers the Image creation module in chat.</Card>
-  <Card title="Speech Recognition (ASR)" icon="microphone-lines">Server-side voice input.</Card>
-  <Card title="Text to Speech (TTS)" icon="volume-high">Server-side spoken playback.</Card>
-</CardGroup>
+The page has one layout, from top to bottom:
 
-Each category shows its configured models as cards with a provider icon, name, and a badge for Default, High-tier, or Low-tier. Select a card to edit it, if your role allows.
+1. **Defaults.** One choice for each kind of work: chat, chat high-tier, chat low-tier, embeddings, image generation, speech recognition and text to speech. A kind with no model says so and tells you to add one. Only people who may edit configurations can change a default; for everyone else the choices are read-only and the page says why.
+2. **Providers and models.** Each provider (a service with an address and a key, such as OpenAI, Anthropic or your own server) is a block. It shows its type and address, how many models it has, where it comes from, and whether its connection works. Under it, a table lists its models with their kind, what they can do (for example tool calling or vision), where they come from and their status.
+3. **Search and filters.** Search by the name of a provider or a model, or filter by kind of work.
 
-## Add a model or credential
+A model shows where it comes from: **This project**, **Platform** (provided to every project, changed only by platform admins) or **Shared** (shared by another project; change it where it is defined). A row you cannot change has a disabled **Edit** button, and its tooltip says why.
+
+The buttons at the top are **Add provider or model**, **Check connections**, **Request a model connection** and **How to call this project**. The last one opens General, where the project address, the project id and ready-made code samples are.
+
+## Add a provider or a model
 
 <Steps>
-  <Step title="Create AI Credentials first">Choose a provider — OpenAI, Azure OpenAI, Anthropic, Amazon Bedrock, Google Vertex AI, Ollama, vLLM, or EPAM AI Dial — and provide its endpoint and key. One credential can back several models.</Step>
-  <Step title="Add the model">Select **+**, choose the model category, and fill in a display name, the exact provider model identifier, and — for LLMs — context window, max output tokens, and whether it supports reasoning or vision.</Step>
-  <Step title="Set as default">Use the category's dropdowns to make the new configuration the project default, or the high-tier / low-tier choice.</Step>
+  <Step title="Connect a provider first">Select **Add provider or model**, then **Connect a provider**. Choose the type — OpenAI, Azure OpenAI, Anthropic, Amazon Bedrock, Google Vertex AI, Ollama, vLLM, or EPAM AI Dial — and give its address and key. One provider can back several models.</Step>
+  <Step title="Add the model">Select **Add a model** on the provider, or choose the kind of model in the same dialog, and fill in a display name, the exact provider model identifier, and — for LLMs — context window, max output tokens, and whether it supports reasoning or vision.</Step>
+  <Step title="Set as default">Use **Set as default** on the model's row, or the choices in **Defaults**, to make it the project default, or the high-tier / low-tier choice.</Step>
 </Steps>
 
-When the deployment keeps models at the platform level, the **+** button is dimmed in every project except the Public project, and its tooltip says so: ask your administrator to add the model there. The deployment's setting is `ELITEA_ALLOW_PROJECT_OWN_LLMS`.
+A project with no provider shows a first-run page with a **Connect a provider** button.
 
-A card shows **OK** when the configuration can be used and **Not usable** when it cannot. A configuration that is not usable is not offered in the default lists. **Revalidate** checks it again and says why it is not usable, for example because the deployment does not let a project use its own models. The light on the card is a different check: it says whether the provider answered.
+When the deployment keeps models at the platform level, **Add provider or model** is disabled in every project except the Public project, and the page says so: ask your administrator to add the model there. The deployment's setting is `ELITEA_ALLOW_PROJECT_OWN_LLMS`.
+
+A model shows **Ready** when the connection works, **Connection failed** when the provider did not answer correctly, and **Not usable** when the platform refuses to use it, for example because the deployment does not let a project use its own models. Each status says what to do next. A model that is not usable is not offered in the default lists. **Check connection** on a row, or **Check connections** at the top, tests again.
+
+Removing a provider or a model asks first and lists what depends on it: the defaults it holds, the models that use the provider, and whether it is the last model of its kind. The last embedding model cannot be removed, because indexing and search need one.
 
 <Warning title="Model name must match the provider exactly">
 The **Name** field must be the provider's own model identifier (or Azure deployment name) — not a display label. Refer to your provider's model list if a connection or generation fails.
