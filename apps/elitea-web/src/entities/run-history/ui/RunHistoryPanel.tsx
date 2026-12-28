@@ -33,12 +33,12 @@ import { RunHistoryTrace } from './RunHistoryTrace';
 
 import type { RunHistoryPanelProps } from './RunHistoryPanel.types';
 
-const rootSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.75rem', height: '100%', width: '100%' };
+const rootSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1.5, height: '100%', width: '100%' };
 const headerSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', justifyContent: 'space-between' };
-const bodySx: SxProps<Theme> = { display: 'flex', gap: '1.5rem', flex: 1, minHeight: 0 };
+const bodySx: SxProps<Theme> = { display: 'flex', gap: 3, flex: 1, minHeight: 0 };
 const listPaneSx: SxProps<Theme> = { flex: 1, minWidth: 0, overflowY: 'auto' };
 const tracePaneSx: SxProps<Theme> = { flex: 1, minWidth: 0, overflowY: 'auto' };
-const loadingSx: SxProps<Theme> = { display: 'flex', justifyContent: 'center', padding: '2rem' };
+const loadingSx: SxProps<Theme> = { display: 'flex', justifyContent: 'center', padding: 4 };
 
 interface RunHistoryPanelBodyProps {
   readonly isLoading: boolean;
@@ -99,7 +99,7 @@ function RunHistoryPanelBody({
             <RunHistoryTrace projectId={projectId} conversationId={String(selected.id)} />
           </>
         ) : (
-          <Typography variant="bodyMedium" color="text.secondary" data-testid="run-history-no-selection">
+          <Typography variant="bodyMedium" data-testid="run-history-no-selection">
             {t('entities.runHistory.selectPrompt', 'Select a run to see its trace.')}
           </Typography>
         )}
