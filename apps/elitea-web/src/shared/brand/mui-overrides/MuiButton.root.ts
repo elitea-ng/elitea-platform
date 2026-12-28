@@ -73,6 +73,6 @@ export const MuiButtonStyleOverrides: NonNullable<EliteaComponents['MuiButton']>
     '& .MuiButton-endIcon': {
       '& > svg': { display: 'block', maxWidth: '1rem', maxHeight: '1rem' },
     },
-    '& .MuiCircularProgress-root': { color: theme.vars.palette.primary.main },
+    '& .MuiCircularProgress-root': { color: theme.vars.palette.role.primary },
   }),
 };

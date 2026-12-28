@@ -159,8 +159,8 @@ const leadBadgeSx: SxProps<Theme> = (theme: Theme) => ({
   borderRadius: theme.vars.shape.radiusPill,
   fontSize: theme.typography.labelSmall.fontSize,
   padding: theme.spacing(0.125),
-  background: theme.vars.palette.primary.main,
-  color: theme.vars.palette.primary.contrastText,
+  background: theme.vars.palette.role.primary,
+  color: theme.vars.palette.role.onPrimary,
   boxShadow: `0 0 0 2px ${theme.vars.palette.background.card.default}`,
 });
 
@@ -174,15 +174,15 @@ const moreSx: SxProps<Theme> = (theme: Theme) => ({
   justifyContent: 'center',
   borderRadius: theme.vars.shape.radiusPill,
   background: theme.vars.palette.background.card.default,
-  border: `1px solid ${theme.vars.palette.border.lines}`,
+  border: `1px solid ${theme.vars.palette.role.border}`,
   boxSizing: 'border-box',
-  color: theme.vars.palette.text.primary,
+  color: theme.vars.palette.role.textMuted,
   boxShadow: `0 0 0 2px ${theme.vars.palette.background.card.default}`,
 });
 
 const toggleSx: SxProps<Theme> = (theme: Theme) => ({
   ...theme.typography.bodySmall,
-  color: theme.vars.palette.text.primary,
+  color: theme.vars.palette.role.textMuted,
   borderRadius: theme.vars.shape.radiusSm,
   textDecoration: 'underline',
   textUnderlineOffset: '0.2em',
@@ -191,7 +191,7 @@ const toggleSx: SxProps<Theme> = (theme: Theme) => ({
 const listSx: SxProps<Theme> = (theme: Theme) => ({
   margin: 0,
   paddingLeft: theme.spacing(2.5),
-  color: theme.vars.palette.text.primary,
+  color: theme.vars.palette.role.textMuted,
   display: 'flex',
   flexDirection: 'column',
   gap: theme.spacing(0.25),

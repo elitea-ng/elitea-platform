@@ -10,7 +10,7 @@ use super::{
 };
 use crate::agents::graph::ParallelBranchExecution;
 use crate::agents::graph::tool_pipeline_threads::{
-    ToolPipelineThreads, proved_durable_tool_thread,
+    MAX_TOOL_PIPELINE_DEPTH, ToolPipelineThreads, proved_durable_tool_thread_chain,
 };
 use crate::agents::pipeline::scoped_applications::PipelineApplicationActivation;
 
@@ -181,7 +181,10 @@ impl PipelineNodeEventSender {
                     && PipelineApplicationActivation::from_event(event)
                         .ok()
                         .flatten()
-                        .is_some_and(|activation| scope.contains_thread(activation.thread_id()))
+                        .is_some_and(|activation| {
+                            scope.contains_thread(activation.thread_id())
+                                || scope.proves_tool_thread(event, activation.thread_id())
+                        })
             };
             if !proved {
                 return Err(pipeline_node_event_channel_error());
@@ -291,23 +294,52 @@ impl ParallelEventScope {
         })
     }
 
-    /// C1: a nested pipeline thread is admitted only when the event's own
-    /// receipt re-derives exactly `thread` from its lineage and an Agent
-    /// thread of this member, and this member's checkpointer registered that
-    /// thread for that Agent (its fenced writer is active). The string alone,
-    /// another member's receipt, or a derivation without a writer proves
-    /// nothing.
+    /// C1 / D2a: a nested pipeline thread (or admitted `<pt1>/<child>`
+    /// descendant) is admitted only when the event's receipt chain re-derives
+    /// every hop inductively from a non-root Agent thread of this member's
+    /// static family, each hop is registered in this member's checkpointer
+    /// registry under its proved parent Agent, every intermediate Agent thread
+    /// is an exact member of the enclosing admitted `descendant_paths`, and
+    /// `thread` is an exact member of the innermost admitted family (never
+    /// prefix matching).
     fn proves_tool_thread(&self, event: &Event, thread: &str) -> bool {
         let Some(registered) = self.tool_threads.as_ref() else {
             return false;
         };
-        let Ok(Some((derived, agent_thread))) = proved_durable_tool_thread(event) else {
+        let Ok(Some(hops)) = proved_durable_tool_thread_chain(event) else {
             return false;
         };
-        derived == thread
-            && agent_thread != self.branch_root_thread
-            && self.threads.contains(&agent_thread)
-            && registered.admitted(thread, &agent_thread).is_some()
+        if hops.is_empty() || hops.len() > MAX_TOOL_PIPELINE_DEPTH {
+            return false;
+        }
+        let first = &hops[0];
+        if first.agent_thread == self.branch_root_thread
+            || !self.threads.contains(&first.agent_thread)
+        {
+            return false;
+        }
+        let Some(mut current) = registered.admitted(&first.thread_id, &first.agent_thread) else {
+            return false;
+        };
+        for hop in &hops[1..] {
+            if !current.is_admitted_agent_descendant(&hop.agent_thread) {
+                return false;
+            }
+            let Some(next) = registered.admitted(&hop.thread_id, &hop.agent_thread) else {
+                return false;
+            };
+            current = next;
+        }
+        if !current.allows_descendant(thread) {
+            return false;
+        }
+        thread
+            .strip_prefix(&self.branch_root_thread)
+            .and_then(|rest| rest.strip_prefix('/'))
+            .is_some_and(|rel| {
+                rel.split('/').count()
+                    <= crate::agents::pipeline::composition::MAX_PIPELINE_COMPOSITION_DEPTH
+            })
     }
 
     fn contains_thread(&self, thread: &str) -> bool {

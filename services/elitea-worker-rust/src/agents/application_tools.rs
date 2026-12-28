@@ -91,7 +91,8 @@ pub(crate) use materialization::{
     bound, composition_bound, composition_size, is_composition_bound, is_composition_size,
 };
 pub(crate) use static_resume::{
-    install_static_application_resume, prepare_static_application_resume,
+    install_static_application_member_resume, install_static_application_resume,
+    prepare_static_application_resume,
 };
 
 pub(in crate::agents) const MAX_APPLICATION_HOPS: usize = 32;
@@ -1901,8 +1902,31 @@ fn insert_pipeline_resume(
         || event
             .provider_metadata
             .contains_key(DESCENDANT_PARENT_CALL_KEY)
+        || event
+            .provider_metadata
+            .contains_key(DESCENDANT_CHECKPOINT_THREAD_KEY)
     {
-        return Err(unsupported_capability());
+        let Some(descendant_thread) = event
+            .provider_metadata
+            .get(DESCENDANT_CHECKPOINT_THREAD_KEY)
+        else {
+            return Err(unsupported_capability());
+        };
+        let Some(hops) =
+            crate::agents::graph::tool_pipeline_threads::proved_durable_tool_thread_chain(event)
+                .ok()
+                .flatten()
+        else {
+            return Err(unsupported_capability());
+        };
+        let Some(innermost) = hops.last() else {
+            return Err(unsupported_capability());
+        };
+        if descendant_thread != &innermost.thread_id
+            && !descendant_thread.starts_with(&format!("{}/", innermost.thread_id))
+        {
+            return Err(unsupported_capability());
+        }
     }
     let root_event_id = original_application_batch_id(event)?;
     let ordinal = application_replay_ordinal(event, route.parent_call_id())?.unwrap_or(ordinal);
@@ -4121,7 +4145,8 @@ async fn materialize_pipeline_children(
             }
         };
         // FU-291 D-7: what a fan-out member's durable nested thread cannot carry.
-        let tool_pipeline_refusal = definition.durable_tool_refusal();
+        let tool_pipeline_refusal =
+            super::graph::compiler::PipelineDefinition::durable_tool_refusal();
         let action_caps = ChildActionCapabilities::from_pipeline(&definition, &runtimes);
         let name = application_tool_name(reference.identity);
         let tool = Arc::new(ApplicationPipelineTool::new(
@@ -6351,10 +6376,18 @@ impl ApplicationAgentTool {
                 ApplicationResultDisposition::Suppress => {}
                 ApplicationResultDisposition::ForwardAndPause => {
                     self.send_event(ctx, event).await?;
-                    return Ok(nested_interrupt_result(application_batch.interrupt_ids()));
+                    let cards = application_batch.take_cards();
+                    return nested_interrupt_result_with_cards(
+                        application_batch.interrupt_ids(),
+                        &cards,
+                    );
                 }
                 ApplicationResultDisposition::SuppressAndPause => {
-                    return Ok(nested_interrupt_result(application_batch.interrupt_ids()));
+                    let cards = application_batch.take_cards();
+                    return nested_interrupt_result_with_cards(
+                        application_batch.interrupt_ids(),
+                        &cards,
+                    );
                 }
             }
         }
@@ -6530,6 +6563,7 @@ struct ApplicationCallBatch {
     pending: HashSet<String>,
     interrupted: bool,
     interrupt_ids: BTreeSet<String>,
+    fanout_cards: Vec<Value>,
 }
 
 enum ApplicationResultDisposition {
@@ -6577,15 +6611,22 @@ impl ApplicationCallBatch {
             .into_iter()
             .filter_map(|result| {
                 result.call_id.map(|call_id| {
+                    let cards = result
+                        .response
+                        .as_object()
+                        .and_then(|object| object.get(FANOUT_MEMBER_CARDS_KEY))
+                        .and_then(Value::as_array)
+                        .cloned();
                     (
                         call_id.to_owned(),
                         nested_application_interrupt_ids(result.response),
+                        cards,
                     )
                 })
             })
             .collect::<Vec<_>>();
         let mut suppressed_ids = HashSet::new();
-        for (call_id, interrupt_ids) in results {
+        for (call_id, interrupt_ids, cards) in results {
             if !self.pending.remove(&call_id) {
                 continue;
             }
@@ -6597,6 +6638,14 @@ impl ApplicationCallBatch {
                     if !self.interrupt_ids.insert(interrupt_id) {
                         return Err(application_event_channel_error());
                     }
+                }
+                if let Some(cards) = cards {
+                    if self.fanout_cards.len().saturating_add(cards.len())
+                        > super::graph::fanout_budget::MAX_OPEN_INTERRUPTS
+                    {
+                        return Err(application_event_channel_error());
+                    }
+                    self.fanout_cards.extend(cards);
                 }
                 self.interrupted = true;
             }
@@ -6658,6 +6707,10 @@ impl ApplicationCallBatch {
     fn interrupt_ids(&self) -> &BTreeSet<String> {
         &self.interrupt_ids
     }
+
+    fn take_cards(&mut self) -> Vec<Value> {
+        std::mem::take(&mut self.fanout_cards)
+    }
 }
 
 fn confirmation_interrupt_ids(event: &Event) -> adk_rust::Result<BTreeSet<String>> {
@@ -6682,6 +6735,19 @@ fn confirmation_interrupt_ids(event: &Event) -> adk_rust::Result<BTreeSet<String
 
 pub(super) fn nested_interrupt_result(interrupt_ids: &BTreeSet<String>) -> Value {
     json!({NESTED_INTERRUPT_RESULT_KEY: interrupt_ids})
+}
+
+pub(super) fn nested_interrupt_result_with_cards(
+    interrupt_ids: &BTreeSet<String>,
+    cards: &[Value],
+) -> adk_rust::Result<Value> {
+    if cards.is_empty() {
+        return Ok(nested_interrupt_result(interrupt_ids));
+    }
+    if cards.len() > super::graph::fanout_budget::MAX_OPEN_INTERRUPTS {
+        return Err(application_event_channel_error());
+    }
+    Ok(json!({NESTED_INTERRUPT_RESULT_KEY: interrupt_ids, FANOUT_MEMBER_CARDS_KEY: cards}))
 }
 
 pub(crate) fn nested_application_interrupt_ids(value: &Value) -> Option<BTreeSet<String>> {
@@ -8972,6 +9038,126 @@ nodes:
                 SavedChildPurpose::CodeRecovery,
                 SavedChildPurpose::PlatformBroker,
             ]
+        );
+    }
+
+    fn test_descendant_call_event() -> Event {
+        let mut event = Event::with_id("batch-1", "inv-container");
+        event.llm_response.content = Some(Content {
+            role: "model".to_owned(),
+            parts: vec![Part::FunctionCall {
+                name: "saved_pipeline".to_owned(),
+                args: json!({"task": "go"}),
+                id: Some("call-inner".to_owned()),
+                thought_signature: None,
+            }],
+        });
+        event.provider_metadata.insert(
+            DESCENDANT_CONTAINER_INVOCATION_KEY.to_owned(),
+            "inv-root".to_owned(),
+        );
+        event.provider_metadata.insert(
+            DESCENDANT_PARENT_CALL_KEY.to_owned(),
+            "call-outer".to_owned(),
+        );
+        event
+    }
+
+    #[test]
+    fn insert_pipeline_resume_requires_descendant_thread_and_proved_chain() {
+        use crate::agents::application_pipeline::PipelineToolCallLineage;
+        use crate::agents::graph::tool_pipeline_threads::{
+            stamp_durable_tool_thread_with_descendants, tool_pipeline_thread,
+        };
+
+        let lineage = PipelineToolCallLineage::for_test(
+            "batch-outer",
+            1,
+            "call-outer",
+            "outer_pipeline",
+            &json!({"task": "outer"}),
+        );
+        let branch = format!("{APPLICATION_BRANCH_ROOT}.application_1");
+        let apps = ApplicationToolPresentationCatalog::default();
+        let outer_agent = "m1:member/a1";
+        let outer_pt1 = tool_pipeline_thread(outer_agent, &lineage).unwrap();
+        let expected_descendant = format!("{outer_pt1}/inner_agent");
+
+        let assert_unsupported = |event: Event| {
+            let mut builders = HashMap::new();
+            let mut submitted = HashSet::new();
+            let decision = ResolvedDirectHitlDecision::pipeline_decision_for_test(
+                "int-1",
+                "inv-container",
+                "call-inner",
+                &branch,
+                "m1:member/a1/pt1:target",
+            );
+            let err =
+                insert_pipeline_resume(&mut builders, &[event], &apps, &mut submitted, decision)
+                    .unwrap_err();
+            assert_eq!(
+                err.code(),
+                NativeAgentAssemblyErrorCode::UnsupportedCapability
+            );
+        };
+
+        let mut missing_thread = test_descendant_call_event();
+        stamp_durable_tool_thread_with_descendants(
+            &mut missing_thread,
+            outer_agent,
+            &lineage,
+            &["inner_agent".to_owned()],
+        )
+        .unwrap();
+        assert_unsupported(missing_thread);
+
+        let mut unproved = test_descendant_call_event();
+        unproved.provider_metadata.insert(
+            DESCENDANT_CHECKPOINT_THREAD_KEY.to_owned(),
+            expected_descendant.clone(),
+        );
+        assert_unsupported(unproved);
+
+        let mut mismatched = test_descendant_call_event();
+        stamp_durable_tool_thread_with_descendants(
+            &mut mismatched,
+            outer_agent,
+            &lineage,
+            &["inner_agent".to_owned()],
+        )
+        .unwrap();
+        mismatched.provider_metadata.insert(
+            DESCENDANT_CHECKPOINT_THREAD_KEY.to_owned(),
+            format!("{outer_pt1}/other_agent"),
+        );
+        assert_unsupported(mismatched);
+
+        let mut proved = test_descendant_call_event();
+        stamp_durable_tool_thread_with_descendants(
+            &mut proved,
+            outer_agent,
+            &lineage,
+            &["inner_agent".to_owned()],
+        )
+        .unwrap();
+        proved.provider_metadata.insert(
+            DESCENDANT_CHECKPOINT_THREAD_KEY.to_owned(),
+            expected_descendant,
+        );
+        let mut builders = HashMap::new();
+        let mut submitted = HashSet::new();
+        let decision = ResolvedDirectHitlDecision::pipeline_decision_for_test(
+            "int-1",
+            "inv-container",
+            "call-inner",
+            &branch,
+            "m1:member/a1/pt1:target",
+        );
+        assert_eq!(
+            insert_pipeline_resume(&mut builders, &[proved], &apps, &mut submitted, decision)
+                .unwrap(),
+            "batch-1"
         );
     }
 }
