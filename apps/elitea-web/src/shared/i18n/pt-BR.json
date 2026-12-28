@@ -11535,5 +11535,13 @@
   "pages.admin.assistant.title": "Assistente do console",
   "pages.admin.assistant.working": "O assistente do console está trabalhando...",
   "pages.admin.assistant.refusal.turnPending": "O assistente do console ainda está iniciando a sua última pergunta. Aguarde um instante e pergunte de novo.",
-  "pages.admin.configuration.assistantWaitsForMainSwitch": "O painel do assistente fica fechado enquanto a administração agêntica estiver desativada. Ative também essa chave."
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "O painel do assistente fica fechado enquanto a administração agêntica estiver desativada. Ative também essa chave.",
+  "features.agents.keepReady.doesNotFit": "Isto não cabe no modelo escolhido junto com o que já é mantido pronto antes. Será deixado de fora e enviado apenas quando o agente pedir.",
+  "features.agents.keepReady.help": "Ative para uma ferramenta que o agente usa em quase toda resposta. As instruções dela passam a ser sempre enviadas ao modelo, e o agente pode usá-la na hora. Isso ocupa parte do espaço que o modelo consegue ler, então mantenha pronto só o que você precisa.",
+  "features.agents.keepReady.label": "Manter pronto",
+  "features.agents.keepReady.tokens": "Adiciona cerca de {{tokens}} tokens a cada requisição.",
+  "pages.admin.platformModels.field.toolsInRequests": "Ferramentas nas requisições",
+  "pages.admin.platformModels.field.toolsInRequestsAutomatic": "Automático",
+  "pages.admin.platformModels.field.toolsInRequestsHelp": "Automático envia uma lista curta das ferramentas e a descrição completa só quando o agente precisa, o que mantém as requisições pequenas. Enviar tudo envia cada descrição em cada requisição a este modelo, para todo agente que o usa. Escolha para um modelo que não lida bem com a lista curta. Vale a partir da próxima execução.",
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "Enviar tudo"
 }

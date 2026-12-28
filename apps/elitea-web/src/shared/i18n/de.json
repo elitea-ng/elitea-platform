@@ -11535,5 +11535,13 @@
   "pages.admin.assistant.title": "Konsolen-Assistent",
   "pages.admin.assistant.working": "Der Konsolen-Assistent arbeitet...",
   "pages.admin.assistant.refusal.turnPending": "Der Konsolen-Assistent startet noch Ihre letzte Frage. Warten Sie einen Moment und fragen Sie erneut.",
-  "pages.admin.configuration.assistantWaitsForMainSwitch": "Das Assistenten-Panel bleibt geschlossen, solange die agentische Administration aus ist. Schalten Sie auch diesen Schalter ein."
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "Das Assistenten-Panel bleibt geschlossen, solange die agentische Administration aus ist. Schalten Sie auch diesen Schalter ein.",
+  "features.agents.keepReady.doesNotFit": "Das passt zusammen mit dem, was davor bereitgehalten wird, nicht in das gewählte Modell. Es wird weggelassen und nur gesendet, wenn der Agent danach fragt.",
+  "features.agents.keepReady.help": "Aktivieren Sie das für ein Tool, das der Agent in fast jeder Antwort nutzt. Seine Beschreibung wird dann immer an das Modell gesendet, sodass der Agent es sofort verwenden kann. Das belegt einen Teil des Platzes, den das Modell lesen kann. Halten Sie also nur bereit, was Sie brauchen.",
+  "features.agents.keepReady.label": "Bereithalten",
+  "features.agents.keepReady.tokens": "Fügt jeder Anfrage etwa {{tokens}} Token hinzu.",
+  "pages.admin.platformModels.field.toolsInRequests": "Tools in Anfragen",
+  "pages.admin.platformModels.field.toolsInRequestsAutomatic": "Automatisch",
+  "pages.admin.platformModels.field.toolsInRequestsHelp": "„Automatisch“ sendet eine kurze Liste der Tools und die vollständige Beschreibung nur, wenn der Agent sie braucht. So bleiben Anfragen klein. „Alle senden“ schickt jede Beschreibung mit jeder Anfrage an dieses Modell, für jeden Agent, der es nutzt. Wählen Sie das für ein Modell, das mit der kurzen Liste nicht gut zurechtkommt. Es gilt ab dem nächsten Lauf.",
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "Alle senden"
 }

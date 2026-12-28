@@ -11535,5 +11535,13 @@
   "pages.admin.assistant.title": "主控台助手",
   "pages.admin.assistant.working": "主控台助手正在處理...",
   "pages.admin.assistant.refusal.turnPending": "主控台助手仍在啟動你的上一個問題。請稍候片刻後再問一次。",
-  "pages.admin.configuration.assistantWaitsForMainSwitch": "在代理式管理關閉期間，助理面板保持關閉。請同時開啟該開關。"
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "在代理式管理關閉期間，助理面板保持關閉。請同時開啟該開關。",
+  "features.agents.keepReady.doesNotFit": "加上前面已常備的內容，所選模型放不下它。它會被略過，只在代理請求時才傳送。",
+  "features.agents.keepReady.help": "對代理幾乎每次回答都會用到的工具開啟此項。工具的說明會一律傳送給模型，代理可以立即使用。這會佔用模型可讀取空間的一部分，所以只常備你需要的。",
+  "features.agents.keepReady.label": "常備",
+  "features.agents.keepReady.tokens": "每個請求約增加 {{tokens}} 個權杖。",
+  "pages.admin.platformModels.field.toolsInRequests": "請求中的工具",
+  "pages.admin.platformModels.field.toolsInRequestsAutomatic": "自動",
+  "pages.admin.platformModels.field.toolsInRequestsHelp": "「自動」會傳送工具的簡短清單，只在代理需要時才傳送完整說明，讓請求保持較小。「全部傳送」會隨每個請求向該模型傳送全部說明，對使用該模型的每個代理都生效。適合處理不好簡短清單的模型。從下一次執行起生效。",
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "全部傳送"
 }

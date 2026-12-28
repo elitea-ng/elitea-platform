@@ -11535,5 +11535,13 @@
   "pages.admin.assistant.title": "콘솔 어시스턴트",
   "pages.admin.assistant.working": "콘솔 어시스턴트가 작업 중입니다...",
   "pages.admin.assistant.refusal.turnPending": "콘솔 어시스턴트가 아직 직전 질문을 시작하는 중입니다. 잠시 기다린 후 다시 질문하세요.",
-  "pages.admin.configuration.assistantWaitsForMainSwitch": "에이전트 관리가 꺼져 있는 동안에는 어시스턴트 패널이 닫혀 있습니다. 해당 스위치도 켜세요."
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "에이전트 관리가 꺼져 있는 동안에는 어시스턴트 패널이 닫혀 있습니다. 해당 스위치도 켜세요.",
+  "features.agents.keepReady.doesNotFit": "선택한 모델에는 앞서 상시 준비된 항목과 함께 들어가지 않습니다. 상시 준비에서 빠지고, 에이전트가 요청할 때만 전송됩니다.",
+  "features.agents.keepReady.help": "에이전트가 거의 모든 답변에서 쓰는 도구에 켜세요. 그러면 도구 설명이 항상 모델에 전송되어 에이전트가 바로 쓸 수 있습니다. 모델이 읽을 수 있는 공간의 일부를 차지하므로 필요한 것만 상시 준비하세요.",
+  "features.agents.keepReady.label": "상시 준비",
+  "features.agents.keepReady.tokens": "요청마다 약 {{tokens}}개의 토큰이 추가됩니다.",
+  "pages.admin.platformModels.field.toolsInRequests": "요청에 포함할 도구",
+  "pages.admin.platformModels.field.toolsInRequestsAutomatic": "자동",
+  "pages.admin.platformModels.field.toolsInRequestsHelp": "자동은 도구의 짧은 목록을 보내고, 전체 설명은 에이전트가 필요할 때만 보내 요청을 작게 유지합니다. 모두 보내기는 이 모델을 쓰는 모든 에이전트에 대해 모든 설명을 매 요청과 함께 보냅니다. 짧은 목록을 잘 다루지 못하는 모델에 선택하세요. 다음 실행부터 적용됩니다.",
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "모두 보내기"
 }

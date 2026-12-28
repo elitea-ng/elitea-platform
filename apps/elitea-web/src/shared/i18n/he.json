@@ -11535,5 +11535,13 @@
   "pages.admin.assistant.title": "עוזר הקונסולה",
   "pages.admin.assistant.working": "עוזר הקונסולה עובד...",
   "pages.admin.assistant.refusal.turnPending": "עוזר הקונסולה עדיין מתחיל את השאלה האחרונה שלך. המתן רגע ושאל שוב.",
-  "pages.admin.configuration.assistantWaitsForMainSwitch": "לוח העוזר נשאר סגור כל עוד הניהול הסוכני כבוי. הפעל גם את המתג הזה."
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "לוח העוזר נשאר סגור כל עוד הניהול הסוכני כבוי. הפעל גם את המתג הזה.",
+  "features.agents.keepReady.doesNotFit": "זה לא נכנס למודל שנבחר יחד עם מה שכבר מוחזק מוכן לפניו. הוא ידלג ויישלח רק כשהסוכן יבקש אותו.",
+  "features.agents.keepReady.help": "הפעילו זאת לכלי שהסוכן משתמש בו כמעט בכל תשובה. התיאור שלו יישלח אז תמיד למודל, והסוכן יוכל להשתמש בו מיד. זה תופס חלק מהמקום שהמודל יכול לקרוא, ולכן החזיקו מוכן רק את מה שצריך.",
+  "features.agents.keepReady.label": "להחזיק מוכן",
+  "features.agents.keepReady.tokens": "מוסיף כ-{{tokens}} אסימונים לכל בקשה.",
+  "pages.admin.platformModels.field.toolsInRequests": "כלים בבקשות",
+  "pages.admin.platformModels.field.toolsInRequestsAutomatic": "אוטומטי",
+  "pages.admin.platformModels.field.toolsInRequestsHelp": "״אוטומטי״ שולח רשימה קצרה של הכלים, ואת התיאור המלא רק כשהסוכן צריך אותו, כך שהבקשות נשארות קטנות. ״שליחת הכול״ שולחת כל תיאור עם כל בקשה למודל הזה, לכל סוכן שמשתמש בו. בחרו בזה למודל שלא מתמודד היטב עם הרשימה הקצרה. התוקף מהריצה הבאה.",
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "שליחת הכול"
 }

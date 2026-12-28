@@ -11535,5 +11535,13 @@
   "pages.admin.assistant.title": "مساعد وحدة التحكم",
   "pages.admin.assistant.working": "مساعد وحدة التحكم يعمل...",
   "pages.admin.assistant.refusal.turnPending": "مساعد وحدة التحكم ما زال يبدأ سؤالك الأخير. انتظر لحظة ثم اسأل مرة أخرى.",
-  "pages.admin.configuration.assistantWaitsForMainSwitch": "تبقى لوحة المساعد مغلقة ما دامت الإدارة الوكيلية متوقفة. شغّل ذلك المفتاح أيضًا."
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "تبقى لوحة المساعد مغلقة ما دامت الإدارة الوكيلية متوقفة. شغّل ذلك المفتاح أيضًا.",
+  "features.agents.keepReady.doesNotFit": "هذا لا يتسع في النموذج المختار مع ما يُبقى جاهزًا قبله. سيُترك جانبًا ولن يُرسل إلا عندما يطلبه الوكيل.",
+  "features.agents.keepReady.help": "فعّل هذا لأداة يستخدمها الوكيل في كل إجابة تقريبًا. عندها يُرسل وصفها دائمًا إلى النموذج، فيستطيع الوكيل استخدامها فورًا. يشغل هذا جزءًا من المساحة التي يستطيع النموذج قراءتها، لذا أبقِ جاهزًا ما تحتاجه فقط.",
+  "features.agents.keepReady.label": "إبقاء جاهزًا",
+  "features.agents.keepReady.tokens": "يضيف نحو {{tokens}} من الرموز إلى كل طلب.",
+  "pages.admin.platformModels.field.toolsInRequests": "الأدوات في الطلبات",
+  "pages.admin.platformModels.field.toolsInRequestsAutomatic": "تلقائي",
+  "pages.admin.platformModels.field.toolsInRequestsHelp": "يرسل الخيار «تلقائي» قائمة قصيرة بالأدوات، ولا يرسل الوصف الكامل إلا عندما يحتاجه الوكيل، فتبقى الطلبات صغيرة. أما «إرسال الكل» فيرسل كل وصف مع كل طلب إلى هذا النموذج، لكل وكيل يستخدمه. اختره لنموذج لا يتعامل جيدًا مع القائمة القصيرة. يسري من التشغيل التالي.",
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "إرسال الكل"
 }

@@ -11535,5 +11535,13 @@
   "pages.admin.assistant.title": "Console-assistent",
   "pages.admin.assistant.working": "De console-assistent is aan het werk...",
   "pages.admin.assistant.refusal.turnPending": "De console-assistent is je laatste vraag nog aan het starten. Wacht even en vraag het opnieuw.",
-  "pages.admin.configuration.assistantWaitsForMainSwitch": "Het assistentpaneel blijft gesloten zolang agentisch beheer uit staat. Zet die schakelaar ook aan."
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "Het assistentpaneel blijft gesloten zolang agentisch beheer uit staat. Zet die schakelaar ook aan.",
+  "features.agents.keepReady.doesNotFit": "Dit past samen met wat hierboven al klaargehouden wordt niet in het gekozen model. Het wordt weggelaten en alleen verstuurd wanneer de agent erom vraagt.",
+  "features.agents.keepReady.help": "Zet dit aan voor een tool die de agent in bijna elk antwoord gebruikt. De beschrijving wordt dan altijd naar het model gestuurd, zodat de agent de tool meteen kan gebruiken. Het neemt een deel van de ruimte in die het model kan lezen, dus houd alleen klaar wat je nodig hebt.",
+  "features.agents.keepReady.label": "Klaarhouden",
+  "features.agents.keepReady.tokens": "Voegt ongeveer {{tokens}} tokens toe aan elk verzoek.",
+  "pages.admin.platformModels.field.toolsInRequests": "Tools in verzoeken",
+  "pages.admin.platformModels.field.toolsInRequestsAutomatic": "Automatisch",
+  "pages.admin.platformModels.field.toolsInRequestsHelp": "Automatisch stuurt een korte lijst van de tools en de volledige beschrijving alleen wanneer de agent die nodig heeft, zodat verzoeken klein blijven. Alles sturen verstuurt elke beschrijving bij elk verzoek naar dit model, voor elke agent die het gebruikt. Kies dit voor een model dat de korte lijst niet goed aankan. Het geldt vanaf de volgende run.",
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "Alles sturen"
 }

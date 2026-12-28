@@ -11535,5 +11535,13 @@
   "pages.admin.assistant.title": "دستیار کنسول",
   "pages.admin.assistant.working": "دستیار کنسول در حال کار است...",
   "pages.admin.assistant.refusal.turnPending": "دستیار کنسول هنوز در حال شروع آخرین پرسش شماست. کمی صبر کنید و دوباره بپرسید.",
-  "pages.admin.configuration.assistantWaitsForMainSwitch": "تا وقتی مدیریت عاملی خاموش است، پنل دستیار بسته می‌ماند. آن کلید را هم روشن کنید."
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "تا وقتی مدیریت عاملی خاموش است، پنل دستیار بسته می‌ماند. آن کلید را هم روشن کنید.",
+  "features.agents.keepReady.doesNotFit": "این مورد همراه با آنچه پیش از آن آماده نگه داشته می‌شود در مدل انتخاب‌شده جا نمی‌شود. کنار گذاشته می‌شود و فقط وقتی عامل آن را بخواهد فرستاده می‌شود.",
+  "features.agents.keepReady.help": "این گزینه را برای ابزاری روشن کنید که عامل تقریباً در هر پاسخ از آن استفاده می‌کند. در این صورت توضیح آن همیشه برای مدل فرستاده می‌شود و عامل می‌تواند بلافاصله از آن استفاده کند. این کار بخشی از فضایی را که مدل می‌تواند بخواند اشغال می‌کند، پس فقط آنچه لازم دارید آماده نگه دارید.",
+  "features.agents.keepReady.label": "آماده نگه‌داشتن",
+  "features.agents.keepReady.tokens": "حدود {{tokens}} توکن به هر درخواست اضافه می‌کند.",
+  "pages.admin.platformModels.field.toolsInRequests": "ابزارها در درخواست‌ها",
+  "pages.admin.platformModels.field.toolsInRequestsAutomatic": "خودکار",
+  "pages.admin.platformModels.field.toolsInRequestsHelp": "گزینه «خودکار» فهرست کوتاهی از ابزارها را می‌فرستد و توضیح کامل را فقط وقتی عامل نیاز دارد، و به این ترتیب درخواست‌ها کوچک می‌مانند. گزینه «ارسال همه» همهٔ توضیح‌ها را با هر درخواست به این مدل می‌فرستد، برای هر عاملی که از آن استفاده می‌کند. آن را برای مدلی انتخاب کنید که با فهرست کوتاه خوب کار نمی‌کند. از اجرای بعدی اعمال می‌شود.",
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "ارسال همه"
 }

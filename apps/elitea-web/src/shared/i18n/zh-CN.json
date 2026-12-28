@@ -11535,5 +11535,13 @@
   "pages.admin.assistant.title": "控制台助手",
   "pages.admin.assistant.working": "控制台助手正在处理...",
   "pages.admin.assistant.refusal.turnPending": "控制台助手仍在启动你的上一个问题。请稍等片刻后再问一次。",
-  "pages.admin.configuration.assistantWaitsForMainSwitch": "在代理式管理关闭期间，助手面板保持关闭。请同时打开该开关。"
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "在代理式管理关闭期间，助手面板保持关闭。请同时打开该开关。",
+  "features.agents.keepReady.doesNotFit": "加上前面已常备的内容，所选模型放不下它。它会被略去，只在智能体请求时才发送。",
+  "features.agents.keepReady.help": "对智能体几乎每次回答都会用到的工具开启此项。工具的说明会始终发送给模型，智能体可以立即使用。这会占用模型可读取空间的一部分，所以只常备你需要的。",
+  "features.agents.keepReady.label": "常备",
+  "features.agents.keepReady.tokens": "每个请求约增加 {{tokens}} 个令牌。",
+  "pages.admin.platformModels.field.toolsInRequests": "请求中的工具",
+  "pages.admin.platformModels.field.toolsInRequestsAutomatic": "自动",
+  "pages.admin.platformModels.field.toolsInRequestsHelp": "“自动”会发送工具的简短列表，只在智能体需要时才发送完整说明，让请求保持较小。“全部发送”会随每个请求向该模型发送全部说明，对使用该模型的每个智能体都生效。适合处理不好简短列表的模型。从下一次运行起生效。",
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "全部发送"
 }
