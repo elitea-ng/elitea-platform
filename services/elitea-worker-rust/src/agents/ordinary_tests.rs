@@ -5610,19 +5610,38 @@ mod internal_tools_graph {
         (assembler, captured)
     }
 
-    /// #2300: the internal tools an agent binds cost the model prompt tokens
-    /// on every turn, before the user's text. This is the stated budget for
-    /// the set this harness can bind (the builders, the planner, attachments,
-    /// the sub-agent tools and `ask_user`; the data tools and `run_code` need
-    /// a sandbox and a bucket, and have their own budget beside their schema in
-    /// `agent-runtime`). A JSON declaration costs about 4 bytes a token. When a
-    /// new tool or a longer description trips this, shorten the wording or bind
-    /// the tool lazily; raising the number is the last resort and needs the
-    /// measurement in the PR.
+    /// The most bytes of tool definitions the default orchestrator turn may
+    /// carry (#2300): its default tools cost the model prompt tokens before
+    /// the user's text. A JSON declaration costs about 4 bytes a token. The
+    /// size of the whole surface of the all-modules agent has its own test,
+    /// below.
     const INTERNAL_TOOL_BUDGET_BYTES: usize = 16_000;
 
-    #[tokio::test(flavor = "current_thread")]
-    async fn the_default_internal_tool_surface_fits_its_token_budget() {
+    /// ADR-0073, story 2: what the definitions of the all-modules agent cost
+    /// on 2026-12-27. The data tools (18,252 bytes), the builder definitions
+    /// elitea-main serves (13,932) and the 15 tools of the worker's own
+    /// modules (10,295) are sent with every request. Until the deferral of
+    /// ADR-0073 exists the limit is this total plus 2 %; the number that
+    /// counts is the one of the ADR, 2,500 tokens.
+    const SURFACE_TODAY_BYTES: usize = 18_252 + 13_932 + 10_295;
+    const SURFACE_LIMIT_BYTES: usize = SURFACE_TODAY_BYTES + SURFACE_TODAY_BYTES / 50;
+    /// No single definition may be longer than this (the ADR's end state is
+    /// 700 tokens, about 2,800 bytes).
+    const SURFACE_DEFINITION_LIMIT_BYTES: usize = 2_900;
+
+    const SURFACE_GROUPS: [&str; 3] = ["worker modules", "data tools", "builder (elitea-main)"];
+
+    /// One definition of the all-modules agent and who sends it.
+    struct SurfaceTool {
+        group: &'static str,
+        name: String,
+        bytes: usize,
+    }
+
+    /// The tools the worker's own modules bind (the builders of skills and
+    /// project context, the planner, attachments, sub-agents and `ask_user`),
+    /// as the model request carries them.
+    async fn worker_module_tools() -> Vec<SurfaceTool> {
         let (runtime_context, _) = runtime_context_client();
         let (assembler, captured) = assembler_with(
             vec![TestModelGatewayOutcome::Response(text_response("ok"))],
@@ -5648,24 +5667,169 @@ mod internal_tools_graph {
         )
         .await;
         let seen = requests(&captured);
-        let tools = seen[0]["tools"].as_array().expect("tools");
-        let mut sizes: Vec<(usize, String)> = tools
+        seen[0]["tools"]
+            .as_array()
+            .expect("tools")
             .iter()
-            .map(|tool| {
-                (
-                    tool.to_string().len(),
-                    tool["function"]["name"].as_str().unwrap_or("?").to_owned(),
-                )
+            .map(|tool| SurfaceTool {
+                group: "worker modules",
+                name: tool["function"]["name"].as_str().unwrap_or("?").to_owned(),
+                bytes: tool.to_string().len(),
             })
-            .collect();
-        sizes.sort_by(|a, b| b.cmp(a));
-        let total: usize = sizes.iter().map(|(size, _)| size).sum();
-        assert!(!sizes.is_empty(), "the toggles bound no tool");
+            .collect()
+    }
+
+    /// The ten data tools, as the data analysis toggle binds them with the
+    /// code sandbox lent.
+    async fn data_tools() -> Vec<SurfaceTool> {
+        use async_trait::async_trait;
+        use elitea_agent_runtime::toolkits::{
+            AnalysisCodeError, AnalysisCodeRequest, AnalysisCodeRunner, DataAnalysisAuthority,
+            OfficeFailure, OfficeHostError, OfficeModelRequest, OfficeObjectWritten,
+            OfficeToolHost, build_data_analysis_toolset,
+        };
+
+        struct NoObjects;
+        #[async_trait]
+        impl OfficeToolHost for NoObjects {
+            async fn read_object(
+                &self,
+                _: &str,
+                _: &str,
+                _: u64,
+            ) -> Result<Vec<u8>, OfficeHostError> {
+                Err(OfficeHostError::new(OfficeFailure::NotFound, "none"))
+            }
+            async fn write_object(
+                &self,
+                _: &str,
+                _: &str,
+                _: &str,
+                _: Vec<u8>,
+                _: bool,
+            ) -> Result<OfficeObjectWritten, OfficeHostError> {
+                Err(OfficeHostError::new(OfficeFailure::AccessRefused, "none"))
+            }
+            async fn complete(&self, _: OfficeModelRequest) -> Result<String, OfficeHostError> {
+                Err(OfficeHostError::new(OfficeFailure::NoModel, "none"))
+            }
+        }
+        struct NoRunner;
+        #[async_trait]
+        impl AnalysisCodeRunner for NoRunner {
+            async fn run(
+                &self,
+                _: AnalysisCodeRequest,
+            ) -> Result<serde_json::Value, AnalysisCodeError> {
+                Ok(serde_json::json!({}))
+            }
+        }
+
+        let authority =
+            DataAnalysisAuthority::new(Arc::new(NoObjects)).with_code_runner(Arc::new(NoRunner));
+        let toolset = build_data_analysis_toolset(&authority, &empty_tool_policy())
+            .expect("the data tools")
+            .expect("the policy admits the data tools");
+        toolset
+            .tools(Arc::new(adk_rust::tool::SimpleToolContext::new(
+                "tool-surface-test",
+            )))
+            .await
+            .expect("tools")
+            .iter()
+            .map(|tool| SurfaceTool {
+                group: "data tools",
+                name: tool.name().to_owned(),
+                bytes: crate::transport::tool_surface::declaration_bytes(
+                    tool.name(),
+                    &tool.declaration(),
+                ),
+            })
+            .collect()
+    }
+
+    /// The builder definitions elitea-main lists, from the file its own test
+    /// keeps current (`libs/proto/contracts/builder-tool-definitions-v1.json`).
+    fn builder_tools() -> Vec<SurfaceTool> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../libs/proto/contracts/builder-tool-definitions-v1.json");
+        let text = std::fs::read_to_string(&path).expect("the builder definitions are readable");
+        let listing: serde_json::Value = serde_json::from_str(&text).expect("the file is JSON");
+        listing["tools"]
+            .as_array()
+            .expect("the file lists tools")
+            .iter()
+            .map(|tool| SurfaceTool {
+                group: "builder (elitea-main)",
+                name: tool["name"].as_str().expect("a name").to_owned(),
+                bytes: crate::transport::tool_surface::definition_bytes(
+                    tool["name"].as_str().expect("a name"),
+                    tool["description"].as_str(),
+                    &tool["inputSchema"],
+                ),
+            })
+            .collect()
+    }
+
+    /// ADR-0073, story 2: one size test over the whole tool surface. It adds
+    /// up the real definitions of the agent with every module: the data tools,
+    /// the builder file and the tools of the worker's own modules. It
+    /// replaces the two tests of #2300, which counted the data tools and the
+    /// worker's modules apart and not the builder at all. A longer definition
+    /// or a new tool should be shortened or deferred; raising a number is the
+    /// last resort and needs the measurement in the pull request.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_whole_tool_surface_of_the_all_modules_agent_fits_its_size_limit() {
+        let mut surface = worker_module_tools().await;
+        surface.extend(data_tools().await);
+        surface.extend(builder_tools());
+        for group in SURFACE_GROUPS {
+            assert!(
+                surface.iter().any(|tool| tool.group == group),
+                "no definition of {group}"
+            );
+        }
+        let mut names: Vec<&str> = surface.iter().map(|tool| tool.name.as_str()).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), surface.len(), "a tool name is sent twice");
+        surface.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.name.cmp(&b.name)));
+        let total: usize = surface.iter().map(|tool| tool.bytes).sum();
+        let heaviest = |count: usize| {
+            surface
+                .iter()
+                .take(count)
+                .map(|tool| format!("{} ({}): {}", tool.name, tool.group, tool.bytes))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let groups = SURFACE_GROUPS
+            .iter()
+            .map(|group| {
+                let bytes: usize = surface
+                    .iter()
+                    .filter(|tool| tool.group == *group)
+                    .map(|tool| tool.bytes)
+                    .sum();
+                format!("{group}: {bytes}")
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
         assert!(
-            total <= INTERNAL_TOOL_BUDGET_BYTES,
-            "{} internal tools cost {total} bytes (~{} tokens) per turn, over the {INTERNAL_TOOL_BUDGET_BYTES} byte budget; heaviest first: {sizes:?}",
-            sizes.len(),
+            total <= SURFACE_LIMIT_BYTES,
+            "{} tool definitions cost {total} bytes (~{} tokens) with every request, over the {SURFACE_LIMIT_BYTES} byte limit ({groups}); heaviest first: {}",
+            surface.len(),
             total / 4,
+            heaviest(surface.len()),
+        );
+        let too_long = surface
+            .iter()
+            .filter(|tool| tool.bytes > SURFACE_DEFINITION_LIMIT_BYTES)
+            .count();
+        assert!(
+            too_long == 0,
+            "{too_long} definitions are over {SURFACE_DEFINITION_LIMIT_BYTES} bytes; heaviest first: {}",
+            heaviest(too_long),
         );
     }
 

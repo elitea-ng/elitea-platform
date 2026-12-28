@@ -1381,34 +1381,10 @@ async fn the_default_sandbox_payload_fits_the_bytes_and_the_node_budget() {
     assert!(m.contains("Not even one row fits"), "{m}");
 }
 
-/// #2300: the ten data tools are bound together whenever the `data_analysis`
-/// toggle is on, so their declarations (name, description, argument schema)
-/// cost the model prompt tokens on every turn. This is their stated budget
-/// (about 4 bytes a token); it was 24 KB before the trim. A new tool or a
-/// longer description that trips it should be shortened, not given a bigger
-/// number.
-const DATA_TOOLS_BUDGET_BYTES: usize = 19_000;
-
-#[test]
-fn the_data_tools_fit_their_prompt_budget() {
-    let sizes: Vec<(usize, &str)> = ALL_TOOLS
-        .iter()
-        .map(|tool| {
-            let declaration = json!({"type": "function", "function": {
-                "name": tool.name(),
-                "description": tool.description(),
-                "parameters": tool.parameters_schema(),
-            }});
-            (declaration.to_string().len(), tool.name())
-        })
-        .collect();
-    let total: usize = sizes.iter().map(|(size, _)| size).sum();
-    assert!(
-        total <= DATA_TOOLS_BUDGET_BYTES,
-        "the data tools cost {total} bytes (~{} tokens) per turn, over the {DATA_TOOLS_BUDGET_BYTES} byte budget: {sizes:?}",
-        total / 4,
-    );
-}
+// The size of the ten data tools' declarations is counted with the rest of the
+// tool surface by the worker's test of the all-modules agent (ADR-0073, story
+// 2: `the_whole_tool_surface_of_the_all_modules_agent_fits_its_size_limit`), which
+// replaced the budget that stood here (#2300).
 
 #[tokio::test]
 async fn one_result_limit_is_stated_everywhere() {

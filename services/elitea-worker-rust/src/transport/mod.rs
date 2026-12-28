@@ -43,6 +43,7 @@ mod summary_selection_tests;
 mod tool_argument_types;
 mod tool_envelope;
 mod tool_images;
+pub(crate) mod tool_surface;
 
 pub use control_grpc::{
     ControlGrpcClient, ControlGrpcConfig, ControlGrpcError, ControlRpc, TonicControlRpc,

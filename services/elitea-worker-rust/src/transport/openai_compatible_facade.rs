@@ -691,20 +691,25 @@ impl Llm for EliteaOpenAiCompatibleModel {
                 ))
             })?;
         self.invocation.charge_run_cap_turn()?;
+        let surface = super::tool_surface::ToolSurface::of(&request.tools);
+        surface.record();
         let span = tracing::info_span!(
             "agent.model.request",
             model_adapter = "openai_compatible",
             model_name = %self.invocation.model_name,
             billing_project_id = %self.billing_project_id,
             turn,
-            tool_count = request.tools.len(),
+            tool_count = surface.sent,
+            tools_bound = surface.bound,
+            tools_sent = surface.sent,
+            tool_definition_bytes = surface.bytes,
             streaming = stream,
             outcome = tracing::field::Empty,
             error_code = tracing::field::Empty,
             retryable = tracing::field::Empty,
         );
         let result: Result<LlmResponseStream, AdkError> = self
-            .dispatch_request(request, stream, turn)
+            .dispatch_request(request, stream, turn, surface)
             .instrument(span.clone())
             .await;
         record_model_request_outcome(&span, &result);
@@ -723,13 +728,9 @@ impl EliteaOpenAiCompatibleModel {
         request: LlmRequest,
         stream: bool,
         turn: u32,
+        surface: super::tool_surface::ToolSurface,
     ) -> Result<LlmResponseStream, AdkError> {
-        log_model_request_started(
-            &self.invocation.model_name,
-            stream,
-            turn,
-            request.tools.len(),
-        );
+        log_model_request_started(&self.invocation.model_name, stream, turn, surface);
         let allowed_tools = request.tools.keys().cloned().collect();
         let use_responses = should_use_responses_api(&self.invocation, &request);
         let route = if use_responses {
@@ -835,14 +836,22 @@ fn record_model_request_outcome(
     }
 }
 
-fn log_model_request_started(model: &str, stream: bool, turn: u32, tool_count: usize) {
+fn log_model_request_started(
+    model: &str,
+    stream: bool,
+    turn: u32,
+    surface: super::tool_surface::ToolSurface,
+) {
     tracing::info!(
         event = "agent_model_request_started",
         model,
         provider = "gateway",
         stream,
         turn,
-        tool_count,
+        tool_count = surface.sent,
+        tools_bound = surface.bound,
+        tools_sent = surface.sent,
+        tool_definition_bytes = surface.bytes,
         "Forwarding chat model completion request to gateway"
     );
 }

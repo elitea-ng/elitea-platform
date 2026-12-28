@@ -331,6 +331,8 @@ impl Llm for EliteaAnthropicModel {
                 ))
             })?;
         self.invocation.charge_run_cap_turn()?;
+        let surface = super::tool_surface::ToolSurface::of(&request.tools);
+        surface.record();
         let span = tracing::info_span!(
             "agent.model.request",
             model_adapter = "anthropic",
@@ -338,19 +340,17 @@ impl Llm for EliteaAnthropicModel {
             response_model = tracing::field::Empty,
             billing_project_id = %self.billing_project_id,
             turn,
-            tool_count = request.tools.len(),
+            tool_count = surface.sent,
+            tools_bound = surface.bound,
+            tools_sent = surface.sent,
+            tool_definition_bytes = surface.bytes,
             streaming = stream,
             outcome = tracing::field::Empty,
             error_code = tracing::field::Empty,
             retryable = tracing::field::Empty,
         );
         let result: Result<LlmResponseStream, AdkError> = async {
-            log_anthropic_request_started(
-                &self.invocation.model_name,
-                stream,
-                turn,
-                request.tools.len(),
-            );
+            log_anthropic_request_started(&self.invocation.model_name, stream, turn, surface);
             let allowed_tools = request.tools.keys().cloned().collect();
             let body = build_anthropic_body(&request, stream, &self.invocation, &self.config)?;
             let request = build_anthropic_request(
@@ -437,14 +437,22 @@ fn record_anthropic_request_outcome(
     }
 }
 
-fn log_anthropic_request_started(model: &str, stream: bool, turn: u32, tool_count: usize) {
+fn log_anthropic_request_started(
+    model: &str,
+    stream: bool,
+    turn: u32,
+    surface: super::tool_surface::ToolSurface,
+) {
     tracing::info!(
         event = "agent_model_request_started",
         model,
         provider = "gateway",
         stream,
         turn,
-        tool_count,
+        tool_count = surface.sent,
+        tools_bound = surface.bound,
+        tools_sent = surface.sent,
+        tool_definition_bytes = surface.bytes,
         "Forwarding Anthropic messages completion request to gateway"
     );
 }

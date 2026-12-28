@@ -19,6 +19,10 @@
 //!   submission entry point of `sandbox::client` (plain, with dependencies,
 //!   whole code, compiled snapshot), so an authorization refusal or an
 //!   invalid job counts as a failure too;
+//! - the bytes of tool definitions each model request carries
+//!   (ADR-0073, story 2), recorded where both model facades start a request
+//!   (`transport::tool_surface`), so the growth of the tool surface shows in
+//!   production;
 //! - the `agentstate` `PostgreSQL` pool's open and idle connections
 //!   (ADR-0058 E8.23), read at scrape time under the family names the Go
 //!   services use (`db_pool_total_connections`, `db_pool_idle_connections`)
@@ -231,6 +235,13 @@ const REASON_LABEL: &[&str] = &["reason"];
 const POOL_LABEL: &[&str] = &["pool"];
 const ROUTE_LABEL: &[&str] = &["route"];
 
+/// Histogram bounds for the bytes of tool definitions in one model request:
+/// from nothing to 256 KiB. The all-modules agent sends about 43 KB.
+const TOOL_DEFINITION_BYTES_BUCKETS: &[f64] = &[
+    1_000.0, 2_000.0, 4_000.0, 8_000.0, 16_000.0, 32_000.0, 48_000.0, 64_000.0, 128_000.0,
+    262_144.0,
+];
+
 /// The pool label value of the worker's `agentstate` pool.
 pub const AGENTSTATE_POOL: &str = "agentstate";
 
@@ -245,6 +256,7 @@ pub struct WorkerMetrics {
     tool_calls: Vec<Counter>,
     sandbox_starts: Counter,
     sandbox_failures: Vec<Counter>,
+    tool_definition_bytes: Histogram,
     agentstate_pool: Arc<OnceLock<sqlx::PgPool>>,
 }
 
@@ -264,6 +276,42 @@ fn delivery_failure_counters(registry: &mut Registry) -> (Counter, Counter) {
             &[],
         );
     (claim_failures, terminal_recoveries_abandoned)
+}
+
+fn tool_definition_bytes_histogram(registry: &mut Registry) -> Histogram {
+    registry.histogram(
+        "elitea_worker_model_request_tool_definition_bytes",
+        "Bytes of the tool definitions each model request carries (name, description and argument schema of every tool sent).",
+        TOOL_DEFINITION_BYTES_BUCKETS,
+        &[],
+        &[],
+    )
+}
+
+/// The `agentstate` pool's connection gauges, empty until a pool is attached.
+fn agentstate_pool_gauges(registry: &mut Registry) -> Arc<OnceLock<sqlx::PgPool>> {
+    let agentstate_pool: Arc<OnceLock<sqlx::PgPool>> = Arc::new(OnceLock::new());
+    let pool = Arc::clone(&agentstate_pool);
+    registry.gauge_fn(
+        "db_pool_total_connections",
+        "Open connections of the pool: acquired, idle and being opened.",
+        POOL_LABEL,
+        &[AGENTSTATE_POOL],
+        Arc::new(move || pool.get().map(|pool| f64::from(pool.size()))),
+    );
+    let pool = Arc::clone(&agentstate_pool);
+    registry.gauge_fn(
+        "db_pool_idle_connections",
+        "Idle connections of the pool.",
+        POOL_LABEL,
+        &[AGENTSTATE_POOL],
+        Arc::new(move || {
+            pool.get()
+                .and_then(|pool| u32::try_from(pool.num_idle()).ok())
+                .map(f64::from)
+        }),
+    );
+    agentstate_pool
 }
 
 impl Default for WorkerMetrics {
@@ -336,27 +384,8 @@ impl WorkerMetrics {
                 )
             })
             .collect();
-        let agentstate_pool: Arc<OnceLock<sqlx::PgPool>> = Arc::new(OnceLock::new());
-        let pool = Arc::clone(&agentstate_pool);
-        registry.gauge_fn(
-            "db_pool_total_connections",
-            "Open connections of the pool: acquired, idle and being opened.",
-            POOL_LABEL,
-            &[AGENTSTATE_POOL],
-            Arc::new(move || pool.get().map(|pool| f64::from(pool.size()))),
-        );
-        let pool = Arc::clone(&agentstate_pool);
-        registry.gauge_fn(
-            "db_pool_idle_connections",
-            "Idle connections of the pool.",
-            POOL_LABEL,
-            &[AGENTSTATE_POOL],
-            Arc::new(move || {
-                pool.get()
-                    .and_then(|pool| u32::try_from(pool.num_idle()).ok())
-                    .map(f64::from)
-            }),
-        );
+        let tool_definition_bytes = tool_definition_bytes_histogram(&mut registry);
+        let agentstate_pool = agentstate_pool_gauges(&mut registry);
         Self {
             registry: Arc::new(registry),
             commands_claimed,
@@ -367,6 +396,7 @@ impl WorkerMetrics {
             tool_calls,
             sandbox_starts,
             sandbox_failures,
+            tool_definition_bytes,
             agentstate_pool,
         }
     }
@@ -415,6 +445,12 @@ impl WorkerMetrics {
         if let Some(counter) = self.tool_calls.get(index) {
             counter.inc();
         }
+    }
+
+    /// A model request went out carrying `bytes` of tool definitions.
+    pub fn model_request_tools(&self, bytes: usize) {
+        self.tool_definition_bytes
+            .observe(f64::from(u32::try_from(bytes).unwrap_or(u32::MAX)));
     }
 
     /// A sandbox job was submitted.
@@ -988,6 +1024,19 @@ mod tests {
         metrics.terminal_recovery_abandoned();
         metrics.terminal_recovery_abandoned();
         assert_eq!(metrics.terminal_recoveries_abandoned.get(), 2);
+    }
+
+    #[test]
+    fn a_model_request_records_the_bytes_of_its_tool_definitions() {
+        let metrics = WorkerMetrics::new();
+        metrics.model_request_tools(0);
+        metrics.model_request_tools(43_000);
+        assert_eq!(metrics.tool_definition_bytes.count(), 2);
+        let text = metrics.registry().encode();
+        assert!(
+            text.contains("elitea_worker_model_request_tool_definition_bytes_sum 43000"),
+            "{text}"
+        );
     }
 
     #[tokio::test]
