@@ -1564,6 +1564,11 @@ for (const scheme of ['dark', 'light'] as const) {
     await expect(page.getByTestId('assistant-plan-card')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('assistant-working')).toHaveCount(0);
     await noProgressBar(page);
-    await shootAdmin(page, `admin-assistant-panel${scheme === 'light' ? '-light' : ''}`);
+    await settle(page);
+    // The panel alone: the Users page behind it has pictures of its own.
+    await expect(page.getByTestId('assistant-panel')).toHaveScreenshot(`admin-assistant-panel${scheme === 'light' ? '-light' : ''}.png`, {
+      stylePath: ADMIN_SCREENSHOT_STYLE,
+      ...SNAPSHOT_TOLERANCE,
+    });
   });
 }

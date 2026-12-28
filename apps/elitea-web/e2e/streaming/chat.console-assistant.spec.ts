@@ -128,7 +128,8 @@ test('console assistant: it reads, plans, cannot apply, and the person applies t
     await expect(emailAnswer).toContainText(SENTINEL);
     const emailText = await emailAnswer.innerText();
     expect(emailText, 'the call was refused').not.toContain('refused the call');
-    expect(emailText, 'the e-mail settings carry a relay login').not.toMatch(/password|username/i);
+    // `sources` names the setting `username` and says where it comes from. What may not be there is a field that holds the login.
+    expect(emailText, 'the e-mail settings carry a relay login').not.toMatch(/password|username\\*"\s*:/i);
 
     // The questions below go to the same panel after a finished turn: each answer must be its own, never a replay of the one before.
 
