@@ -164,7 +164,9 @@ func backupRowsOf(t *testing.T, h *hostileHarness, n int, query string) string {
 
 // A backup and a restore without changes keep, object by object, the versions,
 // the tool bindings with their selected tools, the variables, the tags and the
-// skill that a version pins. Without any of them in the archive or in the
+// skill that a version pins. A published version comes back as a draft: a
+// restore never brings a publish state, which is a decision of a person in the
+// target project (the query below reads it as such, and the docs say so). Without any of them in the archive or in the
 // restore the two projects differ and the test names the object.
 func TestRoundTripKeepsBindingsAndPinsObjectByObject(t *testing.T) {
 	h := newHostileHarness(t)
@@ -175,7 +177,7 @@ func TestRoundTripKeepsBindingsAndPinsObjectByObject(t *testing.T) {
 		t.Fatalf("restore: %s %v", state, err)
 	}
 	for name, query := range map[string]string{
-		"versions": `SELECT a.name, v.name, v.status, v.agent_type, v.instructions, v.llm_settings::text, v.conversation_starters::text
+		"versions": `SELECT a.name, v.name, CASE WHEN v.status = 'published' THEN 'draft' ELSE v.status END, v.agent_type, v.instructions, v.llm_settings::text, v.conversation_starters::text
 			FROM %s.applications a JOIN %s.application_versions v ON v.application_id = a.id ORDER BY a.name, v.name`,
 		"tool bindings": `SELECT a.name, v.name, t.name, t.type, m.selected_tools::text
 			FROM %s.entity_tool_mapping m JOIN %s.application_versions v ON v.id = m.entity_version_id
