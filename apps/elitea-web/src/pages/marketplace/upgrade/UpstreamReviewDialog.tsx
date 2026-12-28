@@ -105,7 +105,7 @@ function FieldRow({ field, threeWay, pick, invalid, onPick }: FieldRowProps): Re
         <Typography
           component="span"
           variant="bodySmall"
-          color={field.status === 'conflict' ? 'error.main' : undefined}
+          color={field.status === 'conflict' ? 'error.main' : 'text.secondary'}
         >
           {statusText(field.status)}
         </Typography>
