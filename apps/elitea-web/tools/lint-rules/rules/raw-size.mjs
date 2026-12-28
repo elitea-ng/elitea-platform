@@ -14,8 +14,8 @@
  * branches of a condition count, and so do the entries of `{ xs: …, md: … }`.
  *
  * Not counted (item 4): `0`, `auto`, `%`, a fraction in `sx`, `calc()` and the
- * other CSS functions, `vh` and `ch`; the width of a table column, which is
- * data; the 1px of a text hidden from the eye (an object with `clip` and
+ * other CSS functions, `vh` and `ch`; the width of a table column (an object with
+ * `field`), which is data; the 1px of a text hidden from the eye (an object with `clip` and
  * `overflow`); a size prop of a part that is not from MUI, which can take a
  * number for its own arithmetic; a position, a grid track and `flexBasis`.
  * Known limits: a value behind a name, `theme.spacing()` in a size, a value
@@ -26,6 +26,9 @@
 import { fixFor, kindOf, writtenPx } from '../lib/sizes.mjs';
 import { withStyleContext } from '../lib/style-context.mjs';
 import { cssParts, keyText, shown, templateText, writtenValues } from '../lib/style-values.mjs';
+
+/** The packages whose parts take a size prop as MUI does. */
+const MUI_RE = /^@mui\/(?:material|system|lab)(?:\/|$)/;
 
 /** What an object with a size can be when that size is not a size of the look: a table column, or a text hidden from the eye. */
 function purposeOf(object) {
@@ -47,28 +50,29 @@ export const rawSize = {
 
     const check = (node, key, value, numberContext, purpose = null) => {
       const kind = kindOf(key);
-      const px = kind && writtenPx(kind, value, numberContext);
+      const px = kind && writtenPx(kind, key, value, numberContext);
       // Only the 1px of a hidden text is its recipe: a clipped picture has a size as any other part.
       if (purpose === 'hidden-text' && kind === 'raw-size' && px === 1) return;
-      if (px) context.report({ node, message: `[${kind}] R-T19: ${key}: ${shown(value)} — ${fixFor(kind, key, value, px)}` });
+      if (px) context.report({ node, message: `[${kind}] R-T19: ${key}: ${shown(value)} — ${fixFor(kind, key, value, px, numberContext)}` });
     };
 
     return withStyleContext((styleContext) => ({
       ImportDeclaration(node) {
-        if (!node.source.value.startsWith('@mui/material')) return;
+        if (!MUI_RE.test(node.source.value)) return;
         for (const specifier of node.specifiers) muiNames.add(specifier.local.name);
       },
       Property(node) {
         const key = keyText(node);
         if (!kindOf(key) || node.parent.type !== 'ObjectExpression') return;
         const purpose = purposeOf(node.parent);
-        if (purpose === 'column') return;
+        // The width of a column is data; its height or border is a part of the look.
+        if (purpose === 'column' && /^(?:min|max)?width$/i.test(key)) return;
         for (const [at, value] of writtenValues(node.value)) check(at, key, value, styleContext(), purpose);
       },
       JSXAttribute(node) {
         const name = node.name.name;
         if (typeof name !== 'string' || !kindOf(name) || !isMuiPart(node.parent)) return;
-        for (const [at, value] of writtenValues(node.value)) check(at, name, value, 'px');
+        for (const [at, value] of writtenValues(node.value)) check(at, name, value, 'sx');
       },
       TemplateLiteral(node) {
         for (const { property, value } of cssParts(templateText(node))) {

@@ -74,6 +74,7 @@ export function withStyleContext(create) {
       visitors[type]?.(node);
     };
     all[`${type}:exit`] = (node) => {
+      visitors[`${type}:exit`]?.(node);
       if (stack.at(-1)?.node === node) stack.pop();
     };
   }

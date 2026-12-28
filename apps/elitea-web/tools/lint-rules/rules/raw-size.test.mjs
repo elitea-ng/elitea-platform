@@ -55,6 +55,8 @@ const CASES = [
   ['a number in a style prop', 'export const A = () => <div style={{ height: 28 }} />;', [step('height', 28, 28)]],
   ['a number in styled()', styledObject('height: 28, width: 1'), [step('height', 28, 28), line('width', 1, 'thin')]],
   ['a fraction in sx', sx("width: 1, height: 0.5, '& b': { width: 1 / 2 }"), []],
+  ['a logical size of 1 in sx is no fraction', sx('inlineSize: 1'), [line('inlineSize', 1, 'thin')]],
+  ['a key of data with a capital letter', object("Width: '640px'"), []],
   ['a number in an object of unknown use', object('height: 28, width: 200'), []],
   // raw-size: what is a relation or no size (item 4)
   ['zero, auto, percent and other units', sx("height: 0, width: 'auto', minWidth: '0px', maxWidth: '100%', minHeight: '100vh', maxHeight: '60ch', '& b': { width: '1em' }"), []],
@@ -65,6 +67,7 @@ const CASES = [
   ['a name with a number', object("width: 'w-16px', height: 'var-1rem'"), []],
   ['a position, a track and flexBasis', object("top: '1rem', inset: '1rem', gridTemplateColumns: '16rem 1fr', flexBasis: '16rem'"), []],
   ['a table column', "export const columns = [{ field: 'name', width: '7rem' }, { headerName: 'Size', minWidth: '7rem' }];", []],
+  ['a height and a border of an object with a field', "export const columns = [{ field: 'name', width: '7rem', height: '1rem', border: '1px solid' }];", [step('height', '"1rem"', 16), border('border', '"1px solid"', 'thin')]],
   ['a text hidden from the eye', object("clip: 'rect(0 0 0 0)', overflow: 'hidden', width: '1px', height: '1px'"), []],
   ['a clipped picture with a size', object("clipPath: 'circle(50%)', overflow: 'hidden', width: '3rem', border: '1px solid'"), [step('width', '"3rem"', 48), border('border', '"1px solid"', 'thin')]],
   ['a clipped part that is not hidden', object("clipPath: 'inset(0)', width: '1rem'"), [step('width', '"1rem"', 16)]],
@@ -72,6 +75,8 @@ const CASES = [
   ['a size prop of a MUI part', "import { Skeleton } from '@mui/material';\nexport const A = () => <Skeleton width={200} height=\"1rem\" />;", [near('width', 200, 200, 192, 256), step('height', '"1rem"', 16)]],
   ['a size prop of a MUI part from its own path', "import Skeleton from '@mui/material/Skeleton';\nexport const A = () => <Skeleton height={28} />;", [step('height', 28, 28)]],
   ['a size prop of a MUI part from a namespace import', "import * as M from '@mui/material';\nexport const A = () => <M.Skeleton height={28} />;", [step('height', 28, 28)]],
+  ['a size prop that is a fraction', "import { Box } from '@mui/material';\nexport const A = () => <Box width={1} height={0.5} />;", []],
+  ['a size prop of a part from @mui/system', "import { Box } from '@mui/system';\nexport const A = () => <Box height={28} />;", [step('height', 28, 28)]],
   ['a size prop with no value', "import { Skeleton } from '@mui/material';\nexport const A = () => <Skeleton width={undefined} height={null} />;", []],
   ['a size prop of another part and of a tag', "import { Drawer } from '@/shared/ui/drawer';\nexport const A = () => <Drawer width={480}><svg width={16} height={16} /></Drawer>;", []],
   // border-width
@@ -82,6 +87,7 @@ const CASES = [
   ['a width key', object("borderWidth: '1px', borderTopWidth: '2px', borderInlineStartWidth: '1px'"), [border('borderWidth', '"1px"', 'thin'), border('borderTopWidth', '"2px"', 'thick'), border('borderInlineStartWidth', '"1px"', 'thin')]],
   ['the first side that has a width', object("borderWidth: '0 0 1px 2px'"), [border('borderWidth', '"0 0 1px 2px"', 'thin')]],
   ['a number that is a whole border in sx', sx('borderTop: 1, borderLeft: 2'), [wholeBorder('borderTop', 1, 'thin'), wholeBorder('borderLeft', 2, 'thick')]],
+  ['a number of a border in styled() has no style', styledObject('borderTop: 1'), [border('borderTop', 1, 'thin')]],
   ['a number that is a width in sx', sx('borderWidth: 1'), [border('borderWidth', 1, 'thin')]],
   ['no border and the border of the set', sx("border: 0, borderTop: 'none', borderBottom: `${BORDER_WIDTH.thin} solid ${x}`, borderWidth: BORDER_WIDTH.thick"), []],
   ['other border keys', sx("borderRadius: '4px', borderColor: 'divider', borderSpacing: '2px', borderImageWidth: '2px'"), []],
