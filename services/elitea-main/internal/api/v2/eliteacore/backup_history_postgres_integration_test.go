@@ -81,14 +81,6 @@ func TestRunHistoryIsBackedUpFinishedAndScanned(t *testing.T) {
 	if strings.Contains(string(data), `"running"`) {
 		t.Error("a run that is still running was carried")
 	}
-	// A next backup of the restored project carries the restored history on.
-	carried := 0
-	if err := lister.History(ctx, projectOf(2), func(projectbackup.HistoryRecord) error { carried++; return nil }); err != nil {
-		t.Fatal(err)
-	}
-	if carried != 3 {
-		t.Errorf("a backup of the restored project carries %d runs of history, want 3", carried)
-	}
 	if place := h.leaks(t, logs, canaryPassword); len(place) > 0 {
 		t.Errorf("the password is in a row, an audit event or a log: %v", place)
 	}
@@ -142,6 +134,14 @@ func TestRestoredRunsAreHistoryOnly(t *testing.T) {
 	listed, err := lister.RestoredHistory(ctx, projectOf(2), 100)
 	if err != nil || len(listed) != 3 {
 		t.Fatalf("listed %d runs, err %v", len(listed), err)
+	}
+	// A next backup of the restored project carries the restored history on.
+	carried := 0
+	if err := lister.History(ctx, projectOf(2), func(projectbackup.HistoryRecord) error { carried++; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if carried != 3 {
+		t.Errorf("a backup of the restored project carries %d runs of history, want 3", carried)
 	}
 	if place := h.leaks(t, logs, canaryPassword); len(place) > 0 {
 		t.Errorf("the password is in a row, an audit event or a log: %v", place)
