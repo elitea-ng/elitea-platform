@@ -18,6 +18,7 @@ import type { RestoreFlow } from '../model/useRestoreFlow';
 import { CategoryChoice, type CategoryRow } from './CategoryChoice';
 import { FaultNotice } from './FaultNotice';
 import { ReconnectListView } from './ReconnectListView';
+import { RestorePeopleTable } from './RestorePeopleTable';
 import { RestorePreviewFacts } from './RestorePreviewFacts';
 import { RestoreTargetChoice } from './RestoreTargetChoice';
 
@@ -76,6 +77,7 @@ export function RestorePreviewStep({ flow, preview }: { readonly flow: RestoreFl
         <CategoryChoice rows={rowsOf(preview, flow)} onToggle={flow.toggle} label={t('projectBackup.preview.categoriesLabel', 'Categories to restore')} />
       </Box>
       <RestorePreviewFacts preview={preview} />
+      <RestorePeopleTable plan={preview.categories.find((plan) => plan.category === 'members')} />
       <Box component="section" sx={sectionSx} data-testid="restore-block-reconnect">
         <Typography variant="labelMedium" component="h3">
           {t('projectBackup.preview.reconnect', 'You will have to connect these again')}

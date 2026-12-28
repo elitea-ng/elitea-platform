@@ -309,16 +309,16 @@ describe('Settings › Backup and restore — delete', () => {
   });
 });
 
-describe('Settings › Backup and restore — restore', () => {
-  async function chooseFile(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
-    await user.click(await screen.findByTestId('backup-restore-button'));
-    const dialog = await screen.findByTestId('restore-dialog');
-    const file = new File(['archive'], 'project.elitea-backup', { type: 'application/octet-stream' });
-    await user.upload(within(dialog).getByTestId('restore-file-input'), file);
-    expect(await within(dialog).findByTestId('restore-source-name')).toHaveTextContent('project.elitea-backup');
-    return dialog;
-  }
+async function chooseFile(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
+  await user.click(await screen.findByTestId('backup-restore-button'));
+  const dialog = await screen.findByTestId('restore-dialog');
+  const file = new File(['archive'], 'project.elitea-backup', { type: 'application/octet-stream' });
+  await user.upload(within(dialog).getByTestId('restore-file-input'), file);
+  expect(await within(dialog).findByTestId('restore-source-name')).toHaveTextContent('project.elitea-backup');
+  return dialog;
+}
 
+describe('Settings › Backup and restore — restore', () => {
   it('asks for the passphrase only after the server says the file is encrypted, sends it before the file, and writes nothing until "Start restore"', async () => {
     serve();
     let upload = '';
@@ -553,4 +553,86 @@ describe('Settings › Backup and restore — past restores', () => {
     expect(await screen.findByTestId('restore-history')).toBeInTheDocument();
     expect(await screen.findAllByText(/could not be|not available|try again/i)).not.toHaveLength(0);
   });
+});
+
+describe('Settings › Backup and restore — restored history', () => {
+  const RUN = {
+    id: '00000000-0000-4000-8000-000000000501',
+    kind: 'pipeline_run',
+    title: 'Nightly import',
+    status: 'finished',
+    started_at: '2026-12-20T01:00:00Z',
+    done: 4,
+    total: 4,
+    restored_at: '2026-12-27T11:01:00Z',
+  };
+
+  it('opens the restored runs from the past restores, marked as history that cannot be run again', async () => {
+    serve();
+    server.use(http.get(`${PROJECT_PATH}/restored_runs`, () => HttpResponse.json({ items: [RUN] })));
+    const user = userEvent.setup();
+    renderAdminRoute(<ProjectBackupContent />);
+    await user.click(await screen.findByTestId('restored-history-open'));
+    const dialog = await screen.findByTestId('restored-history-dialog');
+    expect(await within(dialog).findByTestId(`restored-run-${RUN.id}`)).toHaveTextContent('Nightly import');
+    expect(within(dialog).getByTestId('restored-history-notice')).toHaveTextContent('cannot be resumed or run again');
+    // History has no action on a row.
+    expect(within(dialog).queryByRole('button', { name: /run|resume|retry/i })).toBeNull();
+  });
+
+  it('says so when no run was restored', async () => {
+    serve();
+    server.use(http.get(`${PROJECT_PATH}/restored_runs`, () => HttpResponse.json({ items: [] })));
+    const user = userEvent.setup();
+    renderAdminRoute(<ProjectBackupContent />);
+    await user.click(await screen.findByTestId('restored-history-open'));
+    expect(await screen.findByText('No run has been restored into this project.')).toBeInTheDocument();
+  });
+
+  it('opens the history from the result of a restore that held run history', async () => {
+    serve();
+    server.use(
+      http.get(`${PROJECT_PATH}/restores`, () => HttpResponse.json({ items: [{ ...RESTORE_DONE, categories: ['definitions', 'run_history'] }] })),
+    );
+    const user = userEvent.setup();
+    renderAdminRoute(<ProjectBackupContent />);
+    await user.click(await screen.findByTestId('restore-history-open'));
+    const result = await screen.findByTestId('restore-result-dialog');
+    expect(within(result).getByTestId('restored-history-open')).toBeInTheDocument();
+  });
+});
+
+describe('Settings › Backup and restore — people of a members backup', () => {
+  it('lists each person with the roles and what a restore does, before the restore starts', async () => {
+    serve();
+    const withPeople = {
+      ...PREVIEW,
+      categories: [
+        ...PREVIEW.categories.filter((plan) => plan.category !== 'members'),
+        {
+          category: 'members' as const,
+          in_archive: true,
+          selectable: true,
+          selected_by_default: false,
+          count: 3,
+          people: [
+            { email: 'ada@example.com', roles: ['editor'], action: 'add' as const },
+            { email: 'bob@example.com', roles: ['viewer', 'editor'], action: 'already_member' as const },
+            { email: 'eve@example.com', roles: ['admin'], action: 'person_not_confirmed' as const },
+          ],
+        },
+      ],
+    };
+    server.use(http.post(`${PROJECT_PATH}/restore_previews`, () => HttpResponse.json(withPeople)));
+    const user = userEvent.setup();
+    mount();
+    const dialog = await chooseFile(user);
+    await user.click(within(dialog).getByTestId('restore-preview-button'));
+    const table = await within(dialog).findByTestId('restore-people');
+    expect(within(table).getByText('ada@example.com')).toBeInTheDocument();
+    expect(within(table).getByText('viewer, editor')).toBeInTheDocument();
+    expect(within(table).getByText('Will be added')).toBeInTheDocument();
+    expect(within(table).getByText('Already a member: keeps the roles they have')).toBeInTheDocument();
+    expect(within(table).getByText('Left out: nobody confirmed the address of the account')).toBeInTheDocument();
+  }, testTimeout(30_000));
 });

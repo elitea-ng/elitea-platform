@@ -17,8 +17,11 @@ import { StatusChip } from '@/shared/ui/status-chip';
 import { stateLabel, stateTone } from '../model/backupState';
 import { categoryLabel } from '../model/categories';
 import { codedFaultText } from '../model/faults';
+import { RestoredHistoryButton } from './RestoredHistory';
 
 export interface RestoreHistoryProps {
+  /** The project the page is about: its restored runs open from the heading of the section. */
+  readonly projectId: string;
   readonly restores: readonly ProjectRestoreOutput[];
   /** People of the project by id, for the "Made by" column. */
   readonly names: ReadonlyMap<string, string>;
@@ -105,9 +108,12 @@ function columnsOf(props: RestoreHistoryProps): GridTableColumn<ProjectRestoreOu
 export function RestoreHistory(props: RestoreHistoryProps): ReactNode {
   return (
     <Box component="section" sx={sectionSx} aria-labelledby="restore-history-title" data-testid="restore-history">
-      <Typography id="restore-history-title" variant="headingSmall" component="h2">
-        {t('projectBackup.history.title', 'Past restores')}
-      </Typography>
+      <Box sx={headingSx}>
+        <Typography id="restore-history-title" variant="headingSmall" component="h2">
+          {t('projectBackup.history.title', 'Past restores')}
+        </Typography>
+        <RestoredHistoryButton projectId={props.projectId} />
+      </Box>
       <DataTable
         label={t('projectBackup.history.table', 'Restores of this project')}
         columns={columnsOf(props)}
@@ -124,5 +130,6 @@ export function RestoreHistory(props: RestoreHistoryProps): ReactNode {
   );
 }
 
+const headingSx = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap' } as const;
 const sectionSx = { display: 'flex', flexDirection: 'column', gap: 1.5, marginTop: 4 } as const;
 const mutedSx = { color: 'role.textMuted' } as const;

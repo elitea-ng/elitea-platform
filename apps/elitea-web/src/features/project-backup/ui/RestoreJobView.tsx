@@ -11,7 +11,7 @@ import Link from '@mui/material/Link';
 import LinearProgress from '@mui/material/LinearProgress';
 import Typography from '@mui/material/Typography';
 
-import type { ProjectRestoreOutput } from '@/shared/api/generated/model';
+import type { BackupCategoryId, ProjectRestoreOutput } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { appPageLink } from '@/shared/lib/projectLink';
 import { StatusChip } from '@/shared/ui/status-chip';
@@ -22,6 +22,7 @@ import { codedFaultText } from '../model/faults';
 import type { RestoreFlow } from '../model/useRestoreFlow';
 import { ApproveRestoredMemory } from './ApproveRestoredMemory';
 import { FaultNotice } from './FaultNotice';
+import { RestoredHistoryButton } from './RestoredHistory';
 import { ReconnectListView } from './ReconnectListView';
 import { ObjectCounts } from './RestorePreviewFacts';
 
@@ -89,6 +90,7 @@ function RestoreResult({ job }: { readonly job: ProjectRestoreOutput }): ReactNo
       </Typography>
       <ReconnectListView reconnect={job.reconnect ?? {}} projectId={projectId} />
       <PendingMemory job={job} projectId={projectId} />
+      {projectId !== undefined && job.categories.includes(RUN_HISTORY) ? <RestoredHistoryButton projectId={projectId} /> : null}
     </Box>
   );
 }
@@ -129,6 +131,7 @@ export function RestoreJobView({ flow }: { readonly flow: RestoreFlow }): ReactN
   return <RestoreJobBody job={job} cancelError={flow.cancelError} />;
 }
 
+const RUN_HISTORY: BackupCategoryId = 'run_history';
 const columnSx = { display: 'flex', flexDirection: 'column', gap: 2 } as const;
 const linesSx = { margin: 0, paddingLeft: 3 } as const;
 const mutedSx = { color: 'role.textMuted' } as const;

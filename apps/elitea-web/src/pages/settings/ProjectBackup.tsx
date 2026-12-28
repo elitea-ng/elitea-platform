@@ -134,6 +134,7 @@ function Body({ projectId, settled, canCreate, canDownload, canRestore, backups,
       />
       {canRestore ? (
         <RestoreHistory
+          projectId={projectId}
           restores={restores.data ?? []}
           names={names}
           isLoading={restores.isLoading}

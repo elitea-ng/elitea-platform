@@ -21,6 +21,8 @@ import type {
   ProjectRestoreListOutput,
   ProjectRestoreOutput,
   RestorePreviewOutput,
+  RestoredRunListOutput,
+  RestoredRunOutput,
   StartProjectRestoreRequest,
 } from '@/shared/api/generated/model';
 import { listApplications } from '@/shared/api/generated/applications/applications';
@@ -36,10 +38,12 @@ import {
   getGetProjectRestoreQueryKey,
   getListProjectBackupsQueryKey,
   getListProjectRestoresQueryKey,
+  getListRestoredRunsQueryKey,
   getProjectBackupOptions,
   getProjectRestore,
   listProjectBackups,
   listProjectRestores,
+  listRestoredRuns,
   previewProjectBackupRestore,
   previewProjectRestore,
   startProjectRestore,
@@ -84,6 +88,16 @@ export function useRestores(projectId: string | undefined, enabled: boolean): Us
     queryFn: async ({ signal }) => (unwrapBody(await listProjectRestores(id, { signal })) as ProjectRestoreListOutput).items,
     enabled: enabled && id !== NO_PROJECT,
     refetchInterval: (query) => (query.state.data?.some((job) => isRunning(job.state)) === true ? POLL_MS : false),
+  });
+}
+
+/** The runs that restores brought back into the project, newest first (at most 100). Read-only history. */
+export function useRestoredRuns(projectId: string | undefined, enabled: boolean): UseQueryResult<RestoredRunOutput[]> {
+  const id = projectId ?? NO_PROJECT;
+  return useQuery({
+    queryKey: getListRestoredRunsQueryKey(id),
+    queryFn: async ({ signal }) => (unwrapBody(await listRestoredRuns(id, { signal })) as RestoredRunListOutput).items,
+    enabled: enabled && id !== NO_PROJECT,
   });
 }
 

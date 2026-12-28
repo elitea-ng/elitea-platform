@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, within } from 'storybook/test';
 
-import { RESTORE_DONE, RESTORE_RUNNING } from '../testing/fixtures';
+import { PROJECT_ID, RESTORE_DONE, RESTORE_RUNNING } from '../testing/fixtures';
 import { RestoreHistory } from './RestoreHistory';
 
 const FAILED = { ...RESTORE_DONE, id: '00000000-0000-4000-8000-000000000302', state: 'failed', error_reason: 'backup.restore_failed' } as const;
@@ -10,7 +10,7 @@ const meta = {
   title: 'features/project-backup/RestoreHistory',
   component: RestoreHistory,
   parameters: { a11y: { test: 'error' } },
-  args: { restores: [RESTORE_DONE, FAILED, RESTORE_RUNNING], names: new Map(), isLoading: false, error: undefined, onOpen: fn() },
+  args: { projectId: PROJECT_ID, restores: [RESTORE_DONE, FAILED, RESTORE_RUNNING], names: new Map(), isLoading: false, error: undefined, onOpen: fn() },
 } satisfies Meta<typeof RestoreHistory>;
 
 export default meta;

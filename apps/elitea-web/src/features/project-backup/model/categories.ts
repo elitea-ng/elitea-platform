@@ -127,6 +127,12 @@ export function cannotRestoreText(reason: string, count: number): string {
       return t('projectBackup.cannotRestore.directoryManaged', '{{count}} cannot be restored: your directory manages them.', { count });
     case 'role_above_own':
       return t('projectBackup.cannotRestore.roleAboveOwn', '{{count}} cannot be restored: the role is above your own rights.', { count });
+    case 'person_not_confirmed':
+      return t('projectBackup.cannotRestore.personNotConfirmed', '{{count}} cannot be restored: nobody confirmed the e-mail address of the account.', { count });
+    case 'role_not_found':
+      return t('projectBackup.cannotRestore.roleNotFound', '{{count}} cannot be restored: the role does not exist in the project you restore into.', { count });
+    case 'already_member':
+      return t('projectBackup.cannotRestore.alreadyMember', '{{count}} are members already and keep the roles they have.', { count });
     case 'secret_not_valid':
       return t('projectBackup.cannotRestore.secretNotValid', '{{count}} cannot be restored: the secret is not valid here.', { count });
     default:
@@ -186,4 +192,28 @@ function contentTypeLabel(type: string): string | undefined {
 /** The name of an object type (`agent`, `pipeline`, ...); a type this build does not know is printed as the server wrote it. */
 export function objectTypeLabel(type: string): string {
   return definitionTypeLabel(type) ?? contentTypeLabel(type) ?? type.replaceAll('_', ' ');
+}
+
+/** What a restore does with one person of the file: added, or why not. */
+export function personActionText(action: string): string {
+  switch (action) {
+    case 'add':
+      return t('projectBackup.people.action.add', 'Will be added');
+    case 'person_not_found':
+      return t('projectBackup.people.action.notFound', 'Left out: no account with this address here');
+    case 'person_not_confirmed':
+      return t('projectBackup.people.action.notConfirmed', 'Left out: nobody confirmed the address of the account');
+    case 'person_erased':
+      return t('projectBackup.people.action.erased', 'Left out: the account no longer exists');
+    case 'directory_managed':
+      return t('projectBackup.people.action.directoryManaged', 'Left out: your directory manages this person');
+    case 'role_above_own':
+      return t('projectBackup.people.action.roleAboveOwn', 'Left out: a role is above your own rights');
+    case 'role_not_found':
+      return t('projectBackup.people.action.roleNotFound', 'Left out: a role does not exist in the project you restore into');
+    case 'already_member':
+      return t('projectBackup.people.action.alreadyMember', 'Already a member: keeps the roles they have');
+    default:
+      return action.replaceAll('_', ' ');
+  }
 }

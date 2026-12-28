@@ -89,9 +89,24 @@ function stateFaultText(code: string): string | undefined {
   }
 }
 
+function rightsFaultText(code: string): string | undefined {
+  switch (code) {
+    case 'backup.members_not_allowed':
+      return t('projectBackup.fault.membersNotAllowed', 'Members need the rights to see, add and change the users of this project. Ask a project administrator.');
+    case 'backup.secrets_not_allowed':
+      return t('projectBackup.fault.secretsNotAllowed', 'Passwords and keys are not allowed in a backup by the platform settings, or you lack the rights to the secrets of this project.');
+    case 'backup.private_content_not_allowed':
+      return t('projectBackup.fault.privateContentNotAllowed', 'The platform settings do not allow the chats of other members in a backup.');
+    case 'backup.project_suspended':
+      return t('projectBackup.fault.projectSuspended', 'The project is suspended, so nothing can be restored into it.');
+    default:
+      return undefined;
+  }
+}
+
 /** The sentence of a code the platform names (also the `error_reason` of a failed job), or undefined. */
 export function codedFaultText(code: string): string | undefined {
-  return passphraseFaultText(code) ?? archiveFaultText(code) ?? jobFaultText(code) ?? stateFaultText(code);
+  return passphraseFaultText(code) ?? archiveFaultText(code) ?? jobFaultText(code) ?? stateFaultText(code) ?? rightsFaultText(code);
 }
 
 /** The sentence for a failed call: the code's own text, else the server's sentence, else `fallback`. */

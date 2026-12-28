@@ -108,6 +108,14 @@ When a switch is off, the matching category is shown in the dialog with the reas
 
 The list of restores shows, for each restore, where its file came from: a kept backup (with its date), or an uploaded file (with its date and, when the file says it, the project that made it).
 
+## People in the file
+
+When the file holds members, the preview shows a table of **People in the file**: each e-mail address, the roles, and what a restore does. A person is either added, or left out with the reason: no account with this address here, the address of the account was never confirmed, the account no longer exists, your directory manages the person, a role is above your own rights, a role does not exist in the project you restore into, or the person is a member already and keeps their roles. At most 500 people are shown. Nothing is applied before you choose **Start restore**.
+
+## Restored history
+
+When the file held run history, the result of the restore has a **Restored history** button, and so does the **Past restores** section. It lists the restored pipeline and evaluation runs, newest first, at most 100. It is history only: a restored run cannot be resumed or run again, costs nothing, and does not count for a budget or a quota. Its steps are not in a backup.
+
 ## Connect again after a restore
 
 The preview and the result list, by name only, with a link to the page where you deal with each group:

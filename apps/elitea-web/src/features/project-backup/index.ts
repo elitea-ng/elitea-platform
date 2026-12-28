@@ -13,4 +13,5 @@ export { CreateBackupDialog } from './ui/CreateBackupDialog';
 export { DeleteBackupDialog } from './ui/DeleteBackupDialog';
 export { RestoreDialog } from './ui/RestoreDialog';
 export { RestoreHistory } from './ui/RestoreHistory';
+export { RestoredHistoryButton } from './ui/RestoredHistory';
 export { RestoreResultDialog } from './ui/RestoreResultDialog';
