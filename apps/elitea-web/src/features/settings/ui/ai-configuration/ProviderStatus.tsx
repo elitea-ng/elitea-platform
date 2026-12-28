@@ -64,7 +64,7 @@ export function ModelStatus({ row, compact = false }: { readonly row: StatusRow;
   );
 }
 
-function originLabel(origin: Origin): string {
+export function originLabel(origin: Origin): string {
   switch (origin) {
     case 'own':
       return t('ai-providers.origin.own', 'This project');
@@ -94,7 +94,7 @@ export function OriginTag({ origin }: { readonly origin: Origin }): ReactNode {
         variant="outlined"
         label={originLabel(origin)}
         data-origin={origin}
-        sx={{ color: 'role.text', borderColor: 'role.border' }}
+        sx={{ color: 'role.text', borderColor: 'role.border', flexShrink: 0, maxWidth: '100%' }}
       />
     </Tooltip>
   );

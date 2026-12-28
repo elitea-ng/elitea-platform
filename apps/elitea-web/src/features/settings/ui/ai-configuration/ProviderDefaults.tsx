@@ -6,7 +6,7 @@
 import type { ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
+import MuiLink from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
@@ -158,9 +158,9 @@ export function ProviderDefaults({ models, canEdit, errors, onChange, onAddModel
             {t('ai-providers.defaults.missing', 'Not set up yet: {{kinds}}', { kinds: missing.map((spec) => spec.label).join(' · ') })}
           </Typography>
           {onAddModel === undefined ? null : (
-            <Button size="small" variant="text" onClick={onAddModel} data-testid="defaults-add-model">
+            <MuiLink component="button" type="button" variant="bodySmall" onClick={onAddModel} data-testid="defaults-add-model" sx={{ color: 'role.primaryText' }}>
               {t('ai-providers.action.addModel', 'Add a model')}
-            </Button>
+            </MuiLink>
           )}
         </Box>
       )}

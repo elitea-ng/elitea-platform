@@ -18,7 +18,7 @@ import { DataTable, RowActions, type GridTableColumn, type RowAction } from '@/s
 import type { ModelRow, Purpose } from '../../lib/ai-configuration/providerModel';
 
 import type { PageActions } from './providerActions';
-import { CapabilityChips, ModelStatus, OriginTag, originHint } from './ProviderStatus';
+import { CapabilityChips, ModelStatus, OriginTag, originHint, originLabel } from './ProviderStatus';
 
 export function purposeLabel(purpose: Purpose): string {
   switch (purpose) {
@@ -109,6 +109,10 @@ function NameCell({ row }: { readonly row: ModelRow }): ReactNode {
         {high ? <StatusChip variant="chip" tone="neutral" label={t('ai-providers.badge.high', 'High-tier')} /> : null}
         {low ? <StatusChip variant="chip" tone="neutral" label={t('ai-providers.badge.low', 'Low-tier')} /> : null}
       </Box>
+      {/* The columns "Used for" and "Comes from" drop out of a narrow table; the two facts move under the name. */}
+      <Typography variant="bodySmall" sx={{ color: 'role.textMuted', display: 'none', '@container provider (max-width: 900px)': { display: 'block' } }}>
+        {`${purposeLabel(row.purpose)} · ${originLabel(row.origin)}`}
+      </Typography>
       {row.modelName !== '' && row.modelName !== row.name ? (
         <Typography variant="bodySmall" sx={{ color: 'role.textMuted', display: 'block' }}>
           {row.modelName}
@@ -123,7 +127,7 @@ export function ModelsTable({ providerKey, providerName, rows, actions, canSetDe
   const columns = useMemo<GridTableColumn<ModelRow>[]>(
     () => [
       { field: 'name', label: t('ai-providers.column.model', 'Model'), width: '2.2fr', render: (row) => <NameCell row={row} /> },
-      { field: 'purpose', label: t('ai-providers.column.purpose', 'Used for'), width: '1.1fr', hideBelow: 760, render: (row) => purposeLabel(row.purpose) },
+      { field: 'purpose', label: t('ai-providers.column.purpose', 'Used for'), width: '1.1fr', hideBelow: 900, render: (row) => purposeLabel(row.purpose) },
       {
         field: 'capabilities',
         label: t('ai-providers.column.capabilities', 'Can do'),

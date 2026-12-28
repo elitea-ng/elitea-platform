@@ -87,6 +87,9 @@ function Summary({ group }: { readonly group: ProviderGroup }): ReactNode {
   );
 }
 
+/** Below this width of the provider block (not of the window: the two menus take 468 px) the header stacks. */
+const STACK = '@container provider (max-width: 720px)';
+
 function ProviderBlock({ group, open, onToggle, actions, children }: {
   readonly group: ProviderGroup;
   readonly open: boolean;
@@ -97,18 +100,32 @@ function ProviderBlock({ group, open, onToggle, actions, children }: {
   const panelId = `provider-panel-${group.key === '' ? 'none' : group.key}`;
   const hint = groupHint(group);
   return (
-    <Box sx={[{ border: 1, borderColor: 'role.border', backgroundColor: 'role.bg', overflow: 'hidden' }, cardRadiusSx]} data-testid={`provider-${group.key === '' ? 'none' : group.key}`}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, paddingRight: 2 }}>
+    <Box
+      sx={[{ border: 1, borderColor: 'role.border', backgroundColor: 'role.bg', overflow: 'hidden', containerType: 'inline-size', containerName: 'provider' }, cardRadiusSx]}
+      data-testid={`provider-${group.key === '' ? 'none' : group.key}`}
+    >
+      <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, paddingRight: 2, [STACK]: { paddingRight: 0 } }}>
         <ButtonBase
           onClick={onToggle}
           aria-expanded={open}
           aria-controls={panelId}
-          sx={{ display: 'flex', flex: 1, minWidth: 0, justifyContent: 'flex-start', alignItems: 'center', gap: 2, padding: 2, textAlign: 'start', fontFamily: 'inherit' }}
+          sx={{
+            display: 'flex',
+            flex: '1 1 20rem',
+            minWidth: 0,
+            justifyContent: 'flex-start',
+            alignItems: 'center',
+            gap: 2,
+            padding: 2,
+            textAlign: 'start',
+            fontFamily: 'inherit',
+            [STACK]: { flexWrap: 'wrap', rowGap: 1 },
+          }}
         >
           <GradientIconWrapper size="2.5rem">
             <ProviderIcon iconType={group.provider?.iconKey ?? 'DEFAULT'} />
           </GradientIconWrapper>
-          <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Box sx={{ flex: '1 1 0', minWidth: 0, overflowWrap: 'anywhere', [STACK]: { order: 1 } }}>
             <Typography variant="headingSmall" component="h3" sx={{ color: 'role.text' }}>
               {groupTitle(group)}
             </Typography>
@@ -119,11 +136,17 @@ function ProviderBlock({ group, open, onToggle, actions, children }: {
             )}
             <Summary group={group} />
           </Box>
-          {group.provider === undefined ? null : <ModelStatus row={group.provider} />}
-          <ExpandMoreIcon sx={{ color: 'role.textMuted', transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
+          {group.provider === undefined ? null : (
+            <Box sx={{ minWidth: 0, flex: '0 1 22rem', overflowWrap: 'anywhere', [STACK]: { order: 3, flexBasis: '100%', paddingInlineStart: 'calc(2.5rem + 16px)' } }}>
+              <ModelStatus row={group.provider} />
+            </Box>
+          )}
+          <ExpandMoreIcon sx={{ flexShrink: 0, color: 'role.textMuted', transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s', [STACK]: { order: 2 } }} />
         </ButtonBase>
         {group.provider === undefined ? null : (
-          <RowActions rowName={group.provider.name} actions={headerActions(group, actions)} data-testid={`provider-actions-${group.provider.id}`} />
+          <Box sx={{ flexShrink: 0, [STACK]: { flexBasis: '100%', display: 'flex', justifyContent: 'flex-end', paddingInline: 2, paddingBottom: 1 } }}>
+            <RowActions rowName={group.provider.name} actions={headerActions(group, actions)} data-testid={`provider-actions-${group.provider.id}`} />
+          </Box>
         )}
       </Box>
       <Collapse in={open} unmountOnExit>
