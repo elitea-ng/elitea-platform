@@ -11,7 +11,7 @@ import FormHelperText, { formHelperTextClasses } from '@mui/material/FormHelperT
 import { formLabelClasses } from '@mui/material/FormLabel';
 import InputAdornment from '@mui/material/InputAdornment';
 import Radio from '@mui/material/Radio';
-import Slider from '@mui/material/Slider';
+import Slider, { sliderClasses } from '@mui/material/Slider';
 import { ThemeProvider, type Theme } from '@mui/material/styles';
 import TextField from '@mui/material/TextField';
 
@@ -741,7 +741,9 @@ export const SliderPage: Story = {
   // Hover, focus and press open the value of the slider; the default and the disabled one keep it closed.
   play: async ({ canvasElement }) => {
     const isOpen = (state: string) =>
-      cellOf(canvasElement, '2 · numbers', state).querySelector('.MuiSlider-valueLabelOpen') !== null;
+      cellOf(canvasElement, '2 · numbers', state)
+        .querySelector(`.${sliderClasses.valueLabel}`)
+        ?.classList.contains(sliderClasses.valueLabelOpen);
     for (const state of VALUE_SHOWN) await waitFor(() => expect(isOpen(state), state).toBe(true));
     await expect(isOpen('default')).toBe(false);
     await expect(isOpen('disabled')).toBe(false);

@@ -7,7 +7,7 @@ import { expect, waitFor, within } from 'storybook/test';
 import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
 import NotificationsOutlinedIcon from '@mui/icons-material/NotificationsOutlined';
 import SmartToyOutlinedIcon from '@mui/icons-material/SmartToyOutlined';
-import Badge from '@mui/material/Badge';
+import Badge, { badgeClasses } from '@mui/material/Badge';
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import Chip from '@mui/material/Chip';
@@ -137,7 +137,7 @@ const TABLE_ROWS: readonly StateGridRow[] = [
 ].map(({ label, target, selectable }) => ({
   label,
   target,
-  cell: () => <AgentTable agents={ONE_AGENT} selectable={selectable} width={300} />,
+  cell: () => <AgentTable agents={ONE_AGENT} selectable={selectable} width={280} />,
 }));
 
 export const TablePage: Story = {
@@ -182,6 +182,7 @@ export const TablePage: Story = {
     await expect(namesIn(tables[0])).toEqual(up);
     await expect(namesIn(tables[2])).toEqual(up.toReversed());
     await expectDrawn(canvasElement, 'row', ['hover', 'keyboard focus']);
+    await expectDrawn(canvasElement, 'selected row', ['keyboard focus']);
   },
 };
 
@@ -643,11 +644,12 @@ export const BadgePage: Story = {
   ),
   // A count over 99 is cut, and a zero is hidden unless it is asked for.
   play: async ({ canvasElement }) => {
-    const badgeIn = (state: string) => cellOf(canvasElement, 'any colour', state).querySelector('.MuiBadge-badge');
+    const badgeIn = (state: string) =>
+      cellOf(canvasElement, 'any colour', state).querySelector(`.${badgeClasses.badge}`);
     await expect(badgeIn('99+')).toHaveTextContent('99+');
     await expect(badgeIn('0 · showZero')).toHaveTextContent('0');
     for (const state of ['0 · hidden', 'invisible']) {
-      await expect(badgeIn(state), state).toHaveClass('MuiBadge-invisible');
+      await expect(badgeIn(state), state).toHaveClass(badgeClasses.invisible);
     }
   },
 };

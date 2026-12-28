@@ -317,7 +317,7 @@ export const ToastPage: Story = {
           </Example>
         ))}
         <Example label="States of the close button and the action">
-          <StateGrid states={POINTER_STATES} rows={TOAST_ROWS} />
+          <StateGrid transpose states={POINTER_STATES} rows={TOAST_ROWS} />
         </Example>
         {PLACES.map((anchorOrigin) => {
           const place = `${anchorOrigin.vertical}, ${anchorOrigin.horizontal}`;
