@@ -81,7 +81,33 @@ func (b *BackupSource) History(ctx context.Context, project objectids.ProjectID,
 			return err
 		}
 	}
-	return runs.Err()
+	if err := runs.Err(); err != nil {
+		return err
+	}
+	// What an earlier restore brought back is history of this project too, so a
+	// next backup carries it on.
+	restored, err := b.h.pool.Query(ctx, fmt.Sprintf(`
+		SELECT kind, application_id, title, status, origin, started_at, finished_at, score, progress_done, progress_total, error_text
+		FROM %s.restored_run_history ORDER BY restored_at, id`, s))
+	if err != nil {
+		return fmt.Errorf("backup: read the restored history: %w", err)
+	}
+	defer restored.Close()
+	for restored.Next() {
+		var record projectbackup.HistoryRecord
+		var app *objectids.ApplicationID
+		if err := restored.Scan(&record.Kind, &app, &record.Title, &record.Status, &record.Origin, &record.StartedAt, &record.FinishedAt,
+			&record.Score, &record.Done, &record.Total, &record.Error); err != nil {
+			return err
+		}
+		if app != nil {
+			record.Agent = app.String()
+		}
+		if err := yield(record); err != nil {
+			return err
+		}
+	}
+	return restored.Err()
 }
 
 // RestoredHistory lists what restores brought back, newest first.
