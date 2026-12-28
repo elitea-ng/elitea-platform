@@ -11811,7 +11811,6 @@
   "projectBackup.people.limit": "Wyświetlono pierwsze {{shown}} z {{total}} osób.",
   "projectBackup.people.table": "Osoby w pliku i co robi z każdą przywracanie",
   "projectBackup.people.title": "Osoby w pliku",
-  "projectBackup.categoryHelp.chats": "Twoje własne czaty w projekcie i czaty udostępnione, które możesz czytać, wraz z załącznikami, oraz Twoja pamięć osobista. Przywrócony czat to zamknięta historia: jego wiadomości nie mogą zostać uruchomione ponownie.",
   "chatMessages.restoredFromBackup": "Przywrócono z kopii zapasowej",
   "chatMessages.writerRestored": "{{name}} (przywrócony)",
   "projectBackup.cannotRestore.attachmentNotValid_one": "Nie można przywrócić {{count}} załącznika: plik jest nieprawidłowy.",
@@ -11887,5 +11886,6 @@
   "projectBackup.partial.title": "Przywrócono, ale te części zakończyły się niepowodzeniem",
   "projectBackup.partial.todo": "Nie uruchamiaj tego przywracania ponownie. Dodaj brakujące części ręcznie lub przywróć ten sam plik do tego projektu, wybierając tylko te kategorie.",
   "projectBackup.restore.busyRetry": "Spróbuj ponownie",
-  "projectBackup.state.partial": "Ukończono, z błędami"
+  "projectBackup.state.partial": "Ukończono, z błędami",
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tCzaty wraz z załącznikami oraz Twoja pamięć osobista. Przywrócony czat to zamknięta historia: jego wiadomości nie mogą zostać uruchomione ponownie."
 }

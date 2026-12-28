@@ -11811,7 +11811,6 @@
   "projectBackup.people.limit": "Показано перших {{shown}} із {{total}} осіб.",
   "projectBackup.people.table": "Люди у файлі та що відновлення робить із кожним",
   "projectBackup.people.title": "Люди у файлі",
-  "projectBackup.categoryHelp.chats": "Ваші власні чати проєкту та спільні чати, які ви можете читати, разом із їхніми вкладеннями, а також ваша особиста пам’ять. Відновлений чат — це закрита історія: його повідомлення не можна запустити знову.",
   "chatMessages.restoredFromBackup": "Відновлено з резервної копії",
   "chatMessages.writerRestored": "{{name}} (відновлено)",
   "projectBackup.cannotRestore.attachmentNotValid_one": "Вкладень, які не можна відновити: {{count}}. Файл недійсний.",
@@ -11887,5 +11886,6 @@
   "projectBackup.partial.title": "Відновлено, але ці частини завершилися зі збоєм",
   "projectBackup.partial.todo": "Не запускайте це відновлення повторно. Додайте відсутні частини вручну або відновіть той самий файл у цей проєкт, обравши лише ці категорії.",
   "projectBackup.restore.busyRetry": "Повторити",
-  "projectBackup.state.partial": "Готово, зі збоями"
+  "projectBackup.state.partial": "Готово, зі збоями",
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tЧати разом з їхніми вкладеннями, а також ваша особиста пам’ять. Відновлений чат — це закрита історія: його повідомлення не можна запустити знову."
 }

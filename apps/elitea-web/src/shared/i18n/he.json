@@ -11811,7 +11811,6 @@
   "projectBackup.people.limit": "מוצגים {{shown}} הראשונים מתוך {{total}} אנשים.",
   "projectBackup.people.table": "האנשים בקובץ ומה שחזור עושה עם כל אחד",
   "projectBackup.people.title": "האנשים בקובץ",
-  "projectBackup.categoryHelp.chats": "הצ'אטים שלך בפרויקט והצ'אטים המשותפים שאפשר לקרוא, עם הקבצים המצורפים שלהם, והזיכרון האישי שלך. צ'אט ששוחזר הוא היסטוריה סגורה: אי אפשר להריץ שוב את ההודעות שלו.",
   "chatMessages.restoredFromBackup": "שוחזר מגיבוי",
   "chatMessages.writerRestored": "{{name}} (שוחזר)",
   "projectBackup.cannotRestore.attachmentNotValid_one": "לא ניתן לשחזר {{count}} קובץ מצורף: הקובץ אינו תקין.",
@@ -11887,5 +11886,6 @@
   "projectBackup.partial.title": "שוחזר, אך חלקים אלה נכשלו",
   "projectBackup.partial.todo": "אל תתחילו את השחזור הזה שוב. הוסיפו את החלקים החסרים ידנית, או שחזרו את אותו קובץ לפרויקט הזה כשהקטגוריות הללו בלבד מסומנות.",
   "projectBackup.restore.busyRetry": "ניסיון חוזר",
-  "projectBackup.state.partial": "הושלם, עם כשלים"
+  "projectBackup.state.partial": "הושלם, עם כשלים",
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tצ'אטים עם הקבצים המצורפים שלהם, והזיכרון האישי שלך. צ'אט ששוחזר הוא היסטוריה סגורה: אי אפשר להריץ שוב את ההודעות שלו."
 }

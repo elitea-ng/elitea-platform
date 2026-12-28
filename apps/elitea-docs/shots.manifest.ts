@@ -1038,9 +1038,8 @@ export const shots: readonly Shot[] = [
     route: "/app/settings/backup",
     viewport: DEFAULT_VIEWPORT,
     persona: "admin",
-    selector: '[data-testid="backup-table"]',
     notes:
-      "Settings > Backup and restore with one ready backup, one running and one failed. Seed the three through the API before the shot.",
+      "Settings > Backup and restore as the whole page, with the finished backup docs-seed.ts makes through the API (ensureBackup).",
   },
   {
     id: "settings-backup-create",
@@ -1067,7 +1066,7 @@ export const shots: readonly Shot[] = [
       { type: "wait-for", selector: '[data-testid="restore-preview"]' },
     ],
     notes:
-      "The restore preview of a kept backup: what is created and renamed, the categories to restore, what must be connected again, and the target.",
+      "The restore preview of the finished backup docs-seed.ts makes: what is created and renamed, the categories to restore, what must be connected again, and the target.",
   },
   {
     id: "settings-backup-restore-result",
@@ -1075,7 +1074,15 @@ export const shots: readonly Shot[] = [
     viewport: DEFAULT_VIEWPORT,
     persona: "admin",
     selector: '[data-testid="restore-dialog"]',
+    actions: [
+      { type: "click", selector: '[data-testid="backup-action-restore"]' },
+      { type: "click", selector: '[data-testid="restore-preview-button"]' },
+      { type: "wait-for", selector: '[data-testid="restore-preview"]' },
+      { type: "click", selector: '[data-testid="restore-target"] input[value="this_project"]' },
+      { type: "click", selector: '[data-testid="restore-start"]' },
+      { type: "wait-for", selector: '[data-testid="restore-result"]' },
+    ],
     notes:
-      "The result of a restore with the reconnect list and its links. Capture it on a scratch project: the restore adds objects.",
+      "A real restore of the finished backup into the seeded project (objects are added with new names), ending on the result with the reconnect list. Capture it after the shots that count objects.",
   },
 ];

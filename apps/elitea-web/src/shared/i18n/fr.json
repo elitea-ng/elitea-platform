@@ -11811,7 +11811,6 @@
   "projectBackup.people.limit": "Les {{shown}} premières personnes sur {{total}} sont affichées.",
   "projectBackup.people.table": "Personnes du fichier et ce que fait une restauration pour chacune",
   "projectBackup.people.title": "Personnes du fichier",
-  "projectBackup.categoryHelp.chats": "Vos propres chats du projet et les chats partagés que vous pouvez lire, avec leurs pièces jointes, ainsi que votre mémoire personnelle. Un chat restauré est un historique clos : ses messages ne peuvent plus être exécutés.",
   "chatMessages.restoredFromBackup": "Restauré depuis une sauvegarde",
   "chatMessages.writerRestored": "{{name}} (restauré)",
   "projectBackup.cannotRestore.attachmentNotValid_one": "{{count}} pièce jointe ne peut pas être restaurée : le fichier n’est pas valide.",
@@ -11887,5 +11886,6 @@
   "projectBackup.partial.title": "Restauré, mais ces parties ont échoué",
   "projectBackup.partial.todo": "Ne relancez pas cette restauration. Ajoutez les parties manquantes à la main, ou restaurez le même fichier dans ce projet en ne choisissant que ces catégories.",
   "projectBackup.restore.busyRetry": "Réessayer",
-  "projectBackup.state.partial": "Terminé, avec des échecs"
+  "projectBackup.state.partial": "Terminé, avec des échecs",
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChats avec leurs pièces jointes, ainsi que votre mémoire personnelle. Un chat restauré est un historique clos : ses messages ne peuvent plus être exécutés."
 }

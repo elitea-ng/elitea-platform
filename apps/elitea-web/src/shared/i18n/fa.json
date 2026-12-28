@@ -11811,7 +11811,6 @@
   "projectBackup.people.limit": "{{shown}} نفر اول از {{total}} نفر نمایش داده می‌شود.",
   "projectBackup.people.table": "افراد داخل فایل و کاری که بازیابی با هر یک انجام می‌دهد",
   "projectBackup.people.title": "افراد داخل فایل",
-  "projectBackup.categoryHelp.chats": "چت‌های خودتان در پروژه و چت‌های اشتراکی که می‌توانید بخوانید، همراه با پیوست‌هایشان، و حافظهٔ شخصی شما. چت بازیابی‌شده تاریخچه‌ای بسته است: پیام‌های آن دیگر اجرا نمی‌شوند.",
   "chatMessages.restoredFromBackup": "بازیابی‌شده از پشتیبان",
   "chatMessages.writerRestored": "{{name}} (بازیابی‌شده)",
   "projectBackup.cannotRestore.attachmentNotValid_one": "{{count}} پیوست قابل بازیابی نیست: فایل معتبر نیست.",
@@ -11887,5 +11886,6 @@
   "projectBackup.partial.title": "بازیابی شد، اما این بخش‌ها با شکست مواجه شدند",
   "projectBackup.partial.todo": "این بازیابی را دوباره شروع نکنید. بخش‌های جاافتاده را دستی اضافه کنید، یا همین فایل را فقط با انتخاب همان دسته‌ها در این پروژه بازیابی کنید.",
   "projectBackup.restore.busyRetry": "تلاش دوباره",
-  "projectBackup.state.partial": "انجام شد، با خطا"
+  "projectBackup.state.partial": "انجام شد، با خطا",
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tچت‌ها همراه با پیوست‌هایشان، و حافظهٔ شخصی شما. چت بازیابی‌شده تاریخچه‌ای بسته است: پیام‌های آن دیگر اجرا نمی‌شوند."
 }

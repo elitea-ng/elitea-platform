@@ -744,6 +744,30 @@ async function ensureSecret(
   return name;
 }
 
+/**
+ * One finished backup of the seeded project, so the backup list and the restore
+ * shots have data (issue 3920). Reused when a ready backup already exists.
+ * Definitions only: no passphrase, so the restore preview needs no extra step.
+ */
+async function ensureBackup(
+  request: APIRequestContext,
+  baseUrl: string,
+): Promise<void> {
+  const path = `/projects/${PROJECT_ID}/backups`;
+  const ready = async (): Promise<boolean> => {
+    const listed = requireOk("list backups", await api(request, baseUrl, "GET", path));
+    return ((listed.items ?? []) as { state?: string }[]).some((row) => row.state === "ready");
+  };
+  if (await ready()) return;
+  requireOk("create backup", await api(request, baseUrl, "POST", path, { categories: ["definitions"] }), [200, 201, 202]);
+  const deadline = Date.now() + 120_000;
+  while (Date.now() < deadline) {
+    if (await ready()) return;
+    await new Promise((done) => setTimeout(done, 2_000));
+  }
+  throw new Error("the backup of the seeded project did not become ready in 120 s");
+}
+
 async function ensureBucketWithFile(
   request: APIRequestContext,
   baseUrl: string,
@@ -1456,6 +1480,8 @@ async function main(): Promise<void> {
       await ensureTag(req, baseUrl, `${PREFIX}tag_2`),
     ];
     const tokenUuid = await ensureToken(req, baseUrl, `${PREFIX}token`);
+    console.log("docs-seed: one finished project backup …");
+    await ensureBackup(req, baseUrl);
 
     console.log("docs-seed: agent …");
     const agent = await getOrCreateApplication(req, baseUrl, `${PREFIX}agent`, {

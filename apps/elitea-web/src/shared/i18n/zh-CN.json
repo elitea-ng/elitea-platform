@@ -11811,7 +11811,6 @@
   "projectBackup.people.limit": "显示 {{total}} 人中的前 {{shown}} 人。",
   "projectBackup.people.table": "文件中的人员及还原对每个人的处理",
   "projectBackup.people.title": "文件中的人员",
-  "projectBackup.categoryHelp.chats": "你自己的项目聊天和你有权阅读的共享聊天（含附件），以及你的个人记忆。已还原的聊天是已关闭的历史记录：其中的消息无法再次运行。",
   "chatMessages.restoredFromBackup": "已从备份还原",
   "chatMessages.writerRestored": "{{name}}（已还原）",
   "projectBackup.cannotRestore.attachmentNotValid_one": "有 {{count}} 个附件无法还原：文件无效。",
@@ -11887,5 +11886,6 @@
   "projectBackup.partial.title": "已恢复，但这些部分失败",
   "projectBackup.partial.todo": "请勿再次启动此恢复。请手动补充缺失的部分，或仅选择这些类别，将同一文件恢复到此项目中。",
   "projectBackup.restore.busyRetry": "重试",
-  "projectBackup.state.partial": "已完成，但有失败项"
+  "projectBackup.state.partial": "已完成，但有失败项",
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\t聊天（含附件），以及你的个人记忆。已还原的聊天是已关闭的历史记录：其中的消息无法再次运行。"
 }

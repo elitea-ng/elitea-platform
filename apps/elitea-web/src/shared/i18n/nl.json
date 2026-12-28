@@ -11811,7 +11811,6 @@
   "projectBackup.people.limit": "De eerste {{shown}} van {{total}} personen worden getoond.",
   "projectBackup.people.table": "Personen in het bestand en wat een herstel met elk doet",
   "projectBackup.people.title": "Personen in het bestand",
-  "projectBackup.categoryHelp.chats": "Je eigen chats van het project en de gedeelde chats die je kunt lezen, met hun bijlagen, en je persoonlijke geheugen. Een herstelde chat is afgesloten geschiedenis: de berichten kunnen niet opnieuw worden uitgevoerd.",
   "chatMessages.restoredFromBackup": "Hersteld uit een back-up",
   "chatMessages.writerRestored": "{{name}} (hersteld)",
   "projectBackup.cannotRestore.attachmentNotValid_one": "{{count}} bijlage kan niet worden hersteld: het bestand is niet geldig.",
@@ -11887,5 +11886,6 @@
   "projectBackup.partial.title": "Hersteld, maar deze onderdelen zijn mislukt",
   "projectBackup.partial.todo": "Start dit herstel niet opnieuw. Voeg de ontbrekende onderdelen handmatig toe, of herstel hetzelfde bestand in dit project met alleen die categorieën geselecteerd.",
   "projectBackup.restore.busyRetry": "Opnieuw proberen",
-  "projectBackup.state.partial": "Klaar, met fouten"
+  "projectBackup.state.partial": "Klaar, met fouten",
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChats met hun bijlagen, en je persoonlijke geheugen. Een herstelde chat is afgesloten geschiedenis: de berichten kunnen niet opnieuw worden uitgevoerd."
 }

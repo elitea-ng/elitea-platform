@@ -11811,7 +11811,6 @@
   "projectBackup.people.limit": "顯示 {{total}} 人中的前 {{shown}} 人。",
   "projectBackup.people.table": "檔案中的人員及還原對每個人的處理",
   "projectBackup.people.title": "檔案中的人員",
-  "projectBackup.categoryHelp.chats": "你自己的專案聊天和你有權閱讀的共享聊天（含附件），以及你的個人記憶。已還原的聊天是已關閉的歷史記錄：其中的訊息無法再次執行。",
   "chatMessages.restoredFromBackup": "已從備份還原",
   "chatMessages.writerRestored": "{{name}}（已還原）",
   "projectBackup.cannotRestore.attachmentNotValid_one": "有 {{count}} 個附件無法還原：檔案無效。",
@@ -11887,5 +11886,6 @@
   "projectBackup.partial.title": "已還原，但這些部分失敗",
   "projectBackup.partial.todo": "請勿再次啟動此還原。請手動補上缺少的部分，或僅選擇這些類別，將同一檔案還原到此專案中。",
   "projectBackup.restore.busyRetry": "重試",
-  "projectBackup.state.partial": "已完成，但有失敗項目"
+  "projectBackup.state.partial": "已完成，但有失敗項目",
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\t聊天（含附件），以及你的個人記憶。已還原的聊天是已關閉的歷史記錄：其中的訊息無法再次執行。"
 }

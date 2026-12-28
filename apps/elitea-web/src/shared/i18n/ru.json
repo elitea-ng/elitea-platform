@@ -11811,7 +11811,6 @@
   "projectBackup.people.limit": "Показаны первые {{shown}} из {{total}} человек.",
   "projectBackup.people.table": "Люди в файле и что восстановление делает с каждым",
   "projectBackup.people.title": "Люди в файле",
-  "projectBackup.categoryHelp.chats": "Ваши собственные чаты проекта и общие чаты, которые вы можете читать, вместе с их вложениями, а также ваша личная память. Восстановленный чат — это закрытая история: его сообщения нельзя запустить снова.",
   "chatMessages.restoredFromBackup": "Восстановлено из резервной копии",
   "chatMessages.writerRestored": "{{name}} (восстановлен)",
   "projectBackup.cannotRestore.attachmentNotValid_one": "Вложений, которые нельзя восстановить: {{count}}. Файл недопустим.",
@@ -11887,5 +11886,6 @@
   "projectBackup.partial.title": "Восстановлено, но эти части завершились с ошибкой",
   "projectBackup.partial.todo": "Не запускайте это восстановление повторно. Добавьте недостающие части вручную или восстановите тот же файл в этот проект, выбрав только эти категории.",
   "projectBackup.restore.busyRetry": "Повторить",
-  "projectBackup.state.partial": "Готово, с ошибками"
+  "projectBackup.state.partial": "Готово, с ошибками",
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tЧаты вместе с их вложениями, а также ваша личная память. Восстановленный чат — это закрытая история: его сообщения нельзя запустить снова."
 }

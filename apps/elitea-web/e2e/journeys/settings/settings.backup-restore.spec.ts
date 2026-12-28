@@ -17,7 +17,9 @@
  *  - an ordinary member (the viewer persona) sees no backup page, only the
  *    sentence that says why.
  *
- * It runs alone in its file and takes the platform setting, so it is serial.
+ * Only the long journey holds the platform setting and the two projects, in a
+ * describe of its own; the member test makes its own project and stands alone,
+ * so one failure never hides the other (issue 539).
  */
 import { test, expect, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
@@ -28,7 +30,6 @@ import { ensureProjectSelected } from '../../fixtures/project';
 import { createScratchProject, deleteScratchProject, type ScratchProject } from '../../fixtures/scratchProject';
 import { signInThroughOidc } from '../../fixtures/session';
 
-test.describe.configure({ mode: 'serial' });
 test.use({ storageState: STORAGE_STATE.admin });
 
 const GLOBAL_ADMIN = 'e2e-global-admin@autotest.local';
@@ -86,107 +87,110 @@ async function startPreviewWithPassphrase(page: Page, passphrase: string): Promi
   await restore.getByTestId('restore-preview-button').click();
 }
 
-test.beforeAll(async ({ browser }: { browser: Browser }) => {
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  await signInThroughOidc(page, GLOBAL_ADMIN);
-  platform = { context, page, before: await readAllowSecrets(page) };
-  await writeAllowSecrets(page, true);
-  source = await createScratchProject('backup_source');
-  target = await createScratchProject('backup_target');
-});
-
-test.afterAll(async () => {
-  try {
-    if (platform !== undefined) await writeAllowSecrets(platform.page, platform.before);
-  } finally {
-    await platform?.context.close();
-    await deleteScratchProject(source);
-    await deleteScratchProject(target);
-  }
-});
-
-test('a project with an agent, a skill and a secret is backed up with a passphrase and restored into another project', async ({ page }) => {
-  test.setTimeout(300_000);
-  if (source === undefined || target === undefined) throw new Error('the scratch projects were not made');
-
-  const options = await page.request.get(`${API_BASE}/projects/${source.id}/backup_options`);
-  expect(options.ok(), await options.text()).toBe(true);
-  const secrets = ((await options.json()) as { categories: { category: string; available: boolean; unavailable_reason?: string | null }[] }).categories.find(
-    (entry) => entry.category === 'secrets',
-  );
-  // Not a skip: a journey that skips reads as a success. Passwords and keys must be on offer here once the setting is on.
-  expect(secrets?.available, `passwords and keys must be offered on the e2e stack (reason: ${String(secrets?.unavailable_reason)})`).toBe(true);
-
-  await seedSource(page.request, source);
-
-  // The backup, with the category and the passphrase typed twice.
-  await openBackupPage(page, source);
-  await page.getByTestId('backup-create-button').click();
-  const create = page.getByTestId('backup-create-dialog');
-  await create.getByRole('checkbox', { name: 'Passwords and keys' }).check();
-  await create.getByTestId('backup-passphrase-input').fill(PASSPHRASE);
-  await create.getByTestId('backup-passphrase-confirm').fill(PASSPHRASE);
-  await create.getByRole('button', { name: 'Start backup' }).click();
-  await expect(create).toBeHidden({ timeout: 20_000 });
-  const ready = page.locator('[data-testid^="backup-row-"][data-state="ready"]').first();
-  await expect(ready).toBeVisible({ timeout: 120_000 });
-  await ready.getByTestId('backup-action-details').click();
-  await expect(page.getByTestId('backup-details-categories')).toContainText('Passwords and keys');
-  await page.getByTestId('backup-details-dialog').getByRole('button', { name: 'Close' }).click();
-
-  const download = page.waitForEvent('download');
-  await ready.getByTestId('backup-action-download').click();
-  const file = test.info().outputPath('project.elitea-backup');
-  await (await download).saveAs(file);
-
-  // The file goes up once. A wrong passphrase keeps it on the server, and the next try asks about the kept upload.
-  const uploads: string[] = [];
-  const asks: string[] = [];
-  page.on('request', (request) => {
-    if (request.method() !== 'POST') return;
-    if (request.url().endsWith('/restore_previews')) uploads.push(request.url());
-    if (/\/restore_previews\/[^/]+:preview$/.test(request.url())) asks.push(request.url());
+test.describe('the long journey, with the platform setting on', () => {
+  test.beforeAll(async ({ browser }: { browser: Browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await signInThroughOidc(page, GLOBAL_ADMIN);
+    platform = { context, page, before: await readAllowSecrets(page) };
+    await writeAllowSecrets(page, true);
+    source = await createScratchProject('backup_source');
+    target = await createScratchProject('backup_target');
   });
 
-  // The second project reads the file: the passphrase is asked after the server says so.
-  await openBackupPage(page, target);
-  await page.getByTestId('backup-restore-button').click();
-  const restore = page.getByTestId('restore-dialog');
-  await restore.getByTestId('restore-file-input').setInputFiles(file);
-  await restore.getByTestId('restore-preview-button').click();
-  await expect(restore.getByTestId('backup-passphrase-input')).toBeVisible({ timeout: 60_000 });
+  test.afterAll(async () => {
+    try {
+      if (platform !== undefined) await writeAllowSecrets(platform.page, platform.before);
+    } finally {
+      await platform?.context.close();
+      await deleteScratchProject(source);
+      await deleteScratchProject(target);
+    }
+  });
 
-  await startPreviewWithPassphrase(page, WRONG);
-  await expect(restore.getByTestId('backup-fault')).toContainText('passphrase', { timeout: 60_000 });
-  await expect(restore.getByTestId('restore-preview')).toBeHidden();
+  test('a project with an agent, a skill and a secret is backed up with a passphrase and restored into another project', async ({ page }) => {
+    test.setTimeout(300_000);
+    if (source === undefined || target === undefined) throw new Error('the scratch projects were not made');
 
-  await restore.getByTestId('backup-passphrase-input').fill('');
-  await startPreviewWithPassphrase(page, PASSPHRASE);
-  await expect(restore.getByTestId('restore-preview')).toBeVisible({ timeout: 60_000 });
-  expect(uploads, 'the file is uploaded once').toHaveLength(1);
-  expect(asks.length, 'the wrong and the right passphrase ask about the kept upload').toBe(2);
-  await expect(restore.getByTestId('restore-objects')).toContainText('Secrets');
-  await restore.getByRole('radio', { name: /This project/ }).check();
-  await restore.getByTestId('restore-start').click();
+    const options = await page.request.get(`${API_BASE}/projects/${source.id}/backup_options`);
+    expect(options.ok(), await options.text()).toBe(true);
+    const secrets = ((await options.json()) as { categories: { category: string; available: boolean; unavailable_reason?: string | null }[] }).categories.find(
+      (entry) => entry.category === 'secrets',
+    );
+    // Not a skip: a journey that skips reads as a success. Passwords and keys must be on offer here once the setting is on.
+    expect(secrets?.available, `passwords and keys must be offered on the e2e stack (reason: ${String(secrets?.unavailable_reason)})`).toBe(true);
 
-  // The result: the agent is in the second project, and the secret came without allowed hosts.
-  await expect(restore.getByTestId('restore-result')).toBeVisible({ timeout: 180_000 });
-  await expect(restore.getByTestId('backup-reconnect-hosts-missing')).toContainText(SECRET);
-  const agents = await page.request.get(`${API_BASE}/elitea_core/applications/prompt_lib/${target.id}`, { params: { limit: '100' } });
-  expect(agents.ok(), await agents.text()).toBe(true);
-  expect(await agents.text()).toContain(AGENT);
+    await seedSource(page.request, source);
+
+    // The backup, with the category and the passphrase typed twice.
+    await openBackupPage(page, source);
+    await page.getByTestId('backup-create-button').click();
+    const create = page.getByTestId('backup-create-dialog');
+    await create.getByRole('checkbox', { name: 'Passwords and keys' }).check();
+    await create.getByTestId('backup-passphrase-input').fill(PASSPHRASE);
+    await create.getByTestId('backup-passphrase-confirm').fill(PASSPHRASE);
+    await create.getByRole('button', { name: 'Start backup' }).click();
+    await expect(create).toBeHidden({ timeout: 20_000 });
+    const ready = page.locator('[data-testid^="backup-row-"][data-state="ready"]').first();
+    await expect(ready).toBeVisible({ timeout: 120_000 });
+    await ready.getByTestId('backup-action-details').click();
+    await expect(page.getByTestId('backup-details-categories')).toContainText('Passwords and keys');
+    await page.getByTestId('backup-details-dialog').getByRole('button', { name: 'Close' }).click();
+
+    const download = page.waitForEvent('download');
+    await ready.getByTestId('backup-action-download').click();
+    const file = test.info().outputPath('project.elitea-backup');
+    await (await download).saveAs(file);
+
+    // The file goes up once. A wrong passphrase keeps it on the server, and the next try asks about the kept upload.
+    const uploads: string[] = [];
+    const asks: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() !== 'POST') return;
+      if (request.url().endsWith('/restore_previews')) uploads.push(request.url());
+      if (/\/restore_previews\/[^/]+:preview$/.test(request.url())) asks.push(request.url());
+    });
+
+    // The second project reads the file: the passphrase is asked after the server says so.
+    await openBackupPage(page, target);
+    await page.getByTestId('backup-restore-button').click();
+    const restore = page.getByTestId('restore-dialog');
+    await restore.getByTestId('restore-file-input').setInputFiles(file);
+    await restore.getByTestId('restore-preview-button').click();
+    await expect(restore.getByTestId('backup-passphrase-input')).toBeVisible({ timeout: 60_000 });
+
+    await startPreviewWithPassphrase(page, WRONG);
+    await expect(restore.getByTestId('backup-fault')).toContainText('passphrase', { timeout: 60_000 });
+    await expect(restore.getByTestId('restore-preview')).toBeHidden();
+
+    await restore.getByTestId('backup-passphrase-input').fill('');
+    await startPreviewWithPassphrase(page, PASSPHRASE);
+    await expect(restore.getByTestId('restore-preview')).toBeVisible({ timeout: 60_000 });
+    expect(uploads, 'the file is uploaded once').toHaveLength(1);
+    expect(asks.length, 'the wrong and the right passphrase ask about the kept upload').toBe(2);
+    await expect(restore.getByTestId('restore-objects')).toContainText('Secrets');
+    await restore.getByRole('radio', { name: /This project/ }).check();
+    await restore.getByTestId('restore-start').click();
+
+    // The result: the agent is in the second project, and the secret came without allowed hosts.
+    await expect(restore.getByTestId('restore-result')).toBeVisible({ timeout: 180_000 });
+    await expect(restore.getByTestId('backup-reconnect-hosts-missing')).toContainText(SECRET);
+    const agents = await page.request.get(`${API_BASE}/elitea_core/applications/prompt_lib/${target.id}`, { params: { limit: '100' } });
+    expect(agents.ok(), await agents.text()).toBe(true);
+    expect(await agents.text()).toContain(AGENT);
+  });
 });
 
 test('an ordinary member does not see the backup page', async ({ browser }) => {
-  if (source === undefined) throw new Error('the scratch project was not made');
+  const own = await createScratchProject('backup_member_view');
   const context = await browser.newContext({ storageState: STORAGE_STATE.viewer });
   try {
     const page = await context.newPage();
-    await openBackupPage(page, source);
+    await openBackupPage(page, own);
     await expect(page.getByTestId('backup-no-rights')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('backup-create-button')).toHaveCount(0);
   } finally {
     await context.close();
+    await deleteScratchProject(own);
   }
 });

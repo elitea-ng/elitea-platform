@@ -11811,7 +11811,6 @@
   "projectBackup.people.limit": "Die ersten {{shown}} von {{total}} Personen werden angezeigt.",
   "projectBackup.people.table": "Personen in der Datei und was eine Wiederherstellung mit jeder tut",
   "projectBackup.people.title": "Personen in der Datei",
-  "projectBackup.categoryHelp.chats": "Ihre eigenen Chats im Projekt und die geteilten Chats, die Sie lesen können, samt Anhängen sowie Ihr persönliches Gedächtnis. Ein wiederhergestellter Chat ist ein abgeschlossener Verlauf: Seine Nachrichten können nicht erneut ausgeführt werden.",
   "chatMessages.restoredFromBackup": "Aus einem Backup wiederhergestellt",
   "chatMessages.writerRestored": "{{name}} (wiederhergestellt)",
   "projectBackup.cannotRestore.attachmentNotValid_one": "{{count}} Anhang kann nicht wiederhergestellt werden: Die Datei ist ungültig.",
@@ -11887,5 +11886,6 @@
   "projectBackup.partial.title": "Wiederhergestellt, aber diese Teile sind fehlgeschlagen",
   "projectBackup.partial.todo": "Starten Sie diese Wiederherstellung nicht erneut. Ergänzen Sie die fehlenden Teile manuell oder stellen Sie dieselbe Datei in diesem Projekt noch einmal her, wobei Sie nur diese Kategorien auswählen.",
   "projectBackup.restore.busyRetry": "Erneut versuchen",
-  "projectBackup.state.partial": "Fertig, mit Fehlern"
+  "projectBackup.state.partial": "Fertig, mit Fehlern",
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChats samt Anhängen sowie Ihr persönliches Gedächtnis. Ein wiederhergestellter Chat ist ein abgeschlossener Verlauf: Seine Nachrichten können nicht erneut ausgeführt werden."
 }

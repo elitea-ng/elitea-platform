@@ -11519,7 +11519,6 @@
   "projectBackup.category.runHistory": "Run history",
   "projectBackup.category.secrets": "Passwords and keys",
   "projectBackup.categoryHelp.agentMemory": "What the agents of the project remember for everyone. It is checked for passwords and keys like any other text.",
-  "projectBackup.categoryHelp.chats": "Your own chats of the project and the shared chats you can read, with their attachments, and your personal memory. A restored chat is closed history: its messages cannot run again.",
   "projectBackup.categoryHelp.definitions": "Agents, pipelines, toolkits without credentials, skills with their files, variables, tags and folders. Always included.",
   "projectBackup.categoryHelp.members": "Who belongs to the project and which roles they hold. A restore matches people and never creates or invites anyone.",
   "projectBackup.categoryHelp.runHistory": "Pipeline runs, evaluation runs and their evidence. It is read-only history: it is never resumed and never counts for budgets.",
@@ -11887,5 +11886,6 @@
   "projectBackup.partial.title": "Restored, but these parts failed",
   "projectBackup.partial.todo": "Do not start this restore again. Add the missing parts by hand, or restore the same file into this project with only those categories chosen.",
   "projectBackup.restore.busyRetry": "Try again",
-  "projectBackup.state.partial": "Done, with failures"
+  "projectBackup.state.partial": "Done, with failures",
+  "projectBackup.categoryHelp.chatsShort": "Chats with their attachments, and your personal memory. A restored chat is closed history: its messages cannot run again."
 }

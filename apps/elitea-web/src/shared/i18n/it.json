@@ -11811,7 +11811,6 @@
   "projectBackup.people.limit": "Vengono mostrate le prime {{shown}} persone su {{total}}.",
   "projectBackup.people.table": "Persone nel file e cosa fa un ripristino con ciascuna",
   "projectBackup.people.title": "Persone nel file",
-  "projectBackup.categoryHelp.chats": "Le tue chat nel progetto e le chat condivise che puoi leggere, con i relativi allegati, e la tua memoria personale. Una chat ripristinata è una cronologia chiusa: i suoi messaggi non possono essere eseguiti di nuovo.",
   "chatMessages.restoredFromBackup": "Ripristinata da un backup",
   "chatMessages.writerRestored": "{{name}} (ripristinato)",
   "projectBackup.cannotRestore.attachmentNotValid_one": "{{count}} allegato non può essere ripristinato: il file non è valido.",
@@ -11887,5 +11886,6 @@
   "projectBackup.partial.title": "Ripristinato, ma queste parti non sono riuscite",
   "projectBackup.partial.todo": "Non avviare di nuovo questo ripristino. Aggiungi a mano le parti mancanti, oppure ripristina lo stesso file in questo progetto scegliendo solo quelle categorie.",
   "projectBackup.restore.busyRetry": "Riprova",
-  "projectBackup.state.partial": "Completato, con errori"
+  "projectBackup.state.partial": "Completato, con errori",
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChat con i relativi allegati e la tua memoria personale. Una chat ripristinata è una cronologia chiusa: i suoi messaggi non possono essere eseguiti di nuovo."
 }

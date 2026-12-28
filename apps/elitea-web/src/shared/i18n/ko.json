@@ -11811,7 +11811,6 @@
   "projectBackup.people.limit": "{{total}}명 중 처음 {{shown}}명을 표시합니다.",
   "projectBackup.people.table": "파일에 있는 사람과 복원 시 각 사람에 대한 처리",
   "projectBackup.people.title": "파일에 있는 사람",
-  "projectBackup.categoryHelp.chats": "프로젝트에 있는 내 채팅과 읽을 수 있는 공유 채팅(첨부 파일 포함), 그리고 개인 메모리입니다. 복원된 채팅은 닫힌 기록이므로 메시지를 다시 실행할 수 없습니다.",
   "chatMessages.restoredFromBackup": "백업에서 복원됨",
   "chatMessages.writerRestored": "{{name}} (복원됨)",
   "projectBackup.cannotRestore.attachmentNotValid_one": "첨부 파일 {{count}}개를 복원할 수 없습니다. 파일이 올바르지 않습니다.",
@@ -11887,5 +11886,6 @@
   "projectBackup.partial.title": "복원되었지만 다음 부분이 실패했습니다",
   "projectBackup.partial.todo": "이 복원을 다시 시작하지 마세요. 누락된 부분을 직접 추가하거나, 해당 범주만 선택하여 같은 파일을 이 프로젝트에 복원하세요.",
   "projectBackup.restore.busyRetry": "다시 시도",
-  "projectBackup.state.partial": "완료됨(일부 실패)"
+  "projectBackup.state.partial": "완료됨(일부 실패)",
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\t채팅(첨부 파일 포함)과 개인 메모리입니다. 복원된 채팅은 닫힌 기록이므로 메시지를 다시 실행할 수 없습니다."
 }

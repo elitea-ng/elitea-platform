@@ -11811,7 +11811,6 @@
   "projectBackup.people.limit": "Mostrando as primeiras {{shown}} de {{total}} pessoas.",
   "projectBackup.people.table": "Pessoas no arquivo e o que a restauração faz com cada uma",
   "projectBackup.people.title": "Pessoas no arquivo",
-  "projectBackup.categoryHelp.chats": "Seus próprios chats do projeto e os chats compartilhados que você pode ler, com seus anexos, e a sua memória pessoal. Um chat restaurado é um histórico encerrado: suas mensagens não podem ser executadas de novo.",
   "chatMessages.restoredFromBackup": "Restaurado de um backup",
   "chatMessages.writerRestored": "{{name}} (restaurado)",
   "projectBackup.cannotRestore.attachmentNotValid_one": "Anexos que não podem ser restaurados: {{count}}. O arquivo não é válido.",
@@ -11887,5 +11886,6 @@
   "projectBackup.partial.title": "Restaurado, mas estas partes falharam",
   "projectBackup.partial.todo": "Não inicie esta restauração de novo. Adicione manualmente as partes que faltam ou restaure o mesmo arquivo neste projeto escolhendo apenas essas categorias.",
   "projectBackup.restore.busyRetry": "Tentar novamente",
-  "projectBackup.state.partial": "Concluído, com falhas"
+  "projectBackup.state.partial": "Concluído, com falhas",
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChats com seus anexos e a sua memória pessoal. Um chat restaurado é um histórico encerrado: suas mensagens não podem ser executadas de novo."
 }

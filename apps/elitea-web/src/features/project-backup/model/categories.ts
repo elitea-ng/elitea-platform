@@ -49,8 +49,8 @@ export function categoryHelp(category: BackupCategoryId): string {
       );
     case 'chats':
       return t(
-        'projectBackup.categoryHelp.chats',
-        'Your own chats of the project and the shared chats you can read, with their attachments, and your personal memory. A restored chat is closed history: its messages cannot run again.',
+        'projectBackup.categoryHelp.chatsShort',
+        'Chats with their attachments, and your personal memory. A restored chat is closed history: its messages cannot run again.',
       );
     case 'members':
       return t(

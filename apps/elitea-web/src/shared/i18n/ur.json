@@ -11811,7 +11811,6 @@
   "projectBackup.people.limit": "{{total}} میں سے پہلے {{shown}} افراد دکھائے گئے ہیں۔",
   "projectBackup.people.table": "فائل میں موجود لوگ اور بحالی ہر ایک کے ساتھ کیا کرتی ہے",
   "projectBackup.people.title": "فائل میں موجود لوگ",
-  "projectBackup.categoryHelp.chats": "پروجیکٹ کی آپ کی اپنی چیٹس اور وہ مشترکہ چیٹس جو آپ پڑھ سکتے ہیں، ان کے منسلکات سمیت، اور آپ کی ذاتی یادداشت۔ بحال کی گئی چیٹ بند تاریخ ہے: اس کے پیغامات دوبارہ نہیں چلائے جا سکتے۔",
   "chatMessages.restoredFromBackup": "بیک اپ سے بحال کیا گیا",
   "chatMessages.writerRestored": "{{name}} (بحال شدہ)",
   "projectBackup.cannotRestore.attachmentNotValid_one": "بحال نہ ہو سکنے والے منسلکات: {{count}}۔ فائل درست نہیں ہے۔",
@@ -11887,5 +11886,6 @@
   "projectBackup.partial.title": "بحال ہو گیا، لیکن یہ حصے ناکام رہے",
   "projectBackup.partial.todo": "اس بحالی کو دوبارہ شروع نہ کریں۔ غائب حصے خود شامل کریں، یا اسی فائل کو اس پروجیکٹ میں صرف انہی زمروں کے انتخاب کے ساتھ بحال کریں۔",
   "projectBackup.restore.busyRetry": "دوبارہ کوشش",
-  "projectBackup.state.partial": "مکمل، مگر کچھ ناکامیوں کے ساتھ"
+  "projectBackup.state.partial": "مکمل، مگر کچھ ناکامیوں کے ساتھ",
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tچیٹس ان کے منسلکات سمیت، اور آپ کی ذاتی یادداشت۔ بحال کی گئی چیٹ بند تاریخ ہے: اس کے پیغامات دوبارہ نہیں چلائے جا سکتے۔"
 }

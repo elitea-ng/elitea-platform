@@ -11811,7 +11811,6 @@
   "projectBackup.people.limit": "{{total}} 人中、最初の {{shown}} 人を表示しています。",
   "projectBackup.people.table": "ファイル内のユーザーと、復元での各ユーザーの扱い",
   "projectBackup.people.title": "ファイル内のユーザー",
-  "projectBackup.categoryHelp.chats": "プロジェクト内のご自身のチャットと、閲覧できる共有チャット(添付ファイルを含む)、および個人用メモリです。復元されたチャットは閉じた履歴であり、そのメッセージを再び実行することはできません。",
   "chatMessages.restoredFromBackup": "バックアップから復元",
   "chatMessages.writerRestored": "{{name}} (復元済み)",
   "projectBackup.cannotRestore.attachmentNotValid_one": "{{count}} 件の添付ファイルを復元できません。ファイルが無効です。",
@@ -11887,5 +11886,6 @@
   "projectBackup.partial.title": "復元済み(一部は失敗)",
   "projectBackup.partial.todo": "この復元を再度開始しないでください。不足している部分は手動で追加するか、同じファイルを、それらのカテゴリだけを選んでこのプロジェクトに復元してください。",
   "projectBackup.restore.busyRetry": "もう一度試す",
-  "projectBackup.state.partial": "完了(一部失敗)"
+  "projectBackup.state.partial": "完了(一部失敗)",
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tチャット(添付ファイルを含む)と、個人用メモリです。復元されたチャットは閉じた履歴であり、そのメッセージを再び実行することはできません。"
 }

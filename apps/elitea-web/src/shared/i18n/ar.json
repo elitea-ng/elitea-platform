@@ -11811,7 +11811,6 @@
   "projectBackup.people.limit": "يُعرض أول {{shown}} من أصل {{total}}.",
   "projectBackup.people.table": "الأشخاص في الملف وما تفعله الاستعادة مع كل منهم",
   "projectBackup.people.title": "الأشخاص في الملف",
-  "projectBackup.categoryHelp.chats": "محادثاتك الخاصة في المشروع والمحادثات المشتركة التي يمكنك قراءتها، مع مرفقاتها، وذاكرتك الشخصية. المحادثة المستعادة سجل مغلق: لا يمكن تشغيل رسائلها مرة أخرى.",
   "chatMessages.restoredFromBackup": "مستعادة من نسخة احتياطية",
   "chatMessages.writerRestored": "{{name}} (مستعاد)",
   "projectBackup.cannotRestore.attachmentNotValid_one": "تعذّرت استعادة {{count}} مرفق: الملف غير صالح.",
@@ -11887,5 +11886,6 @@
   "projectBackup.partial.title": "تمت الاستعادة، لكن تعذّر إكمال هذه الأجزاء",
   "projectBackup.partial.todo": "لا تبدأ هذه الاستعادة مرة أخرى. أضف الأجزاء الناقصة يدويًا، أو استعد الملف نفسه في هذا المشروع مع اختيار هذه الفئات فقط.",
   "projectBackup.restore.busyRetry": "حاول مرة أخرى",
-  "projectBackup.state.partial": "اكتملت مع وجود إخفاقات"
+  "projectBackup.state.partial": "اكتملت مع وجود إخفاقات",
+  "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tالمحادثات مع مرفقاتها، وذاكرتك الشخصية. المحادثة المستعادة سجل مغلق: لا يمكن تشغيل رسائلها مرة أخرى."
 }
