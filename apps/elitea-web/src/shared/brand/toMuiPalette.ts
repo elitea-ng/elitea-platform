@@ -119,7 +119,8 @@ export function resolveScheme(
  *
  *  - `role.primaryText` is the resolved `role.primary` as text, icon or thin
  *    edge, moved just far enough to reach 4.5:1 on `bg`, `surface` and
- *    `elevated`, each also under the outlined button's hover fill.
+ *    `elevated`, each also under the outlined button's hover fill and under
+ *    the selected wash (the status pill's ground, issue 4753).
  *  - Each role of `CONTRAST_FLOORS` is held to exactly its contract pairs of
  *    `tokens.json`, at their minimum. A role on the legacy map gives its
  *    legacy id the same colour, as it does when tuned, so the screens that
@@ -143,7 +144,8 @@ function applyFloors(
   if (!pinned('primaryText')) {
     const bases = ['bg', 'surface', 'elevated'].map((name) => resolved[rootId(name)] as string);
     const fill = resolved[HOVER_FILL_TOKEN] as string;
-    const surfaces = bases.flatMap((base) => [base, washOver(fill, base)]);
+    const selected = resolved[rootId('selected')] as string;
+    const surfaces = bases.flatMap((base) => [base, washOver(fill, base), washOver(selected, base)]);
     const id = rootId('primaryText');
     resolved[id] = settle(id, floorContrast(resolved[rootId('primary')] as string, surfaces, PRIMARY_TEXT_MIN, direction));
   }

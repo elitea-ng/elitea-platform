@@ -40,7 +40,13 @@ prototype shortcuts into new code merely to preserve current behavior.
   on raw px (`elitea/raw-px-spacing` has no options there). It does not run
   `elitea/page-h1`, `elitea/status-chip`, `elitea/search-input` or
   `elitea/legacy-palette-id`. A clean lint does not mean that check 10 passes.
-- `npm run theme-gate` runs checks 1–10. Check 10 is the ADR-0062 style
+- `npm run theme-gate` runs checks 1–11. Check 11 stops `role.primary` and
+  `primary.main` (any variable before `.palette`, ternaries, the value on the
+  next line, `color="primary"` on Typography, Link and icons) as a `color:`.
+  A text takes `role.primaryText`, which reads 4.5:1 in both themes. The `fill`
+  and `stroke` of an icon need only 3:1 and are not checked. The uses that were there are counted in
+  `scripts/lib/primary-text-uses.json`, which can only get shorter. Check 10
+  is the ADR-0062 style
   ratchet (`scripts/style-ratchet.oxlintrc.json`): it counts rem spacing,
   spacing off the scale, raw px spacing, the rules above that lint does not
   run, and MUI parts used past their `shared/ui` wrappers. Per folder and

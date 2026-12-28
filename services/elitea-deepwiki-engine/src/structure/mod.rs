@@ -35,6 +35,7 @@ use analysis::{NO_README, RepositoryAnalysis};
 use cluster::{ClusterPlanner, ClusterSettings};
 use index::PlannerIndex;
 use model::{ChatModel, user_request};
+use serde_json::Value;
 use spec::WikiStructureSpec;
 
 /// The structure planner the request names (`_resolve_planner_choice`).
@@ -71,6 +72,10 @@ pub struct StructureSettings {
     /// `DEEPWIKI_DEEPAGENTS_REPOCTX_TOKENS` (8000), as the file threshold.
     pub deepagents_token_threshold: i64,
     pub cluster: ClusterSettings,
+    /// How many times the classic planner asks for the structure when the
+    /// answer cannot be used (no JSON, or not a wiki structure): 2, so one
+    /// more ask. 1 is Python's single ask (the golden tests).
+    pub structure_attempts: u32,
 }
 
 impl Default for StructureSettings {
@@ -80,6 +85,7 @@ impl Default for StructureSettings {
             deepagents_file_threshold: 2000,
             deepagents_token_threshold: 8000,
             cluster: ClusterSettings::default(),
+            structure_attempts: 2,
         }
     }
 }
@@ -103,6 +109,7 @@ impl StructureSettings {
             deepagents_file_threshold: int("DEEPWIKI_DEEPAGENTS_FILE_THRESHOLD", 2000),
             deepagents_token_threshold: int("DEEPWIKI_DEEPAGENTS_REPOCTX_TOKENS", 8000),
             cluster: ClusterSettings::from_lookup(exclude_tests, &lookup),
+            structure_attempts: 2,
         }
     }
 
@@ -176,7 +183,17 @@ pub fn py_int(text: &str) -> Option<i64> {
     Some(i64::try_from(value).unwrap_or(if negative { i64::MIN } else { i64::MAX }))
 }
 
-/// `generate_wiki_structure`.
+/// A planned structure, and what the run should tell the person who
+/// started it about the model's answers behind it (an answer that could not
+/// be used, names the model did not give). Each notice is one line of
+/// progress text.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Planned {
+    pub spec: WikiStructureSpec,
+    pub notices: Vec<String>,
+}
+
+/// `generate_wiki_structure`, with the notices of [`Planned`].
 ///
 /// `cluster_index` is the index after Phase 3; without it the cluster
 /// planner cannot run, and the choice falls back to `auto` as Python's did
@@ -191,18 +208,21 @@ pub fn py_int(text: &str) -> Option<i64> {
 ///
 /// A failed classic model call, a classic answer that holds broken JSON,
 /// or a stop.
-pub async fn plan_wiki_structure(
+pub async fn plan_wiki_structure_noted(
     model: &impl ChatModel,
     choice: PlannerChoice,
     analysis: &RepositoryAnalysis,
     cluster_index: Option<&PlannerIndex>,
     settings: &StructureSettings,
-) -> Result<WikiStructureSpec, EngineError> {
+) -> Result<Planned, EngineError> {
     if choice == PlannerChoice::Cluster {
         if let Some(index) = cluster_index {
-            return ClusterPlanner::new(index, settings.cluster)
-                .plan_structure(model)
-                .await;
+            let planner = ClusterPlanner::new(index, settings.cluster);
+            let spec = planner.plan_structure(model).await?;
+            return Ok(Planned {
+                spec,
+                notices: planner.naming_notices(),
+            });
         }
         tracing::warn!(
             "Cluster-based structure planner failed, falling back to deepagents: no cluster index"
@@ -223,7 +243,24 @@ pub async fn plan_wiki_structure(
             "Deepagents structure planner failed, falling back to LLM: {DEEPAGENTS_UNSUPPORTED}"
         );
     }
-    classic_structure(model, analysis).await
+    classic_structure_noted(model, analysis, settings.structure_attempts).await
+}
+
+/// [`plan_wiki_structure_noted`] without the notices.
+///
+/// # Errors
+///
+/// As [`plan_wiki_structure_noted`].
+pub async fn plan_wiki_structure(
+    model: &impl ChatModel,
+    choice: PlannerChoice,
+    analysis: &RepositoryAnalysis,
+    cluster_index: Option<&PlannerIndex>,
+    settings: &StructureSettings,
+) -> Result<WikiStructureSpec, EngineError> {
+    plan_wiki_structure_noted(model, choice, analysis, cluster_index, settings)
+        .await
+        .map(|planned| planned.spec)
 }
 
 /// The most pages a classic answer creates. Real answers hold tens of
@@ -304,37 +341,122 @@ pub fn classic_messages(analysis: &RepositoryAnalysis) -> Result<Vec<ChatMessage
 /// The classic single-call planner: the structure prompt, the answer's
 /// JSON validated as a `WikiStructureSpec`; an answer that does not
 /// validate becomes the fallback structure (one "Overview" page). At most
-/// [`MAX_CLASSIC_PAGES`] pages are kept.
+/// [`MAX_CLASSIC_PAGES`] pages are kept. One ask, as Python made it.
 ///
 /// # Errors
 ///
-/// The model call's failure, or an answer whose JSON candidate does not
-/// parse (Python failed the node with "Structure generation failed").
+/// As [`classic_structure_noted`].
 pub async fn classic_structure(
     model: &impl ChatModel,
     analysis: &RepositoryAnalysis,
 ) -> Result<WikiStructureSpec, EngineError> {
-    let messages = classic_messages(analysis)?;
-    let answer = model.complete(&user_request(messages)).await?;
-    let data = parse::structure_json(&answer).map_err(|error| {
-        EngineError::new(
-            ErrorType::Runtime,
-            format!("Structure generation failed: {}", error.0),
-        )
-    })?;
-    match WikiStructureSpec::validate(&data) {
+    classic_structure_noted(model, analysis, 1)
+        .await
+        .map(|planned| planned.spec)
+}
+
+/// What one answer of the classic planner is.
+enum Read {
+    Spec(WikiStructureSpec),
+    /// JSON that is not a wiki structure, or no JSON at all.
+    Unusable(&'static str),
+    /// A fenced block or brace span that is not JSON (Python failed the node).
+    Broken(EngineError),
+}
+
+fn read_structure(answer: &str) -> Read {
+    let candidate = match parse::structure_candidate(answer) {
+        Ok(candidate) => candidate,
+        Err(error) => {
+            return Read::Broken(EngineError::new(
+                ErrorType::Runtime,
+                format!("Structure generation failed: {}", error.0),
+            ));
+        }
+    };
+    let Some(data) = candidate else {
+        return Read::Unusable("the answer holds no JSON");
+    };
+    match WikiStructureSpec::validate(&unwrap_schema_copy(data)) {
         Ok(mut spec) => {
             cap_pages(&mut spec, MAX_CLASSIC_PAGES);
-            Ok(spec)
+            Read::Spec(spec)
         }
         Err(error) => {
-            tracing::warn!(
-                "WikiStructureSpec validation failed; using fallback structure. Error: {error}"
-            );
-            WikiStructureSpec::validate(&parse::fallback_structure())
-                .map_err(|e| EngineError::new(ErrorType::Runtime, e.to_string()))
+            tracing::warn!("WikiStructureSpec validation failed. Error: {error}");
+            Read::Unusable("the answer is not in the form of a wiki structure")
         }
     }
+}
+
+/// [`classic_structure`] with `attempts` asks (at least one): an answer that
+/// cannot be used (it holds no JSON, holds JSON that does not parse, or holds
+/// JSON that is not a wiki structure) is a failed attempt, and the prompt is
+/// sent again while attempts are left. When the last one fails too, the
+/// fallback is one page, Overview, with the notice that says so, so the
+/// person who started the run sees it; JSON that does not parse fails the
+/// node as in Python. A stop surfaces from the model call at once. An answer
+/// that wrapped the structure in a copy of the schema
+/// (`{"type": "object", "properties": {...}}`) is unwrapped.
+///
+/// # Errors
+///
+/// The model call's failure, or an answer whose JSON candidate does not
+/// parse on the last attempt (Python failed the node with "Structure
+/// generation failed").
+pub async fn classic_structure_noted(
+    model: &impl ChatModel,
+    analysis: &RepositoryAnalysis,
+    attempts: u32,
+) -> Result<Planned, EngineError> {
+    let request = user_request(classic_messages(analysis)?);
+    let mut last: Result<&'static str, EngineError> = Ok("the answer holds no JSON");
+    for attempt in 1..=attempts.max(1) {
+        let answer = model.complete(&request).await?;
+        match read_structure(&answer) {
+            Read::Spec(spec) => {
+                return Ok(Planned {
+                    spec,
+                    notices: Vec::new(),
+                });
+            }
+            Read::Unusable(why) => last = Ok(why),
+            Read::Broken(error) => last = Err(error),
+        }
+        tracing::warn!(attempt, attempts, "the structure answer cannot be used");
+    }
+    one_page_structure(last?)
+}
+
+/// The fallback structure (one "Overview" page) with the notice that tells
+/// the run's user why the wiki has one page.
+fn one_page_structure(why: &str) -> Result<Planned, EngineError> {
+    let spec = WikiStructureSpec::validate(&parse::fallback_structure())
+        .map_err(|e| EngineError::new(ErrorType::Runtime, e.to_string()))?;
+    Ok(Planned {
+        spec,
+        notices: vec![format!(
+            "The model's answer for the wiki structure could not be used ({why}), so the wiki has one page, Overview."
+        )],
+    })
+}
+
+/// The structure inside a copy of the schema: an answer without `sections`
+/// whose `properties` object has a `sections` list. Any other answer is
+/// returned as it is.
+fn unwrap_schema_copy(data: Value) -> Value {
+    let inner = match &data {
+        Value::Object(map) if !map.contains_key("sections") => match map.get("properties") {
+            Some(inner @ Value::Object(properties))
+                if properties.get("sections").is_some_and(Value::is_array) =>
+            {
+                Some(inner.clone())
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    inner.unwrap_or(data)
 }
 
 #[cfg(test)]

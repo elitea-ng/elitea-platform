@@ -195,7 +195,7 @@ export function CloseAgentMessageRow({ action, subAgents }: CloseAgentMessageRow
                   fontSize: theme.typography.labelSmall.fontSize,
                   fontWeight: 600,
                   lineHeight: 1,
-                  '&:hover': { color: theme.vars.palette.role.primary },
+                  '&:hover': { color: theme.vars.palette.role.primaryText },
                 })}
               >
                 ↗
@@ -258,7 +258,7 @@ export function CloseAgentMessageRow({ action, subAgents }: CloseAgentMessageRow
                 sx={(theme: Theme) => ({
                   ...inlineActionBtnSx(theme),
                   color: theme.vars.palette.role.textMuted,
-                  '&:hover': { color: theme.vars.palette.role.primary, textDecoration: 'underline' },
+                  '&:hover': { color: theme.vars.palette.role.primaryText, textDecoration: 'underline' },
                 })}
               >
                 {t('features.chatMessages.viewDetails', 'View details')}
