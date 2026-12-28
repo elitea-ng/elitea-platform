@@ -306,9 +306,17 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 	if !ok {
 		return fail("failed", errors.New("projectbackup: the person id is not valid"))
 	}
-	if s.Authority != nil && !applied {
+	// The right is asked on every claim. Before the apply a refusal stops the
+	// job. After it the objects stay, and every part that is left is recorded
+	// as not run: a person who may no longer restore writes no secret and no
+	// member.
+	denied := false
+	if s.Authority != nil {
 		if err := s.Authority.StillMay(ctx, job); err != nil {
-			return fail("no_longer_allowed", err)
+			if !applied {
+				return fail("no_longer_allowed", err)
+			}
+			denied = true
 		}
 	}
 	var key *Key
@@ -448,7 +456,11 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		if slices.Contains(state.Done, name) {
 			return
 		}
-		if err := run(); err != nil {
+		step := run
+		if denied {
+			step = func() error { return ErrNoLongerAllowed }
+		}
+		if err := step(); err != nil {
 			state.Failed = append(slices.DeleteFunc(state.Failed, func(f FailedPart) bool { return f.Part == name }),
 				FailedPart{Part: name, Reason: partReason(name, err)})
 			_ = s.Store.SaveApplied(context.WithoutCancel(ctx), job.ID, state)
@@ -505,6 +517,8 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 // carries the text of the error: that may name a secret.
 func partReason(part string, err error) string {
 	switch {
+	case errors.Is(err, ErrNoLongerAllowed):
+		return "backup.no_longer_allowed"
 	case errors.Is(err, ErrSecretsNotAllowed):
 		return "backup.secrets_not_allowed"
 	case errors.Is(err, ErrMembersNotAllowed):

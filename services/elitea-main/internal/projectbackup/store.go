@@ -580,6 +580,16 @@ const UploadKeepFor = 24 * time.Hour
 // MaxUploads is how many uploaded archives a project holds at once.
 const MaxUploads = 5
 
+// ProjectName reads the name of a project, for the name of a download. It answers
+// an empty text when the project has none or cannot be read.
+func (s *Store) ProjectName(ctx context.Context, project string) string {
+	var name string
+	if err := s.db.QueryRow(ctx, `SELECT COALESCE(name, '') FROM centry.project WHERE id = $1::uuid`, project).Scan(&name); err != nil {
+		return ""
+	}
+	return name
+}
+
 // HasActiveJob says whether the project has a job that is queued or running.
 func (s *Store) HasActiveJob(ctx context.Context, project string) (bool, error) {
 	var n int

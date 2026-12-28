@@ -3282,6 +3282,11 @@ export type startProjectRestoreResponse409 = {
   status: 409;
 };
 
+export type startProjectRestoreResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
 export type startProjectRestoreResponseSuccess =
   startProjectRestoreResponse202 & {
     headers: Headers;
@@ -3292,6 +3297,7 @@ export type startProjectRestoreResponseError = (
   | startProjectRestoreResponse403
   | startProjectRestoreResponse404
   | startProjectRestoreResponse409
+  | startProjectRestoreResponse503
 ) & {
   headers: Headers;
 };

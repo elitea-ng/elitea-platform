@@ -34368,7 +34368,7 @@ components:
               part: { type: string, enum: [secrets, members] }
               reason:
                 type: string
-                enum: [backup.secrets_not_allowed, backup.members_not_allowed, backup.archive_unreadable, backup.restore_failed]
+                enum: [backup.secrets_not_allowed, backup.members_not_allowed, backup.archive_unreadable, backup.no_longer_allowed, backup.restore_failed]
         pending_memory_agents:
           type: array
           description: >
@@ -65758,6 +65758,11 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '409':
           description: Another job runs, a category is not available, the project is suspended or deleted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The server is reading other archives now (`backup.busy`). Try again in a moment.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
