@@ -100,6 +100,13 @@ export const ConfigurationModelItem = zod
       .describe(
         "Optional provider input-only ceiling, inside the combined context window.",
       ),
+    input_limit_tokens: zod
+      .int()
+      .min(1)
+      .optional()
+      .describe(
+        "`llm` items only (ADR-0073). The input the model can read under the default budget of an agent: the combined window (at most 272000), less the output reserve and the safety margin, and at most `max_input_tokens`. The numbers of an unknown window or output limit are the catalogue defaults. The agent page measures what is kept ready against it. Absent when the model leaves no room for input.\n",
+      ),
     tools_in_requests: zod
       .enum(["automatic", "send_all"])
       .optional()

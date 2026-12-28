@@ -146,3 +146,41 @@ func TestKeepReadyPostgres_ARunReadsTheKeptToolkitsInPageOrder(t *testing.T) {
 		t.Fatalf("kept toolkits = %v, want %v", got, want)
 	}
 }
+
+// The REST save of a version merges its meta key by key, so a client that
+// sends a meta without keep_ready_modules does not clear the modules kept
+// ready, and an explicit empty list does (ADR-0073).
+func TestKeepReadyPostgres_AMetaWithoutTheModulesKeepsThem(t *testing.T) {
+	repo, pool := newApplicationsTestRepo(t)
+	ctx := testContext(t)
+	seedUser(t, pool, 1, "one@elitea.ai")
+	app := createTestApplication(t, repo, "keep-ready-meta", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base"})
+	version := app.Versions[0].ID
+	modulesOf := func() string {
+		t.Helper()
+		var modules string
+		if err := pool.QueryRow(ctx, `SELECT COALESCE(meta -> 'keep_ready_modules', 'null'::jsonb)::text FROM `+keepReadySchema+`.application_versions WHERE id = $1::uuid`, version).Scan(&modules); err != nil {
+			t.Fatalf("read meta: %v", err)
+		}
+		return modules
+	}
+	save := func(meta map[string]any) {
+		t.Helper()
+		if _, err := repo.UpdateVersion(ctx, testProjectID, app.ID, version, applications.Version{Meta: meta}); err != nil {
+			t.Fatalf("update version: %v", err)
+		}
+	}
+
+	save(map[string]any{"keep_ready_modules": []any{"planner", "attachments"}})
+	if got := modulesOf(); got != `["planner", "attachments"]` {
+		t.Fatalf("modules = %s", got)
+	}
+	save(map[string]any{"notes": "an older client"})
+	if got := modulesOf(); got != `["planner", "attachments"]` {
+		t.Fatalf("a meta without the key changed the modules: %s", got)
+	}
+	save(map[string]any{"keep_ready_modules": []any{}})
+	if got := modulesOf(); got != `[]` {
+		t.Fatalf("an explicit empty list did not clear them: %s", got)
+	}
+}

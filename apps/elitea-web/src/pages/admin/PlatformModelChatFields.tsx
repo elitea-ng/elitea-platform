@@ -25,6 +25,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { toolsInRequestsText } from '@/shared/lib/toolsInRequestsText';
 import { CharacterCounter } from '@/shared/ui/CharacterCounter';
 
 import type { ModelForm, ToolsInRequests } from './platformModelForm';
@@ -69,6 +70,7 @@ export function PlatformModelChatFields({
   form,
   onChange,
 }: PlatformModelChatFieldsProps): ReactNode {
+  const toolsInRequests = toolsInRequestsText();
   return (
     <>
       <div>
@@ -133,20 +135,17 @@ export function PlatformModelChatFields({
 
       <TextField
         select
-        label={t('pages.admin.platformModels.field.toolsInRequests', 'Tools in requests')}
+        label={toolsInRequests.label}
         value={form.toolsInRequests}
         onChange={(event) => {
           onChange('toolsInRequests', event.target.value as ToolsInRequests);
         }}
         size="small"
         slotProps={{ htmlInput: { 'data-testid': 'platform-model-tools-in-requests' } }}
-        helperText={t(
-          'pages.admin.platformModels.field.toolsInRequestsHelp',
-          'Automatic sends a short list of the tools and the full description only when the agent needs it, which keeps requests small. Send all sends every description with every request to this model, for every agent that uses it. Choose it for a model that does not handle the short list well. It holds from the next run.',
-        )}
+        helperText={toolsInRequests.description}
       >
-        <MenuItem value="automatic">{t('pages.admin.platformModels.field.toolsInRequestsAutomatic', 'Automatic')}</MenuItem>
-        <MenuItem value="send_all">{t('pages.admin.platformModels.field.toolsInRequestsSendAll', 'Send all')}</MenuItem>
+        <MenuItem value="automatic">{toolsInRequests.enumLabels['automatic']}</MenuItem>
+        <MenuItem value="send_all">{toolsInRequests.enumLabels['send_all']}</MenuItem>
       </TextField>
 
       <Typography variant="bodySmall" color="text.secondary">

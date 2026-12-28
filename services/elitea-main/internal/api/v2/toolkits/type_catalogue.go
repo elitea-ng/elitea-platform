@@ -261,7 +261,7 @@ func (h *Handler) toolkitTypeSchema(toolkitType string) (map[string]any, error) 
 	// rendering its flat list. See tool_groups.go.
 	typeSchema = withToolGroups(typeSchema)
 	// The size of each definition in tokens, for "Keep ready" (ADR-0073).
-	typeSchema = withDefinitionTokens(typeSchema)
+	typeSchema = withDefinitionTokens(toolkitType, typeSchema)
 	if toolkitType == "memory" && h != nil && h.memoryOnVectorStore {
 		typeSchema = withMemoryScope(typeSchema)
 	}

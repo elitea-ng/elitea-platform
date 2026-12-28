@@ -681,4 +681,53 @@ mod tests {
         assert_eq!(error.code, "context_budget_exceeded");
         assert!(!error.is_retryable());
     }
+
+    /// The agent page says whether what is kept ready fits a model from the
+    /// input limit elitea-main serves for it (ADR-0073). The server computes
+    /// it from the same three numbers of the model; this test reads the
+    /// fixture the Go test of that computation reads, so the two give the
+    /// same number as the worker's budget for the default selection.
+    #[test]
+    fn the_input_limit_the_page_is_given_is_the_one_the_worker_resolves() {
+        const FIXTURE: &str = include_str!(
+            "../../../../services/elitea-main/internal/domain/keepready/testdata/input_limits.json"
+        );
+        let fixture: serde_json::Value = serde_json::from_str(FIXTURE).expect("fixture");
+        let limits_of = |case: &serde_json::Value| ModelContextLimits {
+            context_window_tokens: u32::try_from(case["context_window"].as_u64().expect("window"))
+                .expect("window fits"),
+            max_output_tokens: u32::try_from(case["max_output"].as_u64().expect("output"))
+                .expect("output fits"),
+            context_window_fallback: false,
+            max_output_fallback: false,
+            max_input_tokens: case["max_input"]
+                .as_u64()
+                .map(|value| u32::try_from(value).expect("input fits")),
+            send_all_tools: false,
+        };
+        let cases = fixture["cases"].as_array().expect("cases");
+        assert!(!cases.is_empty());
+        for case in cases {
+            let budget =
+                RequestContextBudget::resolve(Some(limits_of(case)), &serde_json::Map::new(), None)
+                    .expect("a valid budget")
+                    .expect("a budget");
+            assert_eq!(
+                u64::from(budget.input_limit),
+                case["input_limit"].as_u64().expect("expected"),
+                "{}",
+                case["name"]
+            );
+        }
+        let invalid = fixture["invalid"].as_array().expect("invalid");
+        assert!(!invalid.is_empty());
+        for case in invalid {
+            assert!(
+                RequestContextBudget::resolve(Some(limits_of(case)), &serde_json::Map::new(), None)
+                    .is_err(),
+                "{}",
+                case["name"]
+            );
+        }
+    }
 }

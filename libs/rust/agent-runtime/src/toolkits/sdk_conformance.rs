@@ -35,6 +35,12 @@ const SNAPSHOT: &str = include_str!(
     "../../../../../services/elitea-main/internal/runtimecomposition/current_toolkit_schema_snapshot.json"
 );
 const EXEMPTIONS: &str = include_str!("sdk_conformance_exemptions.json");
+/// The size of each tool definition of a toolkit type as the worker sends it,
+/// which elitea-main turns into the numbers of the agent page's "Keep ready"
+/// switch (ADR-0073, `keepready.ToolkitToolBytes`).
+const DEFINITION_SIZES: &str = include_str!(
+    "../../../../../services/elitea-main/internal/domain/keepready/toolkit_definitions.json"
+);
 /// Tools the SDK declares that the pinned snapshot (revision b5113a12,
 /// 2026-08-07) lacks, as the SDK's own pydantic schemas, captured once from
 /// upstream main with their provenance (S10 #2265, epic #2254 decision D1).
@@ -291,6 +297,38 @@ pub fn violations(sdk_type: &str, tools: &[Arc<dyn Tool>]) -> BTreeSet<String> {
     found
 }
 
+/// The measured size of each tool of the family, as a request carries it.
+fn measured_sizes(tools: &[Arc<dyn Tool>]) -> BTreeMap<String, u64> {
+    tools
+        .iter()
+        .map(|tool| {
+            let bytes = crate::tool_deferral::declaration_bytes(tool.name(), &tool.declaration());
+            (tool.name().to_owned(), bytes as u64)
+        })
+        .collect()
+}
+
+/// The sizes the agent page is given for `sdk_type` must be the ones the
+/// worker measures: a changed definition fails here with the entry to write.
+fn assert_definition_sizes(sdk_type: &str, tools: &[Arc<dyn Tool>]) {
+    let document: Value = serde_json::from_str(DEFINITION_SIZES).expect("definition sizes JSON");
+    let stored = document
+        .get("types")
+        .and_then(|types| types.get(sdk_type))
+        .and_then(Value::as_object);
+    let measured = measured_sizes(tools);
+    let matches = stored.is_some_and(|stored| {
+        measured
+            .iter()
+            .all(|(name, bytes)| stored.get(name).and_then(Value::as_u64) == Some(*bytes))
+    });
+    assert!(
+        matches,
+        "{sdk_type}: toolkit_definitions.json is stale for this type; set types.{sdk_type} to (every tool the family serves):\nTOOLKIT_SIZES {}",
+        serde_json::json!({ "type": sdk_type, "bytes": measured })
+    );
+}
+
 /// Assert that `tools` — EVERY tool the family serves, unfiltered — keep the
 /// SDK contract of `sdk_type`, apart from the family's listed exemptions,
 /// and that each of those exemptions still matches something.
@@ -304,6 +342,7 @@ pub fn assert_sdk_conformance(sdk_type: &str, tools: &[Arc<dyn Tool>]) {
             .unwrap_or_else(|| serde_json::json!({}));
         crate::tool_schema::assert_wire_valid(&format!("{sdk_type}/{}", tool.name()), &schema);
     }
+    assert_definition_sizes(sdk_type, tools);
     let found = violations(sdk_type, tools);
     let prefix = format!("{sdk_type}/");
     let listed: BTreeSet<&String> = exemptions()

@@ -21,6 +21,7 @@ import MenuItem from '@mui/material/MenuItem';
 import Select from '@mui/material/Select';
 
 import { t } from '@/shared/i18n';
+import { TOOLS_IN_REQUESTS_FIELD, toolsInRequestsText } from '@/shared/lib/toolsInRequestsText';
 import { CharacterCounter } from '@/shared/ui/CharacterCounter';
 import { CommonBooleanField } from '@/shared/ui/CommonBooleanField';
 import { CommonNumberField } from '@/shared/ui/CommonNumberField';
@@ -33,7 +34,7 @@ import type { ConfigSchemaNode } from '@/features/credentials';
 
 import { buildConfigurationReference, configurationReferenceTitle, toConfigurationReference } from './configurationReference';
 import { CheckboxListField, MicrosoftAppField } from './MicrosoftCredentialFields';
-import { TOOLS_IN_REQUESTS_FIELD, toolsInRequestsText } from './toolsInRequestsText';
+
 
 export interface CredentialSchemaFieldProps {
   readonly fieldKey: string;

@@ -1,8 +1,6 @@
 package toolkits
 
 import (
-	"encoding/json"
-
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/keepready"
 )
 
@@ -13,6 +11,7 @@ import (
 // The agent page sums the tools an agent selects and shows the total beside
 // the "Keep ready" switch. The formula is keepready.TokensOfBytes, here and
 // nowhere else: the web app reads the number and has no formula of its own.
+// A tool that is absent from the map has no size, and the page says so.
 const definitionTokensKey = "definition_tokens"
 
 // withDefinitionTokens copies one type's settings schema with
@@ -21,23 +20,30 @@ const definitionTokensKey = "definition_tokens"
 // catalogue time (Remote MCP discovers its tools from the live server), and it
 // rebuilds every node on the written path, because the schema is shared state.
 //
-// The size is that of the tool's name and its argument schema, which is all the
-// pinned snapshot holds of a definition. The worker's definition adds a
-// description; the estimate is "about" for that reason.
-func withDefinitionTokens(settingsSchema map[string]any) map[string]any {
+// The size is that of the whole definition the worker sends for the tool: its
+// name, description and parameters, in the wrapper of a request. The worker
+// measures them (keepready.ToolkitToolBytes); a tool or a type it has not
+// measured gets no number, so the page can say "size unknown" instead of
+// counting it as nothing.
+func withDefinitionTokens(toolkitType string, settingsSchema map[string]any) map[string]any {
 	settingsProperties, _ := settingsSchema["properties"].(map[string]any)
 	selectedTools, _ := settingsProperties["selected_tools"].(map[string]any)
 	names := toolNamesFromSelectedTools(selectedTools)
 	if len(names) == 0 {
 		return settingsSchema
 	}
+	measured := keepready.ToolkitToolBytes(toolkitType)
+	if len(measured) == 0 {
+		return settingsSchema
+	}
 	tokens := make(map[string]any, len(names))
 	for _, name := range names {
-		size := len(name)
-		if encoded, err := json.Marshal(argumentSchemaOf(selectedTools["args_schemas"], name)); err == nil {
-			size += len(encoded)
+		if bytes, ok := measured[name]; ok {
+			tokens[name] = keepready.TokensOfBytes(bytes)
 		}
-		tokens[name] = keepready.TokensOfBytes(size)
+	}
+	if len(tokens) == 0 {
+		return settingsSchema
 	}
 
 	rebuiltSelectedTools := make(map[string]any, len(selectedTools)+1)
@@ -58,17 +64,4 @@ func withDefinitionTokens(settingsSchema map[string]any) map[string]any {
 	}
 	rebuilt["properties"] = rebuiltProperties
 	return rebuilt
-}
-
-// argumentSchemaOf reads one tool's argument schema off an `args_schemas`
-// node, in either of the two map types the catalogue builds it from.
-func argumentSchemaOf(argsSchemas any, name string) any {
-	switch schemas := argsSchemas.(type) {
-	case map[string]map[string]any:
-		return schemas[name]
-	case map[string]any:
-		return schemas[name]
-	default:
-		return nil
-	}
 }

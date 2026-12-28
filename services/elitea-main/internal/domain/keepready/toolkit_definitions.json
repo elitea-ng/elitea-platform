@@ -1,0 +1,4 @@
+{
+  "formula": "tokens = bytes * 3 / 8, rounded up",
+  "types": {}
+}

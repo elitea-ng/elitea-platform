@@ -1274,3 +1274,13 @@ fn the_texts_of_the_two_tools_show_no_call_to_copy() {
     assert!(index.contains("never write a call as text"));
     assert!(CALL_TOOL_DESCRIPTION.contains("do not write it as text"));
 }
+
+/// The agent page's numbers come from elitea-main's `keepready.TokensOfBytes`.
+/// Its Go test checks the same cases, so the page and the worker count a
+/// definition alike (ADR-0073).
+#[test]
+fn the_estimate_of_a_definition_is_three_eighths_of_its_bytes_rounded_up() {
+    for (bytes, tokens) in [(0, 0), (1, 1), (8, 3), (100, 38), (1000, 375)] {
+        assert_eq!(definition_tokens(bytes), tokens, "{bytes} bytes");
+    }
+}

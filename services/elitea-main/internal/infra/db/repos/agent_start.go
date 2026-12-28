@@ -629,9 +629,18 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 					ParticipantJoinedAt:       row.ParticipantJoinedAt,
 				}
 				// ADR-0073: the toolkits the author keeps ready, in the order of
-				// the agent page. A published version's rows never change, so
-				// the live read is what the release froze.
-				keepReady, keepErr := readKeepReadyToolkits(ctx, tx, schema(request.ProjectID.String()), target.ApplicationVersionID)
+				// the agent page. A release run takes them from the release,
+				// which froze them in its pins: the rows of the version can be
+				// edited again after an unpublish, and a run rolled back to an
+				// older release executes another version's definition. A run
+				// of the version as it stands reads its rows.
+				var keepReady []string
+				var keepErr error
+				if release != nil {
+					keepReady, keepErr = readToolkitNames(ctx, tx, schema(request.ProjectID.String()), release.KeepReadyToolkits)
+				} else {
+					keepReady, keepErr = readKeepReadyToolkits(ctx, tx, schema(request.ProjectID.String()), target.ApplicationVersionID)
+				}
 				if keepErr != nil {
 					return keepErr
 				}
@@ -1483,4 +1492,39 @@ func readKeepReadyToolkits(ctx context.Context, q sqlExecutor, schemaName string
 		names = append(names, name)
 	}
 	return names, rows.Err()
+}
+
+// readToolkitNames reads the names of the toolkits with these ids, in the
+// order of the ids. A toolkit that is gone is left out: the release is
+// refused for it elsewhere.
+func readToolkitNames(ctx context.Context, q sqlExecutor, schemaName string, ids []objectids.ToolkitID) ([]string, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := q.Query(ctx, fmt.Sprintf(`SELECT id, name FROM %s.elitea_tools WHERE id = ANY($1)`, schemaName), ids)
+	if err != nil {
+		return nil, fmt.Errorf("read the toolkits kept ready: %w", err)
+	}
+	defer rows.Close()
+	names := make(map[objectids.ToolkitID]string, len(ids))
+	for rows.Next() {
+		var (
+			id   objectids.ToolkitID
+			name string
+		)
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, fmt.Errorf("read the toolkits kept ready: %w", err)
+		}
+		names[id] = name
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read the toolkits kept ready: %w", err)
+	}
+	ordered := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if name, found := names[id]; found {
+			ordered = append(ordered, name)
+		}
+	}
+	return ordered, nil
 }

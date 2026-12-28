@@ -37,12 +37,15 @@ import { type AgentId } from '@elitea/client-core/ids';
  *    a newly attached tool appear without a reload.
  *  - `viewMode`, which the public/read-only check upstream already resolved.
  */
-/** The input a model can read: its input ceiling, else its whole window; `undefined` when the model is not known. */
+/**
+ * The input a model can read, as the server resolves it for the default budget
+ * (`input_limit_tokens`): the same number the worker measures what is kept
+ * ready against, with the catalogue's defaults for a model that states no
+ * window. `undefined` when the model is not known or leaves no room for input.
+ */
 function modelInputTokens(model: Readonly<Record<string, unknown>> | undefined): number | undefined {
-  const input = model?.['max_input_tokens'];
-  if (typeof input === 'number' && input > 0) return input;
-  const window = model?.['context_window'];
-  return typeof window === 'number' && window > 0 ? window : undefined;
+  const limit = model?.['input_limit_tokens'];
+  return typeof limit === 'number' && limit > 0 ? limit : undefined;
 }
 
 export interface EditApplicationToolsPanelProps {
