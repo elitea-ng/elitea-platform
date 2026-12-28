@@ -98,7 +98,7 @@ const headerSx = (gridTemplateColumns: string): SxProps<Theme> => (theme) => ({
   height: '2.25rem',
   flexShrink: 0,
   backgroundColor: theme.vars.palette.background.userInputBackground,
-  border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  border: `0.0625rem solid ${theme.vars.palette.role.border}`,
   borderRadius: theme.vars.shape.radiusMd,
   overflow: 'hidden',
 });
@@ -138,7 +138,7 @@ const sortButtonSx: SxProps<Theme> = (theme) => ({
 });
 // See `ArtifactGridRow.tsx`'s `cellTextSx` for why the colour is in `sx`.
 const labelSx: SxProps<Theme> = (theme) => ({
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   flex: 1,
   minWidth: 0,
   overflow: 'hidden',

@@ -48,9 +48,9 @@ export interface MemoryEntryRowProps {
   readonly onAction: (action: MemoryRowAction, entry: AgentMemoryEntry) => void;
 }
 
-const rowSx: SxProps<Theme> = { display: 'flex', gap: '1rem', alignItems: 'flex-start', padding: '0.75rem 0', borderBottom: 1, borderColor: 'divider' };
-const bodySx: SxProps<Theme> = { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.25rem' };
-const chipsSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: '0.25rem', alignItems: 'center' };
+const rowSx: SxProps<Theme> = { display: 'flex', gap: 2, alignItems: 'flex-start', py: 1.5, px: 0, borderBottom: 1, borderColor: 'divider' };
+const bodySx: SxProps<Theme> = { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 0.5 };
+const chipsSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' };
 
 /** The actions this caller may take on this entry, in the order they are shown. */
 export function rowActions(entry: AgentMemoryEntry, abilities: MemoryRowAbilities): readonly MemoryRowAction[] {
@@ -103,7 +103,7 @@ export function MemoryEntryRow({ entry, names, abilities, busy, onAction }: Memo
           <Chip size="small" variant="outlined" label={kindLabel(entry.kind)} />
           <Chip size="small" variant="outlined" color={entry.status === 'pending' ? 'warning' : 'default'} label={statusLabel(entry.status)} />
           {entry.pinned && <Chip size="small" variant="outlined" label={t('features.agentMemory.pinned', 'Pinned')} />}
-          <Typography variant="bodySmall" color="text.secondary">
+          <Typography variant="bodySmall">
             {subject === undefined
               ? t('features.agentMemory.row.meta', '{{writer}} · {{date}}', {
                   writer: writerLabel(entry.written_by_kind, entry.written_by_user_id, names),

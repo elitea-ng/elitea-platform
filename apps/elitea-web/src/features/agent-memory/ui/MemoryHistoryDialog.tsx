@@ -44,7 +44,7 @@ export function MemoryHistoryDialog({ projectId, applicationId, entryId, names, 
       onClose={onClose}
       actions={{ cancelText: t('features.agentMemory.history.close', 'Close') }}
       content={
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', minWidth: '28rem' }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: '28rem' }}>
           {entry.isLoading && <CircularProgress size="1.5rem" />}
           {entry.isError && (
             <Typography role="alert" variant="bodySmall" color="error">
@@ -55,9 +55,9 @@ export function MemoryHistoryDialog({ projectId, applicationId, entryId, names, 
             <Box
               key={version.version}
               data-testid={`agent-memory-history-version-${version.version}`}
-              sx={{ borderBottom: 1, borderColor: 'divider', paddingBottom: '0.5rem' }}
+              sx={{ borderBottom: 1, borderColor: 'divider', paddingBottom: 1 }}
             >
-              <Typography variant="bodySmall" color="text.secondary">
+              <Typography variant="bodySmall">
                 {t('features.agentMemory.history.meta', 'Version {{version}} · {{kind}} · {{status}} · {{writer}} · {{date}}', {
                   version: version.version,
                   kind: kindLabel(version.kind),

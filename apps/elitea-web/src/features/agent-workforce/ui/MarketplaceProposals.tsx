@@ -28,12 +28,12 @@ export function MarketplaceProposals({ projectId, canManage, onOpenWizard }: Mar
   if (!canManage || projectId === '') return null;
   const rows = query.data?.rows ?? [];
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }} data-testid="agent-workforce-marketplace">
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }} data-testid="agent-workforce-marketplace">
       <Typography variant="headingSmall">{t('features.agentWorkforce.marketplace.title', 'Marketplace proposals')}</Typography>
       {query.isLoading && <LinearProgress />}
       {query.isError && <Alert severity="error">{t('features.agentWorkforce.marketplace.loadFailed', 'Failed to load the Marketplace proposals.')}</Alert>}
       {query.isSuccess && rows.length === 0 && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="agent-workforce-marketplace-empty">
+        <Typography variant="bodySmall" data-testid="agent-workforce-marketplace-empty">
           {t('features.agentWorkforce.marketplace.empty', 'No workforce manager has proposed a hire or drafted a report.')}
         </Typography>
       )}
