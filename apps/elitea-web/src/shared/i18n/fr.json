@@ -11880,7 +11880,6 @@
   "projectBackup.partReason.other": "La partie n’a pas pu être écrite.",
   "projectBackup.partReason.secretsNotAllowed": "Le paramètre de la plateforme qui autorise les mots de passe et les clés a été désactivé avant leur lecture.",
   "projectBackup.partial.body": "Les objets sont dans le projet. Une partie suivante n’a pas été terminée.",
-  "projectBackup.partial.title": "Restauré, mais ces parties ont échoué",
   "projectBackup.partial.todo": "Ne relancez pas cette restauration. Ajoutez les parties manquantes à la main, ou restaurez le même fichier dans ce projet en ne choisissant que ces catégories.",
   "projectBackup.restore.busyRetry": "Réessayer",
   "projectBackup.state.partial": "Terminé, avec des échecs",
@@ -11949,5 +11948,6 @@
   "projectBackup.job.checkConnection": "Les identifiants enregistrés gardent l’état qu’ils avaient. Utilisez « Tester la connexion » pour chacun.",
   "projectBackup.leftOut.link": "Qu’est-ce qui est exclu ?",
   "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} ne peuvent pas être restaurés : vous n’avez pas le droit d’écrire cet identifiant, ou son type n’est pas autorisé ici.",
-  "projectBackup.job.credentialsCleanupFailed": "La restauration n’a pas abouti. Certains identifiants qu’elle avait ajoutés n’ont pas pu être supprimés. Ils portent la marque de cette restauration ; supprimez-les sur la page des identifiants."
+  "projectBackup.job.credentialsCleanupFailed": "La restauration n’a pas abouti. Certains identifiants qu’elle avait ajoutés n’ont pas pu être supprimés. Ils portent la marque de cette restauration ; supprimez-les sur la page des identifiants.",
+  "projectBackup.partial.titleDone": "Terminé, mais ces parties ont échoué"
 }

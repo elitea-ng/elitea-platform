@@ -11880,7 +11880,6 @@
   "projectBackup.partReason.other": "无法写入此部分。",
   "projectBackup.partReason.secretsNotAllowed": "允许使用密码和密钥的平台设置在读取之前已被关闭。",
   "projectBackup.partial.body": "对象已在项目中，后续有一部分未完成。",
-  "projectBackup.partial.title": "已恢复，但这些部分失败",
   "projectBackup.partial.todo": "请勿再次启动此恢复。请手动补充缺失的部分，或仅选择这些类别，将同一文件恢复到此项目中。",
   "projectBackup.restore.busyRetry": "重试",
   "projectBackup.state.partial": "已完成，但有失败项",
@@ -11949,5 +11948,6 @@
   "projectBackup.job.checkConnection": "已保存的凭据保持原来的状态。请对每一项使用“测试连接”。",
   "projectBackup.leftOut.link": "哪些内容不包含？",
   "projectBackup.cannotRestore.credentialNotAllowed": "无法还原 {{count}} 项：你无权写入此凭据，或其类型在此处不被允许。",
-  "projectBackup.job.credentialsCleanupFailed": "还原未完成。它已添加的部分凭据无法移除。这些凭据带有本次还原的标记，请在凭据页面中删除。"
+  "projectBackup.job.credentialsCleanupFailed": "还原未完成。它已添加的部分凭据无法移除。这些凭据带有本次还原的标记，请在凭据页面中删除。",
+  "projectBackup.partial.titleDone": "已完成，但以下部分失败"
 }

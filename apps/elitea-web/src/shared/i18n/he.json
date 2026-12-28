@@ -11880,7 +11880,6 @@
   "projectBackup.partReason.other": "לא ניתן היה לכתוב את החלק הזה.",
   "projectBackup.partReason.secretsNotAllowed": "הגדרת הפלטפורמה שמאפשרת סיסמאות ומפתחות בוטלה לפני שנקראו.",
   "projectBackup.partial.body": "האובייקטים נמצאים בפרויקט. חלק מאוחר יותר לא הסתיים.",
-  "projectBackup.partial.title": "שוחזר, אך חלקים אלה נכשלו",
   "projectBackup.partial.todo": "אל תתחילו את השחזור הזה שוב. הוסיפו את החלקים החסרים ידנית, או שחזרו את אותו קובץ לפרויקט הזה כשהקטגוריות הללו בלבד מסומנות.",
   "projectBackup.restore.busyRetry": "ניסיון חוזר",
   "projectBackup.state.partial": "הושלם, עם כשלים",
@@ -11949,5 +11948,6 @@
   "projectBackup.job.checkConnection": "פרטי הגישה השמורים שומרים על המצב שהיה להם. השתמשו ב\"בדיקת חיבור\" בכל אחד מהם.",
   "projectBackup.leftOut.link": "מה נשאר בחוץ?",
   "projectBackup.cannotRestore.credentialNotAllowed": "לא ניתן לשחזר {{count}}: אין לך הרשאה לכתוב פרטי גישה אלה, או שהסוג שלהם אינו מותר כאן.",
-  "projectBackup.job.credentialsCleanupFailed": "השחזור לא הושלם. לא ניתן היה להסיר חלק מפרטי הגישה שהוא הוסיף. הם נושאים את הסימון של שחזור זה; מחקו אותם בעמוד פרטי הגישה."
+  "projectBackup.job.credentialsCleanupFailed": "השחזור לא הושלם. לא ניתן היה להסיר חלק מפרטי הגישה שהוא הוסיף. הם נושאים את הסימון של שחזור זה; מחקו אותם בעמוד פרטי הגישה.",
+  "projectBackup.partial.titleDone": "הושלם, אך החלקים האלה נכשלו"
 }

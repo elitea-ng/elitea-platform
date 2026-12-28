@@ -11880,7 +11880,6 @@
   "projectBackup.partReason.other": "Nie udało się zapisać tej części.",
   "projectBackup.partReason.secretsNotAllowed": "Ustawienie platformy zezwalające na hasła i klucze zostało wyłączone przed ich odczytaniem.",
   "projectBackup.partial.body": "Obiekty są w projekcie. Późniejsza część nie została ukończona.",
-  "projectBackup.partial.title": "Przywrócono, ale te części zakończyły się niepowodzeniem",
   "projectBackup.partial.todo": "Nie uruchamiaj tego przywracania ponownie. Dodaj brakujące części ręcznie lub przywróć ten sam plik do tego projektu, wybierając tylko te kategorie.",
   "projectBackup.restore.busyRetry": "Spróbuj ponownie",
   "projectBackup.state.partial": "Ukończono, z błędami",
@@ -11949,5 +11948,6 @@
   "projectBackup.job.checkConnection": "Zapisane dane uwierzytelniające zachowują poprzedni stan. Użyj opcji „Testuj połączenie” przy każdej z nich.",
   "projectBackup.leftOut.link": "Co zostaje pominięte?",
   "projectBackup.cannotRestore.credentialNotAllowed": "Nie można przywrócić {{count}}: nie masz prawa zapisać tych danych uwierzytelniających albo ich typ nie jest tu dozwolony.",
-  "projectBackup.job.credentialsCleanupFailed": "Przywracanie nie zostało ukończone. Nie udało się usunąć części dodanych przez nie danych uwierzytelniających. Mają one oznaczenie tego przywracania; usuń je na stronie danych uwierzytelniających."
+  "projectBackup.job.credentialsCleanupFailed": "Przywracanie nie zostało ukończone. Nie udało się usunąć części dodanych przez nie danych uwierzytelniających. Mają one oznaczenie tego przywracania; usuń je na stronie danych uwierzytelniających.",
+  "projectBackup.partial.titleDone": "Ukończono, ale te części się nie powiodły"
 }

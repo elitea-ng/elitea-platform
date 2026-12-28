@@ -11880,7 +11880,6 @@
   "projectBackup.partReason.other": "無法寫入此部分。",
   "projectBackup.partReason.secretsNotAllowed": "允許使用密碼和金鑰的平台設定在讀取之前已被關閉。",
   "projectBackup.partial.body": "物件已在專案中，後續有一部分未完成。",
-  "projectBackup.partial.title": "已還原，但這些部分失敗",
   "projectBackup.partial.todo": "請勿再次啟動此還原。請手動補上缺少的部分，或僅選擇這些類別，將同一檔案還原到此專案中。",
   "projectBackup.restore.busyRetry": "重試",
   "projectBackup.state.partial": "已完成，但有失敗項目",
@@ -11949,5 +11948,6 @@
   "projectBackup.job.checkConnection": "已儲存的憑證維持原來的狀態。請對每一項使用「測試連線」。",
   "projectBackup.leftOut.link": "哪些內容不包含？",
   "projectBackup.cannotRestore.credentialNotAllowed": "無法還原 {{count}} 項：你無權寫入此憑證，或其類型在此處不被允許。",
-  "projectBackup.job.credentialsCleanupFailed": "還原未完成。它已新增的部分憑證無法移除。這些憑證帶有本次還原的標記，請在憑證頁面中刪除。"
+  "projectBackup.job.credentialsCleanupFailed": "還原未完成。它已新增的部分憑證無法移除。這些憑證帶有本次還原的標記，請在憑證頁面中刪除。",
+  "projectBackup.partial.titleDone": "已完成，但以下部分失敗"
 }

@@ -11880,7 +11880,6 @@
   "projectBackup.partReason.other": "یہ حصہ لکھا نہیں جا سکا۔",
   "projectBackup.partReason.secretsNotAllowed": "پاس ورڈ اور کلیدوں کی اجازت دینے والی پلیٹ فارم کی ترتیب انہیں پڑھنے سے پہلے بند کر دی گئی تھی۔",
   "projectBackup.partial.body": "اشیاء پروجیکٹ میں موجود ہیں۔ بعد کا ایک حصہ مکمل نہیں ہوا۔",
-  "projectBackup.partial.title": "بحال ہو گیا، لیکن یہ حصے ناکام رہے",
   "projectBackup.partial.todo": "اس بحالی کو دوبارہ شروع نہ کریں۔ غائب حصے خود شامل کریں، یا اسی فائل کو اس پروجیکٹ میں صرف انہی زمروں کے انتخاب کے ساتھ بحال کریں۔",
   "projectBackup.restore.busyRetry": "دوبارہ کوشش",
   "projectBackup.state.partial": "مکمل، مگر کچھ ناکامیوں کے ساتھ",
@@ -11949,5 +11948,6 @@
   "projectBackup.job.checkConnection": "محفوظ شدہ اسناد اپنی پچھلی حالت برقرار رکھتی ہیں۔ ہر ایک پر «کنکشن ٹیسٹ کریں» استعمال کریں۔",
   "projectBackup.leftOut.link": "کیا چھوڑ دیا جاتا ہے؟",
   "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} بحال نہیں کیے جا سکتے: آپ کو یہ اسناد لکھنے کی اجازت نہیں، یا ان کی قسم یہاں مجاز نہیں۔",
-  "projectBackup.job.credentialsCleanupFailed": "بحالی مکمل نہیں ہوئی۔ اس نے جو کچھ اسناد شامل کی تھیں ان میں سے بعض ہٹائی نہ جا سکیں۔ ان پر اس بحالی کا نشان ہے؛ انہیں اسناد کے صفحے پر حذف کریں۔"
+  "projectBackup.job.credentialsCleanupFailed": "بحالی مکمل نہیں ہوئی۔ اس نے جو کچھ اسناد شامل کی تھیں ان میں سے بعض ہٹائی نہ جا سکیں۔ ان پر اس بحالی کا نشان ہے؛ انہیں اسناد کے صفحے پر حذف کریں۔",
+  "projectBackup.partial.titleDone": "مکمل، مگر یہ حصے ناکام رہے"
 }

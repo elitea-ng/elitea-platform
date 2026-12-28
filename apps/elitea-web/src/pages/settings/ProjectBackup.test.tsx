@@ -821,7 +821,7 @@ describe('Settings › Backup and restore — people of a members backup', () =>
     await within(dialog).findByTestId('restore-preview');
     await user.click(within(dialog).getByTestId('restore-start'));
     const notice = await within(dialog).findByTestId('restore-partial', undefined, { timeout: testTimeout(15_000) });
-    expect(notice).toHaveTextContent('Restored, but these parts failed');
+    expect(notice).toHaveTextContent('Done, but these parts failed');
     expect(within(dialog).getByTestId('restore-partial-parts')).toHaveTextContent('Passwords and keys');
     expect(within(dialog).getByTestId('restore-job-state')).toHaveTextContent('Done, with failures');
     expect(within(dialog).getByTestId('restore-result')).toBeInTheDocument();

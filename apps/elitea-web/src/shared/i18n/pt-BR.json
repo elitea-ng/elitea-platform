@@ -11880,7 +11880,6 @@
   "projectBackup.partReason.other": "Não foi possível gravar esta parte.",
   "projectBackup.partReason.secretsNotAllowed": "A configuração da plataforma que permite senhas e chaves foi desativada antes de elas serem lidas.",
   "projectBackup.partial.body": "Os objetos estão no projeto. Uma parte posterior não foi concluída.",
-  "projectBackup.partial.title": "Restaurado, mas estas partes falharam",
   "projectBackup.partial.todo": "Não inicie esta restauração de novo. Adicione manualmente as partes que faltam ou restaure o mesmo arquivo neste projeto escolhendo apenas essas categorias.",
   "projectBackup.restore.busyRetry": "Tentar novamente",
   "projectBackup.state.partial": "Concluído, com falhas",
@@ -11949,5 +11948,6 @@
   "projectBackup.job.checkConnection": "As credenciais salvas mantêm o status que tinham. Use “Testar conexão” em cada uma.",
   "projectBackup.leftOut.link": "O que fica de fora?",
   "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} não podem ser restaurados: você não pode gravar esta credencial, ou o tipo dela não é permitido aqui.",
-  "projectBackup.job.credentialsCleanupFailed": "A restauração não foi concluída. Algumas credenciais que ela havia adicionado não puderam ser removidas. Elas têm a marca desta restauração; exclua-as na página de credenciais."
+  "projectBackup.job.credentialsCleanupFailed": "A restauração não foi concluída. Algumas credenciais que ela havia adicionado não puderam ser removidas. Elas têm a marca desta restauração; exclua-as na página de credenciais.",
+  "projectBackup.partial.titleDone": "Concluído, mas estas partes falharam"
 }

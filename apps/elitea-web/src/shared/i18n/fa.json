@@ -11880,7 +11880,6 @@
   "projectBackup.partReason.other": "نوشتن این بخش ممکن نشد.",
   "projectBackup.partReason.secretsNotAllowed": "تنظیم پلتفرمی که گذرواژه‌ها و کلیدها را مجاز می‌کند، پیش از خوانده شدن آن‌ها خاموش شد.",
   "projectBackup.partial.body": "اشیا در پروژه هستند. یکی از بخش‌های بعدی کامل نشد.",
-  "projectBackup.partial.title": "بازیابی شد، اما این بخش‌ها با شکست مواجه شدند",
   "projectBackup.partial.todo": "این بازیابی را دوباره شروع نکنید. بخش‌های جاافتاده را دستی اضافه کنید، یا همین فایل را فقط با انتخاب همان دسته‌ها در این پروژه بازیابی کنید.",
   "projectBackup.restore.busyRetry": "تلاش دوباره",
   "projectBackup.state.partial": "انجام شد، با خطا",
@@ -11949,5 +11948,6 @@
   "projectBackup.job.checkConnection": "اعتبارنامه‌های ذخیره‌شده وضعیت پیشین خود را حفظ می‌کنند. برای هرکدام از «آزمایش اتصال» استفاده کنید.",
   "projectBackup.leftOut.link": "چه چیزی کنار گذاشته می‌شود؟",
   "projectBackup.cannotRestore.credentialNotAllowed": "بازیابی {{count}} مورد ممکن نیست: اجازهٔ نوشتن این اعتبارنامه را ندارید، یا نوع آن اینجا مجاز نیست.",
-  "projectBackup.job.credentialsCleanupFailed": "بازیابی کامل نشد. حذف برخی از اعتبارنامه‌هایی که افزوده بود ممکن نشد. آن‌ها نشان این بازیابی را دارند؛ آن‌ها را در صفحهٔ اعتبارنامه‌ها حذف کنید."
+  "projectBackup.job.credentialsCleanupFailed": "بازیابی کامل نشد. حذف برخی از اعتبارنامه‌هایی که افزوده بود ممکن نشد. آن‌ها نشان این بازیابی را دارند؛ آن‌ها را در صفحهٔ اعتبارنامه‌ها حذف کنید.",
+  "projectBackup.partial.titleDone": "انجام شد، اما این بخش‌ها ناموفق بودند"
 }

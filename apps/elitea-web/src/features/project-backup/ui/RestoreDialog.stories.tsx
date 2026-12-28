@@ -133,7 +133,7 @@ export const Partial: Story = {
   },
   play: async ({ canvasElement }) => {
     const dialog = within(canvasElement.ownerDocument.body);
-    await expect(dialog.getByTestId('restore-partial')).toHaveTextContent('Restored, but these parts failed');
+    await expect(dialog.getByTestId('restore-partial')).toHaveTextContent('Done, but these parts failed');
     await expect(dialog.getByTestId('restore-partial-parts')).toHaveTextContent('Passwords and keys');
     await expect(dialog.getByTestId('restore-result')).toBeInTheDocument();
     await expect(dialog.queryByTestId('restore-start')).toBeNull();

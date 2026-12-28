@@ -11880,7 +11880,6 @@
   "projectBackup.partReason.other": "Der Teil konnte nicht geschrieben werden.",
   "projectBackup.partReason.secretsNotAllowed": "Die Plattformeinstellung, die Passwörter und Schlüssel erlaubt, wurde ausgeschaltet, bevor diese gelesen wurden.",
   "projectBackup.partial.body": "Die Objekte sind im Projekt. Ein späterer Teil wurde nicht abgeschlossen.",
-  "projectBackup.partial.title": "Wiederhergestellt, aber diese Teile sind fehlgeschlagen",
   "projectBackup.partial.todo": "Starten Sie diese Wiederherstellung nicht erneut. Ergänzen Sie die fehlenden Teile manuell oder stellen Sie dieselbe Datei in diesem Projekt noch einmal her, wobei Sie nur diese Kategorien auswählen.",
   "projectBackup.restore.busyRetry": "Erneut versuchen",
   "projectBackup.state.partial": "Fertig, mit Fehlern",
@@ -11949,5 +11948,6 @@
   "projectBackup.job.checkConnection": "Gespeicherte Zugangsdaten behalten ihren bisherigen Status. Nutzen Sie bei jeder einzelnen „Verbindung testen“.",
   "projectBackup.leftOut.link": "Was wird weggelassen?",
   "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} können nicht wiederhergestellt werden: Sie dürfen diese Zugangsdaten nicht schreiben, oder ihr Typ ist hier nicht erlaubt.",
-  "projectBackup.job.credentialsCleanupFailed": "Die Wiederherstellung wurde nicht abgeschlossen. Einige Zugangsdaten, die sie angelegt hatte, konnten nicht entfernt werden. Sie tragen die Markierung dieser Wiederherstellung; löschen Sie sie auf der Seite „Zugangsdaten“."
+  "projectBackup.job.credentialsCleanupFailed": "Die Wiederherstellung wurde nicht abgeschlossen. Einige Zugangsdaten, die sie angelegt hatte, konnten nicht entfernt werden. Sie tragen die Markierung dieser Wiederherstellung; löschen Sie sie auf der Seite „Zugangsdaten“.",
+  "projectBackup.partial.titleDone": "Fertig, aber diese Teile sind fehlgeschlagen"
 }

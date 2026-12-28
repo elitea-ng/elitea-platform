@@ -11880,7 +11880,6 @@
   "projectBackup.partReason.other": "تعذّرت كتابة هذا الجزء.",
   "projectBackup.partReason.secretsNotAllowed": "تم إيقاف إعداد المنصة الذي يسمح بكلمات المرور والمفاتيح قبل قراءتها.",
   "projectBackup.partial.body": "الكائنات موجودة الآن في المشروع، لكن جزءًا لاحقًا لم يكتمل.",
-  "projectBackup.partial.title": "تمت الاستعادة، لكن تعذّر إكمال هذه الأجزاء",
   "projectBackup.partial.todo": "لا تبدأ هذه الاستعادة مرة أخرى. أضف الأجزاء الناقصة يدويًا، أو استعد الملف نفسه في هذا المشروع مع اختيار هذه الفئات فقط.",
   "projectBackup.restore.busyRetry": "حاول مرة أخرى",
   "projectBackup.state.partial": "اكتملت مع وجود إخفاقات",
@@ -11949,5 +11948,6 @@
   "projectBackup.job.checkConnection": "تحتفظ بيانات الاعتماد المحفوظة بحالتها السابقة. استخدم «اختبار الاتصال» لكل واحدة منها.",
   "projectBackup.leftOut.link": "ما الذي يُترك خارج النسخة؟",
   "projectBackup.cannotRestore.credentialNotAllowed": "تعذّرت استعادة {{count}}: لا يحق لك كتابة بيانات الاعتماد هذه، أو أن نوعها غير مسموح به هنا.",
-  "projectBackup.job.credentialsCleanupFailed": "لم تكتمل الاستعادة. تعذّرت إزالة بعض بيانات الاعتماد التي أضافتها. تحمل علامة هذه الاستعادة؛ احذفها في صفحة بيانات الاعتماد."
+  "projectBackup.job.credentialsCleanupFailed": "لم تكتمل الاستعادة. تعذّرت إزالة بعض بيانات الاعتماد التي أضافتها. تحمل علامة هذه الاستعادة؛ احذفها في صفحة بيانات الاعتماد.",
+  "projectBackup.partial.titleDone": "اكتملت، لكن فشلت هذه الأجزاء"
 }

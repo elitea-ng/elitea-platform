@@ -1,5 +1,5 @@
 /**
- * "Restored, but these parts failed" (issue 3920, state `partial`): the objects
+ * "Done, but these parts failed" (issue 3920, state `partial`): the objects
  * are in the project, a later part (passwords and keys, members) did not
  * finish. The notice names each part with its reason and says what to do. It
  * never offers to start the restore again: a retry would not write the objects
@@ -23,7 +23,7 @@ export function FailedPartsNotice({ job }: { readonly job: ProjectRestoreOutput 
   return (
     <Alert severity="warning" data-testid="restore-partial">
       <Typography variant="labelMedium" component="div">
-        {t('projectBackup.partial.title', 'Restored, but these parts failed')}
+        {t('projectBackup.partial.titleDone', 'Done, but these parts failed')}
       </Typography>
       <Typography variant="bodySmall" component="div">
         {reason ?? t('projectBackup.partial.body', 'The objects are in the project. A later part did not finish.')}

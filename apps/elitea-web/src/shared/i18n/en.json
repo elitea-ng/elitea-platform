@@ -11880,7 +11880,6 @@
   "projectBackup.partReason.other": "The part could not be written.",
   "projectBackup.partReason.secretsNotAllowed": "The platform setting that allows passwords and keys was turned off before they were read.",
   "projectBackup.partial.body": "The objects are in the project. A later part did not finish.",
-  "projectBackup.partial.title": "Restored, but these parts failed",
   "projectBackup.partial.todo": "Do not start this restore again. Add the missing parts by hand, or restore the same file into this project with only those categories chosen.",
   "projectBackup.restore.busyRetry": "Try again",
   "projectBackup.state.partial": "Done, with failures",
@@ -11949,5 +11948,6 @@
   "projectBackup.preview.notChosen": "In the file, not chosen. Tick the box to restore it.",
   "projectBackup.leftOut.link": "What is left out?",
   "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} cannot be restored: you may not write this credential, or its type is not allowed here.",
-  "projectBackup.job.credentialsCleanupFailed": "The restore did not finish. Some credentials it had added could not be removed. They carry the mark of this restore; delete them on the credentials page."
+  "projectBackup.job.credentialsCleanupFailed": "The restore did not finish. Some credentials it had added could not be removed. They carry the mark of this restore; delete them on the credentials page.",
+  "projectBackup.partial.titleDone": "Done, but these parts failed"
 }

@@ -11880,7 +11880,6 @@
   "projectBackup.partReason.other": "Non è stato possibile scrivere questa parte.",
   "projectBackup.partReason.secretsNotAllowed": "L'impostazione della piattaforma che consente password e chiavi è stata disattivata prima che venissero lette.",
   "projectBackup.partial.body": "Gli oggetti sono nel progetto. Una parte successiva non è stata completata.",
-  "projectBackup.partial.title": "Ripristinato, ma queste parti non sono riuscite",
   "projectBackup.partial.todo": "Non avviare di nuovo questo ripristino. Aggiungi a mano le parti mancanti, oppure ripristina lo stesso file in questo progetto scegliendo solo quelle categorie.",
   "projectBackup.restore.busyRetry": "Riprova",
   "projectBackup.state.partial": "Completato, con errori",
@@ -11949,5 +11948,6 @@
   "projectBackup.job.checkConnection": "Le credenziali salvate mantengono lo stato che avevano. Usa «Testa connessione» su ciascuna.",
   "projectBackup.leftOut.link": "Cosa viene escluso?",
   "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} non possono essere ripristinati: non hai il permesso di scrivere questa credenziale, oppure il suo tipo non è consentito qui.",
-  "projectBackup.job.credentialsCleanupFailed": "Il ripristino non è stato completato. Alcune credenziali che aveva aggiunto non è stato possibile rimuoverle. Portano il contrassegno di questo ripristino; eliminale nella pagina delle credenziali."
+  "projectBackup.job.credentialsCleanupFailed": "Il ripristino non è stato completato. Alcune credenziali che aveva aggiunto non è stato possibile rimuoverle. Portano il contrassegno di questo ripristino; eliminale nella pagina delle credenziali.",
+  "projectBackup.partial.titleDone": "Completato, ma queste parti non sono riuscite"
 }

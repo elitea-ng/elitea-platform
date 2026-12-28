@@ -11880,7 +11880,6 @@
   "projectBackup.partReason.other": "No se pudo escribir la parte.",
   "projectBackup.partReason.secretsNotAllowed": "El ajuste de la plataforma que permite contraseñas y claves se desactivó antes de que se leyeran.",
   "projectBackup.partial.body": "Los objetos están en el proyecto. Una parte posterior no terminó.",
-  "projectBackup.partial.title": "Restaurado, pero estas partes fallaron",
   "projectBackup.partial.todo": "No vuelvas a iniciar esta restauración. Añade las partes que faltan a mano, o restaura el mismo archivo en este proyecto eligiendo solo esas categorías.",
   "projectBackup.restore.busyRetry": "Reintentar",
   "projectBackup.state.partial": "Listo, con errores",
@@ -11949,5 +11948,6 @@
   "projectBackup.job.checkConnection": "Las credenciales guardadas conservan el estado que tenían. Usa «Probar conexión» en cada una.",
   "projectBackup.leftOut.link": "¿Qué queda fuera?",
   "projectBackup.cannotRestore.credentialNotAllowed": "No se pueden restaurar {{count}}: no tienes permiso para escribir esta credencial, o su tipo no está permitido aquí.",
-  "projectBackup.job.credentialsCleanupFailed": "La restauración no terminó. No se pudieron eliminar algunas credenciales que había añadido. Llevan la marca de esta restauración; elimínalas en la página de credenciales."
+  "projectBackup.job.credentialsCleanupFailed": "La restauración no terminó. No se pudieron eliminar algunas credenciales que había añadido. Llevan la marca de esta restauración; elimínalas en la página de credenciales.",
+  "projectBackup.partial.titleDone": "Listo, pero estas partes fallaron"
 }

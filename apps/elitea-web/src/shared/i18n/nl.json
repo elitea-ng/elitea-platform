@@ -11880,7 +11880,6 @@
   "projectBackup.partReason.other": "Het onderdeel kon niet worden geschreven.",
   "projectBackup.partReason.secretsNotAllowed": "De platforminstelling die wachtwoorden en sleutels toestaat, is uitgezet voordat ze werden gelezen.",
   "projectBackup.partial.body": "De objecten staan in het project. Een later onderdeel is niet voltooid.",
-  "projectBackup.partial.title": "Hersteld, maar deze onderdelen zijn mislukt",
   "projectBackup.partial.todo": "Start dit herstel niet opnieuw. Voeg de ontbrekende onderdelen handmatig toe, of herstel hetzelfde bestand in dit project met alleen die categorieën geselecteerd.",
   "projectBackup.restore.busyRetry": "Opnieuw proberen",
   "projectBackup.state.partial": "Klaar, met fouten",
@@ -11949,5 +11948,6 @@
   "projectBackup.job.checkConnection": "Opgeslagen inloggegevens behouden de status die ze hadden. Gebruik bij elk ervan ‘Verbinding testen’.",
   "projectBackup.leftOut.link": "Wat wordt weggelaten?",
   "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} kunnen niet worden hersteld: je mag deze inloggegevens niet schrijven, of het type is hier niet toegestaan.",
-  "projectBackup.job.credentialsCleanupFailed": "Het herstel is niet voltooid. Sommige inloggegevens die het had toegevoegd, konden niet worden verwijderd. Ze dragen de markering van dit herstel; verwijder ze op de pagina met inloggegevens."
+  "projectBackup.job.credentialsCleanupFailed": "Het herstel is niet voltooid. Sommige inloggegevens die het had toegevoegd, konden niet worden verwijderd. Ze dragen de markering van dit herstel; verwijder ze op de pagina met inloggegevens.",
+  "projectBackup.partial.titleDone": "Klaar, maar deze onderdelen zijn mislukt"
 }
