@@ -34097,7 +34097,7 @@ components:
             properties:
               reason:
                 type: string
-                enum: [person_not_found, person_erased, retention_would_remove, secret_exists, directory_managed, role_above_own, secret_not_valid]
+                enum: [person_not_found, person_erased, retention_would_remove, secret_exists, directory_managed, role_above_own, role_not_found, already_member, secret_not_valid]
                 description: Why some objects of the category cannot be restored.
               count: { type: integer }
     RestorePreview:
@@ -34211,6 +34211,33 @@ components:
         created_at: { type: string, format: date-time, description: 'When the server got the archive (an upload) or made it (a backup).' }
         archive_created_at: { type: string, format: date-time, description: 'When the archive says it was made (from its manifest).' }
         source_project_id: { type: string, format: uuid, description: 'The project that made the archive, when it says so. Information only; the archive does not hold the name.' }
+    RestoredRun:
+      type: object
+      description: >
+        Issue 3920. One run that a restore brought back as history. It is only a
+        line of history: it cannot resume, retry, bill or count for a budget.
+      required: [id, kind, restored_at]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [pipeline_run, eval_run] }
+        agent_id: { type: string, format: uuid, description: The agent that the same restore made. Left out when the archive did not hold it. }
+        title: { type: string }
+        status: { type: string }
+        origin: { type: string }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+        score: { type: number, format: double }
+        done: { type: integer }
+        total: { type: integer }
+        error: { type: string }
+        restored_at: { type: string, format: date-time }
+    RestoredRunList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/RestoredRun' }
     ProjectRestoreList:
       type: object
       required: [items]
@@ -65201,6 +65228,31 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '409':
           description: A restore in progress reads this preview (`backup.running`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/restored_runs:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: listRestoredRuns
+      summary: List the run history that restores brought into this project
+      description: >
+        Issue 3920. Newest first, at most 100. Read-only history: a restored run
+        cannot resume, retry, bill or count for a budget, and the step records of
+        a run are never carried. Needs `project.restore.apply`.
+      tags: [projects]
+      responses:
+        '200':
+          description: The runs
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RestoredRunList' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: The project does not exist or the caller cannot see it
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

@@ -53,6 +53,10 @@ type Service struct {
 	// passwords and keys (step C). Without them the category is not built.
 	Secrets       SecretsVault
 	SecretsPolicy SecretsPolicy
+	// Members is set when this installation can carry the members (step E).
+	Members MembersAccess
+	// History is set when this installation can carry the run history (step F).
+	History HistorySource
 }
 
 // SealAAD binds a sealed key to the job.
@@ -64,7 +68,8 @@ func buildable(c Category) bool { return c == CategoryDefinitions || c == Catego
 // Builds says whether this service can make the category. Passwords and keys
 // need the vault and the policy to be wired.
 func (s *Service) Builds(c Category) bool {
-	return buildable(c) || (c == CategorySecrets && s.Secrets != nil && s.SecretsPolicy != nil)
+	return buildable(c) || (c == CategorySecrets && s.Secrets != nil && s.SecretsPolicy != nil) ||
+		(c == CategoryMembers && s.Members != nil) || (c == CategoryRunHistory && s.History != nil)
 }
 
 // Summary is what the archive row keeps for the list.
@@ -183,6 +188,8 @@ func (s *Service) RunBackup(ctx context.Context, job Job, check func(done, total
 			return fail("scan_failed", err)
 		case errors.Is(err, ErrLimits):
 			return fail("archive_limits_exceeded", err)
+		case errors.Is(err, ErrMembersNotAllowed):
+			return fail("members_not_allowed", err)
 		}
 		return fail("failed", err)
 	}
@@ -288,10 +295,12 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 
 	records := []CategoryRecord{{Category: CategoryDefinitions, Included: true, Count: defs.ObjectCount()}}
 	memoryCount := 0
-	wantMemory, wantSecrets := false, false
+	wantMemory, wantSecrets, wantMembers, wantHistory := false, false, false, false
 	for _, category := range categories {
+		wantHistory = wantHistory || category == CategoryRunHistory
 		wantMemory = wantMemory || category == CategoryAgentMemory
 		wantSecrets = wantSecrets || category == CategorySecrets
+		wantMembers = wantMembers || category == CategoryMembers
 	}
 	if wantMemory {
 		var buffer bytes.Buffer
@@ -320,7 +329,8 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 		if category == CategoryDefinitions || (category == CategoryAgentMemory && wantMemory) {
 			continue
 		}
-		if category == CategorySecrets && wantSecrets {
+		if (category == CategorySecrets && wantSecrets) || (category == CategoryMembers && wantMembers) ||
+			(category == CategoryRunHistory && wantHistory) {
 			continue // written below
 		}
 		reason := ReasonNotInArchive
@@ -342,6 +352,30 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 		}
 		enterAgain = hidden
 		records = append(records, CategoryRecord{Category: CategorySecrets, Included: true, Count: count})
+	}
+	if wantMembers {
+		person, ok := objectids.Param[objectids.UserID](job.CreatedBy)
+		if !ok {
+			return Summary{}, ErrMembersNotAllowed
+		}
+		data, count, err := s.buildMembers(ctx, project, person)
+		if err != nil {
+			return Summary{}, err
+		}
+		if err := archive.AddBytes(MembersName, data); err != nil {
+			return Summary{}, err
+		}
+		records = append(records, CategoryRecord{Category: CategoryMembers, Included: true, Count: count})
+	}
+	if wantHistory {
+		data, count, err := s.buildHistory(ctx, project, scrub)
+		if err != nil {
+			return Summary{}, err
+		}
+		if err := archive.AddBytes(HistoryName, data); err != nil {
+			return Summary{}, err
+		}
+		records = append(records, CategoryRecord{Category: CategoryRunHistory, Included: true, Count: count})
 	}
 	excluded, notIncluded, err := s.Source.LeftOut(ctx, project)
 	if err != nil {

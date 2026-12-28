@@ -113,6 +113,32 @@ func (h *Handler) previewView(ctx context.Context, project objectids.ProjectID, 
 		}
 		out.Categories = append(out.Categories, item)
 	}
+	for _, skipped := range plan.Skipped {
+		for index := range out.Categories {
+			if string(out.Categories[index].Category) != string(skipped.Category) {
+				continue
+			}
+			list := []struct {
+				Count  int                                              `json:"count"`
+				Reason generated.RestoreCategoryPlanCannotRestoreReason `json:"reason"`
+			}{}
+			if out.Categories[index].CannotRestore != nil {
+				list = *out.Categories[index].CannotRestore
+			}
+			list = append(list, struct {
+				Count  int                                              `json:"count"`
+				Reason generated.RestoreCategoryPlanCannotRestoreReason `json:"reason"`
+			}{skipped.Count, generated.RestoreCategoryPlanCannotRestoreReason(skipped.Reason)})
+			out.Categories[index].CannotRestore = &list
+			if out.Categories[index].RestorableCount != nil {
+				left := *out.Categories[index].RestorableCount - skipped.Count
+				if left < 0 {
+					left = 0
+				}
+				out.Categories[index].RestorableCount = &left
+			}
+		}
+	}
 	for _, object := range plan.Objects {
 		skip := object.Skip
 		out.Objects = append(out.Objects, generated.RestoreObjectCount{Type: generated.RestoreObjectCountType(object.Type), Create: object.Create, Rename: object.Rename, Skip: &skip})
@@ -456,6 +482,44 @@ func (h *Handler) ListRestores(w http.ResponseWriter, r *http.Request) {
 		view := restoreView(job)
 		view.Source = restoreSourceView(job, sources)
 		out.Items = append(out.Items, view)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// ListRestoredRuns answers the run history that restores brought into the
+// project. It is history only.
+func (h *Handler) ListRestoredRuns(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	project, _, _, ok := h.who(w, r)
+	if !ok {
+		return
+	}
+	out := generated.RestoredRunList{Items: []generated.RestoredRun{}}
+	lister, can := h.Service.History.(projectbackup.HistoryLister)
+	if !can {
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	runs, err := lister.RestoredHistory(r.Context(), project, 100)
+	if err != nil {
+		httperr.Write(w, r, h.logger(), http.StatusInternalServerError, faults.New(faults.BackupRestoreFailed, errors.New("list history")))
+		return
+	}
+	for _, run := range runs {
+		item := generated.RestoredRun{Kind: generated.RestoredRunKind(run.Kind), RestoredAt: run.RestoredAt}
+		if id, err := uuid.Parse(run.ID); err == nil {
+			item.Id = id
+		}
+		if run.Agent != "" {
+			if agent, ok := objectids.Param[objectids.ApplicationID](run.Agent); ok {
+				item.AgentId = &agent
+			}
+		}
+		item.Title, item.Status, item.Origin, item.Error = &run.Title, &run.Status, &run.Origin, &run.Error
+		item.StartedAt, item.FinishedAt, item.Score, item.Done, item.Total = run.StartedAt, run.FinishedAt, run.Score, run.Done, run.Total
+		out.Items = append(out.Items, item)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

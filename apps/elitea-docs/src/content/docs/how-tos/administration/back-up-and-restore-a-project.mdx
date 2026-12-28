@@ -16,17 +16,29 @@ Only a project administrator can do this. Three permissions control it: `project
 | Skills, with all their versions and package files | Always |
 | Evaluation datasets of agents | Always |
 | What the agents remember for everyone | On by default (category *Agent memory*). You can clear the box. |
+| The people of the project and their roles | Optional (category *Members*). You need the user rights of the project. |
+| The past runs: evaluation runs and pipeline runs, with result, score and times | Optional (category *Run history*). |
 
 The backup also lists what it **does not** hold, with a count, so you can see the gap: for example the files of the project buckets.
 
 The dialog lists all six categories. A category that you cannot choose stays in the list, switched off, with the reason under it: the platform does not allow it, you lack a right, or this server does not offer it yet. Chats, members, run history, and passwords and keys are off by default. Passwords and keys always need a passphrase, and only when an administrator of the platform has allowed them.
+
+### Members
+
+A backup lists each member by account id and e-mail address, with the project roles. The roles are listed by name. A member whose role comes from the identity provider is listed, and a restore leaves that member as it is. The internal system role and the emergency account are never listed.
+
+A restore adds only people who already have an account on this installation. It matches by account id when the e-mail address is the same, and by e-mail address when it is not. It never makes an account and never sends an invitation. A person with no account is listed in the report as "not found". A person who is already a member keeps the roles they have. You cannot give a role that holds a right you do not hold yourself.
+
+### Run history
+
+A restore brings the past runs back as history only. A restored run cannot resume, run again, bill, or count for a budget, a schedule or a quota. The steps of a run are the evidence of the platform and are never carried. The restored runs are listed in the project; they do not appear among the live runs. A run that was still running when the backup was made is left out.
 
 ## What a backup never holds
 
 - Passwords, keys, tokens and the values of secrets. A text that looks like a secret is cut out of the file. The backup lists the object and the field, never the text.
 - Audit records, sessions and access tokens, legal holds, retention rules.
 - Agent identities, delegation grants, approval grants, webhook consents and skill trust. A restore never gives any authority.
-- Budgets and usage, and search indexes. The restore tells you what needs to be indexed again.
+- The steps of a run, budgets and usage, and search indexes. The restore tells you what needs to be indexed again.
 
 If a text is too long to check, or the check fails, the backup fails. It does not skip the text.
 

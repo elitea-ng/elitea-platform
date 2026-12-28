@@ -65,6 +65,8 @@ export const RestoreCategoryPlan = zod.object({
             "secret_exists",
             "directory_managed",
             "role_above_own",
+            "role_not_found",
+            "already_member",
             "secret_not_valid",
           ])
           .describe("Why some objects of the category cannot be restored."),

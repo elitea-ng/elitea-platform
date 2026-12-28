@@ -1388,6 +1388,8 @@ export * from "./restorePreview.zod";
 export * from "./restorePreviewFromBackupRequest.zod";
 export * from "./restoreSource.zod";
 export * from "./restoreTarget.zod";
+export * from "./restoredRun.zod";
+export * from "./restoredRunList.zod";
 export * from "./retentionOverrideUpdate.zod";
 export * from "./retentionPolicy.zod";
 export * from "./retentionPolicyListResponse.zod";

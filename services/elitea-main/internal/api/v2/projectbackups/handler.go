@@ -42,6 +42,7 @@ const (
 	BackupPreviewPath   = "/projects/{projectID}/backups/{backupID}:preview"
 	RestorePreviewsPath = "/projects/{projectID}/restore_previews"
 	RestorePreviewPath  = "/projects/{projectID}/restore_previews/{previewID}"
+	RestoredRunsPath    = "/projects/{projectID}/restored_runs"
 	RestoresPath        = "/projects/{projectID}/restores"
 	RestorePath         = "/projects/{projectID}/restores/{restoreID}"
 	RestoreCancelPath   = "/projects/{projectID}/restores/{restoreID}:cancel"
@@ -84,6 +85,7 @@ func (h *Handler) Mount(r chi.Router, gate func(permission string) func(http.Han
 	r.With(gate(PermissionRestore)).Post(BackupPreviewPath, h.PreviewBackup)
 	r.With(gate(PermissionRestore)).Post(RestorePreviewsPath, h.PreviewUpload)
 	r.With(gate(PermissionRestore)).Delete(RestorePreviewPath, h.DeletePreview)
+	r.With(gate(PermissionRestore)).Get(RestoredRunsPath, h.ListRestoredRuns)
 	r.With(gate(PermissionRestore)).Get(RestoresPath, h.ListRestores)
 	r.With(gate(PermissionRestore)).Post(RestoresPath, h.StartRestore)
 	r.With(gate(PermissionRestore)).Get(RestorePath, h.GetRestore)
@@ -176,6 +178,12 @@ func (h *Handler) categoryReason(ctx context.Context, project objectids.ProjectI
 	if !h.Service.Builds(category) {
 		return projectbackup.ReasonNotYetAvailable
 	}
+	if category == projectbackup.CategoryMembers {
+		if may, err := h.Service.Members.May(ctx, project, person); err != nil || !may {
+			return projectbackup.ReasonPermissionMissing
+		}
+		return ""
+	}
 	if category != projectbackup.CategorySecrets {
 		return ""
 	}
@@ -238,6 +246,8 @@ func (h *Handler) refuseForPassphrase(w http.ResponseWriter, r *http.Request, er
 func (h *Handler) refuseForArchive(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case h.refuseForPassphrase(w, r, err):
+	case errors.Is(err, projectbackup.ErrMembersNotAllowed):
+		httperr.Write(w, r, h.logger(), http.StatusForbidden, faults.New(faults.BackupMembersNotAllowed, err))
 	case errors.Is(err, projectbackup.ErrUnsupportedVersion):
 		httperr.Write(w, r, h.logger(), http.StatusUnprocessableEntity, faults.New(faults.BackupArchiveUnsupportedVersion, err))
 	case errors.Is(err, projectbackup.ErrLimits):
