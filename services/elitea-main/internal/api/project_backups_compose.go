@@ -77,9 +77,11 @@ func composeProjectBackups(cfg RouterConfig, core *v2core.Handler, provisioner *
 			return dbrepos.RequireProjectBackupBucket(ctx, buckets, project)
 		}},
 		SecretsPolicy: backupSecretsPolicy{pool: cfg.Pool, permissions: permissions},
+		Chats:         v2core.NewBackupChatSource(core, newAttachmentStore(cfg.Pool)),
+		ChatPolicy:    backupChatPolicy{pool: cfg.Pool},
 		Sealer:        sealer, Audit: auditor, Version: buildinfo.Version, Owner: backupWorkerName(),
 	}
-	sink := v2core.NewBackupSink(core, lifecycle)
+	sink := v2core.NewBackupSink(core, lifecycle).WithAttachments(newAttachmentStore(cfg.Pool))
 	if cfg.OnProjectBackups != nil {
 		cfg.OnProjectBackups(&projectbackup.Runner{Service: service, Sink: sink})
 	}
@@ -89,6 +91,18 @@ func composeProjectBackups(cfg RouterConfig, core *v2core.Handler, provisioner *
 			return apimw.HoldsCentralPermission(r.Context(), permissions, adminaccess.ProjectsProjectCreate)
 		},
 	}
+}
+
+// backupChatPolicy reads the platform setting for the chats of other members. It
+// is read on each call and an unreadable setting reads as off.
+type backupChatPolicy struct{ pool *pgxpool.Pool }
+
+func (p backupChatPolicy) AllowOthersChats(ctx context.Context) (bool, error) {
+	policy, err := platformconfig.LoadProjectBackupPolicy(ctx, p.pool)
+	if err != nil {
+		return false, err
+	}
+	return policy.OthersChats, nil
 }
 
 // backupSecretsPolicy answers the two questions that stand before a backup or a

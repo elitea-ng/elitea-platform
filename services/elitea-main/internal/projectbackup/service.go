@@ -53,6 +53,10 @@ type Service struct {
 	// passwords and keys (step C). Without them the category is not built.
 	Secrets       SecretsVault
 	SecretsPolicy SecretsPolicy
+	// Chats and ChatPolicy are set when this installation can carry chats and
+	// personal memory (step D). Without them the category is not built.
+	Chats      ChatSource
+	ChatPolicy ChatPolicy
 }
 
 // SealAAD binds a sealed key to the job.
@@ -64,7 +68,8 @@ func buildable(c Category) bool { return c == CategoryDefinitions || c == Catego
 // Builds says whether this service can make the category. Passwords and keys
 // need the vault and the policy to be wired.
 func (s *Service) Builds(c Category) bool {
-	return buildable(c) || (c == CategorySecrets && s.Secrets != nil && s.SecretsPolicy != nil)
+	return buildable(c) || (c == CategorySecrets && s.Secrets != nil && s.SecretsPolicy != nil) ||
+		(c == CategoryChats && s.Chats != nil && s.ChatPolicy != nil)
 }
 
 // Summary is what the archive row keeps for the list.
@@ -241,6 +246,20 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 		}
 		return nil
 	}
+	// alive is a look at the cancel flag between two units of a long step.
+	alive := func() error {
+		if check == nil {
+			return nil
+		}
+		cancel, err := check(step, steps)
+		if err != nil {
+			return err
+		}
+		if cancel {
+			return ErrCanceled
+		}
+		return nil
+	}
 	if err := tick(); err != nil {
 		return Summary{}, err
 	}
@@ -288,10 +307,11 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 
 	records := []CategoryRecord{{Category: CategoryDefinitions, Included: true, Count: defs.ObjectCount()}}
 	memoryCount := 0
-	wantMemory, wantSecrets := false, false
+	wantMemory, wantSecrets, wantChats := false, false, false
 	for _, category := range categories {
 		wantMemory = wantMemory || category == CategoryAgentMemory
 		wantSecrets = wantSecrets || category == CategorySecrets
+		wantChats = wantChats || category == CategoryChats
 	}
 	if wantMemory {
 		var buffer bytes.Buffer
@@ -316,8 +336,21 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 		}
 		records = append(records, CategoryRecord{Category: CategoryAgentMemory, Included: true, Count: memoryCount})
 	}
+	var chatCounts []CountRecord
+	if wantChats {
+		person, ok := objectids.Param[objectids.UserID](job.CreatedBy)
+		if !ok {
+			return Summary{}, errors.New("projectbackup: the person id is not valid")
+		}
+		written, err := s.writeChats(ctx, project, person, defs, archive, scrub, alive)
+		if err != nil {
+			return Summary{}, err
+		}
+		records = append(records, written.record)
+		chatCounts = written.counts
+	}
 	for _, category := range AllCategories {
-		if category == CategoryDefinitions || (category == CategoryAgentMemory && wantMemory) {
+		if category == CategoryDefinitions || (category == CategoryAgentMemory && wantMemory) || (category == CategoryChats && wantChats) {
 			continue
 		}
 		if category == CategorySecrets && wantSecrets {
@@ -356,6 +389,7 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 		{Type: "schedules", Count: len(defs.Schedules)}, {Type: "webhooks", Count: len(defs.Webhooks)},
 		{Type: "heartbeats", Count: len(defs.Heartbeats)}, {Type: "skill_files", Count: len(index.Files)},
 	}
+	counts = append(counts, chatCounts...)
 	reconnect := ComputeReconnect(defs)
 	reconnect.EnterAgain = append(reconnect.EnterAgain, enterAgain...)
 	manifest := Manifest{

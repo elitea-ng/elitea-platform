@@ -122,6 +122,12 @@ func (s *Scrubber) Text(objectType, objectName, field, text string) (string, err
 	return out, nil
 }
 
+// Note records a field that was left out without a scan: the text was too long
+// to read whole. The report names the object and the field, never the text.
+func (s *Scrubber) Note(objectType, objectName, field string) {
+	s.record[WithheldField{ObjectType: objectType, ObjectName: objectName, Field: field}] = true
+}
+
 // Variable judges the value of a variable by the name and the value. A name
 // that names a secret, or a value that looks like one, withholds the value.
 func (s *Scrubber) Variable(objectType, objectName, name, value string) (string, error) {

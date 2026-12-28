@@ -84,7 +84,32 @@ func reconnectView(in projectbackup.Reconnect) generated.ReconnectList {
 		pending := in.PendingMemory
 		out.PendingMemory = &pending
 	}
+	if in.DisabledMemory > 0 {
+		disabled := in.DisabledMemory
+		out.DisabledMemory = &disabled
+	}
 	return out
+}
+
+// cannotRestoreView lists what a restore cannot bring back, with the reason.
+func cannotRestoreView(in []projectbackup.CannotRestore) *[]struct {
+	Count  int                                              `json:"count"`
+	Reason generated.RestoreCategoryPlanCannotRestoreReason `json:"reason"`
+} {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]struct {
+		Count  int                                              `json:"count"`
+		Reason generated.RestoreCategoryPlanCannotRestoreReason `json:"reason"`
+	}, 0, len(in))
+	for _, item := range in {
+		out = append(out, struct {
+			Count  int                                              `json:"count"`
+			Reason generated.RestoreCategoryPlanCannotRestoreReason `json:"reason"`
+		}{item.Count, generated.RestoreCategoryPlanCannotRestoreReason(item.Reason)})
+	}
+	return &out
 }
 
 // previewView turns a plan and a manifest into the answer of a preview.
@@ -103,6 +128,10 @@ func (h *Handler) previewView(ctx context.Context, project objectids.ProjectID, 
 			Selectable: inArchive && h.categoryReason(ctx, project, person, category) == "", SelectedByDefault: inArchive && category.DefaultSelected(),
 		}
 		restorable := item.Count
+		if category == projectbackup.CategoryChats && plan.Chats != nil {
+			restorable = plan.Chats.Chats
+			item.CannotRestore = cannotRestoreView(plan.Chats.Cannot)
+		}
 		item.RestorableCount = &restorable
 		if !inArchive {
 			reason := generated.BackupCategoryUnavailableReason(projectbackup.ReasonNotInArchive)

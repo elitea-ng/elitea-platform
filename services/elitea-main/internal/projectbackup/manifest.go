@@ -104,6 +104,9 @@ type Reconnect struct {
 	// PendingMemory is how many memory entries come back as pending: a person
 	// approves them (approveAgentMemory) before an agent reads them.
 	PendingMemory int `json:"pending_memory,omitempty"`
+	// DisabledMemory is how many personal memory entries come back switched off:
+	// the person turns them on, as an entry is read into a chat once it is on.
+	DisabledMemory int `json:"disabled_memory,omitempty"`
 	// SecretsKept are secrets that the target already held; they were not changed.
 	SecretsKept []string `json:"secrets_kept,omitempty"`
 	// HostsMissing are restored secrets that came without a list of allowed

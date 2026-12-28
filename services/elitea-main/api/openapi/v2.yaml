@@ -34008,6 +34008,7 @@ components:
             webhooks: { type: integer }
             heartbeats: { type: integer }
         pending_memory: { type: integer, description: 'How many memory entries come back as pending. A person approves them before an agent reads them: approveAgentMemory approves many at once.' }
+        disabled_memory: { type: integer, description: 'How many personal memory entries come back switched off. A person turns on the ones they want; a switched-off entry is not read into a chat.' }
         needs_indexing: { type: array, items: { type: string } }
         members_not_found: { type: array, items: { type: string }, description: E-mail addresses or names that matched nobody. }
     ProjectBackupState:
@@ -34064,7 +34065,7 @@ components:
       properties:
         type:
           type: string
-          enum: [agent, pipeline, application, skill, toolkit, folder, schedule, webhook, heartbeat, secret, memory, chat, member, run]
+          enum: [agent, pipeline, application, skill, toolkit, folder, schedule, webhook, heartbeat, secret, memory, chat, attachment, personal_memory, member, run]
           description: The kind of object. `application` is an agent or a pipeline counted together, as a finished restore reports it.
         create: { type: integer }
         rename: { type: integer, description: How many get " (restored)" because the name is taken. }
@@ -34097,7 +34098,7 @@ components:
             properties:
               reason:
                 type: string
-                enum: [person_not_found, person_erased, retention_would_remove, secret_exists, directory_managed, role_above_own, secret_not_valid]
+                enum: [person_not_found, person_erased, retention_would_remove, secret_exists, directory_managed, role_above_own, secret_not_valid, attachment_not_valid, attachment_too_large]
                 description: Why some objects of the category cannot be restored.
               count: { type: integer }
     RestorePreview:

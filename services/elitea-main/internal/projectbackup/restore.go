@@ -131,6 +131,26 @@ func (s *Service) Preview(ctx context.Context, sink Sink, o *Opened, target obje
 	if err := sink.Validate(ctx, target, person, defs); err != nil {
 		return Plan{}, err
 	}
+	if o.Manifest.Included(CategoryChats) && s.Builds(CategoryChats) {
+		if planner, ok := sink.(ChatSink); ok {
+			input, err := s.chatRestore(ctx, o, true, true)
+			if err != nil {
+				return Plan{}, err
+			}
+			result, err := planner.PlanChats(ctx, target, person, *input)
+			if err != nil {
+				return Plan{}, err
+			}
+			plan.Chats = &result
+			plan.Objects = append(plan.Objects,
+				ObjectPlan{Type: "chat", Create: result.Chats},
+				ObjectPlan{Type: "attachment", Create: result.Attachments},
+				ObjectPlan{Type: "personal_memory", Create: result.PersonalMemory})
+			plan.Reconnect.DisabledMemory = result.PersonalMemory
+		} else if !slices.Contains(plan.Warnings, "category_not_restorable") {
+			plan.Warnings = append(plan.Warnings, "category_not_restorable")
+		}
+	}
 	for _, category := range AllCategories {
 		if category != CategoryDefinitions && o.Manifest.Included(category) && !s.Builds(category) {
 			if !slices.Contains(plan.Warnings, "category_not_restorable") {
@@ -253,6 +273,16 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 	if withMemory {
 		input.Memory = func(yield func(MemoryEntry) error) error { return readMemory(opened, yield) }
 	}
+	if opened.Manifest.Included(CategoryChats) && wants(job.Categories, CategoryChats) {
+		if _, ok := sink.(ChatSink); !ok || !s.Builds(CategoryChats) {
+			return fail("restore_failed", errors.New("projectbackup: this installation cannot restore chats"))
+		}
+		chats, err := s.chatRestore(ctx, opened, true, true)
+		if err != nil {
+			return fail(restoreReason(err), err)
+		}
+		input.Chats = chats
+	}
 	result, err := sink.Apply(ctx, input)
 	if err != nil {
 		if errors.Is(err, ErrTargetSuspended) {
@@ -262,8 +292,11 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 	}
 	reconnect := ComputeReconnect(defs)
 	for _, object := range result.Objects {
-		if object.Type == "memory" {
+		switch object.Type {
+		case "memory":
 			reconnect.PendingMemory = object.Create
+		case "personal_memory":
+			reconnect.DisabledMemory = object.Create
 		}
 	}
 	if withSecrets {

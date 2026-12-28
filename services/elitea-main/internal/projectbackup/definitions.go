@@ -99,6 +99,9 @@ type Plan struct {
 	Clashes   []Clash      `json:"clashes"`
 	Reconnect Reconnect    `json:"reconnect"`
 	Warnings  []string     `json:"warnings"`
+	// Chats says what a restore would do with the chats and the personal memory
+	// of the archive. Nil when the archive has none or the sink cannot say.
+	Chats *ChatRestoreResult `json:"chats,omitempty"`
 }
 
 // ApplyInput is what a restore writes.
@@ -113,6 +116,8 @@ type ApplyInput struct {
 	Memory func(yield func(MemoryEntry) error) error
 	// WithMemory says whether Memory is to be read.
 	WithMemory bool
+	// Chats is set when the chats category is restored (step D).
+	Chats *ChatRestore
 }
 
 // ApplyResult is what a restore wrote.

@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmemory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
@@ -30,6 +31,8 @@ type ProjectLifecycle interface {
 type BackupSink struct {
 	h        *Handler
 	projects ProjectLifecycle
+	// attachments is the store of the attachment records of restored chats.
+	attachments conversations.AttachmentStore
 }
 
 // NewBackupSink builds the writer on the handler that owns the import code.
@@ -173,6 +176,29 @@ func (k *BackupSink) Apply(ctx context.Context, in projectbackup.ApplyInput) (pr
 		}
 	}
 
+	// Chats and personal memory (step D). What a person may restore is decided
+	// first and writes nothing; the attachment bytes are stored before the
+	// transaction and taken back when it fails.
+	var chats *chatAnalysis
+	var storedChats []storedAttachment
+	committed := false
+	if in.Chats != nil {
+		chats, err = k.analyzeChats(ctx, in.Target, in.Person, *in.Chats)
+		if err != nil {
+			return result, err
+		}
+		defer func() {
+			if !committed {
+				k.removeStoredAttachments(ctx, in.Target, storedChats)
+			}
+		}()
+		if in.Chats.WithChats && in.Chats.Chats != nil {
+			if storedChats, err = k.storeChatAttachments(ctx, in.Target, *in.Chats, chats); err != nil {
+				return result, err
+			}
+		}
+	}
+
 	tx, err := k.h.pool.Begin(ctx)
 	if err != nil {
 		return result, err
@@ -199,9 +225,15 @@ func (k *BackupSink) Apply(ctx context.Context, in projectbackup.ApplyInput) (pr
 	if err != nil {
 		return result, err
 	}
+	if chats != nil {
+		if err := k.writeChats(ctx, tx, s, in.Target, in.Person, outcome, *in.Chats, chats); err != nil {
+			return result, err
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return result, err
 	}
+	committed = true
 	result.Objects = append([]projectbackup.ObjectPlan{
 		{Type: "application", Create: len(outcome.resultAgents)},
 		{Type: "toolkit", Create: len(outcome.resultToolkits)},
@@ -211,6 +243,16 @@ func (k *BackupSink) Apply(ctx context.Context, in projectbackup.ApplyInput) (pr
 		result.Objects = append(result.Objects, projectbackup.ObjectPlan{Type: "memory", Create: pendingMemory})
 	}
 	result.Skipped = append(result.Skipped, skipped...)
+	if chats != nil {
+		done := chats.finish()
+		result.Objects = append(result.Objects,
+			projectbackup.ObjectPlan{Type: "chat", Create: done.Chats},
+			projectbackup.ObjectPlan{Type: "attachment", Create: done.Attachments},
+			projectbackup.ObjectPlan{Type: "personal_memory", Create: done.PersonalMemory})
+		for _, cannot := range done.Cannot {
+			result.Skipped = append(result.Skipped, projectbackup.Skipped{Category: cannot.Category, Reason: cannot.Reason, Count: cannot.Count})
+		}
+	}
 	return result, nil
 }
 

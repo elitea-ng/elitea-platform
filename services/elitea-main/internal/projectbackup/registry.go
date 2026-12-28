@@ -77,6 +77,41 @@ var TenantTables = map[string]TableRule{
 		"execution_id": "a link to a run, not carried", "written_by_kind": "set on restore", "written_by_user_id": "the writer becomes the person who restores",
 		"created_at": "set on restore", "updated_at": "set on restore", "seq": "an internal order number",
 	}),
+	"chat_conversations": rule("name is_private instructions author_id created_at updated_at", map[string]string{
+		"id": "a new id is made on restore", "meta": "run data and links of a chat; only a restored flag is written", "source": "only chats of the chat page are read; set on restore",
+		"folder_id": "a folder of the person; not carried", "attachment_participant_id": "a link, not carried", "sync_at": "set on restore",
+	}),
+	"chat_participants": rule("entity_name entity_meta meta", map[string]string{
+		"id": "a new id is made on restore", "seq": "an internal order number", "kind": "made again from the kind of the participant",
+	}),
+	"chat_participant_mapping": rule("", map[string]string{
+		"id": "an internal number", "conversation_id": "a link, made again on restore", "participant_id": "a link, made again on restore",
+		"entity_settings": "the choices of a person in one chat; not carried", "created_at": "set on restore", "updated_at": "set on restore",
+		"persona": "a snapshot of an agent soul; not carried",
+	}),
+	"chat_message_group": rule("author_participant_id sent_to_id reply_to_id addressed_to created_at updated_at visibility", map[string]string{
+		"id": "a new id is made on restore", "seq": "an internal order number", "conversation_id": "a link, made again on restore",
+		"meta": "run data of a turn; four keys are read by name and no other", "is_streaming": "a restored message never streams",
+		"task_id": "a link to a run; not carried", "author_kind": "made again from the author", "cause": "made again from the author",
+		"answering_version_id": "a link to an agent version; not carried", "answering_release_id": "a link to an agent release; not carried",
+	}),
+	"chat_message_items": rule("item_type order_index", map[string]string{
+		"id": "a new id is made on restore", "seq": "an internal order number", "meta": "tool and run data of an item; not carried",
+		"created_at": "set from the message", "updated_at": "set from the message", "message_group_id": "a link, made again on restore",
+	}),
+	"chat_messages_text": rule("content", map[string]string{"id": "a new id is made on restore"}),
+	"chat_messages_attachment": rule("name", map[string]string{
+		"id": "a new id is made on restore", "bucket": "the attachment bucket of the target is used", "attachment_type": "made again from the file name",
+		"content": "the text that a model reads; made again from the new path",
+	}),
+	"chat_messages_canvas": rule("name canvas_type", map[string]string{"id": "a new id is made on restore"}),
+	"chat_canvas_versions": rule("code_language canvas_content created_at", map[string]string{
+		"id": "a new id is made on restore", "seq": "an internal order number", "canvas_item_id": "a link, made again on restore",
+	}),
+	"personal_memory_entries": rule("user_id content tags created_at updated_at", map[string]string{
+		"id": "a new id is made on restore", "seq": "an internal order number", "source_conversation_uuid": "a link to a chat, not carried",
+		"enabled": "restored entries come back switched off",
+	}),
 	"project_folders": rule("entity_kind name position", map[string]string{
 		"id": "a new id is made on restore", "created_by": "the person who restores", "created_at": "set on restore",
 		"updated_at": "set on restore", "seq": "an internal order number",
@@ -134,4 +169,6 @@ var ReadTables = []string{
 	"skill_version_tag_association", "eval_datasets", "eval_dataset_cases", "agent_memory_entries",
 	"project_folders", "project_folder_items", "pipeline_schedules", "inbound_webhooks", "agent_heartbeat_settings",
 	"pipeline_triggers",
+	"chat_conversations", "chat_participants", "chat_participant_mapping", "chat_message_group", "chat_message_items",
+	"chat_messages_text", "chat_messages_attachment", "chat_messages_canvas", "chat_canvas_versions", "personal_memory_entries",
 }
