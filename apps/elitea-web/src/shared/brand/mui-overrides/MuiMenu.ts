@@ -7,7 +7,7 @@ export const MuiMenu: EliteaComponents['MuiMenu'] = {
     paper: ({ theme }) => ({
       background: theme.vars.palette.background.secondary,
       borderRadius: theme.vars.shape.radiusMd,
-      border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+      border: `0.0625rem solid ${theme.vars.palette.role.border}`,
     }),
   },
 };

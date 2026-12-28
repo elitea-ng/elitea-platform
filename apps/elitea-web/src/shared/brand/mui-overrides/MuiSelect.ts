@@ -11,7 +11,7 @@ import { typeScale } from '../typeScale';
 export const MuiSelect: EliteaComponents['MuiSelect'] = {
   styleOverrides: {
     select: ({ theme }) => ({
-      color: theme.vars.palette.text.secondary,
+      color: theme.vars.palette.role.text,
     }),
   },
   variants: [
@@ -25,7 +25,7 @@ export const MuiSelect: EliteaComponents['MuiSelect'] = {
           borderBottom: `0.0625rem solid ${theme.vars.palette.focus.ring}`,
         },
         '&:not(.Mui-error).MuiInput-underline.Mui-disabled:before': {
-          borderBottom: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+          borderBottom: `0.0625rem solid ${theme.vars.palette.role.border}`,
         },
         '&.Mui-error.MuiInput-underline:before, &.Mui-error.MuiInput-underline:after': {
           borderBottom: `0.0625rem solid ${theme.vars.palette.icon.fill.error}`,
