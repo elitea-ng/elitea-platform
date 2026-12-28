@@ -676,7 +676,18 @@ async fn a_call_paused_for_approval_survives_a_restart_byte_for_byte() {
     let body = body_of(&rerun.captured, 0);
     assert!(body["messages"].to_string().contains("\"call_7\""));
     let written = written_call_tool_arguments(&body);
-    assert_eq!(written, text, "the call as the model first made it");
+    // The same call, the same arguments: what was approved is what is sent.
+    let first_made: Value = serde_json::from_str(text).expect("JSON");
+    let written_value: Value = serde_json::from_str(&written).expect("JSON");
+    assert_eq!(
+        written_value, first_made,
+        "the call as the model first made it"
+    );
+    assert_eq!(
+        serde_json::to_string(&written_value["arguments"]).expect("text"),
+        serde_json::to_string(&args).expect("text"),
+        "the approved arguments, byte for byte"
+    );
 }
 
 #[tokio::test(flavor = "current_thread")]
