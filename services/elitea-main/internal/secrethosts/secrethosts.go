@@ -1,0 +1,344 @@
+// Package secrethosts binds a project secret to the hosts it may be sent to
+// (issue 4105).
+//
+// A secret can carry a list of allowed hosts. A reference to such a secret
+// resolves only when every destination that will receive the expanded value is
+// on the list. The grammar of an entry is the one of the platform host lists
+// (egresslib.ParseHostEntry): an exact host with an optional port, or
+// "*.example.com" for the names under a domain (never the domain itself).
+//
+// The package is pure: it reads no vault and no setting. The vault layer
+// (infra/centrysecrets) refuses a bound secret to a caller that names no
+// destination, and the resolver (infra/storage) calls Check with the
+// destinations of the expanded document.
+package secrethosts
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
+	"sort"
+	"strings"
+
+	"golang.org/x/net/idna"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/egresslib"
+)
+
+// MaxEntries bounds one list.
+const MaxEntries = 32
+
+// MaxEntryBytes bounds one entry: a 253-byte name, a colon and a port.
+const MaxEntryBytes = 261
+
+// NormalizeList validates a list an editor sent and returns it normalised:
+// lower case, no trailing dot, internationalised names in their xn-- form,
+// no duplicates, in the order given. An empty list is valid and means no
+// binding.
+func NormalizeList(raw []string) ([]string, error) {
+	if len(raw) > MaxEntries {
+		return nil, fmt.Errorf("a list holds at most %d hosts", MaxEntries)
+	}
+	out := make([]string, 0, len(raw))
+	seen := make(map[string]struct{}, len(raw))
+	for _, item := range raw {
+		entry, err := NormalizeEntry(item)
+		if err != nil {
+			return nil, err
+		}
+		if _, dup := seen[entry]; dup {
+			continue
+		}
+		seen[entry] = struct{}{}
+		out = append(out, entry)
+	}
+	return out, nil
+}
+
+// NormalizeEntry validates and normalises one entry. It refuses a scheme, a
+// path, user information, a bare "*", a CIDR block and a wildcard over a
+// single label such as "*.com".
+func NormalizeEntry(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || len(trimmed) > MaxEntryBytes {
+		return "", errors.New("a host is a name with an optional port, such as api.example.com or *.example.com:8443")
+	}
+	ascii, err := asciiEntry(trimmed)
+	if err != nil {
+		return "", err
+	}
+	entry, err := egresslib.ParseHostEntry(ascii)
+	if err != nil {
+		return "", errors.New("a host is a name with an optional port, such as api.example.com or *.example.com:8443; " +
+			"a scheme, a path and a user name are not part of it")
+	}
+	text := entry.String()
+	if entry.Kind() == egresslib.KindWildcard {
+		host := text
+		if h, _, splitErr := net.SplitHostPort(text); splitErr == nil {
+			host = h
+		}
+		if !strings.Contains(strings.TrimPrefix(host, "*."), ".") {
+			return "", errors.New("a wildcard needs a domain of at least two labels, such as *.example.com")
+		}
+	}
+	return text, nil
+}
+
+// asciiEntry converts the host part of an entry with non-ASCII characters to
+// its xn-- form and leaves an ASCII entry as it is.
+func asciiEntry(entry string) (string, error) {
+	ascii := true
+	for i := 0; i < len(entry); i++ {
+		if entry[i] >= 0x80 {
+			ascii = false
+			break
+		}
+	}
+	if ascii {
+		return entry, nil
+	}
+	prefix, rest, port := "", entry, ""
+	if strings.HasPrefix(rest, "*.") {
+		prefix, rest = "*.", rest[2:]
+	}
+	if strings.Count(rest, ":") == 1 {
+		i := strings.LastIndex(rest, ":")
+		rest, port = rest[:i], rest[i:]
+	}
+	converted, err := idna.Lookup.ToASCII(rest)
+	if err != nil {
+		return "", errors.New("the host name is not a valid internationalised name")
+	}
+	return prefix + converted + port, nil
+}
+
+// canonicalURL reduces a destination to scheme://host[:port] with an ASCII,
+// lower-case host, or "" when it names no usable destination. A URL with user
+// information, or with a scheme other than http, https, ws, wss and tcp, names
+// none: the value would travel to a host the check cannot read.
+func canonicalURL(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" || u.User != nil {
+		return ""
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "http", "https", "ws", "wss", "tcp":
+	default:
+		return ""
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "" {
+		return ""
+	}
+	if converted, convErr := idna.Lookup.ToASCII(host); convErr == nil {
+		host = converted
+	} else {
+		return ""
+	}
+	authority := host
+	if strings.Contains(host, ":") {
+		authority = "[" + host + "]"
+	}
+	if port := u.Port(); port != "" {
+		authority += ":" + port
+	}
+	return strings.ToLower(u.Scheme) + "://" + authority
+}
+
+// Allows reports whether the destination is on the list. It fails closed: an
+// empty list, a list that does not parse and a destination that cannot be read
+// all answer false.
+func Allows(list []string, destination string) bool {
+	if len(list) == 0 {
+		return false
+	}
+	canonical := canonicalURL(destination)
+	if canonical == "" {
+		return false
+	}
+	allowlist, err := egresslib.Parse(list)
+	if err != nil || !allowlist.Configured() {
+		return false
+	}
+	return allowlist.Allows(canonical)
+}
+
+// HostOf names the host of a destination for a message, "" when it has none.
+func HostOf(destination string) string {
+	if u, err := url.Parse(strings.TrimSpace(destination)); err == nil && u.Hostname() != "" {
+		return u.Hostname()
+	}
+	return ""
+}
+
+// Kind says why a reference was refused.
+type Kind string
+
+const (
+	// KindNotListed: a destination is not on the secret's list.
+	KindNotListed Kind = "host_not_allowed"
+	// KindNoDestination: the place that would use the value names no
+	// destination, so the list cannot be checked.
+	KindNoDestination Kind = "destination_unknown"
+	// KindListRequired: the deployment requires a list and the secret has none.
+	KindListRequired Kind = "hosts_missing"
+	// KindUnreadable: the list or the setting could not be read.
+	KindUnreadable Kind = "hosts_unreadable"
+)
+
+// Refusal is the error of a reference that may not resolve. It names the
+// secret and the host, never a value.
+type Refusal struct {
+	Secret string
+	Host   string
+	Kind   Kind
+}
+
+func (e *Refusal) Error() string {
+	switch e.Kind {
+	case KindNotListed:
+		return fmt.Sprintf("The secret %q is limited to other hosts. It cannot be sent to %s.", e.Secret, e.Host)
+	case KindNoDestination:
+		return fmt.Sprintf("The secret %q is limited to listed hosts. This place does not name a host, so the secret cannot be used here.", e.Secret)
+	case KindListRequired:
+		return fmt.Sprintf("The secret %q has no list of allowed hosts, and this deployment requires one.", e.Secret)
+	default:
+		return fmt.Sprintf("The list of allowed hosts of the secret %q could not be read, so the secret was not used.", e.Secret)
+	}
+}
+
+// Check answers nil when every destination is on the list. With no destination
+// it refuses: a bound secret is never used where nothing says where it goes.
+func Check(secret string, list, destinations []string) error {
+	if len(destinations) == 0 {
+		return &Refusal{Secret: secret, Kind: KindNoDestination}
+	}
+	for _, destination := range destinations {
+		if strings.HasPrefix(destination, "*.") {
+			if !Covered(list, destination) {
+				return &Refusal{Secret: secret, Host: destination, Kind: KindNotListed}
+			}
+			continue
+		}
+		if !Allows(list, destination) {
+			return &Refusal{Secret: secret, Host: HostOf(destination), Kind: KindNotListed}
+		}
+	}
+	return nil
+}
+
+// urlKeySuffixes mark a settings key that holds an address.
+var urlKeySuffixes = []string{"url", "uri", "endpoint", "host", "hostname", "server", "domain"}
+
+// skippedKeys hold request headers or environment values, never an address the
+// document is sent to.
+var skippedKeys = map[string]struct{}{"headers": {}, "env": {}}
+
+// DestinationsIn returns the addresses a settings document points at, in a
+// fixed order and without duplicates: every string value that is a URL with a
+// scheme, and the value of every key that names an address (url, base_url,
+// endpoint, host and similar). Text that holds spaces is not an address.
+func DestinationsIn(doc any) []string {
+	seen := map[string]struct{}{}
+	var out []string
+	collectDestinations(doc, "", seen, &out, 0)
+	return out
+}
+
+func collectDestinations(value any, key string, seen map[string]struct{}, out *[]string, depth int) {
+	if depth > 32 {
+		return
+	}
+	switch typed := value.(type) {
+	case map[string]any:
+		names := make([]string, 0, len(typed))
+		for name := range typed {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			if _, skip := skippedKeys[strings.ToLower(name)]; skip {
+				continue
+			}
+			collectDestinations(typed[name], name, seen, out, depth+1)
+		}
+	case []any:
+		for _, item := range typed {
+			collectDestinations(item, key, seen, out, depth+1)
+		}
+	case string:
+		if address, ok := addressOf(typed, key); ok {
+			if _, dup := seen[address]; !dup {
+				seen[address] = struct{}{}
+				*out = append(*out, address)
+			}
+		}
+	}
+}
+
+func addressOf(value, key string) (string, bool) {
+	text := strings.TrimSpace(value)
+	if text == "" || len(text) > 2048 || strings.ContainsAny(text, " \t\r\n") || strings.Contains(text, "{{secret.") {
+		return "", false
+	}
+	lower := strings.ToLower(text)
+	for _, scheme := range []string{"http://", "https://", "ws://", "wss://"} {
+		if strings.HasPrefix(lower, scheme) {
+			return text, true
+		}
+	}
+	name := strings.ToLower(key)
+	for _, suffix := range urlKeySuffixes {
+		if strings.HasSuffix(name, suffix) {
+			if strings.Contains(text, "://") {
+				return text, true
+			}
+			return "https://" + text, true
+		}
+	}
+	return "", false
+}
+
+type ctxKey struct{}
+
+// WithDestinations returns a context that carries destinations the resolver
+// adds to the ones it finds in the expanded document: the address of the
+// settings that hold a secret in a sibling field (headers), of the toolkit
+// that a nested credential belongs to, or of a database host.
+func WithDestinations(ctx context.Context, destinations ...string) context.Context {
+	if len(destinations) == 0 {
+		return ctx
+	}
+	merged := append(append([]string{}, DestinationsFrom(ctx)...), destinations...)
+	return context.WithValue(ctx, ctxKey{}, merged)
+}
+
+// DestinationsFrom returns what WithDestinations stored.
+func DestinationsFrom(ctx context.Context) []string {
+	if ctx == nil {
+		return nil
+	}
+	list, _ := ctx.Value(ctxKey{}).([]string)
+	return list
+}
+
+// Merge joins the declared destinations with the ones the scan found. A
+// scanned address whose host is already declared adds nothing: the declaration
+// is the more exact (it can carry a port the bare address does not).
+func Merge(declared, scanned []string) []string {
+	out := append([]string{}, declared...)
+	hosts := map[string]struct{}{}
+	for _, d := range declared {
+		hosts[strings.ToLower(HostOf(d))] = struct{}{}
+	}
+	for _, s := range scanned {
+		if _, known := hosts[strings.ToLower(HostOf(s))]; known && HostOf(s) != "" {
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}
