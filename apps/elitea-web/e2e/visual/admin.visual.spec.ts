@@ -1456,13 +1456,6 @@ for (const persona of PERSONA_HOMES) {
 test.describe('narrow window', () => {
   test.use({ viewport: { width: 640, height: 800 } });
 
-  test('@visual admin-ai-instructions-narrow', async ({ page }) => {
-    await page.goto(BASE_URL + '/console/ai-instructions', { waitUntil: 'domcontentloaded' });
-    await adminShellSettled(page);
-    await expect(page.getByTestId('platform-texts-edit-code_assistant')).toBeVisible({ timeout: 20_000 });
-    await shootAdmin(page, 'admin-ai-instructions-narrow');
-  });
-
   test('@visual admin-users-narrow', async ({ page }) => {
     await openUsers(page);
     await expect(page.getByTestId('admin-users-table')).toBeVisible();
@@ -1588,29 +1581,6 @@ for (const scheme of ['dark', 'light'] as const) {
     });
   });
 }
-
-/*
- * AI instructions as a person who may read but not change it: the capability
- * document is served with the item at `read`, so the page shows the View only
- * notice and every control disabled.
- */
-test('@visual admin-ai-instructions-read-only', async ({ page }) => {
-  // @covers /console/ai-instructions
-  await page.route(
-    (url) => url.pathname.endsWith('/api/v2/console/capabilities'),
-    async (route) => {
-      const response = await route.fetch();
-      const document = (await response.json()) as { areas?: { items: { id: string; level: string }[] }[] };
-      for (const area of document.areas ?? []) for (const item of area.items) if (item.id === 'ai-instructions') item.level = 'read';
-      await route.fulfill({ response, json: document });
-    },
-  );
-  await page.goto(BASE_URL + '/console/ai-instructions', { waitUntil: 'domcontentloaded' });
-  await adminShellSettled(page);
-  await expect(page.getByTestId('admin-view-only')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId('platform-texts-edit-code_assistant')).toBeVisible({ timeout: 20_000 });
-  await shootAdmin(page, 'admin-ai-instructions-read-only');
-});
 
 /* The editor of one instruction: the text, the placeholders to keep and Reset to default. */
 test('@visual admin-ai-instructions-edit', async ({ page }) => {

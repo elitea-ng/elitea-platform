@@ -136,7 +136,7 @@ export function ModelsTable({ providerKey, providerName, rows, actions, canSetDe
         render: (row) => <CapabilityChips keys={row.capabilities} />,
       },
       { field: 'origin', label: t('ai-providers.column.origin', 'Comes from'), width: '1fr', hideBelow: 900, render: (row) => <OriginTag origin={row.origin} /> },
-      { field: 'status', label: t('ai-providers.column.status', 'Status'), width: '1.8fr', render: (row) => <ModelStatus row={row} compact={quiet} /> },
+      { field: 'status', label: t('ai-providers.column.status', 'Status'), width: '1.8fr', hideBelow: 640, render: (row) => <ModelStatus row={row} compact={quiet} /> },
       {
         field: 'actions',
         label: t('ai-providers.column.actions', 'Actions'),

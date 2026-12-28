@@ -37,6 +37,33 @@ test('AI instructions opens for the administrator and the old addresses lead to 
   await page.waitForURL((url) => url.pathname === '/console/ai-instructions', { timeout: 20_000 });
 });
 
+test('a person who may read but not change AI instructions sees the View only notice and no active edit', async ({ page }) => {
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/console/capabilities'),
+    async (route) => {
+      const response = await route.fetch();
+      const document = (await response.json()) as { areas?: { items: { id: string; level: string }[] }[] };
+      for (const area of document.areas ?? []) for (const item of area.items) if (item.id === 'ai-instructions') item.level = 'read';
+      await route.fulfill({ response, json: document });
+    },
+  );
+  await page.goto('/console/ai-instructions');
+  await expect(page.getByTestId('admin-view-only')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('platform-texts-edit-code_assistant')).toBeDisabled();
+});
+
+test('at 640 px the AI instructions table stays inside the window and its edit buttons are reachable', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 800 });
+  await page.goto('/console/ai-instructions');
+  const edit = page.getByTestId('platform-texts-edit-code_assistant');
+  await expect(edit).toBeVisible({ timeout: 20_000 });
+  await edit.scrollIntoViewIfNeeded();
+  const box = await edit.boundingBox();
+  expect(box, 'the edit button must be laid out').not.toBeNull();
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(640);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(640);
+});
+
 test('a role without platform.texts.manage cannot write either kind of row; the administrator can', async () => {
   const testInfo = test.info();
   test.setTimeout(120_000);

@@ -25,6 +25,7 @@ import {
   isTabHidden,
   isTabPending,
 } from './settingsSections';
+import { SettingsPageCrumb, SettingsPageTitleProvider } from '@/shared/ui/settings/SettingsPageTitle';
 import { DEFAULT_SETTINGS_TAB, SettingsRedirect } from '@/shared/ui/settings/SettingsRedirect';
 
 /**
@@ -217,7 +218,10 @@ export function SettingsLayout() {
         aria-label={t('shared.ui.settings.drawer.title', 'Settings')}
         sx={styles.mainContent}
       >
-        {isTabPending(currentTab, gates) ? null : <Outlet />}
+        <SettingsPageTitleProvider title={currentLabel}>
+          {currentLabel === '' ? null : <SettingsPageCrumb title={currentLabel} />}
+          {isTabPending(currentTab, gates) ? null : <Outlet />}
+        </SettingsPageTitleProvider>
       </Box>
       <SettingsRedirect />
     </Box>

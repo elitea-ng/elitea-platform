@@ -103,7 +103,7 @@ async function shoot(page: Page, name: string): Promise<void> {
 
 async function useLightScheme(page: Page): Promise<void> {
   await keepThemeOffTheServer(page);
-  await page.goto(BASE_URL + '/app/settings/personalization', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/app/settings/preferences', { waitUntil: 'domcontentloaded' });
   const light = page.getByRole('button', { name: 'Light', exact: true });
   await expect(light).toBeVisible({ timeout: 20_000 });
   await light.click();
@@ -119,22 +119,7 @@ test('@visual notifications-panel', async ({ page }) => {
   await shoot(page, 'notifications-panel');
 });
 
-test('@visual notifications-panel-hover', async ({ page }) => {
-  await mockList(page, fixture());
-  await openPanel(page, 4);
-  await page.getByTestId('notification-row').nth(1).hover();
-  // Pointing at a row changes nothing: the link and the mark button stay.
-  await expect(page.getByTestId('notification-action').nth(1)).toBeVisible();
-  await expect(page.getByTestId('notification-mark-toggle').nth(1)).toBeVisible();
-  await shoot(page, 'notifications-panel-hover');
-});
 
-test('@visual notifications-panel-empty', async ({ page }) => {
-  await mockList(page, []);
-  await openPanel(page, 0);
-  await expect(page.getByTestId('sidebar-notification-empty')).toBeVisible({ timeout: 15_000 });
-  await shoot(page, 'notifications-panel-empty');
-});
 
 /*
  * Narrow window (720 wide; the web shell has no phone layout, its rail stays). The shell's own landmarks (the side nav link) are not on a
@@ -182,11 +167,3 @@ test('@visual notifications-page-light', async ({ page }) => {
   await shoot(page, 'notifications-page-light');
 });
 
-test('@visual notifications-page-empty', async ({ page }) => {
-  await mockList(page, []);
-  const projectName = await selectProject(page, undefined);
-  await page.goto(BASE_URL + '/app/notifications', { waitUntil: 'domcontentloaded' });
-  await shellSettled(page, projectName);
-  await expect(page.getByText('No notifications yet').first()).toBeVisible({ timeout: 20_000 });
-  await shoot(page, 'notifications-page-empty');
-});

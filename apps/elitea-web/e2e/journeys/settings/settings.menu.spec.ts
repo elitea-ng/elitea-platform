@@ -53,17 +53,17 @@ for (const [old, path, tab] of [
   ['db-actions', 'action-rules', 'database'],
 ] as const) {
   test(`the old address /settings/${old} lands on ${path} with tab ${tab}`, async ({ page }) => {
-    await page.goto(`${SETTINGS}/${old}`);
+    await page.goto(`${SETTINGS}/${old}`, { waitUntil: 'commit' });
     await expect(page).toHaveURL(new RegExp(`/app/settings/${path}\\?tab=${tab}`), { timeout: 30_000 });
   });
 }
 
 test('old addresses of Profile, Personalization and Usage land on their new page', async ({ page }) => {
-  await page.goto(`${SETTINGS}/profile`);
+  await page.goto(`${SETTINGS}/profile`, { waitUntil: 'commit' });
   await expect(page).toHaveURL(/\/app\/settings\/preferences#account/, { timeout: 30_000 });
-  await page.goto(`${SETTINGS}/personalization`);
+  await page.goto(`${SETTINGS}/personalization`, { waitUntil: 'commit' });
   await expect(page).toHaveURL(/\/app\/settings\/preferences/, { timeout: 30_000 });
-  await page.goto(`${SETTINGS}/usage?scope=user`);
+  await page.goto(`${SETTINGS}/usage?scope=user`, { waitUntil: 'commit' });
   await expect(page).toHaveURL(/\/app\/settings\/analytics\?.*tab=spend/, { timeout: 30_000 });
   await expect(page).toHaveURL(/scope=user/);
 });
