@@ -273,22 +273,29 @@ fn any_of_is_read_only_when_exactly_one_reading_fits() {
 }
 
 #[test]
-fn quotes_around_keys_and_values_are_taken_off_only_where_they_are_not_meant() {
+fn quotes_come_off_a_value_only_where_the_written_one_does_not_fit_or_its_key_was_quoted() {
     let plan = plan();
-    // A quoted name or key marks the whole call: its quoted values are read.
+    // The captured shape: a quoted key, and its value quoted too.
     let (_, args) = replaced(
         &plan,
-        &json!({"name": "\"aggregate_data\"", "arguments": {
-            "\"key\"": "\"delta\"", "delta": "\"3\""
-        }}),
+        &json!({"name": "aggregate_data", "arguments": {"\"key\"": "\"delta\"", "delta": "\"3\""}}),
     );
-    assert_eq!(args, json!({"key": "delta", "delta": "3"}));
-    // No quote on a name or a key: the quotes of a value may be meant.
+    // The value of the quoted key loses its quotes; a plain string value of an
+    // unquoted key keeps them.
+    assert_eq!(args, json!({"key": "delta", "delta": "\"3\""}));
+    // A quoted name touches no value.
     let (_, kept) = replaced(
         &plan,
-        &json!({"name": "aggregate_data", "arguments": {"key": "\"delta\""}}),
+        &json!({"name": "\"aggregate_data\"", "arguments": {"key": "\"delta\""}}),
     );
     assert_eq!(kept["key"], json!("\"delta\""));
+    // Where the written value does not fit (an integer) and the unquoted one
+    // does, the quotes come off.
+    let (_, numbers) = replaced(
+        &plan,
+        &json!({"name": "shipment_create", "arguments": {"order_id": "\"8123\""}}),
+    );
+    assert_eq!(numbers["order_id"], json!(8123));
     // A quoted key that is declared as it stands is not touched.
     let mut request = LlmRequest::new("m", vec![Content::new("user").with_text("hi")]);
     let odd = json!({"type": "object", "properties": {"\"k\"": {"type": "string"}, "k": {"type": "string"}}});
@@ -304,6 +311,16 @@ fn quotes_around_keys_and_values_are_taken_off_only_where_they_are_not_meant() {
         .expect("plan");
     let (_, args) = replaced(&own, &json!({"name": "odd", "arguments": {"\"k\"": "a"}}));
     assert_eq!(args, json!({"\"k\"": "a"}));
+}
+
+#[test]
+fn a_name_longer_than_two_hundred_characters_is_unknown_at_once() {
+    let plan = plan();
+    let long = "a".repeat(201);
+    let answer = refused(&plan, &json!({"name": long}));
+    assert!(answer.get("did_you_mean").is_none(), "{answer}");
+    let almost = format!("aggregate_data{}", "x".repeat(190));
+    refused(&plan, &json!({"name": almost}));
 }
 
 #[test]
@@ -380,4 +397,152 @@ fn the_group_headings_of_the_index_do_not_look_like_a_prefix() {
         INDEX_HEAD.contains("alone"),
         "the head says the name is used alone"
     );
+}
+
+#[test]
+fn the_full_surface_keeps_the_two_tools_and_every_definition_and_leaves_the_history() {
+    let plan = plan();
+    assert_eq!(plan.index(), "");
+    assert_eq!(plan.deferred().count(), 0);
+    // An earlier call_tool of the history is written back as it was.
+    let mut request = LlmRequest::new("m", vec![Content::new("user").with_text("hi")]);
+    for name in ["widget", READ_TOOLS, CALL_TOOL] {
+        request.tools.insert(
+            name.to_owned(),
+            json!({"name": name, "description": "d", "parameters": {"type": "object"}}),
+        );
+    }
+    let original = json!({"name": "widget", "arguments": {"name": "a"}});
+    request.contents.push(Content {
+        role: "model".to_owned(),
+        parts: vec![Part::FunctionCall {
+            name: "widget".to_owned(),
+            args: json!({"name": "a"}),
+            id: Some("c1".to_owned()),
+            thought_signature: None,
+        }],
+    });
+    let record = CallRecord::default();
+    record.note("c1", "widget", Original::Replaced(original.clone()));
+    let deferred = full_surface(request, &BTreeMap::new(), Some(&record));
+    assert_eq!(deferred.request.tools.len(), 3);
+    let Some(Part::FunctionCall { name, args, .. }) = deferred.request.contents[1].parts.first()
+    else {
+        panic!("a call")
+    };
+    assert_eq!((name.as_str(), args), (CALL_TOOL, &original));
+}
+
+#[test]
+fn every_definition_must_fit_half_of_the_input_to_be_sent() {
+    let request = LlmRequest::new("m", vec![]);
+    assert!(!full_surface_fits(&request, None));
+    let mut one = request;
+    one.tools
+        .insert("t".to_owned(), tool("t", &json!({"type": "object"})));
+    assert!(full_surface_fits(&one, Some(128_000)));
+    assert!(!full_surface_fits(&one, Some(20)));
+}
+
+#[tokio::test]
+async fn five_equal_refusals_in_a_row_end_with_a_clear_error_and_another_call_starts_again() {
+    use crate::tool_deferral_tools::{EQUAL_REFUSALS_BEFORE_STOP, ToolSurfaceControl};
+    let control = ToolSurfaceControl::pending(DeferralSettings::default());
+    control.record(Some(plan()));
+    let ctx: Arc<dyn adk_core::ToolContext> = Arc::new(adk_tool::SimpleToolContext::new("test"));
+    let readonly: Arc<dyn adk_core::ReadonlyContext> =
+        Arc::new(adk_tool::SimpleToolContext::new("test"));
+    let tools = control.toolset().tools(readonly).await.expect("tools");
+    let call = tools
+        .iter()
+        .find(|tool| tool.name() == CALL_TOOL)
+        .expect("call_tool");
+    let args = json!({"name": "ghost"});
+    for turn in 1..=EQUAL_REFUSALS_BEFORE_STOP {
+        let answer = call
+            .execute(ctx.clone(), args.clone())
+            .await
+            .expect("answer");
+        let stopped = answer["error"]
+            .as_str()
+            .is_some_and(|text| text.contains("times in a row"));
+        assert_eq!(
+            stopped,
+            turn == EQUAL_REFUSALS_BEFORE_STOP,
+            "{turn}: {answer}"
+        );
+    }
+    // Other values are another refusal, counted from one.
+    let other = call
+        .execute(ctx, json!({"name": "ghost_two"}))
+        .await
+        .expect("answer");
+    assert!(
+        other["error"]
+            .as_str()
+            .is_some_and(|text| !text.contains("times in a row")),
+        "{other}"
+    );
+    assert_eq!(control.refusals(), EQUAL_REFUSALS_BEFORE_STOP + 1);
+    assert!(control.fallback_due());
+    assert!(
+        control.fall_back() && !control.fall_back(),
+        "the switch happens once"
+    );
+}
+
+#[tokio::test]
+async fn an_answer_written_as_a_call_gets_the_fixed_correction_and_counts_as_a_refusal() {
+    use crate::tool_deferral_tools::{MAX_TEXT_CORRECTIONS, ToolSurfaceControl, WRITTEN_AS_TEXT};
+    let control = ToolSurfaceControl::pending(DeferralSettings::default());
+    control.record(Some(plan()));
+    let ctx: Arc<dyn adk_core::ToolContext> = Arc::new(adk_tool::SimpleToolContext::new("test"));
+    let readonly: Arc<dyn adk_core::ReadonlyContext> =
+        Arc::new(adk_tool::SimpleToolContext::new("test"));
+    let tools = control.toolset().tools(readonly).await.expect("tools");
+    let call = tools
+        .iter()
+        .find(|tool| tool.name() == CALL_TOOL)
+        .expect("call_tool");
+    let answer = call
+        .execute(ctx, json!({ WRITTEN_AS_TEXT: true }))
+        .await
+        .expect("answer");
+    assert!(
+        answer["hint"]
+            .as_str()
+            .is_some_and(|hint| hint.contains("do not write it as text")),
+        "{answer}"
+    );
+    assert_eq!(control.refusals(), 1);
+    // Two corrections a run, then none.
+    assert_eq!(control.take_text_correction(), Some(1));
+    assert_eq!(control.take_text_correction(), Some(2));
+    assert_eq!(control.take_text_correction(), None);
+    assert_eq!(MAX_TEXT_CORRECTIONS, 2);
+}
+
+/// The fallback counts refusals in a row: an accepted call starts it over,
+/// and answers that only wrote a call as text count toward it too.
+#[test]
+fn the_fallback_counts_refusals_in_a_row_and_written_as_text_answers() {
+    let control = ToolSurfaceControl::new(BTreeMap::new(), DeferralSettings::default());
+    for turn in 0..REFUSALS_BEFORE_FALLBACK - 1 {
+        control.note_refusal(&json!({"name": format!("ghost_{turn}")}));
+    }
+    assert!(!control.fallback_due());
+    control.note_accepted_call();
+    control.note_refusal(&json!({"name": "ghost_x"}));
+    assert!(!control.fallback_due(), "an accepted call started it over");
+    assert_eq!(control.refusals(), REFUSALS_BEFORE_FALLBACK);
+    for turn in 0..REFUSALS_BEFORE_FALLBACK - 1 {
+        control.note_refusal(&json!({"name": format!("ghost_{turn}")}));
+    }
+    assert!(control.fallback_due());
+
+    let written = ToolSurfaceControl::new(BTreeMap::new(), DeferralSettings::default());
+    assert!(written.take_text_correction().is_some());
+    assert!(!written.fallback_due());
+    assert!(written.take_text_correction().is_some());
+    assert!(written.fallback_due(), "two written-as-text answers");
 }

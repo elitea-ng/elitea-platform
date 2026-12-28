@@ -716,7 +716,11 @@ impl Llm for EliteaOpenAiCompatibleModel {
                 ))
             })?;
         self.invocation.charge_run_cap_turn()?;
-        let prepared = super::tool_surface::prepare(&request, &self.invocation);
+        let mut prepared = super::tool_surface::prepare(&request, &self.invocation);
+        prepared.admitted = prepared
+            .admitted
+            .clone()
+            .with_id_seed(&self.execution_id, prepared.request.contents.len());
         prepared.record(&self.invocation);
         let surface = prepared.surface();
         surface.record();
@@ -2771,6 +2775,8 @@ struct ResponsesStreamState {
     argument_types: super::tool_argument_types::DeclaredArgumentTypes,
     tool_calls: std::collections::BTreeMap<usize, ResponsesToolCallBuf>,
     accumulated_text: String,
+    /// Text held back while it can still be a call written as text.
+    hold: super::text_call::TextHold,
     saw_reasoning_delta: bool,
     emitted_reasoning: String,
     emitted_reasoning_parts: Vec<String>,
@@ -2787,6 +2793,7 @@ impl ResponsesStreamState {
         argument_types: super::tool_argument_types::DeclaredArgumentTypes,
     ) -> Self {
         Self {
+            hold: super::text_call::TextHold::new(allowed_tools.offers_call_tool()),
             allowed_tools,
             argument_types,
             tool_calls: std::collections::BTreeMap::new(),
@@ -2927,11 +2934,14 @@ impl ResponsesStreamState {
         }
         self.add_semantic_bytes(delta.len())?;
         self.accumulated_text.push_str(&delta);
+        let Some(text) = self.hold.push(&delta) else {
+            return Ok(None);
+        };
         self.emitted = true;
         Ok(Some(LlmResponse {
             content: Some(Content {
                 role: "model".to_owned(),
-                parts: vec![Part::Text { text: delta }],
+                parts: vec![Part::Text { text }],
             }),
             partial: true,
             turn_complete: false,
@@ -3058,7 +3068,23 @@ impl ResponsesStreamState {
             self.usage = Some(usage);
         }
         let (mut parts, rejected) = self.finish_tool_calls()?;
-        let has_tool_calls = !parts.is_empty();
+        let mut has_tool_calls = !parts.is_empty();
+        // Text still held is shown, unless all of it is a call written as
+        // text, which becomes a refused call (nothing in it runs).
+        if self.hold.holding() {
+            let whole = !incomplete && !has_tool_calls && rejected.is_none();
+            let call = whole
+                .then(|| self.allowed_tools.correction_for(self.hold.text()))
+                .flatten();
+            let held = self.hold.take();
+            if let Some(call) = call {
+                self.accumulated_text.clear();
+                parts.push(call);
+                has_tool_calls = true;
+            } else {
+                parts.insert(0, Part::Text { text: held });
+            }
+        }
         if let Some(rejected_name) = rejected
             && !has_tool_calls
         {

@@ -528,6 +528,14 @@ fn anthropic_sse(name: &str, input: &str) -> String {
 }
 
 async fn run_anthropic(sse: String, control: &Arc<ToolSurfaceControl>) -> Run {
+    run_anthropic_with(sse, request(MODEL, vec![user("hi")]), control).await
+}
+
+async fn run_anthropic_with(
+    sse: String,
+    sent: LlmRequest,
+    control: &Arc<ToolSurfaceControl>,
+) -> Run {
     let (client, captured) = test_model_gateway_client(
         vec![TestModelGatewayOutcome::Response(
             test_model_gateway_response(Body::new(Full::new(Bytes::from(sse)))),
@@ -542,10 +550,7 @@ async fn run_anthropic(sse: String, control: &Arc<ToolSurfaceControl>) -> Run {
             invocation(MODEL, control),
         )
         .expect("a bound model");
-    let responses = match bound
-        .generate_for_test(request(MODEL, vec![user("hi")]))
-        .await
-    {
+    let responses = match bound.generate_for_test(sent).await {
         Ok(stream) => drain(stream).await,
         Err(error) => Err(error),
     };
@@ -1245,4 +1250,107 @@ async fn text_held_when_the_stream_ends_early_has_shown_nothing() {
         shown.push(response);
     }
     assert_eq!(shown_text(&shown), "");
+}
+
+fn ids_of(responses: &[LlmResponse]) -> Vec<String> {
+    calls_of(responses)
+        .into_iter()
+        .map(|(_, _, id)| id)
+        .collect()
+}
+
+/// One correction in each of two turns of the same conversation: the call ids
+/// differ (a history with two equal ids is a 400), and the same turn written
+/// again after a resume has the same id.
+#[tokio::test(flavor = "current_thread")]
+async fn the_correction_of_each_turn_has_its_own_id_and_the_same_one_on_a_resume() {
+    for provider in ["openai", "anthropic"] {
+        let mut ids = Vec::new();
+        for history in [1_usize, 3, 1] {
+            let control = control();
+            let messages: Vec<Content> = (0..history).map(|_| user("hi")).collect();
+            let run = if provider == "openai" {
+                run_chat(
+                    text_sse(&[WRITTEN]),
+                    request("fixture-model", messages),
+                    &control,
+                )
+                .await
+            } else {
+                let sent = request(MODEL, messages);
+                run_anthropic_with(anthropic_text_sse(&[WRITTEN]), sent, &control).await
+            };
+            ids.extend(ids_of(&run.responses.expect("an answer")));
+        }
+        assert_eq!(ids.len(), 3, "{provider}");
+        assert_ne!(ids[0], ids[1], "{provider}: two turns, two ids");
+        assert_eq!(ids[0], ids[2], "{provider}: stable on a resume");
+    }
+}
+
+/// The text names a tool of the request, with arguments: it is a call only
+/// once the run has used `read_tools` or `call_tool`; before, it is an answer.
+#[tokio::test(flavor = "current_thread")]
+async fn a_text_naming_a_request_tool_is_a_call_only_after_the_surface_was_used() {
+    let text = r#"{"name":"tool_03","arguments":{"path":"a"}}"#;
+    for provider in ["openai", "anthropic"] {
+        let control = control();
+        let responses = answer_of(provider, &[text], &control).await;
+        assert_eq!(shown_text(&responses), text, "{provider}");
+        assert_eq!(calls_of(&responses).len(), 0);
+        control.note_surface_used();
+        let responses = answer_of(provider, &[text], &control).await;
+        assert_eq!(shown_text(&responses), "", "{provider}");
+        assert_eq!(calls_of(&responses).len(), 1, "{provider}");
+    }
+}
+
+/// The Responses route holds and corrects the same way.
+#[tokio::test(flavor = "current_thread")]
+async fn the_responses_route_holds_a_written_call_and_shows_other_text_whole() {
+    let model = "global.openai.gpt-6-luna";
+    for (answer, written) in [(WRITTEN, true), ("Done. Seven steps.", false)] {
+        let mut sse = String::new();
+        for piece in [&answer[..answer.len() / 2], &answer[answer.len() / 2..]] {
+            let event = json!({"type": "response.output_text.delta", "delta": piece});
+            let _ = write!(sse, "event: response.output_text.delta\ndata: {event}\n\n");
+        }
+        sse.push_str("event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"usage\":{\"input_tokens\":12,\"output_tokens\":9,\"total_tokens\":21}}}\n\n");
+        let control = control();
+        let (client, _) = test_model_gateway_client(
+            vec![TestModelGatewayOutcome::Response(
+                test_model_gateway_response(Body::new(Full::new(Bytes::from(sse)))),
+            )],
+            test_model_gateway_config(),
+        )
+        .expect("a client");
+        let mut invocation = invocation(model, &control);
+        invocation.reasoning_effort =
+            Some(super::openai_compatible_facade::ModelReasoningEffort::Auto);
+        invocation.reasoning = crate::agents::request::ModelReasoning::parse("effort", false);
+        let bound = client
+            .bind_ordinary(
+                &ClaimScopedEliteaContext::fixture(17, TOKEN),
+                ProjectId::from_test_number(17),
+                invocation,
+            )
+            .expect("a bound model");
+        let responses = drain(
+            bound
+                .generate_for_test(request(model, vec![user("hi")]))
+                .await
+                .expect("a stream"),
+        )
+        .await
+        .expect("an answer");
+        if written {
+            assert_eq!(shown_text(&responses), "");
+            assert_eq!(calls_of(&responses).len(), 1);
+            assert!(!ends_the_turn(&responses));
+        } else {
+            assert_eq!(shown_text(&responses), answer);
+            assert_eq!(calls_of(&responses).len(), 0);
+            assert!(ends_the_turn(&responses));
+        }
+    }
 }

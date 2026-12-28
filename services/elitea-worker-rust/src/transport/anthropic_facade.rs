@@ -332,7 +332,11 @@ impl Llm for EliteaAnthropicModel {
                 ))
             })?;
         self.invocation.charge_run_cap_turn()?;
-        let prepared = super::tool_surface::prepare(&request, &self.invocation);
+        let mut prepared = super::tool_surface::prepare(&request, &self.invocation);
+        prepared.admitted = prepared
+            .admitted
+            .clone()
+            .with_id_seed(&self.execution_id, prepared.request.contents.len());
         prepared.record(&self.invocation);
         let surface = prepared.surface();
         surface.record();

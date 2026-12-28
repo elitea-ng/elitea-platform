@@ -1030,7 +1030,7 @@ fn the_history_is_written_back_as_the_model_produced_it() {
     request.contents.push(Content {
         role: "model".to_owned(),
         parts: vec![
-            call(CALL_TOOL, as_text.clone(), "id-text"),
+            call("tool_02", json!({"path": "x"}), "id-text"),
             call("tool_03", json!({"path": "y"}), "id-direct"),
             call("tool_04", json!({"path": "z"}), "id-unknown"),
         ],
@@ -1038,8 +1038,8 @@ fn the_history_is_written_back_as_the_model_produced_it() {
     let record = CallRecord::default();
     // The run read the first as a call_tool whose arguments were text, the
     // second as a direct call; it never saw the third.
-    record.note("id-text", Original::Replaced(as_text.clone()));
-    record.note("id-direct", Original::Direct);
+    record.note("id-text", "tool_02", Original::Replaced(as_text.clone()));
+    record.note("id-direct", "tool_03", Original::Direct);
     let deferred = defer_request_with(
         request,
         &big_groups(),
@@ -1216,4 +1216,41 @@ fn the_texts_of_the_two_tools_show_no_call_to_copy() {
     }
     assert!(index.contains("never write a call as text"));
     assert!(CALL_TOOL_DESCRIPTION.contains("do not write it as text"));
+}
+
+/// A model server that repeats an id (`call_0`) for another tool in a later
+/// answer: the entry of the first call is not the second call's.
+#[test]
+fn a_record_entry_is_applied_only_to_the_call_of_the_same_tool() {
+    let mut request = big_request();
+    request.contents.push(Content {
+        role: "model".to_owned(),
+        parts: vec![call("tool_05", json!({"path": "q"}), "call_0")],
+    });
+    let record = CallRecord::default();
+    record.note(
+        "call_0",
+        "tool_02",
+        Original::Replaced(json!({"name": "tool_02", "arguments": {"path": "x"}})),
+    );
+    let deferred = defer_request_with(
+        request,
+        &big_groups(),
+        Some(WINDOW),
+        &DeferralSettings::default(),
+        Some(&record),
+    );
+    let Some(Part::FunctionCall { name, args, .. }) = deferred
+        .request
+        .contents
+        .last()
+        .and_then(|content| content.parts.first())
+    else {
+        panic!("a call")
+    };
+    assert_eq!(name, CALL_TOOL);
+    assert_eq!(
+        args,
+        &json!({"name": "tool_05", "arguments": {"path": "q"}})
+    );
 }

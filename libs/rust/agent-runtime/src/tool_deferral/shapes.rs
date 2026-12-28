@@ -49,29 +49,35 @@ pub(super) fn unquoted(raw: &str) -> (String, bool) {
     }
 }
 
-/// A call of `call_tool` read: the tool, its arguments as the model wrote
-/// them (not yet checked), and whether the model quoted names or keys.
+/// A call of `call_tool` read: the tool, and its arguments as the model wrote
+/// them (not yet checked).
 pub(super) struct Located {
     pub(super) name: String,
     pub(super) arguments: Value,
-    pub(super) quoted: bool,
 }
+
+/// The longest name looked at: a longer one is unknown at once, before any
+/// search or edit distance.
+const MAX_NAME_CHARS: usize = 200;
 
 impl ToolPlan {
     /// The tool a written name means: the name as it is, else without
     /// quotes, else `<group>:<tool>` when that group holds that tool.
-    fn resolve_name(&self, raw: &str) -> Option<(String, bool)> {
-        if self.knows(raw) {
-            return Some((raw.to_owned(), false));
+    fn resolve_name(&self, raw: &str) -> Option<String> {
+        if raw.chars().count() > MAX_NAME_CHARS {
+            return None;
         }
-        let (clean, quoted) = unquoted(raw);
+        if self.knows(raw) {
+            return Some(raw.to_owned());
+        }
+        let (clean, _) = unquoted(raw);
         if self.knows(&clean) {
-            return Some((clean, quoted));
+            return Some(clean);
         }
         for (at, _) in clean.match_indices(':') {
             let (group, tool) = (clean[..at].trim(), clean[at + 1..].trim());
             if self.knows(tool) && self.groups.get(tool).is_some_and(|held| held == group) {
-                return Some((tool.to_owned(), quoted));
+                return Some(tool.to_owned());
             }
         }
         None
@@ -89,16 +95,12 @@ impl ToolPlan {
         if is_control_tool(&unquoted(raw).0) {
             return Err(Refusal::NotDeferred(unquoted(raw).0));
         }
-        let Some((name, quoted)) = self.resolve_name(raw) else {
+        let Some(name) = self.resolve_name(raw) else {
             return Err(Refusal::Unknown(raw.to_owned()));
         };
         let arguments = decode_arguments(args.get("arguments"))
             .map_err(|reason| Refusal::BadArguments(name.clone(), reason))?;
-        Ok(Located {
-            name,
-            arguments,
-            quoted,
-        })
+        Ok(Located { name, arguments })
     }
 
     /// No outer name: the call may sit inside the arguments. Only a name that
@@ -111,7 +113,7 @@ impl ToolPlan {
             .get("name")
             .and_then(Value::as_str)
             .ok_or(Refusal::NoName)?;
-        let (name, quoted) = self.resolve_name(raw).ok_or(Refusal::NoName)?;
+        let name = self.resolve_name(raw).ok_or(Refusal::NoName)?;
         let arguments = match object.get("arguments") {
             Some(own) => decode_arguments(Some(own))
                 .map_err(|reason| Refusal::BadArguments(name.clone(), reason))?,
@@ -123,11 +125,7 @@ impl ToolPlan {
                     .collect(),
             ),
         };
-        Ok(Located {
-            name,
-            arguments,
-            quoted,
-        })
+        Ok(Located { name, arguments })
     }
 
     /// The arguments as the tool's definition declares them.
@@ -136,8 +134,7 @@ impl ToolPlan {
         let Some(parameters) = declaration.get("parameters") else {
             return located.arguments;
         };
-        let quoted = located.quoted || has_quoted_key(&located.arguments, 0);
-        normalize(parameters, parameters, located.arguments, quoted, 0)
+        normalize(parameters, parameters, located.arguments, false, 0)
     }
 
     /// Up to three names of this request that look like `raw`, nearest first.
@@ -149,7 +146,7 @@ impl ToolPlan {
             .unwrap_or_default()
             .trim()
             .to_lowercase();
-        if target.is_empty() {
+        if target.is_empty() || target.chars().count() > MAX_NAME_CHARS {
             return Vec::new();
         }
         let allowed = (target.chars().count() / 3).max(2);
@@ -235,19 +232,6 @@ fn quoted_form(text: &str) -> Option<&str> {
         .then(|| &text[first.len_utf8()..text.len() - last.len_utf8()])
 }
 
-fn has_quoted_key(value: &Value, depth: usize) -> bool {
-    if depth > DEPTH {
-        return false;
-    }
-    match value {
-        Value::Object(map) => map
-            .iter()
-            .any(|(key, inner)| quoted_form(key).is_some() || has_quoted_key(inner, depth + 1)),
-        Value::Array(items) => items.iter().any(|item| has_quoted_key(item, depth + 1)),
-        _ => false,
-    }
-}
-
 /// The schema a `$ref` points at inside the tool's own parameters.
 fn resolved<'a>(root: &'a Value, schema: &'a Value) -> &'a Value {
     schema
@@ -267,8 +251,9 @@ fn declared_types(schema: &Value) -> Vec<&str> {
 }
 
 /// The value read by the declared schema; what cannot be read is left as it
-/// is, for the normal check to refuse.
-fn normalize(root: &Value, schema: &Value, value: Value, quoted: bool, depth: usize) -> Value {
+/// is, for the normal check to refuse. `key_quoted`: the key of this very value
+/// was written in quotes.
+fn normalize(root: &Value, schema: &Value, value: Value, key_quoted: bool, depth: usize) -> Value {
     if depth > DEPTH {
         return value;
     }
@@ -277,17 +262,17 @@ fn normalize(root: &Value, schema: &Value, value: Value, quoted: bool, depth: us
         .iter()
         .find_map(|key| schema.get(*key).and_then(Value::as_array));
     if let Some(branches) = branches {
-        return one_reading(root, branches, value, quoted, depth);
+        return one_reading(root, branches, value, key_quoted, depth);
     }
     match value {
-        Value::String(text) => normalize_text(root, schema, text, quoted, depth),
-        Value::Object(map) => normalize_object(root, schema, map, quoted, depth),
+        Value::String(text) => normalize_text(root, schema, text, key_quoted, depth),
+        Value::Object(map) => normalize_object(root, schema, map, depth),
         Value::Array(items) => {
             let item_schema = schema.get("items").unwrap_or(&Value::Null);
             Value::Array(
                 items
                     .into_iter()
-                    .map(|item| normalize(root, item_schema, item, quoted, depth + 1))
+                    .map(|item| normalize(root, item_schema, item, false, depth + 1))
                     .collect(),
             )
         }
@@ -295,24 +280,16 @@ fn normalize(root: &Value, schema: &Value, value: Value, quoted: bool, depth: us
     }
 }
 
-fn normalize_object(
-    root: &Value,
-    schema: &Value,
-    map: Map<String, Value>,
-    quoted: bool,
-    depth: usize,
-) -> Value {
+fn normalize_object(root: &Value, schema: &Value, map: Map<String, Value>, depth: usize) -> Value {
     let properties = schema.get("properties").and_then(Value::as_object);
     let mut out = Map::new();
     for (key, value) in map {
         // A quoted key is read only when the key inside is declared and the
         // quoted one is not.
-        let read = quoted_form(&key)
-            .filter(|inner| {
-                properties
-                    .is_some_and(|known| known.contains_key(*inner) && !known.contains_key(&key))
-            })
-            .map_or(key.clone(), str::to_owned);
+        let inside = quoted_form(&key).filter(|inner| {
+            properties.is_some_and(|known| known.contains_key(*inner) && !known.contains_key(&key))
+        });
+        let read = inside.map_or(key.clone(), str::to_owned);
         let own = properties
             .and_then(|known| known.get(&read))
             .or_else(|| {
@@ -321,40 +298,59 @@ fn normalize_object(
                     .filter(|rule| rule.is_object())
             })
             .unwrap_or(&Value::Null);
-        let value = normalize(root, own, value, quoted, depth + 1);
+        let value = normalize(root, own, value, inside.is_some(), depth + 1);
         out.entry(read).or_insert(value);
     }
     Value::Object(out)
 }
 
-fn normalize_text(root: &Value, schema: &Value, text: String, quoted: bool, depth: usize) -> Value {
-    // Quotes around a value are taken off only in a call that quoted its name
-    // or a key too: elsewhere they may be meant.
-    let stripped = quoted_form(&text).filter(|_| quoted).map(str::to_owned);
-    let text = stripped.unwrap_or(text);
+fn normalize_text(
+    root: &Value,
+    schema: &Value,
+    text: String,
+    key_quoted: bool,
+    depth: usize,
+) -> Value {
     let types = declared_types(schema);
     if types.is_empty() || types.contains(&"string") {
-        return Value::String(text);
+        // A plain string is left as written: its quotes may be meant. Only the
+        // value of a quoted key (`{"\"key\"": "\"delta\""}`) loses them.
+        let stripped = quoted_form(&text).filter(|_| key_quoted).map(str::to_owned);
+        return Value::String(stripped.unwrap_or(text));
     }
+    // The text is no text of the schema: it is read as written, and failing
+    // that without its quotes, so the unquoted one has to fit where the
+    // written one does not.
+    let read = |candidate: &str| single_reading(root, schema, &types, candidate, depth);
+    if let Some(value) = read(&text) {
+        return value;
+    }
+    if let Some(value) = quoted_form(&text).and_then(read) {
+        return value;
+    }
+    Value::String(text)
+}
+
+/// The text as a value of the one declared type it is exactly a value of.
+fn single_reading(
+    root: &Value,
+    schema: &Value,
+    types: &[&str],
+    text: &str,
+    depth: usize,
+) -> Option<Value> {
     let reads: Vec<Value> = types
         .iter()
-        .filter_map(|kind| read_text(root, schema, kind, &text, quoted, depth))
+        .filter_map(|kind| read_text(root, schema, kind, text, depth))
         .collect();
     match reads.as_slice() {
-        [only] => only.clone(),
-        _ => Value::String(text),
+        [only] => Some(only.clone()),
+        _ => None,
     }
 }
 
 /// The text as a value of `kind`, only when it is exactly such a value.
-fn read_text(
-    root: &Value,
-    schema: &Value,
-    kind: &str,
-    text: &str,
-    quoted: bool,
-    depth: usize,
-) -> Option<Value> {
+fn read_text(root: &Value, schema: &Value, kind: &str, text: &str, depth: usize) -> Option<Value> {
     match kind {
         "integer" => whole_number(text).map(Value::Number),
         "number" => whole_number(text)
@@ -372,7 +368,7 @@ fn read_text(
             } else {
                 parsed.is_array()
             };
-            right.then(|| normalize(root, schema, parsed, quoted, depth + 1))
+            right.then(|| normalize(root, schema, parsed, false, depth + 1))
         }
         _ => None,
     }
@@ -408,7 +404,7 @@ fn one_reading(
     root: &Value,
     branches: &[Value],
     value: Value,
-    quoted: bool,
+    key_quoted: bool,
     depth: usize,
 ) -> Value {
     if branches.iter().any(|branch| accepts(root, branch, &value)) {
@@ -416,7 +412,7 @@ fn one_reading(
     }
     let mut readings: Vec<Value> = Vec::new();
     for branch in branches {
-        let read = normalize(root, branch, value.clone(), quoted, depth + 1);
+        let read = normalize(root, branch, value.clone(), key_quoted, depth + 1);
         if read != value && accepts(root, branch, &read) && !readings.contains(&read) {
             readings.push(read);
         }

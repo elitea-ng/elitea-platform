@@ -79,6 +79,9 @@ pub(crate) struct AdmittedTools {
     /// The run's control, which gives out the corrections for a call that
     /// was written as text.
     control: Option<Arc<ToolSurfaceControl>>,
+    /// The id of a correction the answer may make: unique to the request's
+    /// place in the history, and the same when the run is resumed.
+    id_seed: String,
 }
 
 impl From<HashSet<String>> for AdmittedTools {
@@ -88,6 +91,7 @@ impl From<HashSet<String>> for AdmittedTools {
             plan: None,
             record: None,
             control: None,
+            id_seed: String::new(),
         }
     }
 }
@@ -109,18 +113,32 @@ impl AdmittedTools {
     /// the run still has a correction: the refused `call_tool` that takes
     /// its place. Nothing in the text runs.
     pub(crate) fn correction_for(&self, text: &str) -> Option<adk_rust::Part> {
-        if !self.offers_call_tool()
-            || !super::text_call::is_written_call(text, &|name| self.contains(name))
-        {
+        let control = self.control.as_ref()?;
+        // `call_tool` and `read_tools` are always a call; the name of another
+        // tool only once this run has used the two.
+        let names_a_call = |name: &str| {
+            name == tool_deferral::CALL_TOOL
+                || name == tool_deferral::READ_TOOLS
+                || (control.surface_used() && self.contains(name))
+        };
+        if !self.offers_call_tool() || !super::text_call::is_written_call(text, &names_a_call) {
             return None;
         }
-        let number = self.control.as_ref()?.take_text_correction()?;
+        let number = control.take_text_correction()?;
         tracing::warn!(
             event = "model_call_written_as_text",
             correction = number,
             "an answer was a call written as text; it is replaced by a correction"
         );
-        Some(super::text_call::correction_call(number))
+        Some(super::text_call::correction_call(&self.id_seed))
+    }
+
+    /// Set the id of the correction this request's answer may make, from the
+    /// run's execution and the length of the history it is sent: the same on a
+    /// resume, and never the id of an earlier turn's call.
+    pub(crate) fn with_id_seed(mut self, execution_id: &str, history_len: usize) -> Self {
+        self.id_seed = format!("call-{execution_id}-{history_len}");
+        self
     }
 
     /// Read one admitted call. A valid `call_tool` becomes the call of the
@@ -131,20 +149,28 @@ impl AdmittedTools {
         let Some(plan) = &self.plan else {
             return (name, args);
         };
-        if let Some(record) = &self.record {
-            // How the model produced it, for writing the history back exactly.
-            let original = if name == tool_deferral::CALL_TOOL
-                && matches!(plan.resolve_call(&name, &args), CallOutcome::Replace { .. })
-            {
-                tool_deferral::Original::Replaced(args.clone())
-            } else {
-                tool_deferral::Original::Direct
-            };
-            record.note(id, original);
+        if let Some(control) = &self.control
+            && (name == tool_deferral::READ_TOOLS || name == tool_deferral::CALL_TOOL)
+        {
+            control.note_surface_used();
         }
-        match plan.resolve_call(&name, &args) {
+        let outcome = plan.resolve_call(&name, &args);
+        if let Some(record) = &self.record {
+            // How the model produced it, for writing the history back exactly:
+            // under the name the call has in the history.
+            match &outcome {
+                CallOutcome::Replace { name: real, .. } => {
+                    record.note(id, real, tool_deferral::Original::Replaced(args.clone()))
+                }
+                _ => record.note(id, &name, tool_deferral::Original::Direct),
+            }
+        }
+        match outcome {
             CallOutcome::Keep => (name, args),
             CallOutcome::Replace { name: real, args } => {
+                if let Some(control) = &self.control {
+                    control.note_accepted_call();
+                }
                 tracing::info!(
                     event = "model_tool_call_replaced",
                     tool_name = %tool_deferral::noted_name(&real),

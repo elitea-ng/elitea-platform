@@ -190,11 +190,15 @@ pub(crate) fn is_written_call(text: &str, names_a_tool: &dyn Fn(&str) -> bool) -
 
 /// The refused call that takes the place of a written one: the bound
 /// `call_tool` answers it with the fixed correction.
-pub(crate) fn correction_call(number: u32) -> Part {
+pub(crate) fn correction_call(id: &str) -> Part {
     Part::FunctionCall {
         name: elitea_agent_runtime::tool_deferral::CALL_TOOL.to_owned(),
         args: json!({ WRITTEN_AS_TEXT: true }),
-        id: Some(format!("written-as-text-{number}")),
+        id: Some(if id.is_empty() {
+            "call-written-as-text".to_owned()
+        } else {
+            id.to_owned()
+        }),
         thought_signature: None,
     }
 }

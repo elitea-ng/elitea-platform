@@ -117,25 +117,29 @@ pub enum Original {
 /// sent back exactly as produced, because a signed thinking block is bound to
 /// everything before it (the provider's prefix check).
 #[derive(Debug, Default)]
-pub struct CallRecord(std::sync::Mutex<std::collections::HashMap<String, Original>>);
+pub struct CallRecord(std::sync::Mutex<std::collections::HashMap<String, (String, Original)>>);
 
 impl CallRecord {
-    /// Note how the call `id` was produced.
-    pub fn note(&self, id: &str, original: Original) {
+    /// Note how the call `id` was produced, with the name of the real tool it
+    /// is in the history.
+    pub fn note(&self, id: &str, tool: &str, original: Original) {
         self.0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(id.to_owned(), original);
+            .insert(id.to_owned(), (tool.to_owned(), original));
     }
 
-    /// How the call `id` was produced, when this run read it.
+    /// How the call `id` of the tool `tool` was produced, when this run read
+    /// it. A model server that repeats an id (`call_0`) for another tool is
+    /// not the call that was noted.
     #[must_use]
-    pub fn get(&self, id: &str) -> Option<Original> {
+    pub fn get(&self, id: &str, tool: &str) -> Option<Original> {
         self.0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(id)
-            .cloned()
+            .filter(|(noted, _)| noted == tool)
+            .map(|(_, original)| original.clone())
     }
 }
 
@@ -634,7 +638,10 @@ impl ToolPlan {
                 // produced it: `call_tool` with its own arguments, or the
                 // direct call untouched. Only a call the run did not read (a
                 // history from before a restart) is rebuilt from the plan.
-                match id.as_deref().and_then(|id| record.and_then(|r| r.get(id))) {
+                match id
+                    .as_deref()
+                    .and_then(|id| record.and_then(|r| r.get(id, name)))
+                {
                     Some(Original::Replaced(original)) => {
                         CALL_TOOL.clone_into(name);
                         *args = original;

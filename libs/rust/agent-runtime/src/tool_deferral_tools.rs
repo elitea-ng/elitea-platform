@@ -74,6 +74,10 @@ pub const MAX_TEXT_CORRECTIONS: u32 = 2;
 #[derive(Debug, Default)]
 struct RefusedCalls {
     total: AtomicU32,
+    /// Refusals since the last call of `call_tool` that was accepted.
+    in_a_row: AtomicU32,
+    /// A `read_tools` or `call_tool` call was made in this run.
+    surface_used: AtomicBool,
     /// The arguments of the latest refusal and how many in a row had them.
     streak: Mutex<(String, u32)>,
     fell_back: AtomicBool,
@@ -170,6 +174,7 @@ impl ToolSurfaceControl {
     /// same arguments came in a row, this one included.
     pub fn note_refusal(&self, args: &Value) -> u32 {
         self.refused.total.fetch_add(1, Ordering::AcqRel);
+        self.refused.in_a_row.fetch_add(1, Ordering::AcqRel);
         let key = args.to_string();
         let mut streak = self
             .refused
@@ -197,11 +202,36 @@ impl ToolSurfaceControl {
         self.refused.total.load(Ordering::Acquire)
     }
 
+    /// A call of `call_tool` was accepted: the refusals in a row start over.
+    pub fn note_accepted_call(&self) {
+        self.refused.in_a_row.store(0, Ordering::Release);
+    }
+
+    /// Refusals since the last accepted call of `call_tool`.
+    #[must_use]
+    pub fn refusals_in_a_row(&self) -> u32 {
+        self.refused.in_a_row.load(Ordering::Acquire)
+    }
+
+    /// A `read_tools` or `call_tool` call was made.
+    pub fn note_surface_used(&self) {
+        self.refused.surface_used.store(true, Ordering::Release);
+    }
+
+    /// Whether this run made a `read_tools` or `call_tool` call yet.
+    #[must_use]
+    pub fn surface_used(&self) -> bool {
+        self.refused.surface_used.load(Ordering::Acquire)
+    }
+
     /// Whether the refusals call for sending every definition, and it was not
-    /// done yet.
+    /// done yet: three in a row, or two answers that only wrote a call as text
+    /// (every definition is then the better way).
     #[must_use]
     pub fn fallback_due(&self) -> bool {
-        self.refusals() >= REFUSALS_BEFORE_FALLBACK && !self.fell_back()
+        (self.refusals_in_a_row() >= REFUSALS_BEFORE_FALLBACK
+            || self.refused.corrections.load(Ordering::Acquire) >= MAX_TEXT_CORRECTIONS)
+            && !self.fell_back()
     }
 
     /// Whether the run sends every definition from now on.
