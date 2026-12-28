@@ -456,11 +456,11 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		if slices.Contains(state.Done, name) {
 			return
 		}
-		run := run
+		step := run
 		if denied {
-			run = func() error { return ErrNoLongerAllowed }
+			step = func() error { return ErrNoLongerAllowed }
 		}
-		if err := run(); err != nil {
+		if err := step(); err != nil {
 			state.Failed = append(slices.DeleteFunc(state.Failed, func(f FailedPart) bool { return f.Part == name }),
 				FailedPart{Part: name, Reason: partReason(name, err)})
 			_ = s.Store.SaveApplied(context.WithoutCancel(ctx), job.ID, state)
