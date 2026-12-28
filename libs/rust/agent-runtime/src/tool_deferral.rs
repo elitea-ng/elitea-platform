@@ -360,6 +360,8 @@ fn direct_names(
             .iter()
             .filter(|(name, _)| {
                 !direct.contains(*name)
+                    // An always direct tool has its own limit, not the share.
+                    && !is_always_direct(name)
                     && groups.get(*name).map_or(OTHER_GROUP, String::as_str) == group.as_str()
             })
             .collect();

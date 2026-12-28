@@ -19,7 +19,7 @@
 //! The size of one definition is its function declaration as the chat
 //! completions wire carries it, `{"type":"function","function":{name,
 //! description, parameters}}`, before a provider's schema rewrite. The size
-//! tests of the whole surface count the same way ([`definition_bytes`]).
+//! tests of the whole surface count the same way ([`tool_deferral::definition_bytes`]).
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -59,12 +59,6 @@ impl ToolSurface {
     pub(crate) fn record(self) {
         crate::metrics::global().model_request_tools(self.bytes);
     }
-}
-
-/// Bytes of one definition as the chat completions wire carries it. An
-/// absent description or schema is left out, as the facades leave them out.
-pub(crate) fn definition_bytes(name: &str, description: Option<&str>, parameters: &Value) -> usize {
-    tool_deferral::definition_bytes(name, description, parameters)
 }
 
 /// Bytes of one declaration as a request's `tools` holds it (`name`, and
@@ -276,8 +270,8 @@ mod tests {
 
     #[test]
     fn a_longer_description_is_more_bytes() {
-        let short = definition_bytes("t", Some("a"), &json!({}));
-        let long = definition_bytes("t", Some("abc"), &json!({}));
+        let short = tool_deferral::definition_bytes("t", Some("a"), &json!({}));
+        let long = tool_deferral::definition_bytes("t", Some("abc"), &json!({}));
         assert_eq!(long, short + 2);
     }
 }

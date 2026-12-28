@@ -277,7 +277,7 @@ fn the_always_direct_tools_have_a_limit_of_900_tokens() {
         .iter()
         .map(|name| tokens_of(name, &declaration(name, 140)))
         .sum();
-    assert!(!direct.is_empty());
+    assert_ne!(direct.len(), 0);
     assert!(tokens <= 900, "{tokens} tokens");
     assert!(direct.len() < 10);
     assert!(plan.is_deferred("authorize_9"));

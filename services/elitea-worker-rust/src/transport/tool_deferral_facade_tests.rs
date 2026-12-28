@@ -158,7 +158,12 @@ fn chat_sse(calls: &[(&str, &str, &str)]) -> String {
         }]}, "finish_reason": null}]});
         let _ = write!(out, "data: {chunk}\n\n");
     }
-    out.push_str("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n");
+    let finish = if calls.is_empty() {
+        "{\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}"
+    } else {
+        "{\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}"
+    };
+    let _ = write!(out, "data: {finish}\n\n");
     out.push_str("data: [DONE]\n\n");
     out
 }
@@ -454,7 +459,6 @@ async fn history_writes_a_call_of_a_deferred_tool_as_call_tool_with_its_id() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn measuring_and_sending_use_the_same_surface() {
-    use crate::agents::context_budget::ModelRequestBudget as _;
     let control = control();
     let (client, captured) = test_model_gateway_client(
         vec![TestModelGatewayOutcome::Response(
@@ -596,7 +600,7 @@ async fn anthropic_refuses_an_undeclared_name_and_reads_a_direct_name_as_valid()
     .await;
     let calls = calls_of(&run.responses.expect("a deferred tool by its own name"));
     assert_eq!(calls[0].0, "tool_09");
-    assert!(recording.drafts().is_empty());
+    assert_eq!(recording.drafts().len(), 0);
 
     let recording = RecordingSink::new();
     let run = scope(
@@ -604,7 +608,9 @@ async fn anthropic_refuses_an_undeclared_name_and_reads_a_direct_name_as_valid()
         run_anthropic(anthropic_sse("gh", "{}"), &control),
     )
     .await;
-    let error = run.responses.expect_err("an undeclared tool");
-    assert_eq!(error.code, super::model_facade::TOOL_NOT_ADMITTED_CODE);
+    // Thinking was already streamed, so the undeclared call is dropped, as
+    // it is without the deferral.
+    let responses = run.responses.expect("the call is dropped");
+    assert!(calls_of(&responses).is_empty());
     assert_eq!(recording.drafts().len(), 1);
 }
