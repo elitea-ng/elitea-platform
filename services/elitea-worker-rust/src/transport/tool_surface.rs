@@ -160,7 +160,7 @@ impl AdmittedTools {
             // under the name the call has in the history.
             match &outcome {
                 CallOutcome::Replace { name: real, .. } => {
-                    record.note(id, real, tool_deferral::Original::Replaced(args.clone()))
+                    record.note(id, real, tool_deferral::Original::Replaced(args.clone()));
                 }
                 _ => record.note(id, &name, tool_deferral::Original::Direct),
             }

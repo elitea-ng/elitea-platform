@@ -2829,7 +2829,7 @@ impl ResponsesStreamState {
             ResponsesChunk::Done | ResponsesChunk::Ignore => Ok(None),
             ResponsesChunk::ReasoningDelta(delta) => self.apply_reasoning_delta(delta),
             ResponsesChunk::ReasoningDone(text) => self.apply_reasoning_done(text),
-            ResponsesChunk::TextDelta(delta) => self.apply_text_delta(delta),
+            ResponsesChunk::TextDelta(delta) => self.apply_text_delta(&delta),
             ResponsesChunk::FunctionCallAdded {
                 output_index,
                 call_id,
@@ -2928,13 +2928,13 @@ impl ResponsesStreamState {
         false
     }
 
-    fn apply_text_delta(&mut self, delta: String) -> Result<Option<LlmResponse>, AdkError> {
+    fn apply_text_delta(&mut self, delta: &str) -> Result<Option<LlmResponse>, AdkError> {
         if delta.is_empty() {
             return Ok(None);
         }
         self.add_semantic_bytes(delta.len())?;
-        self.accumulated_text.push_str(&delta);
-        let Some(text) = self.hold.push(&delta) else {
+        self.accumulated_text.push_str(delta);
+        let Some(text) = self.hold.push(delta) else {
             return Ok(None);
         };
         self.emitted = true;
