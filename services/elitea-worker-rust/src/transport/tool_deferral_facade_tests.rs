@@ -817,3 +817,137 @@ async fn call_tool_naming_a_direct_tool_runs_it_and_loose_values_agree_with_a_di
     assert_eq!(calls[0].0, calls[1].0);
     assert_eq!(calls[0].1, calls[1].1, "the same arguments both ways");
 }
+
+fn rejection(status: u16, message: &str) -> http::Response<Body> {
+    http::Response::builder()
+        .status(status)
+        .version(http::Version::HTTP_2)
+        .header("content-type", "application/json")
+        .body(Body::new(Full::new(Bytes::from(
+            json!({"error": {"type": "invalid_request_error", "message": message}}).to_string(),
+        ))))
+        .expect("a rejection")
+}
+
+const MISMATCH: &str = "messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation. Remove the block, or set `thinking.block_binding.prefix_mismatch_behavior` to \"drop_block\".";
+
+/// A tool loop with a signed thinking block of the model, as the facade
+/// stores it.
+fn loop_with_signed_thinking() -> LlmRequest {
+    request(
+        MODEL,
+        vec![
+            user("hi"),
+            Content {
+                role: "model".to_owned(),
+                parts: vec![
+                    Part::Thinking {
+                        thinking: "check".to_owned(),
+                        signature: Some("opaque".to_owned()),
+                    },
+                    Part::FunctionCall {
+                        name: "tool_09".to_owned(),
+                        args: json!({"path": "a"}),
+                        id: Some("toolu_1".to_owned()),
+                        thought_signature: None,
+                    },
+                ],
+            },
+            Content {
+                role: "function".to_owned(),
+                parts: vec![Part::FunctionResponse {
+                    function_response: adk_rust::FunctionResponseData::new(
+                        "tool_09",
+                        json!({"ok": true}),
+                    ),
+                    id: Some("toolu_1".to_owned()),
+                    annotations: None,
+                }],
+            },
+        ],
+    )
+}
+
+async fn run_anthropic_outcomes(outcomes: Vec<http::Response<Body>>) -> Run {
+    let (client, captured) = test_model_gateway_client(
+        outcomes
+            .into_iter()
+            .map(TestModelGatewayOutcome::Response)
+            .collect(),
+        test_model_gateway_config(),
+    )
+    .expect("a client");
+    let bound = client
+        .bind_anthropic_ordinary(
+            &ClaimScopedEliteaContext::fixture(17, TOKEN),
+            ProjectId::from_test_number(17),
+            invocation(MODEL, &control()),
+        )
+        .expect("a bound model");
+    let responses = match bound.generate_for_test(loop_with_signed_thinking()).await {
+        Ok(stream) => drain(stream).await,
+        Err(error) => Err(error),
+    };
+    Run {
+        responses,
+        captured,
+    }
+}
+
+fn ok_answer() -> http::Response<Body> {
+    test_model_gateway_response(Body::new(Full::new(Bytes::from(anthropic_sse(
+        "tool_09",
+        "{\"path\":\"b\"}",
+    )))))
+}
+
+fn sent_count(run: &Run) -> usize {
+    run.captured.lock().expect("captured").len()
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_thinking_block_bound_to_another_conversation_is_sent_again_without_thinking() {
+    let run = run_anthropic_outcomes(vec![rejection(400, MISMATCH), ok_answer()]).await;
+    run.responses.as_ref().expect("the second send answers");
+    assert_eq!(sent_count(&run), 2);
+    let first = body_of(&run.captured, 0).to_string();
+    let second = body_of(&run.captured, 1).to_string();
+    assert!(
+        first.contains("\"type\":\"thinking\""),
+        "the first send had it"
+    );
+    assert!(
+        !second.contains("\"thinking\""),
+        "the second has none: {second}"
+    );
+    assert!(second.contains("toolu_1"), "the loop itself is kept");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn the_same_refusal_twice_is_the_error_and_nothing_is_sent_a_third_time() {
+    let run = run_anthropic_outcomes(vec![
+        rejection(400, MISMATCH),
+        rejection(400, MISMATCH),
+        ok_answer(),
+    ])
+    .await;
+    let error = run.responses.as_ref().expect_err("the error");
+    assert_eq!(error.code, "model_gateway.rejected");
+    assert_eq!(sent_count(&run), 2);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn any_other_rejection_is_not_sent_again() {
+    for (status, message) in [
+        (
+            400,
+            "messages.1: tool_use ids were found without tool_result blocks",
+        ),
+        (422, MISMATCH),
+        (404, MISMATCH),
+    ] {
+        let run = run_anthropic_outcomes(vec![rejection(status, message), ok_answer()]).await;
+        assert!(run.responses.is_err(), "{status} {message}");
+        assert_eq!(sent_count(&run), 1, "{status} {message}");
+    }
+}
