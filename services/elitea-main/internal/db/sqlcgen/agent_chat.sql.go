@@ -2253,7 +2253,19 @@ SELECT conversation.id AS conversation_id,
            'instructions', COALESCE(application_version.instructions, ''),
            'welcome_message', COALESCE(application_version.welcome_message, ''),
            'llm_settings', COALESCE(NULLIF(application_version.llm_settings::jsonb, 'null'::jsonb), '{}'::jsonb),
-           'meta', COALESCE(NULLIF(application_version.meta::jsonb, 'null'::jsonb), '{}'::jsonb),
+           'meta', COALESCE(NULLIF(application_version.meta::jsonb, 'null'::jsonb), '{}'::jsonb)
+               -- ADR-0073: the toolkits of the version kept ready, by name, in the order of its
+               -- links; what a nested agent keeps ready is read from its own version here.
+               || COALESCE((
+                   SELECT jsonb_build_object('keep_ready_toolkits', jsonb_agg(kept_tool.name ORDER BY kept_mapping.id))
+                   FROM entity_tool_mapping AS kept_mapping
+                   JOIN elitea_tools AS kept_tool ON kept_tool.id = kept_mapping.tool_id
+                   WHERE kept_mapping.entity_version_id = application_version.id
+                     AND kept_mapping.entity_type = 'agent'
+                     AND kept_mapping.keep_ready
+                     AND kept_tool.type <> 'application'
+                   HAVING count(*) > 0
+               ), '{}'::jsonb),
            'conversation_starters', COALESCE(NULLIF(application_version.conversation_starters::jsonb, 'null'::jsonb), '[]'::jsonb),
            'pipeline_settings', COALESCE(NULLIF(application_version.pipeline_settings::jsonb, 'null'::jsonb), '{}'::jsonb),
            'author_id', application_version.author_id,
@@ -3315,7 +3327,19 @@ SELECT application_version.id AS application_version_id,
            'instructions', COALESCE(application_version.instructions, ''),
            'welcome_message', COALESCE(application_version.welcome_message, ''),
            'llm_settings', COALESCE(NULLIF(application_version.llm_settings::jsonb, 'null'::jsonb), '{}'::jsonb),
-           'meta', COALESCE(NULLIF(application_version.meta::jsonb, 'null'::jsonb), '{}'::jsonb),
+           'meta', COALESCE(NULLIF(application_version.meta::jsonb, 'null'::jsonb), '{}'::jsonb)
+               -- ADR-0073: the toolkits of the version kept ready, by name, in the order of its
+               -- links; what a nested agent keeps ready is read from its own version here.
+               || COALESCE((
+                   SELECT jsonb_build_object('keep_ready_toolkits', jsonb_agg(kept_tool.name ORDER BY kept_mapping.id))
+                   FROM entity_tool_mapping AS kept_mapping
+                   JOIN elitea_tools AS kept_tool ON kept_tool.id = kept_mapping.tool_id
+                   WHERE kept_mapping.entity_version_id = application_version.id
+                     AND kept_mapping.entity_type = 'agent'
+                     AND kept_mapping.keep_ready
+                     AND kept_tool.type <> 'application'
+                   HAVING count(*) > 0
+               ), '{}'::jsonb),
            'conversation_starters', COALESCE(NULLIF(application_version.conversation_starters::jsonb, 'null'::jsonb), '[]'::jsonb),
            'pipeline_settings', COALESCE(NULLIF(application_version.pipeline_settings::jsonb, 'null'::jsonb), '{}'::jsonb),
            'author_id', application_version.author_id,

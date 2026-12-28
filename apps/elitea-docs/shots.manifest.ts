@@ -245,11 +245,15 @@ export const shots: readonly Shot[] = [
     id: "model-tools-in-requests-field",
     route: "/app/settings/create-configuration/llm_model",
     viewport: DEFAULT_VIEWPORT,
+    // The capture waits for the field and crops to the page content that holds it: when the field is
+    // not on the page, the capture fails instead of showing another part of the form.
+    selector: "main:has-text('Tools in requests')",
+    actions: [{ type: "wait-for", selector: "text=Tools in requests" }],
     persona: "member",
     notes:
       "ADR-0073: the project model form (create a model configuration) with the Tools in requests " +
-      "field visible, set to Automatic, with its help text. Nothing to seed; the form is empty. " +
-      "If the field is below the fold, the capture must scroll it into view.",
+      "field, set to Automatic, with its help text. Nothing to seed; the form is empty. The member " +
+      "persona creates configurations in the personal project (Settings > AI configuration).",
   },
   {
     id: "chat-add-participant-dialog",

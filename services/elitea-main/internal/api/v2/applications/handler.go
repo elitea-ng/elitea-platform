@@ -434,7 +434,8 @@ func (h *Handler) fetchVersionDetails(ctx context.Context, projectID, applicatio
 			t.name, t.type, t.settings, etm.keep_ready
 		FROM %s.entity_tool_mapping etm
 		LEFT JOIN %s.elitea_tools t ON t.id = etm.tool_id
-		WHERE etm.entity_version_id = $1`, s, s), versionID)
+		WHERE etm.entity_version_id = $1
+		ORDER BY etm.id`, s, s), versionID)
 	if err == nil {
 		defer toolRows.Close()
 		for toolRows.Next() {
@@ -2413,7 +2414,8 @@ func (h *Handler) GetVersionExpanded(w http.ResponseWriter, r *http.Request) {
 			t.name, t.type, t.settings, etm.keep_ready
 		FROM %s.entity_tool_mapping etm
 		LEFT JOIN %s.elitea_tools t ON t.id = etm.tool_id
-		WHERE etm.entity_version_id = $1`, s, s), versionID)
+		WHERE etm.entity_version_id = $1
+		ORDER BY etm.id`, s, s), versionID)
 	if err == nil {
 		defer toolRows.Close()
 		for toolRows.Next() {

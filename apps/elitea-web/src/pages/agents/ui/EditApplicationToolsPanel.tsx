@@ -5,10 +5,13 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { AgentToolsPanel } from '@/features/agents';
 import { useListModelsQuery } from '@/shared/api/configurationsApi';
+import { useGetCurrentAuthor } from '@/shared/api/generated/social/social';
 import { getGetApplicationQueryKey } from '@/shared/api/generated/applications/applications';
 import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
 import { ViewMode } from '@/shared/lib/enums';
+import { readContextBlock, type AuthorContextProfile } from '@/widgets/context-budget';
 
+import { agentInputLimit } from '../lib/keepReadyInput';
 import type { EditApplicationVersionFieldsState } from '../lib/useEditApplicationVersionFields';
 import { type AgentId } from '@elitea/client-core/ids';
 
@@ -37,17 +40,6 @@ import { type AgentId } from '@elitea/client-core/ids';
  *    a newly attached tool appear without a reload.
  *  - `viewMode`, which the public/read-only check upstream already resolved.
  */
-/**
- * The input a model can read, as the server resolves it for the default budget
- * (`input_limit_tokens`): the same number the worker measures what is kept
- * ready against, with the catalogue's defaults for a model that states no
- * window. `undefined` when the model is not known or leaves no room for input.
- */
-function modelInputTokens(model: Readonly<Record<string, unknown>> | undefined): number | undefined {
-  const limit = model?.['input_limit_tokens'];
-  return typeof limit === 'number' && limit > 0 ? limit : undefined;
-}
-
 export interface EditApplicationToolsPanelProps {
   readonly projectId: string | undefined;
   readonly applicationId: AgentId | undefined;
@@ -88,8 +80,15 @@ export function EditApplicationToolsPanel({
 
   // The input the agent's model can read, for the "does not fit" warning of Keep ready (ADR-0073).
   const models = useListModelsQuery({ projectId: projectId ?? '', include_shared: true }, { enabled: projectId !== undefined });
-  const modelName = versionFields.fields.llmSettings?.model_name;
-  const windowTokens = modelInputTokens(models.data?.items.find((item) => item.name === modelName));
+  const { data: authorData } = useGetCurrentAuthor();
+  const llmSettings = versionFields.fields.llmSettings;
+  const contextBlock = readContextBlock(authorData?.data as AuthorContextProfile | undefined);
+  // The agent as it stands on the page: its model, the output it selects and the author's context settings.
+  const windowTokens = agentInputLimit(
+    models.data?.items.find((item) => item.name === llmSettings?.model_name),
+    llmSettings?.max_tokens,
+    contextBlock,
+  );
   const keepReady = useMemo(
     () => ({ modules: versionFields.fields.keepReadyModules, onModulesChange: onKeepReadyModulesChange, windowTokens }),
     [versionFields.fields.keepReadyModules, onKeepReadyModulesChange, windowTokens],

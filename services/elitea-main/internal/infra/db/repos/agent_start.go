@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -1495,8 +1497,12 @@ func readKeepReadyToolkits(ctx context.Context, q sqlExecutor, schemaName string
 }
 
 // readToolkitNames reads the names of the toolkits with these ids, in the
-// order of the ids. A toolkit that is gone is left out: the release is
-// refused for it elsewhere.
+// order of the ids, from the schema of the project the run belongs to. A
+// release is recorded per project and pins toolkits of that project (a
+// public-catalogue agent reads no toolkit of its own: they are refused for it),
+// so that is the right schema. A toolkit that is gone is left out, and said so
+// in the log: the run goes on without it kept ready, which is what the version
+// shows once the toolkit is deleted.
 func readToolkitNames(ctx context.Context, q sqlExecutor, schemaName string, ids []objectids.ToolkitID) ([]string, error) {
 	if len(ids) == 0 {
 		return nil, nil
@@ -1521,10 +1527,17 @@ func readToolkitNames(ctx context.Context, q sqlExecutor, schemaName string, ids
 		return nil, fmt.Errorf("read the toolkits kept ready: %w", err)
 	}
 	ordered := make([]string, 0, len(ids))
+	var missing []string
 	for _, id := range ids {
 		if name, found := names[id]; found {
 			ordered = append(ordered, name)
+		} else {
+			missing = append(missing, id.String())
 		}
+	}
+	if len(missing) > 0 {
+		slog.WarnContext(ctx, "a toolkit the release keeps ready no longer exists; the run does not keep it ready",
+			"event", "keep_ready_toolkit_missing", "schema", schemaName, "toolkit_ids", strings.Join(missing, ","))
 	}
 	return ordered, nil
 }

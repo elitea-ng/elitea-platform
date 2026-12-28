@@ -569,8 +569,13 @@ impl OrdinaryNoToolProfile {
             image_input: false,
             // The nested agent's OWN choice, from its own version (never the
             // parent's), kept ready against the input of ITS model: the
-            // modules its `meta.keep_ready_modules` lists (ADR-0073).
-            keep_ready: super::keep_ready::kept_groups(&[], &nested_keep_ready_modules(version)),
+            // toolkits and modules its own version lists (ADR-0073). Main puts
+            // the toolkits into `meta.keep_ready_toolkits` of the version it
+            // projects, in the order of the version's links.
+            keep_ready: super::keep_ready::kept_groups(
+                &nested_keep_ready_names(version, "keep_ready_toolkits"),
+                &nested_keep_ready_names(version, "keep_ready_modules"),
+            ),
             instruction_plan: super::instruction_authority::InstructionPlan::nested(
                 version,
                 &fallback.instruction_plan,
@@ -1505,14 +1510,14 @@ fn version_output_contract(
         .map_err(|_| invalid_profile())
 }
 
-/// The built-in modules a nested version keeps ready: `meta.keep_ready_modules`,
-/// the names that are strings, in the stored order. Anything else keeps none:
-/// the key only chooses what is sent, and it is checked where it is saved.
-fn nested_keep_ready_modules(version: &Map<String, Value>) -> Vec<String> {
+/// The names a nested version keeps ready under `meta.<key>` (toolkits or
+/// built-in modules): the strings, in the stored order. Anything else keeps
+/// none: the key only chooses what is sent, and it is checked where it is saved.
+fn nested_keep_ready_names(version: &Map<String, Value>, key: &str) -> Vec<String> {
     version
         .get("meta")
         .and_then(Value::as_object)
-        .and_then(|meta| meta.get("keep_ready_modules"))
+        .and_then(|meta| meta.get(key))
         .and_then(Value::as_array)
         .map(|names| {
             names

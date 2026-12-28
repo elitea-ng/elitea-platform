@@ -294,10 +294,6 @@ export const getListConfigurationModelsResponseMock = (
       faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
       undefined,
     ]),
-    input_limit_tokens: faker.helpers.arrayElement([
-      faker.number.int({ min: 1 }),
-      undefined,
-    ]),
     tools_in_requests: faker.helpers.arrayElement([
       faker.helpers.arrayElement(["automatic", "send_all"] as const),
       undefined,

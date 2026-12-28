@@ -5919,10 +5919,6 @@
                         "type": "number",
                         "nullable": true
                       },
-                      "input_limit_tokens": {
-                        "type": "integer",
-                        "minimum": 1
-                      },
                       "is_default": {
                         "type": "boolean"
                       },

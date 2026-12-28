@@ -169,7 +169,7 @@ func TestBuildCurrentModelCatalogPreservesSectionSpecificResponseFields(t *testi
 			name: "llm", section: CurrentModelSectionLLM,
 			item: CurrentModelCatalogItem{Name: "model", DisplayName: &displayName, ProjectID: objectids.ProjectIDFromTestNumber(7)},
 			wantItemKeys: []string{
-				"name", "display_name", "project_id", "shared", "context_window", "max_output_tokens", "input_limit_tokens",
+				"name", "display_name", "project_id", "shared", "context_window", "max_output_tokens",
 				"supports_reasoning", "supports_vision", "low_tier", "high_tier", "openai_compatible", "default",
 			},
 			wantTiers: true,

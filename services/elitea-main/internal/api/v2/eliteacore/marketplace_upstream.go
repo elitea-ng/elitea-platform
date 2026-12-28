@@ -664,7 +664,7 @@ func copyVersionLinks(ctx context.Context, q relationQuerier, schema string, fro
 	statements := []string{
 		`INSERT INTO %[1]s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, keep_ready, created_at)
 		 SELECT $2::uuid, entity_id, entity_type, tool_id, selected_tools, keep_ready, now() AT TIME ZONE 'UTC'
-		 FROM %[1]s.entity_tool_mapping WHERE entity_version_id = $1 AND entity_type = 'agent'`,
+		 FROM %[1]s.entity_tool_mapping WHERE entity_version_id = $1 AND entity_type = 'agent' ORDER BY id`,
 		`INSERT INTO %[1]s.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
 		 SELECT $2::uuid, entity_type, skill_id, skill_version_id, now() AT TIME ZONE 'UTC'
 		 FROM %[1]s.entity_skill_mapping WHERE entity_version_id = $1 AND entity_type = 'agent'`,

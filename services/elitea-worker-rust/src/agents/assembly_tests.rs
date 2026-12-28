@@ -2461,6 +2461,39 @@ fn the_profile_carries_what_the_version_keeps_ready_as_tool_groups() {
     );
 }
 
+/// ADR-0073, story 4812: a nested agent keeps ready what ITS OWN version says
+/// (the toolkits main projects into `meta.keep_ready_toolkits`, then its
+/// modules), and never what the parent keeps ready.
+#[test]
+fn a_nested_agent_keeps_ready_what_its_own_version_says() {
+    let mut request = ordinary_request(AgentExecutionKind::Application);
+    request.payload.keep_ready_toolkits = vec!["jira".to_owned()];
+    request.payload.keep_ready_modules = vec!["attachments".to_owned()];
+    let parent = OrdinaryNoToolProfile::validate(&request).expect("a parent");
+    assert_eq!(parent.keep_ready(), ["jira", "elitea_attachments"]);
+
+    let child = |meta: Value| {
+        object(json!({
+            "agent_type": "agent", "instructions": "Child task.", "tools": [], "meta": meta,
+            "llm_settings": {"model_name": "smaller-child", "model_project_id": "00000000-0000-0000-0000-000000000017", "max_tokens": 2048, "openai_compatible": true},
+        }))
+    };
+    let nested = OrdinaryNoToolProfile::from_nested_version(
+        &child(json!({
+            "keep_ready_toolkits": ["github", "confluence"],
+            "keep_ready_modules": ["planner"],
+        })),
+        &parent,
+    )
+    .expect("a nested agent");
+    assert_eq!(nested.keep_ready(), ["github", "confluence", "planner"]);
+
+    let silent = OrdinaryNoToolProfile::from_nested_version(&child(json!({})), &parent)
+        .expect("a nested agent that keeps nothing ready");
+    assert_eq!(silent.keep_ready().len(), 0);
+    assert_eq!(parent.keep_ready(), ["jira", "elitea_attachments"]);
+}
+
 /// ADR-0073, story 4812: the model's Send all reaches the profile through the
 /// frozen limits, for a saved agent and for a chat; an input from before the
 /// setting, and the setting at Automatic, do not send all.

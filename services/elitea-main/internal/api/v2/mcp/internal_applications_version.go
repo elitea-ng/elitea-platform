@@ -759,12 +759,12 @@ func cloneInternalVersion(
 	toolCopy := fmt.Sprintf(`INSERT INTO %s.entity_tool_mapping
 		(entity_version_id, entity_type, tool_id, selected_tools, keep_ready, created_at)
 		SELECT $2, entity_type, tool_id, selected_tools, keep_ready, now() AT TIME ZONE 'UTC'
-		FROM %s.entity_tool_mapping WHERE entity_version_id = $1`, schema, schema)
+		FROM %s.entity_tool_mapping WHERE entity_version_id = $1 ORDER BY id`, schema, schema)
 	if toolMappingHasEntityID {
 		toolCopy = fmt.Sprintf(`INSERT INTO %s.entity_tool_mapping
 			(entity_version_id, entity_id, entity_type, tool_id, selected_tools, keep_ready, created_at)
 			SELECT $2, entity_id, entity_type, tool_id, selected_tools, keep_ready, now() AT TIME ZONE 'UTC'
-			FROM %s.entity_tool_mapping WHERE entity_version_id = $1`, schema, schema)
+			FROM %s.entity_tool_mapping WHERE entity_version_id = $1 ORDER BY id`, schema, schema)
 	}
 	if _, err := tx.Exec(ctx, toolCopy, source.id, backup.id); err != nil {
 		return internalVersionBackup{}, err

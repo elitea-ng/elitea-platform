@@ -1656,7 +1656,7 @@ func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema,
 		if _, err := q.Exec(ctx, fmt.Sprintf(`
 			INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, keep_ready, created_at)
 			SELECT $2, $3, entity_type, tool_id, selected_tools, keep_ready, now() AT TIME ZONE 'UTC'
-			FROM %s.entity_tool_mapping WHERE entity_version_id = $1`, schema, schema),
+			FROM %s.entity_tool_mapping WHERE entity_version_id = $1 ORDER BY id`, schema, schema),
 			ref.VersionID, embeddedVerID, embeddedAppID); err != nil {
 			return fmt.Errorf("copy the tool attachments of sub-agent version %s: %w", ref.VersionID, err)
 		}
@@ -2651,7 +2651,8 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 		FROM %s.entity_tool_mapping etm
 		LEFT JOIN %s.elitea_tools t ON t.id = etm.tool_id
 		WHERE etm.entity_version_id = $1
-		  AND COALESCE(t.type, '') <> 'application'`, schema, schema), vID)
+		  AND COALESCE(t.type, '') <> 'application'
+		ORDER BY etm.id`, schema, schema), vID)
 	if err == nil {
 		defer toolRows.Close()
 		for toolRows.Next() {

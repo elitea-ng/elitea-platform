@@ -59,7 +59,9 @@ INSERT INTO entity_tool_mapping (
     tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at
 ) VALUES
     ('00000000-0000-0000-0000-000000000051', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', '["list_products"]'::jsonb, now() AT TIME ZONE 'UTC'),
-    ('00000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', NULL, now() AT TIME ZONE 'UTC');`); err != nil {
+    ('00000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', NULL, now() AT TIME ZONE 'UTC');
+-- ADR-0073: the toolkit is kept ready, and a nested agent reads that from its own version.
+UPDATE entity_tool_mapping SET keep_ready = true WHERE tool_id = '00000000-0000-0000-0000-000000000051';`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -103,6 +105,8 @@ INSERT INTO entity_tool_mapping (
 		`"selected_tools": ["list_products"]`,
 		`"available_tools": ["list_products"]`,
 		`"name": "release-proof"`,
+		// ADR-0073: what the version keeps ready, by toolkit name, in both projections.
+		`"keep_ready_toolkits": ["product"]`,
 	} {
 		if !strings.Contains(nested.ApplicationVersionDetailsJson, marker) {
 			t.Fatalf(

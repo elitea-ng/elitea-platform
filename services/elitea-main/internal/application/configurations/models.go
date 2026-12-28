@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/keepready"
 	"sort"
 	"strings"
 )
@@ -46,12 +45,6 @@ type CurrentModelCatalogItem struct {
 	ContextWindow   *int                `json:"context_window,omitempty"`
 	MaxOutputTokens *int                `json:"max_output_tokens,omitempty"`
 	MaxInputTokens  *int                `json:"max_input_tokens,omitempty"`
-	// InputLimitTokens is the input the model can read under the default
-	// budget of an agent, resolved as the worker resolves it from the three
-	// numbers above, the catalogue's defaults included (ADR-0073). The agent
-	// page measures what is kept ready against it. Absent when the model
-	// leaves no room for input.
-	InputLimitTokens *int `json:"input_limit_tokens,omitempty"`
 	// These flags retain the provenance of catalogue read-time defaults.
 	ContextWindowFallback bool  `json:"-"`
 	MaxOutputFallback     bool  `json:"-"`
@@ -276,10 +269,6 @@ func normalizeCurrentModelItem(section CurrentModelSection, item CurrentModelCat
 		item.MaxOutputFallback = item.MaxOutputFallback || item.MaxOutputTokens == nil
 		item.ContextWindow = currentModelIntDefault(item.ContextWindow, DefaultLLMContextWindow)
 		item.MaxOutputTokens = currentModelIntDefault(item.MaxOutputTokens, DefaultLLMMaxOutputTokens)
-		item.InputLimitTokens = nil
-		if limit, ok := keepready.InputLimit(*item.ContextWindow, *item.MaxOutputTokens, item.MaxInputTokens); ok {
-			item.InputLimitTokens = &limit
-		}
 		item.SupportsReasoning = currentModelBoolDefault(item.SupportsReasoning, false)
 		item.SupportsVision = currentModelBoolDefault(item.SupportsVision, true)
 		item.LowTier = currentModelBoolDefault(item.LowTier, false)
@@ -297,7 +286,6 @@ func normalizeCurrentModelItem(section CurrentModelSection, item CurrentModelCat
 	item.ContextWindow = nil
 	item.MaxOutputTokens = nil
 	item.MaxInputTokens = nil
-	item.InputLimitTokens = nil
 	item.SupportsReasoning = nil
 	item.ReasoningControl = nil
 	item.ReasoningToolSteps = nil

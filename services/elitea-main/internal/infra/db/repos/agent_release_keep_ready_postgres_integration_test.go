@@ -1,7 +1,10 @@
 package repos
 
 import (
+	"bytes"
+	"log/slog"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -75,5 +78,28 @@ func TestAgentReleases_AReleaseRunKeepsReadyWhatTheReleaseFroze(t *testing.T) {
 	}
 	if !reflect.DeepEqual(target.KeepReadyToolkits, frozen) {
 		t.Fatalf("a draft run keeps %v ready, want %v", target.KeepReadyToolkits, frozen)
+	}
+}
+
+// A toolkit a release keeps ready that is no longer there is left out of the
+// run, and the log says which one: it is not dropped in silence.
+func TestAgentReleases_AMissingKeptToolkitIsLoggedNotDroppedInSilence(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	seedAgentReleaseFixture(t, pool)
+	var logged bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	defer slog.SetDefault(previous)
+
+	gone := objectids.ToolkitIDFromTestNumber(999)
+	names, err := readToolkitNames(t.Context(), pgxExecutor{queryer: pool}, releaseKeepReadySchema, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(51), gone})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(names) != 1 {
+		t.Fatalf("names = %v, want the one toolkit that is there", names)
+	}
+	if !strings.Contains(logged.String(), "keep_ready_toolkit_missing") || !strings.Contains(logged.String(), gone.String()) {
+		t.Fatalf("the missing toolkit was not logged: %q", logged.String())
 	}
 }

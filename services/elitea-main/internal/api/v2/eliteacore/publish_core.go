@@ -314,7 +314,7 @@ func (h *Handler) publishTx(ctx context.Context, tx pgx.Tx, p publishWrite) (pub
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 		INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, keep_ready, created_at)
 		SELECT $2, entity_id, entity_type, tool_id, selected_tools, keep_ready, now() AT TIME ZONE 'UTC'
-		FROM %s.entity_tool_mapping WHERE entity_version_id = $1`, s, s), p.versionID, cloneID); err != nil {
+		FROM %s.entity_tool_mapping WHERE entity_version_id = $1 ORDER BY id`, s, s), p.versionID, cloneID); err != nil {
 		return publishOutcome{}, refuse(http.StatusInternalServerError, map[string]any{"error": "failed to publish agent tool attachments"})
 	}
 
