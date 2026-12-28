@@ -46,7 +46,7 @@ fn control_declarations() -> [(String, Value); 2] {
     ]
 }
 
-fn request_of(tools: &[(&str, usize)], with_control: bool) -> LlmRequest {
+pub(super) fn request_of(tools: &[(&str, usize)], with_control: bool) -> LlmRequest {
     let mut request = LlmRequest::new("m", vec![Content::new("user").with_text("hello")]);
     for (name, words) in tools {
         request
@@ -70,7 +70,7 @@ fn big_request() -> LlmRequest {
     request_of(&borrowed, true)
 }
 
-fn groups_of(names: &[String]) -> BTreeMap<String, String> {
+pub(super) fn groups_of(names: &[String]) -> BTreeMap<String, String> {
     names
         .iter()
         .enumerate()
@@ -435,7 +435,7 @@ fn names_that_cannot_fit_leave_only_the_groups() {
     );
     let plan = deferred.plan.expect("deferred");
     assert_eq!(plan.index_level(), IndexLevel::Groups);
-    assert!(plan.index().contains("alpha: 1500 tools"));
+    assert!(plan.index().contains("alpha (1500 tools)"));
     assert!(index_tokens(plan.index().len()) <= 1_200);
 }
 
@@ -639,7 +639,7 @@ fn arguments_that_do_not_fit_are_not_replaced_and_the_model_gets_the_definition(
 }
 
 #[test]
-fn a_text_for_a_number_is_left_to_the_argument_decoding() {
+fn a_text_that_is_exactly_a_number_is_read_as_one() {
     let outcome = plan().resolve_call(
         CALL_TOOL,
         &json!({"name": "tool_04", "arguments": {"path": "a", "count": "5"}}),
@@ -730,9 +730,9 @@ fn call_tool_runs_a_tool_that_is_already_direct_like_a_call_of_its_own() {
 
 #[test]
 fn loose_values_and_a_text_of_arguments_read_the_same_through_call_tool_and_directly() {
-    // A direct call keeps the arguments it was given: a text "5" for a
-    // number is left to the tool. Through call_tool the arguments are the
-    // same, whether they come as an object or as one JSON text.
+    // Through call_tool the arguments are the same, whether they come as an
+    // object or as one JSON text, and a text that is exactly a number is
+    // read as the number the definition declares.
     let plan = plan();
     let loose = json!({"path": "a", "count": "5"});
     let by_object = plan.resolve_call(CALL_TOOL, &json!({"name": "tool_01", "arguments": loose}));
@@ -742,7 +742,7 @@ fn loose_values_and_a_text_of_arguments_read_the_same_through_call_tool_and_dire
     );
     let expected = CallOutcome::Replace {
         name: "tool_01".to_owned(),
-        args: loose,
+        args: json!({"path": "a", "count": 5}),
     };
     assert_eq!(by_object, expected);
     assert_eq!(by_text, expected);
@@ -1087,7 +1087,7 @@ fn the_history_is_written_back_as_the_model_produced_it() {
     request.contents.push(Content {
         role: "model".to_owned(),
         parts: vec![
-            call(CALL_TOOL, as_text.clone(), "id-text"),
+            call("tool_02", json!({"path": "x"}), "id-text"),
             call("tool_03", json!({"path": "y"}), "id-direct"),
             call("tool_04", json!({"path": "z"}), "id-unknown"),
         ],
@@ -1095,8 +1095,8 @@ fn the_history_is_written_back_as_the_model_produced_it() {
     let record = CallRecord::default();
     // The run read the first as a call_tool whose arguments were text, the
     // second as a direct call; it never saw the third.
-    record.note("id-text", Original::Replaced(as_text.clone()));
-    record.note("id-direct", Original::Direct);
+    record.note("id-text", "tool_02", Original::Replaced(as_text.clone()));
+    record.note("id-direct", "tool_03", Original::Direct);
     let deferred = defer_request_with(
         request,
         &big_groups(),
@@ -1283,4 +1283,41 @@ fn the_estimate_of_a_definition_is_three_eighths_of_its_bytes_rounded_up() {
     for (bytes, tokens) in [(0, 0), (1, 1), (8, 3), (100, 38), (1000, 375)] {
         assert_eq!(definition_tokens(bytes), tokens, "{bytes} bytes");
     }
+}
+
+/// A model server that repeats an id (`call_0`) for another tool in a later
+/// answer: the entry of the first call is not the second call's.
+#[test]
+fn a_record_entry_is_applied_only_to_the_call_of_the_same_tool() {
+    let mut request = big_request();
+    request.contents.push(Content {
+        role: "model".to_owned(),
+        parts: vec![call("tool_05", json!({"path": "q"}), "call_0")],
+    });
+    let record = CallRecord::default();
+    record.note(
+        "call_0",
+        "tool_02",
+        Original::Replaced(json!({"name": "tool_02", "arguments": {"path": "x"}})),
+    );
+    let deferred = defer_request_with(
+        request,
+        &big_groups(),
+        Some(WINDOW),
+        &DeferralSettings::default(),
+        Some(&record),
+    );
+    let Some(Part::FunctionCall { name, args, .. }) = deferred
+        .request
+        .contents
+        .last()
+        .and_then(|content| content.parts.first())
+    else {
+        panic!("a call")
+    };
+    assert_eq!(name, CALL_TOOL);
+    assert_eq!(
+        args,
+        &json!({"name": "tool_05", "arguments": {"path": "q"}})
+    );
 }

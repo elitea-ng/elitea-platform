@@ -716,7 +716,11 @@ impl Llm for EliteaOpenAiCompatibleModel {
                 ))
             })?;
         self.invocation.charge_run_cap_turn()?;
-        let prepared = super::tool_surface::prepare(&request, &self.invocation);
+        let mut prepared = super::tool_surface::prepare(&request, &self.invocation);
+        prepared.admitted = prepared
+            .admitted
+            .clone()
+            .with_id_seed(&self.execution_id, prepared.request.contents.len());
         prepared.record(&self.invocation);
         let surface = prepared.surface();
         surface.record();
@@ -2242,6 +2246,8 @@ struct OpenAiStreamState {
     allowed_tools: super::tool_surface::AdmittedTools,
     tool_calls: ToolCallAssembler,
     accumulated_text: String,
+    /// Text held back while it can still be a call written as text.
+    hold: super::text_call::TextHold,
     semantic_bytes: usize,
     terminal: Option<LlmResponse>,
     completed_text: Option<String>,
@@ -2255,6 +2261,7 @@ impl OpenAiStreamState {
     fn new(allowed_tools: super::tool_surface::AdmittedTools) -> Self {
         Self {
             usage: None,
+            hold: super::text_call::TextHold::new(allowed_tools.offers_call_tool()),
             allowed_tools,
             tool_calls: ToolCallAssembler::new(ToolCallProfile::Strict, TOOL_CALL_LIMITS),
             accumulated_text: String::new(),
@@ -2285,7 +2292,9 @@ impl OpenAiStreamState {
         if let Some(content) = delta.content.filter(|value| !value.is_empty()) {
             self.add_semantic_bytes(content.len())?;
             self.accumulated_text.push_str(&content);
-            parts.push(Part::Text { text: content });
+            if let Some(text) = self.hold.push(&content) {
+                parts.push(Part::Text { text });
+            }
         }
         for call in delta.tool_calls {
             self.tool_calls
@@ -2304,6 +2313,7 @@ impl OpenAiStreamState {
             }));
         };
 
+        let written = self.end_hold(finish, &mut parts);
         let mut has_tool_calls = matches!(finish, OpenAiFinish::ToolCalls);
         if has_tool_calls {
             let (calls, rejected) = self.finish_tool_calls()?;
@@ -2323,6 +2333,10 @@ impl OpenAiStreamState {
             parts.extend(calls);
         } else if !self.tool_calls.is_empty() {
             return Err(invalid_sse());
+        }
+        if let Some(call) = written {
+            parts.push(call);
+            has_tool_calls = true;
         }
         let finish_reason = match finish {
             OpenAiFinish::Stop | OpenAiFinish::ToolCalls => FinishReason::Stop,
@@ -2347,6 +2361,25 @@ impl OpenAiStreamState {
             ..LlmResponse::default()
         });
         Ok(None)
+    }
+
+    /// The answer ends: text still held is shown, unless all of it is a call
+    /// written as text, which becomes a refused call (nothing in it runs).
+    fn end_hold(&mut self, finish: OpenAiFinish, parts: &mut Vec<Part>) -> Option<Part> {
+        if !self.hold.holding() {
+            return None;
+        }
+        let whole = matches!(finish, OpenAiFinish::Stop) && self.tool_calls.is_empty();
+        let call = whole
+            .then(|| self.allowed_tools.correction_for(self.hold.text()))
+            .flatten();
+        let held = self.hold.take();
+        if call.is_some() {
+            self.accumulated_text.clear();
+        } else {
+            parts.push(Part::Text { text: held });
+        }
+        call
     }
 
     fn record_usage(&mut self, usage: Option<Usage>) {
@@ -2742,6 +2775,8 @@ struct ResponsesStreamState {
     argument_types: super::tool_argument_types::DeclaredArgumentTypes,
     tool_calls: std::collections::BTreeMap<usize, ResponsesToolCallBuf>,
     accumulated_text: String,
+    /// Text held back while it can still be a call written as text.
+    hold: super::text_call::TextHold,
     saw_reasoning_delta: bool,
     emitted_reasoning: String,
     emitted_reasoning_parts: Vec<String>,
@@ -2758,6 +2793,7 @@ impl ResponsesStreamState {
         argument_types: super::tool_argument_types::DeclaredArgumentTypes,
     ) -> Self {
         Self {
+            hold: super::text_call::TextHold::new(allowed_tools.offers_call_tool()),
             allowed_tools,
             argument_types,
             tool_calls: std::collections::BTreeMap::new(),
@@ -2793,7 +2829,7 @@ impl ResponsesStreamState {
             ResponsesChunk::Done | ResponsesChunk::Ignore => Ok(None),
             ResponsesChunk::ReasoningDelta(delta) => self.apply_reasoning_delta(delta),
             ResponsesChunk::ReasoningDone(text) => self.apply_reasoning_done(text),
-            ResponsesChunk::TextDelta(delta) => self.apply_text_delta(delta),
+            ResponsesChunk::TextDelta(delta) => self.apply_text_delta(&delta),
             ResponsesChunk::FunctionCallAdded {
                 output_index,
                 call_id,
@@ -2892,17 +2928,20 @@ impl ResponsesStreamState {
         false
     }
 
-    fn apply_text_delta(&mut self, delta: String) -> Result<Option<LlmResponse>, AdkError> {
+    fn apply_text_delta(&mut self, delta: &str) -> Result<Option<LlmResponse>, AdkError> {
         if delta.is_empty() {
             return Ok(None);
         }
         self.add_semantic_bytes(delta.len())?;
-        self.accumulated_text.push_str(&delta);
+        self.accumulated_text.push_str(delta);
+        let Some(text) = self.hold.push(delta) else {
+            return Ok(None);
+        };
         self.emitted = true;
         Ok(Some(LlmResponse {
             content: Some(Content {
                 role: "model".to_owned(),
-                parts: vec![Part::Text { text: delta }],
+                parts: vec![Part::Text { text }],
             }),
             partial: true,
             turn_complete: false,
@@ -3029,7 +3068,23 @@ impl ResponsesStreamState {
             self.usage = Some(usage);
         }
         let (mut parts, rejected) = self.finish_tool_calls()?;
-        let has_tool_calls = !parts.is_empty();
+        let mut has_tool_calls = !parts.is_empty();
+        // Text still held is shown, unless all of it is a call written as
+        // text, which becomes a refused call (nothing in it runs).
+        if self.hold.holding() {
+            let whole = !incomplete && !has_tool_calls && rejected.is_none();
+            let call = whole
+                .then(|| self.allowed_tools.correction_for(self.hold.text()))
+                .flatten();
+            let held = self.hold.take();
+            if let Some(call) = call {
+                self.accumulated_text.clear();
+                parts.push(call);
+                has_tool_calls = true;
+            } else {
+                parts.insert(0, Part::Text { text: held });
+            }
+        }
         if let Some(rejected_name) = rejected
             && !has_tool_calls
         {

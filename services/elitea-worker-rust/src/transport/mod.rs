@@ -40,6 +40,7 @@ mod runtime_context_workspace_tests;
 mod summary_model;
 #[cfg(test)]
 mod summary_selection_tests;
+mod text_call;
 mod tool_argument_types;
 #[cfg(test)]
 mod tool_deferral_facade_tests;

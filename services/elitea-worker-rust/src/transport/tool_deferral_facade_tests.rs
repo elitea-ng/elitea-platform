@@ -546,6 +546,14 @@ fn anthropic_sse(name: &str, input: &str) -> String {
 }
 
 async fn run_anthropic(sse: String, control: &Arc<ToolSurfaceControl>) -> Run {
+    run_anthropic_with(sse, request(MODEL, vec![user("hi")]), control).await
+}
+
+async fn run_anthropic_with(
+    sse: String,
+    sent: LlmRequest,
+    control: &Arc<ToolSurfaceControl>,
+) -> Run {
     let (client, captured) = test_model_gateway_client(
         vec![TestModelGatewayOutcome::Response(
             test_model_gateway_response(Body::new(Full::new(Bytes::from(sse)))),
@@ -560,10 +568,7 @@ async fn run_anthropic(sse: String, control: &Arc<ToolSurfaceControl>) -> Run {
             invocation(MODEL, control),
         )
         .expect("a bound model");
-    let responses = match bound
-        .generate_for_test(request(MODEL, vec![user("hi")]))
-        .await
-    {
+    let responses = match bound.generate_for_test(sent).await {
         Ok(stream) => drain(stream).await,
         Err(error) => Err(error),
     };
@@ -833,7 +838,10 @@ async fn call_tool_naming_a_direct_tool_runs_it_and_loose_values_agree_with_a_di
     assert_eq!(calls.len(), 2);
     assert_eq!(calls[0].0, "tool_00");
     assert_eq!(calls[0].0, calls[1].0);
-    assert_eq!(calls[0].1, calls[1].1, "the same arguments both ways");
+    // Through call_tool a text that is exactly a number is read as the number
+    // the definition declares; a direct call is left to the tool.
+    assert_eq!(calls[0].1, json!({"path": "a", "count": 5}));
+    assert_eq!(calls[1].1, json!({"path": "a", "count": "5"}));
 }
 
 fn rejection(status: u16, message: &str) -> http::Response<Body> {
@@ -887,6 +895,13 @@ fn loop_with_signed_thinking() -> LlmRequest {
 }
 
 async fn run_anthropic_outcomes(outcomes: Vec<http::Response<Body>>) -> Run {
+    run_anthropic_outcomes_with(outcomes, &control()).await
+}
+
+async fn run_anthropic_outcomes_with(
+    outcomes: Vec<http::Response<Body>>,
+    control: &Arc<ToolSurfaceControl>,
+) -> Run {
     let (client, captured) = test_model_gateway_client(
         outcomes
             .into_iter()
@@ -899,7 +914,7 @@ async fn run_anthropic_outcomes(outcomes: Vec<http::Response<Body>>) -> Run {
         .bind_anthropic_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
             ProjectId::from_test_number(17),
-            invocation(MODEL, &control()),
+            invocation(MODEL, control),
         )
         .expect("a bound model");
     let responses = match bound.generate_for_test(loop_with_signed_thinking()).await {
@@ -1051,5 +1066,393 @@ fn the_operators_switch_applies_to_every_control_whatever_its_path_settings() {
         });
         assert!(!control.settings_with_operator(false).send_all);
         assert!(control.settings_with_operator(true).send_all);
+    }
+}
+
+/// Three refused calls of `call_tool`.
+fn refuse_three_times(control: &Arc<ToolSurfaceControl>) {
+    for n in 0..3 {
+        control.note_refusal(&json!({"name": format!("ghost_{n}")}));
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn after_three_refused_calls_every_definition_is_sent_and_call_tool_still_runs_a_tool() {
+    let control = control();
+    refuse_three_times(&control);
+    let sse = chat_sse(&[(
+        "call_9",
+        CALL_TOOL,
+        "{\"name\":\"tool_03\",\"arguments\":{\"path\":\"a\"}}",
+    )]);
+    let run = run_chat(sse, request("fixture-model", vec![user("hi")]), &control).await;
+    let calls = calls_of(&run.responses.expect("an answer"));
+    assert_eq!(
+        calls[0].0, "tool_03",
+        "a call through call_tool still runs the tool it names"
+    );
+    let body = body_of(&run.captured, 0);
+    let names = names_of_sent_tools(&body);
+    assert_eq!(names.len(), 22, "{names:?}");
+    assert!(names.contains(&CALL_TOOL.to_owned()) && names.contains(&READ_TOOLS.to_owned()));
+    let system = body["messages"][0]["content"].as_str().unwrap_or_default();
+    assert!(
+        !system.contains("<tool_index>"),
+        "no index once every definition is sent"
+    );
+    assert!(control.fell_back());
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn two_refused_calls_change_nothing() {
+    let control = control();
+    control.note_refusal(&json!({"a": 1}));
+    control.note_refusal(&json!({"a": 2}));
+    let run = run_chat(
+        chat_sse(&[]),
+        request("fixture-model", vec![user("hi")]),
+        &control,
+    )
+    .await;
+    run.responses.expect("an answer");
+    assert_eq!(
+        names_of_sent_tools(&body_of(&run.captured, 0)),
+        [CALL_TOOL, READ_TOOLS]
+    );
+    assert!(!control.fell_back());
+}
+
+/// The tools list changes in the middle of a run that has a signed thinking
+/// block in its loop: the provider may refuse the old block, and the retry
+/// sends the same request without thinking, with the whole list.
+#[tokio::test(flavor = "current_thread")]
+async fn the_change_to_every_definition_survives_a_thinking_block_that_no_longer_matches() {
+    let control = control();
+    refuse_three_times(&control);
+    let run =
+        run_anthropic_outcomes_with(vec![rejection(400, MISMATCH), ok_answer()], &control).await;
+    run.responses.as_ref().expect("the second send answers");
+    assert_eq!(sent_count(&run), 2);
+    for index in 0..2 {
+        let body = body_of(&run.captured, index);
+        let names: Vec<&str> = body["tools"]
+            .as_array()
+            .map(|tools| {
+                tools
+                    .iter()
+                    .filter_map(|tool| tool["name"].as_str())
+                    .collect()
+            })
+            .unwrap_or_default();
+        assert_eq!(names.len(), 22, "{names:?}");
+    }
+    assert!(
+        !body_of(&run.captured, 1)
+            .to_string()
+            .contains("\"type\":\"thinking\"")
+    );
+    assert!(control.fell_back());
+}
+
+// ── a call written as text ───────────────────────────────────────────────────
+
+/// The answer of a captured run: a call as text, the last brace missing.
+const WRITTEN: &str =
+    r#"{"name":"call_tool","args":{"name":"tool_03","args":{"arguments":{"path":"a"}}}"#;
+
+fn text_sse(pieces: &[&str]) -> String {
+    let mut out = String::new();
+    for piece in pieces {
+        let chunk = json!({"choices": [{"delta": {"content": piece}, "finish_reason": null}]});
+        let _ = write!(out, "data: {chunk}\n\n");
+    }
+    out.push_str("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n");
+    out.push_str("data: [DONE]\n\n");
+    out
+}
+
+fn anthropic_text_sse(pieces: &[&str]) -> String {
+    let mut out = format!(
+        "event: message_start\ndata: {{\"type\":\"message_start\",\"message\":{{\"id\":\"msg_1\",\"content\":[],\"model\":\"{MODEL}\",\"role\":\"assistant\",\"type\":\"message\",\"usage\":{{\"input_tokens\":5,\"output_tokens\":0}}}}}}\n\n\
+         event: content_block_start\ndata: {{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{{\"type\":\"text\",\"text\":\"\"}}}}\n\n"
+    );
+    for piece in pieces {
+        let delta = json!({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": piece}});
+        let _ = write!(out, "event: content_block_delta\ndata: {delta}\n\n");
+    }
+    out.push_str(
+        "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n\
+         event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":2}}\n\n\
+         event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+    );
+    out
+}
+
+fn shown_text(responses: &[LlmResponse]) -> String {
+    responses
+        .iter()
+        .filter_map(|response| response.content.as_ref())
+        .flat_map(|content| content.parts.iter())
+        .filter_map(|part| match part {
+            Part::Text { text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn ends_the_turn(responses: &[LlmResponse]) -> bool {
+    responses.last().is_some_and(|last| last.turn_complete)
+}
+
+/// Both facades, the same claims: a call written as text is no answer.
+async fn answer_of(
+    provider: &str,
+    pieces: &[&str],
+    control: &Arc<ToolSurfaceControl>,
+) -> Vec<LlmResponse> {
+    let run = if provider == "openai" {
+        run_chat(
+            text_sse(pieces),
+            request("fixture-model", vec![user("hi")]),
+            control,
+        )
+        .await
+    } else {
+        run_anthropic(anthropic_text_sse(pieces), control).await
+    };
+    run.responses.expect("an answer")
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn an_answer_that_is_only_a_written_call_is_not_shown_and_becomes_a_refused_call() {
+    for provider in ["openai", "anthropic"] {
+        let control = control();
+        let responses = answer_of(
+            provider,
+            &[&WRITTEN[..9], &WRITTEN[9..40], &WRITTEN[40..]],
+            &control,
+        )
+        .await;
+        assert_eq!(
+            shown_text(&responses),
+            "",
+            "{provider}: nothing of it is shown"
+        );
+        let calls = calls_of(&responses);
+        assert_eq!(calls.len(), 1, "{provider}");
+        assert_eq!(calls[0].0, CALL_TOOL);
+        assert_eq!(
+            calls[0].1,
+            json!({"written_as_text": true}),
+            "nothing in the text is read"
+        );
+        assert!(
+            !ends_the_turn(&responses),
+            "{provider}: the turn goes on to the correction"
+        );
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn ordinary_text_comes_out_the_same_split_at_every_position() {
+    let answers = [
+        "Done. The plan has seven steps.",
+        "{\"name\": \"Alice\", \"age\": 3}",
+        "```text\nok\n```",
+    ];
+    for provider in ["openai", "anthropic"] {
+        for answer in answers {
+            for cut in 0..=answer.len() {
+                if !answer.is_char_boundary(cut) {
+                    continue;
+                }
+                let pieces: Vec<&str> = [&answer[..cut], &answer[cut..]]
+                    .into_iter()
+                    .filter(|piece| !piece.is_empty())
+                    .collect();
+                let responses = answer_of(provider, &pieces, &control()).await;
+                assert_eq!(shown_text(&responses), answer, "{provider} cut {cut}");
+                assert_eq!(calls_of(&responses).len(), 0);
+                assert!(
+                    ends_the_turn(&responses),
+                    "{provider}: an answer ends the turn"
+                );
+            }
+        }
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_json_answer_that_is_not_a_call_is_shown_whole() {
+    for provider in ["openai", "anthropic"] {
+        let text = r#"{"name":"Alice","arguments":{"a":1}}"#;
+        let responses = answer_of(provider, &[&text[..7], &text[7..]], &control()).await;
+        assert_eq!(shown_text(&responses), text, "{provider}");
+        assert_eq!(calls_of(&responses).len(), 0);
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn after_two_corrections_the_text_is_shown_as_it_is() {
+    for provider in ["openai", "anthropic"] {
+        let control = control();
+        assert_eq!(control.take_text_correction(), Some(1));
+        assert_eq!(control.take_text_correction(), Some(2));
+        let responses = answer_of(provider, &[WRITTEN], &control).await;
+        assert_eq!(
+            shown_text(&responses),
+            WRITTEN,
+            "{provider}: a person who asks for it gets it"
+        );
+        assert_eq!(calls_of(&responses).len(), 0);
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_request_that_did_not_offer_call_tool_holds_nothing() {
+    let control = control();
+    let mut small = request("fixture-model", vec![user("hi")]);
+    small.tools.retain(|name, _| name == "tool_00");
+    let run = run_chat(text_sse(&[WRITTEN]), small, &control).await;
+    let responses = run.responses.expect("an answer");
+    assert_eq!(shown_text(&responses), WRITTEN);
+    assert_eq!(calls_of(&responses).len(), 0);
+}
+
+/// A stream that ends before the answer is complete (the caller went away, or
+/// the provider did): text still held was never shown.
+#[tokio::test(flavor = "current_thread")]
+async fn text_held_when_the_stream_ends_early_has_shown_nothing() {
+    let control = control();
+    let unfinished = {
+        let chunk =
+            json!({"choices": [{"delta": {"content": &WRITTEN[..12]}, "finish_reason": null}]});
+        format!("data: {chunk}\n\n")
+    };
+    let (client, _) = test_model_gateway_client(
+        vec![TestModelGatewayOutcome::Response(
+            test_model_gateway_response(Body::new(Full::new(Bytes::from(unfinished)))),
+        )],
+        test_model_gateway_config(),
+    )
+    .expect("a client");
+    let bound = client
+        .bind_ordinary(
+            &ClaimScopedEliteaContext::fixture(17, TOKEN),
+            ProjectId::from_test_number(17),
+            invocation("fixture-model", &control),
+        )
+        .expect("a bound model");
+    let mut stream = bound
+        .generate_for_test(request("fixture-model", vec![user("hi")]))
+        .await
+        .expect("a stream");
+    let mut shown = Vec::new();
+    while let Some(Ok(response)) = stream.next().await {
+        shown.push(response);
+    }
+    assert_eq!(shown_text(&shown), "");
+}
+
+fn ids_of(responses: &[LlmResponse]) -> Vec<String> {
+    calls_of(responses)
+        .into_iter()
+        .map(|(_, _, id)| id)
+        .collect()
+}
+
+/// One correction in each of two turns of the same conversation: the call ids
+/// differ (a history with two equal ids is a 400), and the same turn written
+/// again after a resume has the same id.
+#[tokio::test(flavor = "current_thread")]
+async fn the_correction_of_each_turn_has_its_own_id_and_the_same_one_on_a_resume() {
+    for provider in ["openai", "anthropic"] {
+        let mut ids = Vec::new();
+        for history in [1_usize, 3, 1] {
+            let control = control();
+            let messages: Vec<Content> = (0..history).map(|_| user("hi")).collect();
+            let run = if provider == "openai" {
+                run_chat(
+                    text_sse(&[WRITTEN]),
+                    request("fixture-model", messages),
+                    &control,
+                )
+                .await
+            } else {
+                let sent = request(MODEL, messages);
+                run_anthropic_with(anthropic_text_sse(&[WRITTEN]), sent, &control).await
+            };
+            ids.extend(ids_of(&run.responses.expect("an answer")));
+        }
+        assert_eq!(ids.len(), 3, "{provider}");
+        assert_ne!(ids[0], ids[1], "{provider}: two turns, two ids");
+        assert_eq!(ids[0], ids[2], "{provider}: stable on a resume");
+    }
+}
+
+/// The text names a tool of the request, with arguments: it is a call only
+/// once the run has used `read_tools` or `call_tool`; before, it is an answer.
+#[tokio::test(flavor = "current_thread")]
+async fn a_text_naming_a_request_tool_is_a_call_only_after_the_surface_was_used() {
+    let text = r#"{"name":"tool_03","arguments":{"path":"a"}}"#;
+    for provider in ["openai", "anthropic"] {
+        let control = control();
+        let responses = answer_of(provider, &[text], &control).await;
+        assert_eq!(shown_text(&responses), text, "{provider}");
+        assert_eq!(calls_of(&responses).len(), 0);
+        control.note_surface_used();
+        let responses = answer_of(provider, &[text], &control).await;
+        assert_eq!(shown_text(&responses), "", "{provider}");
+        assert_eq!(calls_of(&responses).len(), 1, "{provider}");
+    }
+}
+
+/// The Responses route holds and corrects the same way.
+#[tokio::test(flavor = "current_thread")]
+async fn the_responses_route_holds_a_written_call_and_shows_other_text_whole() {
+    let model = "global.openai.gpt-6-luna";
+    for (answer, written) in [(WRITTEN, true), ("Done. Seven steps.", false)] {
+        let mut sse = String::new();
+        for piece in [&answer[..answer.len() / 2], &answer[answer.len() / 2..]] {
+            let event = json!({"type": "response.output_text.delta", "delta": piece});
+            let _ = write!(sse, "event: response.output_text.delta\ndata: {event}\n\n");
+        }
+        sse.push_str("event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"usage\":{\"input_tokens\":12,\"output_tokens\":9,\"total_tokens\":21}}}\n\n");
+        let control = control();
+        let (client, _) = test_model_gateway_client(
+            vec![TestModelGatewayOutcome::Response(
+                test_model_gateway_response(Body::new(Full::new(Bytes::from(sse)))),
+            )],
+            test_model_gateway_config(),
+        )
+        .expect("a client");
+        let mut invocation = invocation(model, &control);
+        invocation.reasoning_effort =
+            Some(super::openai_compatible_facade::ModelReasoningEffort::Auto);
+        invocation.reasoning = crate::agents::request::ModelReasoning::parse("effort", false);
+        let bound = client
+            .bind_ordinary(
+                &ClaimScopedEliteaContext::fixture(17, TOKEN),
+                ProjectId::from_test_number(17),
+                invocation,
+            )
+            .expect("a bound model");
+        let responses = drain(
+            bound
+                .generate_for_test(request(model, vec![user("hi")]))
+                .await
+                .expect("a stream"),
+        )
+        .await
+        .expect("an answer");
+        if written {
+            assert_eq!(shown_text(&responses), "");
+            assert_eq!(calls_of(&responses).len(), 1);
+            assert!(!ends_the_turn(&responses));
+        } else {
+            assert_eq!(shown_text(&responses), answer);
+            assert_eq!(calls_of(&responses).len(), 0);
+            assert!(ends_the_turn(&responses));
+        }
     }
 }

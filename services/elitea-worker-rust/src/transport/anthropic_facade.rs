@@ -332,7 +332,11 @@ impl Llm for EliteaAnthropicModel {
                 ))
             })?;
         self.invocation.charge_run_cap_turn()?;
-        let prepared = super::tool_surface::prepare(&request, &self.invocation);
+        let mut prepared = super::tool_surface::prepare(&request, &self.invocation);
+        prepared.admitted = prepared
+            .admitted
+            .clone()
+            .with_id_seed(&self.execution_id, prepared.request.contents.len());
         prepared.record(&self.invocation);
         let surface = prepared.surface();
         surface.record();
@@ -1654,6 +1658,8 @@ fn anthropic_response_stream(
             limits.max_events,
             false,
         );
+        let mut hold = super::text_call::TextHold::new(allowed_tools.offers_call_tool());
+        let correcting = allowed_tools.clone();
         let mut state = AnthropicStreamState::new(&expected_model, allowed_tools).on_span(span);
         let mut accumulated = String::new();
         let mut semantic_bytes = 0_usize;
@@ -1669,14 +1675,36 @@ fn anthropic_response_stream(
                 let event = parse_anthropic_event(event)?;
                 if let Some(response) = state.apply(event)? {
                     record_anthropic_response(&response, &mut accumulated, &mut semantic_bytes)?;
-                    yield response;
+                    if let Some(response) = held_back(&mut hold, response) {
+                        yield response;
+                    }
                 }
             }
             if input_finished {
                 break;
             }
         }
-        let (terminal, completed_turn) = state.finish()?;
+        let (mut terminal, mut completed_turn) = state.finish()?;
+        if hold.holding() {
+            let whole = completed_turn
+                && terminal.content.is_none()
+                && terminal.finish_reason == Some(FinishReason::Stop);
+            match whole.then(|| correcting.correction_for(hold.text())).flatten() {
+                Some(call) => {
+                    // A call written as text: no answer, a refused call.
+                    hold.take();
+                    accumulated.clear();
+                    terminal.content = Some(Content { role: "model".to_owned(), parts: vec![call] });
+                    terminal.turn_complete = false;
+                    completed_turn = false;
+                }
+                None => {
+                    if let Some(response) = partial_text(hold.take()) {
+                        yield response;
+                    }
+                }
+            }
+        }
         if completed_turn {
             // A completed turn's terminal carries text only when it is the
             // note of dropped tool uses (issue 3050); it is part of the answer.
@@ -1700,6 +1728,35 @@ fn parse_anthropic_event(event: SseEvent) -> Result<MessageStreamEvent, AdkError
         value["type"] = serde_json::Value::String("stream_error".to_owned());
     }
     serde_json::from_value(value).map_err(|_| invalid_anthropic_stream())
+}
+
+/// A streamed text part goes through the hold for calls written as text: it
+/// is held, or comes out with everything held before it. Other responses
+/// pass.
+fn held_back(
+    hold: &mut super::text_call::TextHold,
+    mut response: LlmResponse,
+) -> Option<LlmResponse> {
+    if !response.partial {
+        return Some(response);
+    }
+    let text = match response
+        .content
+        .as_ref()
+        .map(|content| content.parts.as_slice())
+    {
+        Some([Part::Text { text }]) => text.clone(),
+        _ => return Some(response),
+    };
+    let shown = hold.push(&text)?;
+    if let Some(Part::Text { text }) = response
+        .content
+        .as_mut()
+        .and_then(|content| content.parts.first_mut())
+    {
+        *text = shown;
+    }
+    Some(response)
 }
 
 fn partial_text(text: String) -> Option<LlmResponse> {

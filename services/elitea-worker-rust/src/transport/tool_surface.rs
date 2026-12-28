@@ -27,6 +27,7 @@ use std::sync::Arc;
 
 use adk_rust::LlmRequest;
 use elitea_agent_runtime::tool_deferral::{self, CallOutcome, ToolPlan};
+use elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl;
 use serde_json::Value;
 
 use super::openai_compatible_facade::ModelFacadeInvocation;
@@ -75,6 +76,12 @@ pub(crate) struct AdmittedTools {
     plan: Option<Arc<ToolPlan>>,
     /// Where the run notes how each call was produced.
     record: Option<Arc<tool_deferral::CallRecord>>,
+    /// The run's control, which gives out the corrections for a call that
+    /// was written as text.
+    control: Option<Arc<ToolSurfaceControl>>,
+    /// The id of a correction the answer may make: unique to the request's
+    /// place in the history, and the same when the run is resumed.
+    id_seed: String,
 }
 
 impl From<HashSet<String>> for AdmittedTools {
@@ -83,6 +90,8 @@ impl From<HashSet<String>> for AdmittedTools {
             names,
             plan: None,
             record: None,
+            control: None,
+            id_seed: String::new(),
         }
     }
 }
@@ -94,6 +103,44 @@ impl AdmittedTools {
         self.names.contains(name)
     }
 
+    /// Whether the request offered `call_tool`: only then can an answer that
+    /// writes a call as text be taken for one.
+    pub(crate) fn offers_call_tool(&self) -> bool {
+        self.plan.is_some() && self.names.contains(tool_deferral::CALL_TOOL)
+    }
+
+    /// The text of an answer, when all of it is a call written as text and
+    /// the run still has a correction: the refused `call_tool` that takes
+    /// its place. Nothing in the text runs.
+    pub(crate) fn correction_for(&self, text: &str) -> Option<adk_rust::Part> {
+        let control = self.control.as_ref()?;
+        // `call_tool` and `read_tools` are always a call; the name of another
+        // tool only once this run has used the two.
+        let names_a_call = |name: &str| {
+            name == tool_deferral::CALL_TOOL
+                || name == tool_deferral::READ_TOOLS
+                || (control.surface_used() && self.contains(name))
+        };
+        if !self.offers_call_tool() || !super::text_call::is_written_call(text, &names_a_call) {
+            return None;
+        }
+        let number = control.take_text_correction()?;
+        tracing::warn!(
+            event = "model_call_written_as_text",
+            correction = number,
+            "an answer was a call written as text; it is replaced by a correction"
+        );
+        Some(super::text_call::correction_call(&self.id_seed))
+    }
+
+    /// Set the id of the correction this request's answer may make, from the
+    /// run's execution and the length of the history it is sent: the same on a
+    /// resume, and never the id of an earlier turn's call.
+    pub(crate) fn with_id_seed(mut self, execution_id: &str, history_len: usize) -> Self {
+        self.id_seed = format!("call-{execution_id}-{history_len}");
+        self
+    }
+
     /// Read one admitted call. A valid `call_tool` becomes the call of the
     /// real tool, with its id kept elsewhere; a refused one passes on as
     /// `call_tool`, which answers with the reason and runs nothing. A name the
@@ -102,20 +149,28 @@ impl AdmittedTools {
         let Some(plan) = &self.plan else {
             return (name, args);
         };
-        if let Some(record) = &self.record {
-            // How the model produced it, for writing the history back exactly.
-            let original = if name == tool_deferral::CALL_TOOL
-                && matches!(plan.resolve_call(&name, &args), CallOutcome::Replace { .. })
-            {
-                tool_deferral::Original::Replaced(args.clone())
-            } else {
-                tool_deferral::Original::Direct
-            };
-            record.note(id, original);
+        if let Some(control) = &self.control
+            && (name == tool_deferral::READ_TOOLS || name == tool_deferral::CALL_TOOL)
+        {
+            control.note_surface_used();
         }
-        match plan.resolve_call(&name, &args) {
+        let outcome = plan.resolve_call(&name, &args);
+        if let Some(record) = &self.record {
+            // How the model produced it, for writing the history back exactly:
+            // under the name the call has in the history.
+            match &outcome {
+                CallOutcome::Replace { name: real, .. } => {
+                    record.note(id, real, tool_deferral::Original::Replaced(args.clone()));
+                }
+                _ => record.note(id, &name, tool_deferral::Original::Direct),
+            }
+        }
+        match outcome {
             CallOutcome::Keep => (name, args),
             CallOutcome::Replace { name: real, args } => {
+                if let Some(control) = &self.control {
+                    control.note_accepted_call();
+                }
                 tracing::info!(
                     event = "model_tool_call_replaced",
                     tool_name = %tool_deferral::noted_name(&real),
@@ -191,20 +246,38 @@ pub(crate) fn prepare<'a>(
     settings.send_all |= invocation
         .context_budget
         .is_some_and(|budget| budget.limits.send_all_tools);
-    let deferred = tool_deferral::defer_request_with(
-        request.clone(),
-        &control.groups(),
-        input_limit,
-        &settings,
-        Some(control.calls()),
-    );
+    // A run whose calls of `call_tool` keep being refused sends every
+    // definition from then on, when they all fit half of the input.
+    if control.fallback_due()
+        && tool_deferral::full_surface_fits(request, input_limit)
+        && control.fall_back()
+    {
+        tracing::warn!(
+            event = "tool_surface_fallback",
+            reason = "call_tool_refused",
+            refused_calls = control.refusals(),
+            "the run sends every tool definition from now on"
+        );
+        crate::metrics::global().tool_surface_fallback();
+    }
+    let deferred = if control.fell_back() {
+        tool_deferral::full_surface(request.clone(), &control.groups(), Some(control.calls()))
+    } else {
+        tool_deferral::defer_request_with(
+            request.clone(),
+            &control.groups(),
+            input_limit,
+            &settings,
+            Some(control.calls()),
+        )
+    };
     let mut names: HashSet<String> = request.tools.keys().cloned().collect();
     if deferred.plan.is_none() {
         names.remove(tool_deferral::READ_TOOLS);
         names.remove(tool_deferral::CALL_TOOL);
     }
     let (invocation, index_bytes) = match &deferred.plan {
-        Some(plan) => {
+        Some(plan) if !plan.index().is_empty() => {
             if !plan.not_kept().is_empty() {
                 // ADR-0073: what the author keeps ready never goes past the
                 // share of the model's input. What did not fit is deferred
@@ -222,7 +295,7 @@ pub(crate) fn prepare<'a>(
             with_index.system_instruction.push_str(plan.index());
             (Cow::Owned(with_index), plan.index().len())
         }
-        None => (Cow::Borrowed(invocation), 0),
+        _ => (Cow::Borrowed(invocation), 0),
     };
     Prepared {
         request: Cow::Owned(deferred.request),
@@ -231,6 +304,8 @@ pub(crate) fn prepare<'a>(
             names,
             plan: deferred.plan,
             record: Some(Arc::clone(control.calls())),
+            control: Some(Arc::clone(control)),
+            id_seed: String::new(),
         },
         bound,
         index_bytes,
