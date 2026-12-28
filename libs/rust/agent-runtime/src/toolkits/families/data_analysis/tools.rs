@@ -469,15 +469,31 @@ pub(crate) fn valid_bucket_name(bucket: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-')
 }
 
+/// A text parameter. A list of exactly one text stands for that text; a list
+/// of several stands for none (see [`many_values`]).
 fn text_arg(args: &Value, key: &str) -> Option<String> {
-    args.get(key)
-        .and_then(Value::as_str)
+    let value = match args.get(key)? {
+        Value::Array(list) if list.len() == 1 => &list[0],
+        other => other,
+    };
+    value
+        .as_str()
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_owned)
 }
 
+/// The refusal of a list of several values given where one text is needed:
+/// none is chosen for the caller.
+fn many_values(args: &Value, key: &str) -> Option<String> {
+    matches!(args.get(key), Some(Value::Array(list)) if list.len() > 1)
+        .then(|| format!("`{key}` takes one value, not a list: give one."))
+}
+
 fn required(args: &Value, key: &str) -> Result<String, Sentence> {
+    if let Some(reason) = many_values(args, key) {
+        return Err(reason);
+    }
     text_arg(args, key).ok_or_else(|| format!("`{key}` is required."))
 }
 
@@ -1189,6 +1205,9 @@ fn compute(
 }
 
 fn required_arg(args: &Value, key: &str) -> DataResult<String> {
+    if let Some(reason) = many_values(args, key) {
+        return Err(argument(reason));
+    }
     text_arg(args, key).ok_or_else(|| argument(format!("`{key}` is required.")))
 }
 

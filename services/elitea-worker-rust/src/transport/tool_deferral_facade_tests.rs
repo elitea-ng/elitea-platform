@@ -413,6 +413,72 @@ async fn a_group_that_does_not_hold_the_tool_is_still_refused() {
     }
 }
 
+/// A deferred tool called by its own name, with a definition the run has not
+/// read and arguments that do not fit it, runs nothing: the call leaves as
+/// the `call_tool` call that answers with the reason and the definition. The
+/// two argument shapes are those a small model wrote: a key that is none of
+/// the tool's, and a list where the definition says text.
+#[tokio::test(flavor = "current_thread")]
+async fn a_direct_call_of_an_unread_tool_that_does_not_fit_leaves_as_a_refused_call_tool() {
+    for arguments in [json!({"file_path": "a"}), json!({"path": ["a"]})] {
+        let recording = RecordingSink::new();
+        let control = control();
+        let run = scope(
+            recording.sink(),
+            run_chat(
+                chat_sse(&[("call_1", "tool_07", &arguments.to_string())]),
+                request("fixture-model", vec![user("hi")]),
+                &control,
+            ),
+        )
+        .await;
+        let calls = calls_of(&run.responses.expect("an answer, not a failed run"));
+        assert_eq!(calls[0].0, CALL_TOOL, "{arguments}");
+        assert_eq!(
+            calls[0].1,
+            json!({"name": "tool_07", "arguments": arguments}),
+            "{arguments}"
+        );
+        assert_eq!(calls[0].2, "call_1", "the call id is kept");
+        assert!(
+            recording.drafts().is_empty(),
+            "no signal: the tool is the request's own"
+        );
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_direct_call_that_fits_or_that_names_a_read_tool_is_made_as_it_was() {
+    let control = control();
+    let run = run_chat(
+        chat_sse(&[("call_1", "tool_07", "{\"path\":\"a\"}")]),
+        request("fixture-model", vec![user("hi")]),
+        &control,
+    )
+    .await;
+    assert_eq!(calls_of(&run.responses.expect("an answer"))[0].0, "tool_07");
+    // Once its definition is in the history, the same call is the tool's.
+    let mut read = request("fixture-model", vec![user("hi")]);
+    read.contents.push(Content {
+        role: "function".to_owned(),
+        parts: vec![Part::FunctionResponse {
+            function_response: adk_rust::FunctionResponseData::new(
+                READ_TOOLS,
+                json!({"tools": [{"name": "tool_07", "parameters": {"type": "object"}}]}),
+            ),
+            id: Some("r1".to_owned()),
+            annotations: None,
+        }],
+    });
+    let run = run_chat(
+        chat_sse(&[("call_2", "tool_07", "{\"file_path\":\"a\"}")]),
+        read,
+        &control,
+    )
+    .await;
+    assert_eq!(calls_of(&run.responses.expect("an answer"))[0].0, "tool_07");
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn a_tool_left_out_of_the_request_is_refused_by_every_route_with_the_signal() {
     let control = control();
@@ -1068,8 +1134,11 @@ async fn after_the_first_refused_call_every_definition_is_sent_and_call_tool_sti
     );
     let body = body_of(&run.captured, 0);
     let names = names_of_sent_tools(&body);
-    assert_eq!(names.len(), 22, "{names:?}");
-    assert!(names.contains(&CALL_TOOL.to_owned()) && names.contains(&READ_TOOLS.to_owned()));
+    assert_eq!(names.len(), 20, "{names:?}");
+    assert!(
+        !names.contains(&CALL_TOOL.to_owned()) && !names.contains(&READ_TOOLS.to_owned()),
+        "the two tools leave in the same switch: {names:?}"
+    );
     let system = body["messages"][0]["content"].as_str().unwrap_or_default();
     assert!(
         !system.contains("<tool_index>"),
@@ -1118,7 +1187,7 @@ async fn the_change_to_every_definition_survives_a_thinking_block_that_no_longer
                     .collect()
             })
             .unwrap_or_default();
-        assert_eq!(names.len(), 22, "{names:?}");
+        assert_eq!(names.len(), 20, "{names:?}");
     }
     assert!(
         !body_of(&run.captured, 1)

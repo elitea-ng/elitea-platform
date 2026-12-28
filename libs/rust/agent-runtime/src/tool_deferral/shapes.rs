@@ -21,7 +21,7 @@ const DEPTH: usize = 8;
 /// The most nearest names a refusal gives.
 const NEAREST: usize = 3;
 /// The most a definition in a refusal may cost (decision 4 of the ADR).
-const DEFINITION_TOKENS: u64 = 700;
+pub(super) const DEFINITION_TOKENS: u64 = 700;
 
 /// `raw` without blanks and surrounding quote characters, and whether any
 /// quotes were there.
@@ -214,44 +214,90 @@ impl ToolPlan {
         answer
     }
 
-    /// The answer to a call that has no name, with the name of the one tool of
-    /// this request whose parameters the arguments fit, when there is one: a
-    /// small model that left the name out repeats the call as it is when it is
-    /// only told to give one.
+    /// The answer to a call that has no name. A request that sends every
+    /// definition says to call the tool by its own name; otherwise it names
+    /// up to three tools whose parameters the arguments fit best (the one that
+    /// fits exactly, when there is one), because a small model that left the
+    /// name out repeats the call as it is when it is only told to give one.
     pub(super) fn missing_name_answer_for(&self, args: &Value) -> Value {
+        if self.deferred.is_empty() {
+            return json!({
+                "error": "no tool name was given",
+                "hint": "Nothing ran. Call the tool by its own name: it is in your tool list.",
+            });
+        }
         let mut answer = Self::missing_name_answer();
-        if let Some(name) = self.only_tool_fitting(args) {
-            answer["hint"] = json!(format!(
-                "Nothing ran. These arguments fit {name}: call {CALL_TOOL} again with name \"{name}\" and the same arguments."
-            ));
+        let fits = self.best_fitting(args);
+        match fits.as_slice() {
+            [] => {}
+            [(true, only), rest @ ..] if rest.iter().all(|(exact, _)| !exact) => {
+                answer["hint"] = json!(format!(
+                    "Nothing ran. These arguments fit {only}: call {CALL_TOOL} again with name \"{only}\" and the same arguments."
+                ));
+            }
+            many => {
+                let names: Vec<&str> = many.iter().map(|(_, name)| name.as_str()).collect();
+                answer["hint"] = json!(format!(
+                    "Nothing ran. These arguments look like those of {}: call {CALL_TOOL} again with name (one of them, alone) and arguments (an object).",
+                    names.join(", ")
+                ));
+            }
         }
         answer
     }
 
-    /// The one tool of this request that declares every key of the call's
-    /// `arguments` and gets all it requires; none when there are none or
-    /// several.
-    fn only_tool_fitting(&self, args: &Value) -> Option<String> {
-        let arguments = decode_arguments(args.get("arguments")).ok()?;
-        let keys = arguments.as_object().filter(|keys| !keys.is_empty())?;
-        let mut fitting = self.declarations.iter().filter(|(name, declaration)| {
+    /// Up to three deferred tools of this request that the call's `arguments`
+    /// fit best, best first, each with whether the fit is exact (every key is
+    /// declared and every required one is there). A tool that declares none
+    /// of the keys is no candidate.
+    fn best_fitting(&self, args: &Value) -> Vec<(bool, String)> {
+        let Ok(arguments) = decode_arguments(args.get("arguments")) else {
+            return Vec::new();
+        };
+        let Some(keys) = arguments.as_object().filter(|keys| !keys.is_empty()) else {
+            return Vec::new();
+        };
+        let mut ranked: Vec<(usize, usize, usize, String)> = Vec::new();
+        for (name, declaration) in &self.declarations {
+            if !self.knows(name) || !self.is_deferred(name) {
+                continue;
+            }
             let Some(parameters) = declaration.get("parameters") else {
-                return false;
+                continue;
             };
             let declared = parameters.get("properties").and_then(Value::as_object);
-            let required = parameters.get("required").and_then(Value::as_array);
-            self.knows(name)
-                && declared
-                    .is_some_and(|declared| keys.keys().all(|key| declared.contains_key(key)))
-                && required.is_none_or(|required| {
-                    required
-                        .iter()
-                        .filter_map(Value::as_str)
-                        .all(|key| keys.contains_key(key))
-                })
-        });
-        let (name, _) = fitting.next()?;
-        fitting.next().is_none().then(|| name.clone())
+            let matched = declared.map_or(0, |declared| {
+                keys.keys()
+                    .filter(|key| declared.contains_key(*key))
+                    .count()
+            });
+            if matched == 0 {
+                continue;
+            }
+            let missing =
+                parameters
+                    .get("required")
+                    .and_then(Value::as_array)
+                    .map_or(0, |required| {
+                        required
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .filter(|key| !keys.contains_key(*key))
+                            .count()
+                    });
+            ranked.push((
+                keys.len() - matched,
+                missing,
+                usize::MAX - matched,
+                name.clone(),
+            ));
+        }
+        ranked.sort();
+        ranked.truncate(3);
+        ranked
+            .into_iter()
+            .map(|(unknown, missing, _, name)| (unknown == 0 && missing == 0, name))
+            .collect()
     }
 
     /// What to say to a call that has no name at all.
@@ -542,21 +588,104 @@ impl ToolPlan {
         check_arguments(declaration, &arguments)
             .map_err(|reason| Refusal::BadArguments(name.clone(), reason))?;
         // A deferred tool whose definition the run has not seen: guessed
-        // argument names are refused with the definition.
-        if self.is_deferred(&name)
-            && !is_read(&name)
-            && let Some(key) = undeclared_key(declaration, &arguments)
-        {
-            return Err(Refusal::BadArguments(
-                name,
-                format!(
-                    "{} is not an argument of it (its definition is below)",
-                    noted_name(&key)
-                ),
-            ));
+        // argument names and values the definition rules out are refused with
+        // the definition.
+        if self.is_deferred(&name) && !is_read(&name) {
+            if let Some(key) = undeclared_key(declaration, &arguments) {
+                return Err(Refusal::BadArguments(
+                    name,
+                    format!(
+                        "{} is not an argument of it (its definition is below)",
+                        noted_name(&key)
+                    ),
+                ));
+            }
+            if judgeable(declaration)
+                && let Err(reason) = check_enums(declaration, &arguments)
+            {
+                return Err(Refusal::BadArguments(name, reason));
+            }
         }
         Ok((name, arguments))
     }
+
+    /// A deferred tool called by its own name, with a definition the run has
+    /// not seen: the `call_tool` arguments that stand for the call when its
+    /// arguments do not fit the definition (the same reading as a `call_tool`
+    /// call of the tool). A schema that cannot be judged, and a tool whose
+    /// definition was read, are never refused here.
+    pub(super) fn refusal_of_direct(
+        &self,
+        name: &str,
+        args: &Value,
+        is_read: &dyn Fn(&str) -> bool,
+    ) -> Option<Value> {
+        if !self.is_deferred(name) || is_read(name) {
+            return None;
+        }
+        let declaration = self.declarations.get(name)?;
+        if !judgeable(declaration) {
+            return None;
+        }
+        let wrapped = json!({"name": name, "arguments": args});
+        self.read_call(&wrapped, is_read)
+            .is_err()
+            .then_some(wrapped)
+    }
+}
+
+/// Whether a tool's parameters can be read with plain rules: no `anyOf`,
+/// `oneOf`, `allOf`, `not` or `$ref` at the top. What cannot be judged is
+/// never refused.
+fn judgeable(declaration: &Value) -> bool {
+    declaration.get("parameters").is_none_or(|parameters| {
+        ["anyOf", "oneOf", "allOf", "not", "$ref"]
+            .iter()
+            .all(|key| parameters.get(*key).is_none())
+    })
+}
+
+/// The values of a declared `enum` at the top of the arguments: each given
+/// value is one of them (text compared without regard to case).
+fn check_enums(declaration: &Value, arguments: &Value) -> Result<(), String> {
+    let Some(properties) = declaration
+        .get("parameters")
+        .and_then(|parameters| parameters.get("properties"))
+        .and_then(Value::as_object)
+    else {
+        return Ok(());
+    };
+    let Some(object) = arguments.as_object() else {
+        return Ok(());
+    };
+    for (key, value) in object {
+        let Some(allowed) = properties
+            .get(key)
+            .filter(|schema| schema.get("anyOf").is_none() && schema.get("$ref").is_none())
+            .and_then(|schema| schema.get("enum"))
+            .and_then(Value::as_array)
+        else {
+            continue;
+        };
+        let fits = value.is_null()
+            || allowed.iter().any(|one| {
+                one == value
+                    || matches!((one, value), (Value::String(a), Value::String(b)) if a.eq_ignore_ascii_case(b.trim()))
+            });
+        if !fits {
+            let list: Vec<String> = allowed
+                .iter()
+                .take(12)
+                .map(|one| one.as_str().map_or_else(|| one.to_string(), str::to_owned))
+                .collect();
+            return Err(format!(
+                "{} must be one of {}",
+                noted_name(key),
+                list.join(", ")
+            ));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

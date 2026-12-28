@@ -267,9 +267,12 @@ impl ToolSurfaceControl {
             if let Part::FunctionResponse {
                 function_response, ..
             } = part
-                && function_response.name == READ_TOOLS
             {
-                collect_read_names(&function_response.response, &mut read, 0);
+                read_definitions(
+                    &function_response.name,
+                    &function_response.response,
+                    &mut read,
+                );
             }
         }
         *self
@@ -520,6 +523,30 @@ impl Toolset for RecordingToolset {
             listed.insert(tool.name().to_owned(), self.inner.name().to_owned());
         }
         Ok(tools)
+    }
+}
+
+/// The names of the whole definitions an answer of tool `tool` holds: those of
+/// a `read_tools` answer, the one a refused `call_tool` call answered with, and
+/// the one added to the error of a tool that ran without having been read
+/// (`tool_definition`, in the answer of any tool).
+pub(crate) fn read_definitions(tool: &str, answer: &Value, read: &mut BTreeSet<String>) {
+    let whole = |definition: &Value, read: &mut BTreeSet<String>| {
+        if let Some(name) = definition.get("name").and_then(Value::as_str)
+            && definition.get("parameters").is_some()
+        {
+            read.insert(name.to_owned());
+        }
+    };
+    if tool == READ_TOOLS {
+        collect_read_names(answer, read, 0);
+    } else if tool == CALL_TOOL
+        && let Some(definition) = answer.get("definition")
+    {
+        whole(definition, &mut *read);
+    }
+    if let Some(definition) = answer.get("tool_definition") {
+        whole(definition, &mut *read);
     }
 }
 

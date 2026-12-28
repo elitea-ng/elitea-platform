@@ -190,11 +190,26 @@ impl AdmittedTools {
                 CallOutcome::Replace { name: real, .. } => {
                     record.note(id, real, tool_deferral::Original::Replaced(args.clone()));
                 }
+                CallOutcome::RefuseAs { .. } => {
+                    record.note(
+                        id,
+                        tool_deferral::CALL_TOOL,
+                        tool_deferral::Original::Direct,
+                    );
+                }
                 _ => record.note(id, &name, tool_deferral::Original::Direct),
             }
         }
         match outcome {
             CallOutcome::Keep => (name, args),
+            CallOutcome::RefuseAs { args: wrapped } => {
+                tracing::warn!(
+                    event = "model_tool_call_refused",
+                    asked_tool = %tool_deferral::noted_name(&name),
+                    "a call of a tool whose definition was not read did not fit it; nothing ran"
+                );
+                (tool_deferral::CALL_TOOL.to_owned(), wrapped)
+            }
             CallOutcome::Replace { name: real, args } => {
                 tracing::info!(
                     event = "model_tool_call_replaced",
@@ -277,7 +292,15 @@ pub(crate) fn prepare<'a>(
         crate::metrics::global().tool_surface_fallback();
     }
     let deferred = if control.fell_back() {
-        tool_deferral::full_surface(request.clone(), &control.groups(), Some(control.calls()))
+        let mut full =
+            tool_deferral::full_surface(request.clone(), &control.groups(), Some(control.calls()));
+        // The switch to every definition is one change of the tool list: the
+        // two tools of the deferral go with it, because a model that still
+        // sees `call_tool` goes on calling through it. A late call of either
+        // is still admitted and answered.
+        full.request.tools.remove(tool_deferral::READ_TOOLS);
+        full.request.tools.remove(tool_deferral::CALL_TOOL);
+        full
     } else {
         tool_deferral::defer_request_with(
             request.clone(),

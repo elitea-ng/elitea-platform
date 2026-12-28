@@ -81,6 +81,19 @@ fn replaced(plan: &ToolPlan, args: &Value) -> (String, Value) {
     }
 }
 
+/// The plan of [`plan`] with every tool deferred, as a request that was cut
+/// down to the two tools and an index has it.
+fn deferring_plan() -> Arc<ToolPlan> {
+    let mut plan = Arc::try_unwrap(plan()).unwrap_or_else(|_| panic!("one owner"));
+    plan.deferred = plan
+        .declarations
+        .keys()
+        .filter(|name| !is_control_tool(name))
+        .cloned()
+        .collect();
+    Arc::new(plan)
+}
+
 fn refused(plan: &ToolPlan, args: &Value) -> Value {
     assert!(
         matches!(
@@ -187,31 +200,66 @@ fn a_written_group_is_read_only_when_it_holds_the_tool() {
 /// Captured: after reading `filter_data` a 12B model sent the same call
 /// without `name` 25 times, whatever the answer said.
 #[test]
-fn a_call_without_a_name_is_told_the_one_tool_its_arguments_fit() {
-    let plan = plan();
-    let answer = refused(
-        &plan,
-        &json!({"arguments": {"order_id": 7, "priority": "express"}}),
+fn a_call_without_a_name_is_told_the_tools_its_arguments_fit() {
+    let plan = deferring_plan();
+    let hint_of = |args: &Value| {
+        refused(&plan, args)["hint"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
+    };
+    // One tool fits exactly.
+    let one = hint_of(&json!({"arguments": {"order_id": 7, "priority": "express"}}));
+    assert!(one.contains("name \"shipment_create\""), "{one}");
+    // Two fit: both are named, nothing is picked.
+    let two = hint_of(&json!({"arguments": {"key": "a"}}));
+    assert!(
+        two.contains("aggregate_data") && two.contains("aggregate_rows"),
+        "{two}"
     );
-    let hint = answer["hint"].as_str().unwrap_or_default();
-    assert!(hint.contains("name \"shipment_create\""), "{answer}");
-    // Fitting two tools, or none: the plain answer.
+    // Several fit: at most three are named.
+    let many = hint_of(&json!({"arguments": {"key": "a", "on": true, "order_id": 1}}));
+    assert!(
+        many.contains("aggregate_data") && !many.contains("widget"),
+        "{many}"
+    );
+    // None fits: the plain answer, which names no tool.
     for args in [
-        json!({"arguments": {"key": "a"}}),
         json!({"arguments": {"nothing_declared": 1}}),
         json!({"arguments": {}}),
     ] {
-        let answer = refused(&plan, &args);
+        let hint = hint_of(&args);
         assert!(
-            !answer["hint"].as_str().unwrap_or_default().contains("fit"),
-            "{answer}"
+            !hint.contains("fit") && !hint.contains("look like"),
+            "{hint}"
         );
     }
 }
 
+/// A request that sends every definition has no use for `call_tool`: the
+/// answer to a call without a name says so and names no tool to look for.
+#[test]
+fn with_every_definition_sent_a_nameless_call_is_told_to_use_the_tools_own_name() {
+    let plan = plan();
+    let answer = refused(&plan, &json!({"arguments": {"order_id": 7}}));
+    assert!(
+        !answer["error"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("needs a name"),
+        "{answer}"
+    );
+    assert!(
+        answer["hint"]
+            .as_str()
+            .is_some_and(|hint| hint.contains("by its own name") && hint.contains("your tool list")),
+        "{answer}"
+    );
+}
+
 #[test]
 fn a_tool_with_a_parameter_called_name_is_never_misread() {
-    let plan = plan();
+    let plan = deferring_plan();
     // The value is no tool of this request: the call has no name.
     let answer = refused(&plan, &json!({"arguments": {"name": "gadget"}}));
     assert!(
