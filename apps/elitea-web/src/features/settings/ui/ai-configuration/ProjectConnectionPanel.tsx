@@ -19,7 +19,7 @@ export interface ProjectConnectionPanelProps {
 }
 
 /** The server address the browser was configured with; empty when the configuration is missing. */
-function useUserApiUrl(): string {
+export function useUserApiUrl(): string {
   const result = getConfig();
   return result.status === 'ok' ? result.config.vite_server_url : '';
 }

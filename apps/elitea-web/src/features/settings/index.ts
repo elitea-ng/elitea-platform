@@ -71,14 +71,17 @@ import { AIPersonalityFormContent } from './ui/ai-personality/AIPersonalityFormC
 import { SettingsFormProvider } from './ui/ai-personality/SettingsFormProvider';
 import { MemoryFormContent } from './ui/memory/MemoryFormContent';
 
-import ConfigurationsPanel from './ui/ai-configuration/ConfigurationsPanel';
-import ModelCapabilitiesPanel from './ui/ai-configuration/ModelCapabilitiesPanel';
-import OpenAITemplate from './ui/ai-configuration/OpenAITemplate';
-import ProjectAIConfiguration from './ui/ai-configuration/ProjectAIConfiguration';
-import { ProjectConnectionPanel } from './ui/ai-configuration/ProjectConnectionPanel';
+import { AddDialog } from './ui/ai-configuration/AddDialog';
+import { ProjectConnectionPanel, useUserApiUrl } from './ui/ai-configuration/ProjectConnectionPanel';
+import { ProviderDefaults } from './ui/ai-configuration/ProviderDefaults';
+import { ProviderList } from './ui/ai-configuration/ProviderList';
+import { ProviderToolbar } from './ui/ai-configuration/ProviderToolbar';
+import { RemoveDialog } from './ui/ai-configuration/RemoveDialog';
 import { RequestModelConnection } from './ui/ai-configuration/RequestModelConnection';
-import { useConfigurationsBySection } from './lib/ai-configuration/useConfigurationsBySection';
+import { countByPurpose, groupByProvider } from './lib/ai-configuration/providerModel';
+import { useConfigurationNavigation } from './lib/ai-configuration/useConfigurationNavigation';
 import { useModelConfigurationLayer } from './lib/ai-configuration/useModelConfigurationLayer';
+import { useProviderPage } from './lib/ai-configuration/useProviderPage';
 import { useModelsQuery } from './api/ai-configuration/api';
 
 /** Users tab (`pages/settings/Users.tsx`). */
@@ -126,9 +129,8 @@ export const projectContextFeature = { ProjectContextBody, ProjectContextEmptySt
  */
 
 /**
- * The Account block of Profile and preferences (`pages/settings/Profile.tsx`);
- * `serializeProfileFormData` and `ProfileValidationSchema` are the shared form
- * shape of AI personality and Memory.
+ * Profile + Personalization tabs (`pages/settings/Profile.tsx`,
+ * `pages/settings/Personalization.tsx`).
  */
 export const profileFeature = { useDefaultModel, ProfileIdentity, ProfileValidationSchema, serializeProfileFormData, formatLastLogin, selectLastLogin };
 
@@ -151,28 +153,31 @@ export const memoryFeature = { MemoryFormContent };
 export const environmentFeature = { ENVIRONMENT_FIELD_DEFAULTS, ENVIRONMENT_FIELD_ORDER, ENVIRONMENT_SECTION, buildFieldDefinition, parseFieldValue, validateFieldValue, EnvironmentFieldRow };
 
 /**
- * AI-configuration tab (`pages/settings/AIConfiguration.tsx`).
- *
- * `ModelCapabilitiesPanel` + `useModelConfigurationLayer` are the baseline's
- * `Configuration/ModelConfiguration.jsx` level, which the port had skipped
- * (issue #80): the chips component existed with no importer, and the helpers
- * it needs had no caller. The panel carries the model picker WITH the chips,
- * so the page cannot mount one without the other.
+ * AI Providers (`pages/settings/AIConfiguration.tsx`): the providers of the
+ * project with their models, the defaults, and the dialogs that add, remove
+ * and explain.
  *
  * `RequestModelConnection` is the user-facing half of the moderation flow: a
  * member who cannot create a configuration asks an operator for a provider or
  * a model, over the same `centry.moderation_state` wire the App Catalogue's
- * "Request Access" card uses. It joins this bundle (rather than taking a slot
- * of its own) because the page it mounts on is this one.
+ * "Request Access" card uses.
+ *
+ * `ProjectConnectionPanel` (the project's address, id and call samples) takes
+ * only a project id, so General can host it too.
  */
 export const aiConfigurationFeature = {
-  ConfigurationsPanel,
-  ModelCapabilitiesPanel,
-  OpenAITemplate,
-  ProjectAIConfiguration,
+  AddDialog,
   ProjectConnectionPanel,
+  ProviderDefaults,
+  ProviderList,
+  ProviderToolbar,
+  RemoveDialog,
   RequestModelConnection,
-  useConfigurationsBySection,
+  countByPurpose,
+  groupByProvider,
+  useConfigurationNavigation,
   useModelConfigurationLayer,
   useModelsQuery,
+  useProviderPage,
+  useUserApiUrl,
 };
