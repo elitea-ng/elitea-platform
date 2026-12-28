@@ -9,8 +9,10 @@ import (
 
 const canaryToken = "ghp_CANARY0123456789abcdefghijklmnopqrstuv"
 
-func hold(text string) bool { return strings.Contains(text, "ghp_") || strings.Contains(text, "PRIVATE KEY") }
-func name(n string) bool    { return strings.Contains(strings.ToLower(n), "password") }
+func hold(text string) bool {
+	return strings.Contains(text, "ghp_") || strings.Contains(text, "PRIVATE KEY")
+}
+func name(n string) bool { return strings.Contains(strings.ToLower(n), "password") }
 
 func TestScrubTextWithholdsLine(t *testing.T) {
 	s := NewScrubber(hold, name)
