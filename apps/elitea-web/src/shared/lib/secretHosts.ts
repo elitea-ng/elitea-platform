@@ -70,18 +70,31 @@ function asciiOf(host: string, wildcard: boolean): string | null {
   return ascii !== null && validName(ascii, wildcard) ? ascii : null;
 }
 
-function parseEntry(raw: string): ParsedEntry | null {
+interface EntryParts {
+  readonly wildcard: boolean;
+  readonly host: string;
+  readonly port: string;
+}
+
+/** The three parts of an entry as typed, or `null` for text that is not shaped like an entry. */
+function entryParts(raw: string): EntryParts | null {
   const entry = raw.trim();
   if (entry === '' || entry.length > MAX_ENTRY_LENGTH || FORBIDDEN.test(entry)) return null;
   const wildcard = entry.startsWith('*.');
   const split = splitPort(wildcard ? entry.slice(2) : entry);
   if (!split || split.host === '' || split.host.includes('*') || !validPort(split.port)) return null;
-  const host = asciiOf(split.host, wildcard);
+  return { wildcard, host: split.host, port: split.port };
+}
+
+function parseEntry(raw: string): ParsedEntry | null {
+  const parts = entryParts(raw);
+  if (parts === null) return null;
+  const host = asciiOf(parts.host, parts.wildcard);
   if (host === null) return null;
-  const port = split.port === '' ? '' : String(Number(split.port));
+  const port = parts.port === '' ? '' : String(Number(parts.port));
   const bracket = host.includes(':') && port !== '' ? `[${host}]` : host;
-  const text = `${wildcard ? '*.' : ''}${bracket}${port === '' ? '' : `:${port}`}`;
-  return { wildcard, host, port, text };
+  const text = `${parts.wildcard ? '*.' : ''}${bracket}${port === '' ? '' : `:${port}`}`;
+  return { wildcard: parts.wildcard, host, port, text };
 }
 
 /** The entry as the server writes it, or `null` when the server refuses it. */
