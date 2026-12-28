@@ -157,7 +157,7 @@ function Loading({ rowsCount = 3 }: { readonly rowsCount?: number }): ReactNode 
   );
 }
 
-function Empty({ filter }: { readonly filter: Filter }): ReactNode {
+export function Empty({ filter }: { readonly filter: Filter }): ReactNode {
   return (
     <Box data-testid="sidebar-notification-empty" sx={{ p: 4, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
       <NotificationsNoneOutlined aria-hidden sx={(theme: Theme) => ({ color: theme.vars.palette.role.textMuted, width: 32, height: 32 })} />

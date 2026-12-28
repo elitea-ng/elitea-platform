@@ -42,7 +42,7 @@ export interface NotificationsFeedProps {
 
 type Feed = ReturnType<typeof useNotificationsFeed>;
 
-function FeedStates({ feed }: { readonly feed: Feed }): ReactElement | null {
+export function FeedStates({ feed }: { readonly feed: Feed }): ReactElement | null {
   const { query, groups, narrowed } = feed;
   if (query.isError) {
     return (

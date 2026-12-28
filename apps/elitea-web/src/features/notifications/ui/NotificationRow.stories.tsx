@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Box from '@mui/material/Box';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { expect, within } from 'storybook/test';
+import { expect, userEvent, within } from 'storybook/test';
 
 import type { NormalizedNotification } from '../api/normalize';
 import { groupNotifications } from '../lib/group';
@@ -76,4 +76,17 @@ export const ReadRow: Story = {
 /** A type the app does not know shows the server's sentence and no raw type name. */
 export const UnknownType: Story = {
   args: { context: 'page', rows: [row(7, 'something_new', { message: 'A thing happened that has no mapping yet.' })] },
+};
+
+/** Hovering the row changes nothing: the link and the mark button stay where they were, no control appears. */
+export const HoverChangesNothing: Story = {
+  args: { context: 'panel', rows: [row(8, 'run_finished', { message: 'The run finished.' })] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const action = await canvas.findByTestId('notification-action');
+    const before = canvas.getAllByRole('button').length;
+    await userEvent.hover(action);
+    await expect(action).toBeVisible();
+    await expect(canvas.getAllByRole('button')).toHaveLength(before);
+  },
 };
