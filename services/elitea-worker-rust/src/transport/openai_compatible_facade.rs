@@ -3455,6 +3455,19 @@ pub(crate) fn test_model_gateway_client(
     Ok((client, captured))
 }
 
+/// [`test_model_gateway_client`] with a platform channel, as the production
+/// client has one: the internal tools (Orchestrator admission) are served on it.
+#[cfg(test)]
+pub(crate) fn test_model_gateway_client_with_platform(
+    outcomes: Vec<TestModelGatewayOutcome>,
+    config: ModelGatewayConfig,
+    platform: Channel,
+) -> Result<(ModelGatewayClient, CapturedModelRequests), ModelFacadeError> {
+    let (mut client, captured) = test_model_gateway_client(outcomes, config)?;
+    client.platform = Some(platform);
+    Ok((client, captured))
+}
+
 /// The production gRPC transport over an already open channel (the tests'
 /// plaintext loopback channel to a test `ModelService`).
 #[cfg(test)]
