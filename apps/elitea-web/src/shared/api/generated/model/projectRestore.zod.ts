@@ -74,6 +74,17 @@ export const ProjectRestore = zod.object({
     )
     .optional(),
   reconnect: ReconnectList.optional(),
+  not_chosen: zod
+    .array(
+      zod.object({
+        category: BackupCategoryId,
+        count: zod.int(),
+      }),
+    )
+    .optional()
+    .describe(
+      "The categories that the file holds and the person did not choose, with the number the file holds. The result is never silent about a difference to the preview.\n",
+    ),
   failed_parts: zod
     .array(
       zod.object({

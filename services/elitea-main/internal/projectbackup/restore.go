@@ -270,6 +270,8 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		_ = json.Unmarshal(job.Applied, &state)
 	}
 	var reconnect Reconnect
+	var notChosenList []NotChosen
+	var manifestOfFile Manifest
 	var sourceProject string
 	var sourceCreated any
 	report := func() map[string]any {
@@ -297,8 +299,15 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 			skipped = append(skipped, state.Members.Skipped...)
 			rec.MembersNotFound = state.Members.NotFound
 		}
+		// What the person chose is in the table (a row with 0 when nothing was
+		// written), and what the file holds and the person did not choose is
+		// listed: the result is never silent about a difference to the preview.
+		objects = completeRows(objects, manifestOfFile, job.Categories)
 		out := map[string]any{"objects": objects, "skipped": skipped, "reconnect": rec,
 			"source_project": sourceProject, "source_created_at": sourceCreated}
+		if len(notChosenList) > 0 {
+			out["not_chosen"] = notChosenList
+		}
 		if len(state.Failed) > 0 {
 			out["failed_parts"] = state.Failed
 		}
@@ -367,6 +376,8 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		return fail(restoreReason(err), err)
 	}
 	defer opened.Close()
+	manifestOfFile = opened.Manifest
+	notChosenList = notChosenOf(opened.Manifest, job.Categories)
 	if cancel, cerr := tickCheck(check, 1, 4); !applied && (cerr != nil || cancel) {
 		return fail("canceled", ErrCanceled)
 	}
@@ -409,7 +420,7 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 	// written; an unencrypted archive that holds them is refused whole.
 	var secrets SecretsFile
 	secretsLoaded := false
-	credentialsWritten, credentialsInvalid := 0, 0
+	credentialsWritten, credentialsInvalid, credentialsInFile := 0, 0, 0
 	withSecrets := opened.Manifest.Included(CategorySecrets) && wants(job.Categories, CategorySecrets)
 	if !applied {
 		if withSecrets {
@@ -431,7 +442,7 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 			if err != nil {
 				return fail(restoreReason(err), err)
 			}
-			credentialsWritten, credentialsInvalid = outcome.Written, outcome.Invalid
+			credentialsWritten, credentialsInvalid, credentialsInFile = outcome.Written, outcome.Invalid, len(secrets.Credentials)
 			reconnect = ComputeReconnect(defs)
 			reconnect.EnterAgain, reconnect.SecretHosts = reconnectFromManifest(opened.Manifest)
 			subtractCarried(&reconnect, secrets, job.ID)
@@ -491,8 +502,8 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 			// A sink that wrote the marker itself makes this a no-op.
 			_ = s.Store.MarkApplied(context.WithoutCancel(ctx), job.ID, state)
 		}
-		if credentialsWritten > 0 {
-			state.Objects = append(state.Objects, ObjectPlan{Type: "credential", Create: credentialsWritten})
+		if credentialsInFile > 0 {
+			state.Objects = append(state.Objects, ObjectPlan{Type: "credential", Create: credentialsWritten, Skip: credentialsInFile - credentialsWritten})
 		}
 		if credentialsInvalid > 0 {
 			state.Skipped = append(state.Skipped, Skipped{Category: CategorySecrets, Reason: "credential_not_valid", Count: credentialsInvalid})
@@ -666,4 +677,39 @@ func readMemory(o *Opened, yield func(MemoryEntry) error) error {
 		}
 	}
 	return nil
+}
+
+// NotChosen is a category that the file holds and the person did not choose.
+type NotChosen struct {
+	Category Category `json:"category"`
+	Count    int      `json:"count"`
+}
+
+// notChosenOf lists the categories of the file that the person did not choose,
+// with the number the file holds. The definitions are always restored.
+func notChosenOf(m Manifest, chosen []string) []NotChosen {
+	var out []NotChosen
+	for _, category := range AllCategories {
+		if category != CategoryDefinitions && m.Included(category) && !wants(chosen, category) {
+			out = append(out, NotChosen{Category: category, Count: m.Count(category)})
+		}
+	}
+	return out
+}
+
+// completeRows adds a row of 0 for each chosen category of the file that has no
+// row, so that a chosen category is never missing from the table of the result.
+func completeRows(objects []ObjectPlan, m Manifest, chosen []string) []ObjectPlan {
+	for _, held := range []struct {
+		category Category
+		kind     string
+	}{{CategorySecrets, "secret"}, {CategoryAgentMemory, "memory"}, {CategoryChats, "chat"}, {CategoryMembers, "member"}, {CategoryRunHistory, "run"}} {
+		if !m.Included(held.category) || !wants(chosen, held.category) {
+			continue
+		}
+		if !slices.ContainsFunc(objects, func(o ObjectPlan) bool { return o.Type == held.kind }) {
+			objects = append(objects, ObjectPlan{Type: held.kind})
+		}
+	}
+	return objects
 }

@@ -352,3 +352,40 @@ func TestTheEvaluationSetUpAndTheSettingsRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+// The result is never silent about a difference to the preview: a category that
+// the file holds and the person did not choose is named, and one that was
+// chosen has its row. Removing either makes this test fail.
+func TestTheResultNamesWhatWasNotChosenAndShowsWhatWasChosen(t *testing.T) {
+	h, _, _, _ := credentialsHarness(t)
+	archive := backupWithCredentials(t, h)
+	report := func(done projectbackup.Job) (types []string, notChosen string) {
+		var r struct {
+			Objects []struct {
+				Type string `json:"type"`
+			} `json:"objects"`
+			NotChosen json.RawMessage `json:"not_chosen"`
+		}
+		if err := json.Unmarshal(done.Report, &r); err != nil {
+			t.Fatal(err)
+		}
+		for _, o := range r.Objects {
+			types = append(types, o.Type)
+		}
+		return types, string(r.NotChosen)
+	}
+	notChosen := restoreSecrets(t, h, archive, []projectbackup.Category{projectbackup.CategoryDefinitions}, secretPass)
+	types, left := report(notChosen)
+	if !strings.Contains(left, `"secrets"`) || strings.Contains(strings.Join(types, " "), "secret") || strings.Contains(strings.Join(types, " "), "credential") {
+		t.Errorf("not chosen: %s rows %v", left, types)
+	}
+	if len(credentialRows(t, h, 2)) != 0 {
+		t.Error("credentials were written without the category")
+	}
+	chosen := restoreSecrets(t, h, archive, []projectbackup.Category{projectbackup.CategoryDefinitions, projectbackup.CategorySecrets}, secretPass)
+	types, left = report(chosen)
+	joined := strings.Join(types, " ")
+	if !strings.Contains(joined, "secret") || !strings.Contains(joined, "credential") || strings.Contains(left, `"secrets"`) {
+		t.Errorf("chosen: %s rows %v", left, types)
+	}
+}

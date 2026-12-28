@@ -2217,6 +2217,16 @@ export const getListProjectRestoresResponseMock = (
       },
       undefined,
     ]),
+    not_chosen: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        category: faker.helpers.arrayElement(Object.values(BackupCategoryId)),
+        count: faker.number.int(),
+      })),
+      undefined,
+    ]),
     failed_parts: faker.helpers.arrayElement([
       Array.from(
         { length: faker.number.int({ min: 1, max: 10 }) },
@@ -2466,6 +2476,16 @@ export const getStartProjectRestoreResponseMock = (
         undefined,
       ]),
     },
+    undefined,
+  ]),
+  not_chosen: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      category: faker.helpers.arrayElement(Object.values(BackupCategoryId)),
+      count: faker.number.int(),
+    })),
     undefined,
   ]),
   failed_parts: faker.helpers.arrayElement([
@@ -2718,6 +2738,16 @@ export const getGetProjectRestoreResponseMock = (
     },
     undefined,
   ]),
+  not_chosen: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      category: faker.helpers.arrayElement(Object.values(BackupCategoryId)),
+      count: faker.number.int(),
+    })),
+    undefined,
+  ]),
   failed_parts: faker.helpers.arrayElement([
     Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
@@ -2966,6 +2996,16 @@ export const getCancelProjectRestoreResponseMock = (
         undefined,
       ]),
     },
+    undefined,
+  ]),
+  not_chosen: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      category: faker.helpers.arrayElement(Object.values(BackupCategoryId)),
+      count: faker.number.int(),
+    })),
     undefined,
   ]),
   failed_parts: faker.helpers.arrayElement([

@@ -556,6 +556,7 @@ func (h *Handler) restoreView(ctx context.Context, job projectbackup.Job) genera
 		Skipped   []projectbackup.Skipped    `json:"skipped"`
 		Reconnect *projectbackup.Reconnect   `json:"reconnect"`
 		Failed    []projectbackup.FailedPart `json:"failed_parts"`
+		NotChosen []projectbackup.NotChosen  `json:"not_chosen"`
 	}
 	if len(job.Report) > 0 && json.Unmarshal(job.Report, &report) == nil {
 		if len(report.Failed) > 0 {
@@ -577,6 +578,19 @@ func (h *Handler) restoreView(ctx context.Context, job projectbackup.Job) genera
 			objects = append(objects, generated.RestoreObjectCount{Type: generated.RestoreObjectCountType(o.Type), Create: o.Create, Rename: o.Rename, Skip: &skip})
 		}
 		view.Objects = &objects
+		if len(report.NotChosen) > 0 {
+			left := make([]struct {
+				Category generated.BackupCategoryId `json:"category"`
+				Count    int                        `json:"count"`
+			}, 0, len(report.NotChosen))
+			for _, n := range report.NotChosen {
+				left = append(left, struct {
+					Category generated.BackupCategoryId `json:"category"`
+					Count    int                        `json:"count"`
+				}{generated.BackupCategoryId(n.Category), n.Count})
+			}
+			view.NotChosen = &left
+		}
 		if report.Reconnect != nil {
 			reconnect := reconnectView(*report.Reconnect)
 			view.Reconnect = &reconnect

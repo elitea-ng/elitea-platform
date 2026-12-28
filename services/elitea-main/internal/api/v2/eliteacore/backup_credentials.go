@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/projectbackup"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/tenantschema"
 )
 
 // BackupCredentials reads and writes the saved credentials of a project for a

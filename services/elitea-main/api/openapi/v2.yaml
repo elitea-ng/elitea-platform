@@ -34372,6 +34372,18 @@ components:
               reason: { type: string }
               count: { type: integer }
         reconnect: { $ref: '#/components/schemas/ReconnectList' }
+        not_chosen:
+          type: array
+          description: >
+            The categories that the file holds and the person did not choose,
+            with the number the file holds. The result is never silent about a
+            difference to the preview.
+          items:
+            type: object
+            required: [category, count]
+            properties:
+              category: { $ref: '#/components/schemas/BackupCategoryId' }
+              count: { type: integer }
         failed_parts:
           type: array
           description: >
