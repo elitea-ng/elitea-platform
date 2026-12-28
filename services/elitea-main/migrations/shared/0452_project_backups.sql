@@ -119,6 +119,7 @@ $$;
 -- replicas because every replica counts here. A row holds a person and a time,
 -- never an archive, a project or a passphrase.
 CREATE TABLE IF NOT EXISTS centry.project_backup_attempts (
+    id     uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     person uuid        NOT NULL,
     at     timestamptz NOT NULL DEFAULT clock_timestamp()
 );

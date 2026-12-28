@@ -399,31 +399,28 @@ func (s *Store) ReadyUploaded(ctx context.Context, id, objectKey string, size in
 
 // Attempt counts one try of a person to open an encrypted archive and answers
 // whether it is within the limit of max tries in the window. The count is in
-// the database, so it holds across replicas. A refused try is not counted
-// again. An error is returned as an error: the caller refuses, never allows.
+// the database, so it holds across replicas. The try is written first and then
+// counted, so two tries at the same moment can both be refused but never both
+// let through past the limit. A refused try is taken back. An error is returned
+// as an error: the caller refuses, never allows.
 func (s *Store) Attempt(ctx context.Context, person string, max int, window time.Duration) (bool, error) {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
+	span := fmt.Sprintf("%d seconds", int(window.Seconds()))
+	if _, err := s.db.Exec(ctx, `DELETE FROM centry.project_backup_attempts WHERE person = $1::uuid AND at < clock_timestamp() - $2::interval`, person, span); err != nil {
 		return false, err
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "elitea.project_backup_attempt:"+person); err != nil {
-		return false, err
-	}
-	if _, err := tx.Exec(ctx, `DELETE FROM centry.project_backup_attempts WHERE person = $1::uuid AND at < clock_timestamp() - $2::interval`, person, window.String()); err != nil {
+	var id string
+	if err := s.db.QueryRow(ctx, `INSERT INTO centry.project_backup_attempts (person) VALUES ($1::uuid) RETURNING id::text`, person).Scan(&id); err != nil {
 		return false, err
 	}
 	var used int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM centry.project_backup_attempts WHERE person = $1::uuid`, person).Scan(&used); err != nil {
+	if err := s.db.QueryRow(ctx, `SELECT count(*) FROM centry.project_backup_attempts WHERE person = $1::uuid`, person).Scan(&used); err != nil {
 		return false, err
 	}
-	if used >= max {
-		return false, tx.Commit(ctx)
-	}
-	if _, err := tx.Exec(ctx, `INSERT INTO centry.project_backup_attempts (person) VALUES ($1::uuid)`, person); err != nil {
+	if used > max {
+		_, err := s.db.Exec(ctx, `DELETE FROM centry.project_backup_attempts WHERE id = $1::uuid`, id)
 		return false, err
 	}
-	return true, tx.Commit(ctx)
+	return true, nil
 }
 
 // MaxJobAge is how long a job may stay unfinished. A job older than this ends

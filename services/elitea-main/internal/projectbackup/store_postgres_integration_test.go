@@ -206,3 +206,29 @@ func TestFinishAsFailedDropsTheKey(t *testing.T) {
 		t.Errorf("state %s, key length %v", state, length)
 	}
 }
+
+// Removing the count lets any number of tries through: this test fails then.
+// The count is in the database, so a second store (a second replica) shares it.
+func TestAttemptLimitHoldsAcrossReplicas(t *testing.T) {
+	store, _, person := newStore(t)
+	other := projectbackup.NewStore(testPool)
+	ctx := context.Background()
+	for i := range 6 {
+		replica := store
+		if i%2 == 1 {
+			replica = other
+		}
+		if ok, err := replica.Attempt(ctx, person, 6, time.Minute); err != nil || !ok {
+			t.Fatalf("try %d: %v %v", i+1, ok, err)
+		}
+	}
+	if ok, err := store.Attempt(ctx, person, 6, time.Minute); err != nil || ok {
+		t.Fatalf("the seventh try: %v %v", ok, err)
+	}
+	if ok, _ := other.Attempt(ctx, person, 6, time.Minute); ok {
+		t.Fatal("the other replica let the eighth try through")
+	}
+	if ok, err := store.Attempt(ctx, uuid.NewString(), 6, time.Minute); err != nil || !ok {
+		t.Fatalf("another person was limited: %v %v", ok, err)
+	}
+}
