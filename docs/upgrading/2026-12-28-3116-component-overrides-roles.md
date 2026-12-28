@@ -29,10 +29,10 @@ This applies to a brand pack file (`BRAND_PACK_PATH`) and to `scheme_tokens`.
 
 **What to do.** Nothing, to follow the roles.
 
-- If you state `role.success` or `role.warning`, examine the label on a filled chip or alert of that colour. It reads
-  `success.contrastText` or `warning.contrastText`, which have no role on the map. If it is not readable, state that id too.
-- If you state `role.primary`, examine the label on a primary chip. It reads `primary.contrastText`. If it is not
-  readable, state `brand.onBrand`, or `primary.contrastText` when you do not state `brand.onBrand`.
+- If you state `role.primary`, `role.success`, `role.warning` or `role.dangerFill` and not the previous id of the fill
+  (`primary.main`, `success.main`, `warning.main`, `error.main`), the previous id now follows the role, and a label you
+  do not state is chosen to read 4.5:1 on that fill. If you state both, both stay as you state them: then examine the
+  label on a filled chip or alert of that colour (`primary.contrastText`, `success.contrastText`, `warning.contrastText`).
 - To keep a white label on an error fill that has the brand colour, state `role.onDangerFill` with `#FEFEFE`. The
   default `#FFFFFF` does not count as tuned.
 - To keep the old colour of a component, state the role with the colour of the previous id. This also changes every other
