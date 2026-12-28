@@ -18,16 +18,19 @@ import {
   CreateBackupDialog,
   DeleteBackupDialog,
   RestoreDialog,
+  RestoreHistory,
+  RestoreResultDialog,
   faultText,
   useBackupActions,
   useBackupOptions,
   useBackupRowActions,
   useBackups,
   useRestoreFlow,
+  useRestores,
   type BackupRowActions,
 } from '@/features/project-backup';
 import { extractUserPage, useUserListQuery } from '@/entities/user';
-import type { ProjectBackupOptionsOutput, ProjectBackupOutput } from '@/shared/api/generated/model';
+import type { ProjectBackupOptionsOutput, ProjectBackupOutput, ProjectRestoreOutput } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { PERMISSIONS } from '@/shared/lib/permissions';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
@@ -100,32 +103,52 @@ interface BodyProps {
   readonly canDownload: boolean;
   readonly canRestore: boolean;
   readonly backups: ReturnType<typeof useBackups>;
+  readonly restores: ReturnType<typeof useRestores>;
+  readonly onOpenRestore: (restore: ProjectRestoreOutput) => void;
   readonly names: ReadonlyMap<string, string>;
   readonly actions: BackupRowActions;
 }
 
-function Body({ projectId, settled, canCreate, canDownload, canRestore, backups, names, actions }: BodyProps): ReactNode {
+function Body({ projectId, settled, canCreate, canDownload, canRestore, backups, restores, onOpenRestore, names, actions }: BodyProps): ReactNode {
   if (projectId === undefined) return <EmptyState title={t('projectBackup.page.noProject', 'Choose a project first')} />;
   if (!settled) return <EmptyState title={t('projectBackup.loading', 'Loading')} data-testid="backup-loading" />;
   if (!canCreate) return <NoRights />;
   return (
-    <BackupList
-      backups={backups.data ?? []}
-      names={names}
-      canDownload={canDownload}
-      canRestore={canRestore}
-      actions={actions}
-      isLoading={backups.isLoading}
-      error={
-        backups.isError
-          ? {
-              message: faultText(backups.error, t('projectBackup.page.loadFailed', 'The backups could not be loaded.')),
-              onRetry: () => void backups.refetch(),
-            }
-          : undefined
-      }
-      emptyMessage={t('projectBackup.page.empty', 'There is no backup yet. Choose Back up to make one.')}
-    />
+    <>
+      <BackupList
+        backups={backups.data ?? []}
+        names={names}
+        canDownload={canDownload}
+        canRestore={canRestore}
+        actions={actions}
+        isLoading={backups.isLoading}
+        error={
+          backups.isError
+            ? {
+                message: faultText(backups.error, t('projectBackup.page.loadFailed', 'The backups could not be loaded.')),
+                onRetry: () => void backups.refetch(),
+              }
+            : undefined
+        }
+        emptyMessage={t('projectBackup.page.empty', 'There is no backup yet. Choose Back up to make one.')}
+      />
+      {canRestore ? (
+        <RestoreHistory
+          restores={restores.data ?? []}
+          names={names}
+          isLoading={restores.isLoading}
+          error={
+            restores.isError
+              ? {
+                  message: faultText(restores.error, t('projectBackup.history.loadFailed', 'The restores could not be loaded.')),
+                  onRetry: () => void restores.refetch(),
+                }
+              : undefined
+          }
+          onOpen={onOpenRestore}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -139,6 +162,7 @@ export const ProjectBackupContent = memo(function ProjectBackupContent(): ReactN
 
   const options = useBackupOptions(projectId, canCreate);
   const backups = useBackups(projectId, canCreate);
+  const restores = useRestores(projectId, canCreate && canRestore);
   const people = usePeople(projectId, canCreate);
   const actions = useBackupActions(projectId ?? '');
   const flow = useRestoreFlow(projectId ?? '', project?.name ?? '');
@@ -146,6 +170,7 @@ export const ProjectBackupContent = memo(function ProjectBackupContent(): ReactN
   const [createOpen, setCreateOpen] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [details, setDetails] = useState<ProjectBackupOutput | undefined>(undefined);
+  const [openedRestore, setOpenedRestore] = useState<ProjectRestoreOutput | undefined>(undefined);
   const [deleting, setDeleting] = useState<ProjectBackupOutput | undefined>(undefined);
   const [toast, setToast] = useState<ResultToastValue | undefined>(undefined);
   const closeToast = useCallback(() => setToast(undefined), []);
@@ -198,6 +223,7 @@ export const ProjectBackupContent = memo(function ProjectBackupContent(): ReactN
           />
           <RestoreDialog open={restoreOpen} onClose={() => setRestoreOpen(false)} flow={flow} />
           <BackupDetailsDialog backup={details} onClose={() => setDetails(undefined)} />
+          <RestoreResultDialog restore={openedRestore} onClose={() => setOpenedRestore(undefined)} />
           <DeleteBackupDialog
             backup={deleting}
             confirming={actions.remove.isPending}
@@ -216,6 +242,8 @@ export const ProjectBackupContent = memo(function ProjectBackupContent(): ReactN
         canDownload={permissions.has(PERMISSIONS.projectBackup.download)}
         canRestore={canRestore}
         backups={backups}
+        restores={restores}
+        onOpenRestore={setOpenedRestore}
         names={people}
         actions={rowActions}
       />

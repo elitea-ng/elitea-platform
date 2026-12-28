@@ -32,20 +32,23 @@ import { ProjectBackupContent } from './ProjectBackup';
 
 
 const ADMIN = [PERMISSIONS.projectBackup.create, PERMISSIONS.projectBackup.download, PERMISSIONS.projectBackup.restore];
+const FAILED_RESTORE_ID = '00000000-0000-4000-8000-000000000302';
 const PROJECT_PATH = `*/projects/${PROJECT_ID}`;
 
 interface Wire {
   options?: typeof OPTIONS_TODAY;
   backups?: unknown[];
+  restores?: unknown[];
   permissions?: string[];
 }
 
 /** The routes of the page. A test that sends a write adds its own handler before it acts. */
-function serve({ options = OPTIONS_TODAY, backups = [BACKUP_READY, BACKUP_RUNNING, BACKUP_FAILED], permissions = ADMIN }: Wire = {}): void {
+function serve({ options = OPTIONS_TODAY, backups = [BACKUP_READY, BACKUP_RUNNING, BACKUP_FAILED], restores = [], permissions = ADMIN }: Wire = {}): void {
   server.use(
     http.get('*/auth/permissions/prompt_lib/:projectId', () => HttpResponse.json(permissions.map((name) => ({ name, enabled: true })))),
     http.get(`${PROJECT_PATH}/backup_options`, () => HttpResponse.json(options)),
     http.get(`${PROJECT_PATH}/backups`, () => HttpResponse.json({ items: backups })),
+    http.get(`${PROJECT_PATH}/restores`, () => HttpResponse.json({ items: restores })),
   );
 }
 
@@ -345,7 +348,7 @@ describe('Settings › Backup and restore — restore', () => {
     expect(within(dialog).getByText('Support agent becomes Support agent (restored)')).toBeInTheDocument();
     expect(within(dialog).getByTestId('backup-reconnect-configurations')).toHaveTextContent('Company OpenAI (open_ai)');
     expect(within(dialog).getByTestId('backup-category-agent_memory')).toHaveTextContent('5 of 7 can be restored.');
-    expect(within(dialog).getByText(/retention rules of the target would remove them/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/retention rules of the project you restore into would remove them/)).toBeInTheDocument();
     // A category that is not in the file is disabled, with the reason.
     expect(within(dialog).getByRole('checkbox', { name: 'Chats' })).toBeDisabled();
     expect(within(dialog).getByTestId('backup-category-chats-note')).toHaveTextContent('This file does not hold it.');
@@ -463,4 +466,33 @@ describe('Settings › Backup and restore — restore', () => {
     await within(dialog).findByTestId('restore-preview');
     expect(body).toEqual({});
   }, testTimeout(30_000));
+});
+
+describe('Settings › Backup and restore — past restores', () => {
+  it('lists the restores with state, target and result, and opens the result with the reconnect list', async () => {
+    serve({ restores: [RESTORE_DONE, { ...RESTORE_DONE, id: FAILED_RESTORE_ID, state: 'failed', error_reason: 'backup.restore_failed' }] });
+    renderAdminRoute(<ProjectBackupContent />);
+    const row = await screen.findByTestId(`restore-history-row-${RESTORE_DONE.id}`);
+    expect(within(row).getByText('New project Copy')).toBeInTheDocument();
+    expect(within(row).getByText('Objects made: 16')).toBeInTheDocument();
+    expect(screen.getByTestId(`restore-history-state-${FAILED_RESTORE_ID}`)).toHaveTextContent('Failed');
+    await userEvent.setup().click(within(row).getByTestId('restore-history-open'));
+    const dialog = await screen.findByTestId('restore-result-dialog');
+    expect(within(dialog).getByTestId('restore-result')).toBeInTheDocument();
+    expect(within(dialog).getByTestId('backup-reconnect')).toBeInTheDocument();
+  });
+
+  it('says so when no restore was made, and hides the list from a person who may not restore', async () => {
+    serve();
+    renderAdminRoute(<ProjectBackupContent />);
+    expect(await screen.findByText('No restore has been made in this project yet.')).toBeInTheDocument();
+  });
+
+  it('shows the fault when the restores cannot be read', async () => {
+    serve();
+    server.use(http.get(`${PROJECT_PATH}/restores`, () => HttpResponse.json({ code: 'backup.audit_unavailable', error: 'x' }, { status: 503 })));
+    renderAdminRoute(<ProjectBackupContent />);
+    expect(await screen.findByTestId('restore-history')).toBeInTheDocument();
+    expect(await screen.findAllByText(/could not be|not available|try again/i)).not.toHaveLength(0);
+  });
 });

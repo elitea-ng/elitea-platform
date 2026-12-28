@@ -73,6 +73,10 @@ Rules of a restore:
 - Restored agent memory is put in the review queue of each agent, as a new memory seed is. It is not used before the owner approves it.
 - A file that was edited by hand cannot add a credential, an id of another project, a system application or any authority. Every object passes the same checks as a normal import.
 
+## Look at past restores
+
+Under the list of backups, **Past restores** lists every restore of the project: when it was made, its state, where it wrote to (a new project, or this project), the categories, who made it, and how many objects it made. Choose **Open** on a row to read its result again, with the list of what to connect again and its links. You see this list only with `project.restore.apply`.
+
 ## Connect again after a restore
 
 The preview and the result list, by name only, with a link to the page where you deal with each group:

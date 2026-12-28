@@ -85,7 +85,7 @@ export function unavailableText(reason: BackupCategoryUnavailableReason | null |
     case 'not_yet_available':
       return t('projectBackup.unavailable.notYetAvailable', 'Not available yet on this server.');
     case 'target_rule':
-      return t('projectBackup.unavailable.targetRule', 'A rule of the target would remove it.');
+      return t('projectBackup.unavailable.targetRule', 'A rule of the project you restore into would remove it.');
     case 'directory_managed':
       return t('projectBackup.unavailable.directoryManaged', 'Your directory manages this.');
     case 'setting_unreadable':
@@ -95,14 +95,14 @@ export function unavailableText(reason: BackupCategoryUnavailableReason | null |
 
 /** What a backup or a restore could not take of a category, as a sentence with the count. */
 export function leftOutText(reason: string | null | undefined, count: number): string {
-  if (reason === null || reason === undefined) return t('projectBackup.leftOut.other', '{{total}} objects were left out.', { total: count });
+  if (reason === null || reason === undefined) return t('projectBackup.leftOut.other', '{{count}} objects were left out.', { count });
   switch (reason) {
     case 'private_chats_of_others':
-      return t('projectBackup.leftOut.privateChats', '{{total}} private chats of other members were left out.', { total: count });
+      return t('projectBackup.leftOut.privateChats', '{{count}} private chats of other members were left out.', { count });
     case 'hidden_value':
-      return t('projectBackup.leftOut.hiddenValue', '{{total}} values hidden from people were left out. Enter them again after a restore.', { total: count });
+      return t('projectBackup.leftOut.hiddenValue', '{{count}} values hidden from people were left out. Enter them again after a restore.', { count });
     default:
-      return t('projectBackup.leftOut.other', '{{total}} objects were left out.', { total: count });
+      return t('projectBackup.leftOut.other', '{{count}} objects were left out.', { count });
   }
 }
 
@@ -110,15 +110,15 @@ export function leftOutText(reason: string | null | undefined, count: number): s
 export function cannotRestoreText(reason: string, count: number): string {
   switch (reason) {
     case 'person_not_found':
-      return t('projectBackup.cannotRestore.personNotFound', '{{total}} cannot be restored: the person is not in the target.', { total: count });
+      return t('projectBackup.cannotRestore.personNotFound', '{{count}} cannot be restored: the people are not members of the project you restore into.', { count });
     case 'person_erased':
-      return t('projectBackup.cannotRestore.personErased', '{{total}} cannot be restored: the person was erased.', { total: count });
+      return t('projectBackup.cannotRestore.personErased', '{{count}} cannot be restored: the accounts of the people no longer exist.', { count });
     case 'retention_would_remove':
-      return t('projectBackup.cannotRestore.retention', '{{total}} cannot be restored: the retention rules of the target would remove them.', { total: count });
+      return t('projectBackup.cannotRestore.retention', '{{count}} cannot be restored: the retention rules of the project you restore into would remove them.', { count });
     case 'secret_exists':
-      return t('projectBackup.cannotRestore.secretExists', '{{total}} are kept as they are: a secret of that name already exists in the target.', { total: count });
+      return t('projectBackup.cannotRestore.secretExists', '{{count}} are kept as they are: a secret of that name already exists in the project you restore into.', { count });
     default:
-      return t('projectBackup.cannotRestore.other', '{{total}} cannot be restored.', { total: count });
+      return t('projectBackup.cannotRestore.other', '{{count}} cannot be restored.', { count });
   }
 }
 

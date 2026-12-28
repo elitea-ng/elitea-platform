@@ -32,13 +32,20 @@ interface Group {
 function switchedOffLine(reconnect: ReconnectListOutput): string[] {
   const off = reconnect.switched_off;
   if (off === undefined) return [];
-  const lines: string[] = [];
-  if ((off.triggers ?? 0) > 0) lines.push(t('projectBackup.reconnect.triggers', '{{total}} triggers', { total: off.triggers }));
-  if ((off.schedules ?? 0) > 0) lines.push(t('projectBackup.reconnect.schedules', '{{total}} schedules', { total: off.schedules }));
-  if ((off.webhooks ?? 0) > 0) lines.push(t('projectBackup.reconnect.webhooksOff', '{{total}} webhooks', { total: off.webhooks }));
-  if ((off.heartbeats ?? 0) > 0) lines.push(t('projectBackup.reconnect.heartbeats', '{{total}} heartbeats', { total: off.heartbeats }));
-  return lines;
+  const lines = [
+    off.triggers === undefined ? '' : triggersText(off.triggers),
+    off.schedules === undefined ? '' : schedulesText(off.schedules),
+    off.webhooks === undefined ? '' : webhooksText(off.webhooks),
+    off.heartbeats === undefined ? '' : heartbeatsText(off.heartbeats),
+  ];
+  return lines.filter((line) => line !== '');
 }
+
+// Each text has a form for one and a form for many (`_one`): a count here can be 1.
+const triggersText = (count: number): string => (count > 0 ? t('projectBackup.reconnect.triggers', '{{count}} triggers', { count }) : '');
+const schedulesText = (count: number): string => (count > 0 ? t('projectBackup.reconnect.schedules', '{{count}} schedules', { count }) : '');
+const webhooksText = (count: number): string => (count > 0 ? t('projectBackup.reconnect.webhooksOff', '{{count}} webhooks', { count }) : '');
+const heartbeatsText = (count: number): string => (count > 0 ? t('projectBackup.reconnect.heartbeats', '{{count}} heartbeats', { count }) : '');
 
 function groupsOf(reconnect: ReconnectListOutput): Group[] {
   const fields = reconnect.toolkit_fields ?? [];

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { EliteaApiError } from '@/shared/api/generated/mutator';
 
 import { percentDone } from './backupState';
-import { cannotRestoreText, objectTypeLabel, unavailableText } from './categories';
+import { cannotRestoreText, leftOutText, objectTypeLabel, unavailableText } from './categories';
 import { codedFaultText, faultCodeOf, faultText } from './faults';
 import { passphraseProblem } from './passphrase';
 import { formatBytes } from './size';
@@ -69,5 +69,14 @@ describe('words', () => {
     expect(percentDone({ done: 90, total: 60 })).toBe(100);
     expect(percentDone({ total: 0, done: 0 })).toBeUndefined();
     expect(percentDone(undefined)).toBeUndefined();
+  });
+});
+
+describe('texts with a count', () => {
+  it('say one and many in their own forms', () => {
+    expect(leftOutText('private_chats_of_others', 1)).toBe('1 private chat of another member was left out.');
+    expect(leftOutText('private_chats_of_others', 3)).toBe('3 private chats of other members were left out.');
+    expect(cannotRestoreText('secret_exists', 1)).toMatch(/^1 is kept as it is/);
+    expect(cannotRestoreText('secret_exists', 2)).toMatch(/^2 are kept as they are/);
   });
 });

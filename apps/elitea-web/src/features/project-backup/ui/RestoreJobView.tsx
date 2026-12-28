@@ -36,7 +36,7 @@ function NewProjectLink({ job }: { readonly job: ProjectRestoreOutput }): ReactN
   );
 }
 
-function Progress({ job, flow }: { readonly job: ProjectRestoreOutput; readonly flow: RestoreFlow }): ReactNode {
+function Progress({ job, cancelError }: { readonly job: ProjectRestoreOutput; readonly cancelError?: unknown }): ReactNode {
   const percent = percentDone(job.progress);
   return (
     <Box component="output" sx={columnSx} data-testid="restore-progress">
@@ -48,14 +48,15 @@ function Progress({ job, flow }: { readonly job: ProjectRestoreOutput; readonly 
       <Typography variant="bodySmall" sx={mutedSx}>
         {t('projectBackup.job.cancelHint', 'You can cancel until the definitions are written. After that the restore finishes.')}
       </Typography>
-      {flow.cancelError === undefined || flow.cancelError === null ? null : (
-        <FaultNotice error={flow.cancelError} fallback={t('projectBackup.job.cancelFailed', 'The restore could not be canceled.')} />
+      {cancelError === undefined || cancelError === null ? null : (
+        <FaultNotice error={cancelError} fallback={t('projectBackup.job.cancelFailed', 'The restore could not be canceled.')} />
       )}
     </Box>
   );
 }
 
-function Result({ job }: { readonly job: ProjectRestoreOutput }): ReactNode {
+/** The result of a finished restore: what it made, what it left, and what to connect again. */
+function RestoreResult({ job }: { readonly job: ProjectRestoreOutput }): ReactNode {
   const projectId = job.target.project_id ?? undefined;
   const skipped = job.skipped ?? [];
   return (
@@ -84,23 +85,14 @@ function Result({ job }: { readonly job: ProjectRestoreOutput }): ReactNode {
   );
 }
 
-export function RestoreJobView({ flow }: { readonly flow: RestoreFlow }): ReactNode {
-  const { job } = flow;
-  if (job === undefined) {
-    return flow.jobError === undefined || flow.jobError === null ? (
-      <Typography variant="bodyMedium" component="output" data-testid="restore-job-loading">
-        {t('projectBackup.job.starting', 'Starting the restore.')}
-      </Typography>
-    ) : (
-      <FaultNotice error={flow.jobError} fallback={t('projectBackup.job.readFailed', 'The state of the restore could not be read.')} />
-    );
-  }
+/** The state of one restore job: its chip, the progress while it works, its result, or why it ended. */
+export function RestoreJobBody({ job, cancelError }: { readonly job: ProjectRestoreOutput; readonly cancelError?: unknown }): ReactNode {
   const reason = job.error_reason === null || job.error_reason === undefined ? undefined : codedFaultText(job.error_reason);
   return (
     <Box sx={columnSx} data-testid="restore-job" data-state={job.state}>
       <StatusChip tone={stateTone(job.state)} label={stateLabel(job.state)} data-testid="restore-job-state" />
-      {isActive(job.state) ? <Progress job={job} flow={flow} /> : null}
-      {job.state === 'succeeded' ? <Result job={job} /> : null}
+      {isActive(job.state) ? <Progress job={job} cancelError={cancelError} /> : null}
+      {job.state === 'succeeded' ? <RestoreResult job={job} /> : null}
       {job.state === 'failed' ? (
         <Alert severity="error" role="alert" data-testid="restore-failed">
           {reason ?? t('projectBackup.job.failed', 'The restore failed.')}
@@ -113,6 +105,20 @@ export function RestoreJobView({ flow }: { readonly flow: RestoreFlow }): ReactN
       ) : null}
     </Box>
   );
+}
+
+export function RestoreJobView({ flow }: { readonly flow: RestoreFlow }): ReactNode {
+  const { job } = flow;
+  if (job === undefined) {
+    return flow.jobError === undefined || flow.jobError === null ? (
+      <Typography variant="bodyMedium" component="output" data-testid="restore-job-loading">
+        {t('projectBackup.job.starting', 'Starting the restore.')}
+      </Typography>
+    ) : (
+      <FaultNotice error={flow.jobError} fallback={t('projectBackup.job.readFailed', 'The state of the restore could not be read.')} />
+    );
+  }
+  return <RestoreJobBody job={job} cancelError={flow.cancelError} />;
 }
 
 const columnSx = { display: 'flex', flexDirection: 'column', gap: 2 } as const;

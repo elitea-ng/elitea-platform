@@ -17,6 +17,7 @@ import type {
   ProjectBackupListOutput,
   ProjectBackupOptionsOutput,
   ProjectBackupOutput,
+  ProjectRestoreListOutput,
   ProjectRestoreOutput,
   RestorePreviewOutput,
   StartProjectRestoreRequest,
@@ -30,9 +31,11 @@ import {
   getGetProjectBackupOptionsQueryKey,
   getGetProjectRestoreQueryKey,
   getListProjectBackupsQueryKey,
+  getListProjectRestoresQueryKey,
   getProjectBackupOptions,
   getProjectRestore,
   listProjectBackups,
+  listProjectRestores,
   previewProjectBackupRestore,
   previewProjectRestore,
   startProjectRestore,
@@ -66,6 +69,17 @@ export function useBackups(projectId: string | undefined, enabled: boolean): Use
     queryFn: async ({ signal }) => (unwrapBody(await listProjectBackups(id, { signal })) as ProjectBackupListOutput).items,
     enabled: enabled && id !== NO_PROJECT,
     refetchInterval: (query) => (query.state.data?.some((backup) => isRunning(backup.state)) === true ? POLL_MS : false),
+  });
+}
+
+/** The restores of the project, newest first. It asks again while one runs. */
+export function useRestores(projectId: string | undefined, enabled: boolean): UseQueryResult<ProjectRestoreOutput[]> {
+  const id = projectId ?? NO_PROJECT;
+  return useQuery({
+    queryKey: getListProjectRestoresQueryKey(id),
+    queryFn: async ({ signal }) => (unwrapBody(await listProjectRestores(id, { signal })) as ProjectRestoreListOutput).items,
+    enabled: enabled && id !== NO_PROJECT,
+    refetchInterval: (query) => (query.state.data?.some((job) => isRunning(job.state)) === true ? POLL_MS : false),
   });
 }
 
@@ -150,11 +164,17 @@ export function useRestoreActions(projectId: string): RestoreActions {
   });
   const start = useMutation({
     mutationFn: async (body: StartProjectRestoreRequest) => unwrapBody(await startProjectRestore(projectId, body)) as ProjectRestoreOutput,
-    onSuccess: (job) => queryClient.setQueryData(getGetProjectRestoreQueryKey(projectId, job.id), job),
+    onSuccess: (job) => {
+      queryClient.setQueryData(getGetProjectRestoreQueryKey(projectId, job.id), job);
+      return queryClient.invalidateQueries({ queryKey: getListProjectRestoresQueryKey(projectId) });
+    },
   });
   const cancel = useMutation({
     mutationFn: (restoreId: string) => cancelProjectRestore(projectId, restoreId),
-    onSuccess: (_result, restoreId) => queryClient.invalidateQueries({ queryKey: getGetProjectRestoreQueryKey(projectId, restoreId) }),
+    onSuccess: async (_result, restoreId) => {
+      await queryClient.invalidateQueries({ queryKey: getGetProjectRestoreQueryKey(projectId, restoreId) });
+      await queryClient.invalidateQueries({ queryKey: getListProjectRestoresQueryKey(projectId) });
+    },
   });
   return { preview, start, cancel };
 }
