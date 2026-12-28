@@ -337,6 +337,7 @@ var NotGovernanceRelevant = map[string]bool{
 	adminaccess.LLMPolicyView:          true,
 	adminaccess.LLMUsageView:           true,
 	adminaccess.PlatformConfigView:     true,
+	adminaccess.PlatformTextsView:      true,
 	adminaccess.PlatformOperationsView: true,
 	adminaccess.IdentitySSOView:        true,
 	adminaccess.ProjectsSettingsView:   true,
