@@ -415,6 +415,8 @@ The e-mail holds the same fields as the bell notification and nothing more: the 
 
 The bell and the e-mail share the rate cap: a signal counts once per recipient, whichever channels the route lists. Over the cap the e-mail is not sent; the bell gets the "more signals" notice as described above.
 
+**A break that lasts.** A chain that stays broken writes a `platform.chain_broken` row to the ledger in every one-hour window, and a summary row when the window closes. The routes do not notify every row: a recipient gets one notification when a break starts, and at most one reminder in 24 hours while the same break goes on (the same chain, partition, epoch, row and reason). The summary rows of the window are never notified. A break that differs in any of these, two breaks at the same time, and a break that comes back after a whole window in which the chain verified are each notified at once. The ledger, the signal counter, the export to your SIEM and the alert `EliteaSecurityChainBroken` still show every pass; only the bell and the e-mail are held back.
+
 Each e-mail delivery is recorded before it is sent, so a restart or a second replica never sends it twice. What happens next:
 
 | Outcome | Delivery state |
