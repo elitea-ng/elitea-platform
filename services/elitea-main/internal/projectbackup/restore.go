@@ -506,13 +506,13 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 func partReason(part string, err error) string {
 	switch {
 	case errors.Is(err, ErrSecretsNotAllowed):
-		return "secrets_not_allowed"
+		return "backup.secrets_not_allowed"
 	case errors.Is(err, ErrMembersNotAllowed):
-		return "members_not_allowed"
+		return "backup.members_not_allowed"
 	case errors.Is(err, ErrUnreadable), errors.Is(err, ErrPassphraseWrong), errors.Is(err, ErrPassphraseRequired):
-		return "archive_unreadable"
+		return "backup.archive_unreadable"
 	}
-	return part + "_failed"
+	return "backup.restore_failed"
 }
 
 func tickCheck(check func(int, int) (bool, error), done, total int) (bool, error) {

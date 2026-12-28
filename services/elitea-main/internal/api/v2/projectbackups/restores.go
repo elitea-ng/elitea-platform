@@ -531,8 +531,22 @@ func restoreView(job projectbackup.Job) generated.ProjectRestore {
 		Objects   []projectbackup.ObjectPlan `json:"objects"`
 		Skipped   []projectbackup.Skipped    `json:"skipped"`
 		Reconnect *projectbackup.Reconnect   `json:"reconnect"`
+		Failed    []projectbackup.FailedPart `json:"failed_parts"`
 	}
 	if len(job.Report) > 0 && json.Unmarshal(job.Report, &report) == nil {
+		if len(report.Failed) > 0 {
+			failed := make([]struct {
+				Part   generated.ProjectRestoreFailedPartsPart   `json:"part"`
+				Reason generated.ProjectRestoreFailedPartsReason `json:"reason"`
+			}, 0, len(report.Failed))
+			for _, f := range report.Failed {
+				failed = append(failed, struct {
+					Part   generated.ProjectRestoreFailedPartsPart   `json:"part"`
+					Reason generated.ProjectRestoreFailedPartsReason `json:"reason"`
+				}{generated.ProjectRestoreFailedPartsPart(f.Part), generated.ProjectRestoreFailedPartsReason(f.Reason)})
+			}
+			view.FailedParts = &failed
+		}
 		objects := make([]generated.RestoreObjectCount, 0, len(report.Objects))
 		for _, o := range report.Objects {
 			skip := o.Skip

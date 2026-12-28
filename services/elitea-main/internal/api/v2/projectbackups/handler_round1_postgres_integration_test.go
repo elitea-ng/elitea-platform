@@ -5,6 +5,7 @@ package projectbackups_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -112,5 +113,40 @@ func TestAnUploadOfAnotherPersonCannotBePreviewedAgain(t *testing.T) {
 	}
 	if code := f.do(t, http.MethodPost, "/restore_previews/"+id+":preview", map[string]any{}, true).Code; code != http.StatusNotFound {
 		t.Errorf("preview again of another person's upload = %d, want 404", code)
+	}
+}
+
+// A restore that ended "partial" names its failed parts over HTTP, with a
+// registered fault code as the reason. Without the field in the view the web
+// can only say "something failed".
+func TestAPartialRestoreNamesItsFailedPartsOverHTTP(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	var id string
+	if err := f.pool.QueryRow(ctx, `INSERT INTO centry.project_backup_jobs
+		(project_guid, kind, state, created_by, target_mode, target_project_guid, finished_at, error_reason, applied_at, report)
+		VALUES ($1, 'restore', 'partial', $2, 'this_project', $1, clock_timestamp(), 'restore_incomplete', clock_timestamp(),
+		        '{"objects":[],"skipped":[],"failed_parts":[{"part":"secrets","reason":"backup.secrets_not_allowed"},{"part":"members","reason":"backup.restore_failed"}]}'::jsonb)
+		RETURNING id::text`, f.project.String(), f.person.String()).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	recorder := f.do(t, http.MethodGet, "/restores/"+id, nil, true)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("get = %d %s", recorder.Code, recorder.Body.String())
+	}
+	var view struct {
+		State       string `json:"state"`
+		FailedParts []struct {
+			Part   string `json:"part"`
+			Reason string `json:"reason"`
+		} `json:"failed_parts"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &view); err != nil {
+		t.Fatal(err)
+	}
+	if view.State != "partial" || len(view.FailedParts) != 2 ||
+		view.FailedParts[0].Part != "secrets" || view.FailedParts[0].Reason != "backup.secrets_not_allowed" ||
+		view.FailedParts[1].Part != "members" || view.FailedParts[1].Reason != "backup.restore_failed" {
+		t.Errorf("view: %s", recorder.Body.String())
 	}
 }
