@@ -9,4 +9,4 @@ date: 2026-12-14
 
 **Ask User answers show at once.** After **Send answer**, the reply shows the questions with your answers right away, not only after a reload.
 
-**Mention notifications name the sender.** A mention reads, for example, **Alice Smith mentioned you**, and **Open chat** opens the conversation at the message with the mention. Before, the notification read only "Chat user mentioned". See [Notifications](/menus/settings/notifications).
+**Mention notifications name the sender.** A mention reads, for example, **Alice Smith mentioned you**, and **Open chat** opens the conversation at the message with the mention. Before, the notification read only "Chat user mentioned". See [Notifications](/menus/notifications).

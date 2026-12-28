@@ -1,5 +1,5 @@
 /**
- * Journey 31: Settings: the notification centre reads its list from the server
+ * Journey 31: the notification centre (/notifications) reads its list from the server
  * (#413).
  *
  * WHY THIS JOURNEY EXISTS
@@ -73,7 +73,7 @@ test('J31a: the notifications screen reads its list from a registered route', as
     { timeout: 30_000 },
   );
 
-  await gotoSettled(page, BASE_URL + '/app/settings/notifications');
+  await gotoSettled(page, BASE_URL + '/app/notifications');
 
   const response = await listRead;
 
@@ -113,7 +113,7 @@ test('J31b: a failing notifications read shows an error, not an empty inbox', as
     route.fulfill({ status: 404, contentType: 'text/plain', body: '404 page not found' }),
   );
 
-  await gotoSettled(page, BASE_URL + '/app/settings/notifications');
+  await gotoSettled(page, BASE_URL + '/app/notifications');
 
   // The copy `shared/lib/http-error.ts` builds for a 404.
   await expect(page.getByRole('alert')).toHaveText('The requested resource was not found!', {
@@ -125,4 +125,57 @@ test('J31b: a failing notifications read shows an error, not an empty inbox', as
 
   // The failure is scoped to the list body. The rest of the screen still works.
   await expect(searchBox(page)).toBeVisible();
+});
+
+test('J31c: the old address /settings/notifications leads to /notifications and keeps the pushed row', async ({
+  page,
+}) => {
+  // The server stores the old address in push payloads and bell links, so it
+  // must keep working. The id is a plain GUID; no row has it, so nothing is
+  // marked, but the query must survive the redirect.
+  const pushed = '00000041-0000-4000-8001-000000000000';
+  await page.goto(BASE_URL + `/app/settings/notifications?notification=${pushed}`);
+  await expect(page.getByTestId('sidebar-collapse-toggle')).toBeVisible({ timeout: 30_000 });
+  await expect(page).toHaveURL(new RegExp(`/app/notifications\\?notification=${pushed}$`));
+  await expect(searchBox(page)).toBeVisible({ timeout: 20_000 });
+});
+
+test('J31d: equal events are one row with a count, and the row keeps its link and mark button without hover', async ({
+  page,
+}) => {
+  const created = new Date().toISOString();
+  const rows = [0, 1, 2, 3].map((index) => ({
+    id: `00000051-0000-4000-8001-00000000000${index}`,
+    event_type: 'security_signal',
+    created_at: created,
+    is_seen: false,
+    meta: {
+      kind: 'signal',
+      signal_type: 'platform.chain_broken',
+      severity: 'critical',
+      category: 'integrity',
+      scope: 'platform',
+      subject: 'platform',
+      link: '/settings/notifications?notification=x',
+      message: 'Critical security signal platform.chain_broken on the platform.',
+    },
+  }));
+  await page.route(LIST_GLOB, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ total: rows.length, rows }) }),
+  );
+
+  await gotoSettled(page, BASE_URL + '/app/notifications');
+
+  const row = page.getByTestId('notification-row');
+  await expect(row).toHaveCount(1, { timeout: 20_000 });
+  await expect(row).toContainText('4 times');
+  // No raw type name, no repeated title.
+  await expect(row).not.toContainText('platform.chain_broken');
+  // Visible without any pointer: the action and the mark button.
+  await expect(page.getByTestId('notification-action')).toBeVisible();
+  await expect(page.getByTestId('notification-mark-toggle')).toBeVisible();
+  // Pointing at the row changes neither.
+  await row.hover();
+  await expect(page.getByTestId('notification-action')).toBeVisible();
+  await expect(page.getByTestId('notification-mark-toggle')).toBeVisible();
 });

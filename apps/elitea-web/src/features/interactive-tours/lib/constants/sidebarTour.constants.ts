@@ -34,7 +34,7 @@ Red mark points that server is updating.`,
     title: 'Notifications',
     content: `The **Notifications** bell icon keeps you informed about platform events — published agents, indexing results, bucket expiration warnings, token expiry alerts, and more. Notifications arrive in real time via a live connection; a dot indicator signals unread items.
 
-Click the bell to open a quick panel showing your most recent notifications. Use **View all** to open the full Notification Center.`,
+Click the bell to open a quick panel showing your most recent notifications. Use **See all notifications** to open the full Notifications page.`,
     skip: false,
   },
   {

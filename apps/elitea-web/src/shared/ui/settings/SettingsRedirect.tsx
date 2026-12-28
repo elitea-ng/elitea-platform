@@ -22,7 +22,6 @@ const VALID_TABS = [
   'ai-personality',
   'memory',
   'tokens',
-  'notifications',
 ] as const;
 
 /** Old tabs that mapped to the default tab in the original app. */

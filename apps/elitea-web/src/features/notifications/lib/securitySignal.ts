@@ -20,7 +20,6 @@
  */
 import { SECURITY_SIGNALS_CONSOLE } from '@/shared/config/securitySignalsConsole';
 import type { SecuritySignalsConsole } from '@/shared/config/securitySignalsConsole';
-import { t } from '@/shared/i18n';
 
 import type { FullNotificationMeta } from '../api/normalize';
 
@@ -47,38 +46,8 @@ export function securitySignalTarget(meta: FullNotificationMeta | undefined, con
   return { kind: 'console', href: consolePage.detail ? `${list}/${id}` : list };
 }
 
-function severityTitle(severity: string | undefined): string {
-  switch (severity) {
-    case 'critical':
-      return t('notifications.securitySignal.critical', 'Critical security signal');
-    case 'high':
-      return t('notifications.securitySignal.high', 'High security signal');
-    case 'medium':
-      return t('notifications.securitySignal.medium', 'Medium security signal');
-    case undefined:
-    default:
-      return t('notifications.securitySignal.other', 'Security signal');
-  }
-}
-
-/**
- * The person's name, when the server named one (a holder of the central
- * view, for a person who can still be named); null for "a person" or none.
- * It is shown in the bell row only, never in a system notification.
- */
 export function securitySignalPerson(meta: FullNotificationMeta | undefined): string | null {
   const subject = meta?.subject;
   if (subject === undefined || subject === '' || subject === 'a person') return null;
   return subject;
-}
-
-/** The row's title and body. The body is the server's plain sentence. */
-export function securitySignalText(meta: FullNotificationMeta | undefined): { readonly title: string; readonly body: string } {
-  if (meta?.kind === 'more_signals') {
-    return {
-      title: t('notifications.securitySignal.more.title', 'More security signals'),
-      body: meta.message ?? t('notifications.securitySignal.more.body', 'More signals arrived this hour than this route sends.'),
-    };
-  }
-  return { title: severityTitle(meta?.severity), body: meta?.message ?? meta?.signalType ?? '' };
 }

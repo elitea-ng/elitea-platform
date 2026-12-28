@@ -18,38 +18,30 @@ export const notificationsTourSteps: TourStep[] = [
     id: 'what-is-notifications',
     target: NOTIFICATIONS_TOUR_TARGETS.page,
     placement: 'center',
-    title: 'What is the Notification Center?',
-    content: `The Notification Center keeps you informed about platform events — published agents, indexing results, bucket expiration warnings, token expiry alerts, and more. Notifications arrive in real time via a live connection; a dot indicator on the sidebar button signals unread items.`,
+    title: 'What are notifications?',
+    content: `Notifications keep you informed about platform events — finished runs, approvals, mentions, indexing results, expiring tokens, security signals, and more. They arrive in real time; a dot on the bell signals unread items.`,
   },
   {
     id: 'quick-panel',
     target: SIDEBAR_TOUR_TARGETS.notifications,
     placement: 'right',
-    title: 'Quick Panel',
-    content: `Click the **Notifications** bell icon in the sidebar header to open a popover panel showing your most recent notifications at a glance. Each entry displays an icon, message, and relative timestamp. Click any embedded link to navigate directly to the relevant page.
+    title: 'The bell',
+    content: `Click the **Notifications** bell in the sidebar header to open a panel with your latest notifications. Each row has a title, a short line, a severity word and the time. Equal events are one row, for example **4 times · last 27 minutes ago**.
 
-The panel does not mark notifications as read when opened — notifications are marked read only when you visit the full Notification Center page. Click **View all** to open the full page, or click outside the panel to close it.`,
+The link at the end of a row, such as **Open the conversation**, is always visible, and the whole row opens it. The panel does not mark anything read when opened. Use **Mark as read** on a row or **Mark all as read** in the header. **See all notifications** opens the full page.`,
   },
   {
     id: 'notification-center-page',
     target: NOTIFICATIONS_TOUR_TARGETS.toolbar,
     placement: 'bottom',
-    title: 'Notification Center Page',
-    content: `The full Notification Center page shows all notifications — read and unread — with tools to manage them:
+    title: 'The Notifications page',
+    content: `The Notifications page shows everything, read and unread, grouped by day:
 
-- **Search** — filter notifications by keyword
-- **Sort** — order by date
-- **Mark as read** — mark individual notifications or all at once
-- **Bulk delete** — select multiple notifications and delete them in one action
+- **All / Unread** — switch the list
+- **Kind** — narrow to security, agents and runs, conversations, account or data
+- **Search** — filter by words in the message
+- **Select rows** — mark them read or unread, or delete them in one action
 
-Notifications are generated automatically by platform events. Current notification types include:
-
-- **Agent unpublished** — a published agent version was removed from Agents HUB
-- **User added to conversation** — you were added to a shared conversation
-- **Project created** — a new project was successfully created
-- **Index data changed (success)** — a toolkit index was created or reindexed successfully
-- **Index data changed (failed)** — an indexing operation failed
-- **Bucket expiration warning** — a bucket will begin deleting files within 24 hours
-- **Personal access token expiring** — a personal token will expire within 24 hours`,
+The page lists your notifications from every project and the platform, whichever project is selected.`,
   },
 ];

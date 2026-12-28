@@ -128,7 +128,6 @@ describe('buildSettingsSections — PERSONAL', () => {
       'memory',
       'tokens',
       'devices',
-      'notifications',
       'privacy',
     ]);
   });

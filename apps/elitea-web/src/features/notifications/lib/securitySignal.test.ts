@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { SECURITY_SIGNALS_CONSOLE } from '@/shared/config/securitySignalsConsole';
 
-import { securitySignalTarget, securitySignalText } from './securitySignal';
+import { securitySignalTarget } from './securitySignal';
 
 const SIGNAL = '0b6f3c1e-2a4d-4e8f-9c10-7d5a3b2e1f00';
 const routed = { ...SECURITY_SIGNALS_CONSOLE, available: true, detail: true };
@@ -36,16 +36,5 @@ describe('the target of a security_signal row', () => {
     expect(securitySignalTarget({ ...central, link: null }, routed)).toEqual({ kind: 'none' });
     expect(securitySignalTarget({ ...central, signalId: '../../evil' }, routed)).toEqual({ kind: 'none' });
     expect(securitySignalTarget(undefined, routed)).toEqual({ kind: 'none' });
-  });
-});
-
-describe('the text of a security_signal row', () => {
-  it.each([
-    ['critical', 'Critical security signal'],
-    ['high', 'High security signal'],
-    ['medium', 'Medium security signal'],
-    [undefined, 'Security signal'],
-  ])('%s reads "%s"', (severity, title) => {
-    expect(securitySignalText({ ...(severity === undefined ? {} : { severity }), message: 'm' })).toEqual({ title, body: 'm' });
   });
 });

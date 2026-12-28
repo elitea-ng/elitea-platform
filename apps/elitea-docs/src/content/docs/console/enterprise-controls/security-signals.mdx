@@ -401,7 +401,7 @@ A route can narrow itself to certain categories or projects. Its recipients are 
 
 ### Bell delivery and the rate cap
 
-Every replica of elitea-main checks the ledger every 5 seconds for new signals, and one replica at a time does the work. Each new signal is matched against the routes. For a route that lists the `bell` channel, each recipient gets one notification in the in-app bell (see [Notifications](/menus/settings/notifications)). A signal is never notified twice to the same recipient by the same route, even after a restart or when two replicas run at once. Signals that were already in the ledger when you upgraded are not notified.
+Every replica of elitea-main checks the ledger every 5 seconds for new signals, and one replica at a time does the work. Each new signal is matched against the routes. For a route that lists the `bell` channel, each recipient gets one notification in the in-app bell (see [Notifications](/menus/notifications)). A signal is never notified twice to the same recipient by the same route, even after a restart or when two replicas run at once. Signals that were already in the ledger when you upgraded are not notified.
 
 The notification holds no content: the signal's type, severity, confidence, category and project, the route's channels, and one plain sentence. It names the person involved only to a recipient who holds `security.signals.view`, and only when that person can still be named. Anyone else, and anyone reading a notification about a person whose account was erased or is waiting to be erased, sees "a person". When an account is deleted, the name already stored in notifications becomes "a person" in the same step. The sentence itself never names anyone. For a recipient who holds `security.signals.view`, the notification links to the console's Security signals Overview; a later release links it to the signal itself. Anyone else named on a route gets only signals of projects they may view (see above), with the signal's project and never a link to the central view.
 
@@ -440,7 +440,7 @@ The route and its recipients are checked when the digest is due, not when the si
 
 ### Web push
 
-For a route that lists the `web_push` channel, each recipient who turned on web push in a browser (Settings › Notifications) also gets a browser notice for each signal the route sends to the bell. The notice is written from the bell notification, so it follows the same rate cap: over the cap there is no push for the suppressed signals, and the hour's "more signals" notice is not pushed either.
+For a route that lists the `web_push` channel, each recipient who turned on web push in a browser (the Notifications page) also gets a browser notice for each signal the route sends to the bell. The notice is written from the bell notification, so it follows the same rate cap: over the cap there is no push for the suppressed signals, and the hour's "more signals" notice is not pushed either.
 
 A push holds exactly three fields: a fixed title chosen from the severity (such as **Critical security signal**), the severity, and a link to the recipient's notifications page. It holds nothing about the signal: no type, no project, no person and no link to the console. A push of `high` or `critical` severity is sent as urgent. A recipient with no browser subscription gets the bell and the other channels only. Web push uses the deployment's existing web push setting and key; when web push is turned off, nothing is pushed.
 

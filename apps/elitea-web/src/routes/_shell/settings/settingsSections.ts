@@ -152,7 +152,6 @@ export function buildSettingsSections(gates: SettingsSectionGates): SettingsSect
         // ADR-0025 WP3: the caller's own signed-in mobile and desktop apps.
         // Ungated: the page itself says when the workspace enables none.
         { id: 'devices', label: 'Devices' },
-        { id: 'notifications', label: 'Notifications' },
         // ADR-0058 E9.6: whether this app sends error reports. Ungated: the
         // page itself says when the organization decides.
         { id: 'privacy', label: 'Privacy' },

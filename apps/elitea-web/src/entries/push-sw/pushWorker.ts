@@ -113,8 +113,12 @@ const SECURITY_SIGNAL_TITLES: ReadonlySet<string> = new Set([
   'Security signal',
 ]);
 const SECURITY_SIGNAL_BODY = 'Open your notifications to see it.';
-/** `/settings/notifications?notification=<id>`: the only page a security signal push opens. */
-const SECURITY_SIGNAL_LINK = /^\/settings\/notifications\?notification=[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+/**
+ * `/notifications?notification=<id>`, or the old `/settings/notifications?...`
+ * a server that has not changed yet still sends (it redirects): the only
+ * pages a security signal push opens.
+ */
+const SECURITY_SIGNAL_LINK = /^\/(?:settings\/)?notifications\?notification=[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 function isSecuritySignal(payload: PushPayload): boolean {
   return payload.type === undefined && typeof payload.severity === 'string' && typeof payload.title === 'string';
@@ -167,7 +171,7 @@ function securityTag(payload: PushPayload): string {
 
 // `/<project>/chat/<uuid>`, the address of a chat (`shared/lib/chatAddress.ts`), which selects the project itself.
 function targetUrl(scope: string, payload: PushPayload): string {
-  if (isSecuritySignal(payload)) return `${scope}${(securitySignalLink(payload) ?? '/settings/notifications').slice(1)}`;
+  if (isSecuritySignal(payload)) return `${scope}${(securitySignalLink(payload) ?? '/notifications').slice(1)}`;
   // A push from an older server may carry a project number: it names no project now, so it opens no chat.
   const project = parseObjectId(payload.project_id);
   if (project === null || !present(payload.conversation_uuid)) return scope;
