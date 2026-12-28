@@ -126,7 +126,7 @@ export function NotificationsFeed({ projectId, highlightedId }: NotificationsFee
   const { query, groups, rows, total } = feed;
 
   return (
-    <Box sx={{ width: '100%', maxWidth: '56rem', mx: 'auto' }}>
+    <Box sx={{ width: '100%', maxWidth: '56rem' }}>
       <Typography variant="bodySmall" sx={(theme: Theme) => ({ display: 'block', mb: 2, color: theme.vars.palette.role.textMuted })}>
         {t('routes.settings.notifications.scope', 'Shows your notifications from every project and from the platform, whichever project is selected.')}
       </Typography>

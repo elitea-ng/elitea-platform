@@ -102,3 +102,10 @@ describe('signal names', () => {
     for (const name of floors) expect(namedSignalTypes(), name).toContain(name);
   });
 });
+
+describe('the where line of a platform signal', () => {
+  it('does not name "platform" as a person', () => {
+    const d = describeNotification({ id: 'x', eventType: 'security_signal', createdAt: '2026-12-28T10:00:00Z', isSeen: false, meta: { kind: 'signal', signalType: 'platform.chain_broken', severity: 'critical', subject: 'platform' } } as never);
+    expect(d.detail).toBe('On the platform');
+  });
+});

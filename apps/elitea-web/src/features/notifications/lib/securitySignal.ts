@@ -48,6 +48,6 @@ export function securitySignalTarget(meta: FullNotificationMeta | undefined, con
 
 export function securitySignalPerson(meta: FullNotificationMeta | undefined): string | null {
   const subject = meta?.subject;
-  if (subject === undefined || subject === '' || subject === 'a person') return null;
+  if (subject === undefined || subject === '' || subject === 'a person' || subject === 'platform') return null;
   return subject;
 }

@@ -135,11 +135,11 @@ test('@visual notifications-panel-empty', async ({ page }) => {
 });
 
 /*
- * Narrow window. The shell's own landmarks (the side nav link) are not on a
+ * Narrow window (720 wide; the web shell has no phone layout, its rail stays). The shell's own landmarks (the side nav link) are not on a
  * narrow screen, so the project is chosen at the normal size first and the
  * window is narrowed after it.
  */
-const NARROW = { width: 390, height: 800 };
+const NARROW = { width: 720, height: 900 };
 
 test('@visual notifications-page-narrow', async ({ page }) => {
   await mockList(page, fixture());
