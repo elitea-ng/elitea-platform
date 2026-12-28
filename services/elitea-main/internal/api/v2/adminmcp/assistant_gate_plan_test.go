@@ -19,6 +19,10 @@ func TestTheAssistantGateAdmitsEveryDeclaredPlanStepAndNotTheGateOfApplyPlan(t *
 			if !found {
 				t.Fatalf("%s: %s %s is not in the action table", decl.Tool, entry.Method, entry.Pattern)
 			}
+			if step.ConsoleOnly && !adminaccess.ConsoleOnlyPlannable(step) {
+				// No plan holds it, for a client either: the console-only rule, not the plan rule.
+				continue
+			}
 			if refusal := adminaccess.AssistantGate([]adminaccess.Action{step}, true); refusal != nil {
 				t.Errorf("%s: the step %s %s is refused: %+v", decl.Tool, entry.Method, entry.Pattern, refusal)
 			}
