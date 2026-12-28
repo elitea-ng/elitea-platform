@@ -177,6 +177,32 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `auth.too_many_attempts` | Too many sign-in attempts were made from this client. | Wait for the retry window to elapse before signing in again. | user | yes | elitea-main |
 | `auth.user_provisioning_failed` | User provisioning failed during single sign-on. | Report the support reference to an administrator to check identity provider attributes and account status. | both | no | elitea-main |
 
+### backup
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `backup.archive_limits_exceeded` | The backup is larger or has more parts than the platform allows to read, so nothing was written. | Make a smaller backup with fewer parts, then restore it. | user | no | elitea-main |
+| `backup.archive_unreadable` | The file is not a project backup that this platform can read. | Upload a file that this platform made, without changes. | user | no | elitea-main |
+| `backup.archive_unsupported_version` | The backup was made in a format that this platform does not support. | Use a platform of the same or a newer version to restore it. | user | no | elitea-main |
+| `backup.audit_unavailable` | The action could not be recorded in the audit trail, so it was refused. | Try again later. If it repeats, tell the platform team. | both | yes | elitea-main |
+| `backup.category_unavailable` | A part of the backup that was asked for is not available, so nothing was started. | Open the backup options, untick the part that is not available, then try again. | user | no | elitea-main |
+| `backup.failed` | The backup stopped with an error, and nothing was kept. | Try again. If it repeats, report the support reference to the platform team. | both | yes | elitea-main |
+| `backup.in_progress` | Another backup or restore of this project is running, so a new one did not start. | Wait for it to finish or cancel it, then try again. | user | yes | elitea-main |
+| `backup.limit_reached` | This project already keeps the most backups the platform allows, so a new one did not start. | Delete a backup you no longer need, then try again. | user | no | elitea-main |
+| `backup.not_found` | There is no such backup in this project. | Open the list of backups and pick one that exists. | user | no | elitea-main |
+| `backup.not_ready` | The backup is not ready or has expired. | Wait for the backup to finish, or make a new one. | user | yes | elitea-main |
+| `backup.passphrase_required` | This archive needs a passphrase, and none was given. | Enter the passphrase of the archive, then try again. | user | no | elitea-main |
+| `backup.passphrase_too_weak` | The passphrase is too short to protect the archive, so nothing was started. | Use a longer passphrase. A lost passphrase cannot be recovered. | user | no | elitea-main |
+| `backup.passphrase_wrong` | The passphrase does not open this archive. | Check the passphrase and try again. | user | yes | elitea-main |
+| `backup.preview_not_found` | The restore preview does not exist or has expired, so nothing was restored. | Upload the file again to make a new preview. | user | no | elitea-main |
+| `backup.project_create_not_allowed` | The person is not allowed to create a project, so the restore into a new project did not start. | Restore into an existing project, or ask an administrator to create one. | user | no | elitea-main |
+| `backup.restore_failed` | The restore stopped with an error and wrote nothing. | Try again. If it repeats, report the support reference to the platform team. | both | yes | elitea-main |
+| `backup.restore_too_late` | The restore has written its definitions, so it cannot be stopped. | Wait for the restore to finish. | user | no | elitea-main |
+| `backup.running` | The backup is running, so it cannot be deleted. | Cancel the backup first, then delete it. | user | no | elitea-main |
+| `backup.scan_failed` | The text of the project could not be checked for secrets, so the backup stopped and nothing was kept. | Shorten the very long text named in the job, then try again. | both | no | elitea-main |
+| `backup.storage_unavailable` | This platform has no storage for backups, so the action was not done. | Ask the platform team to set up the object store. | both | no | elitea-main |
+| `backup.too_many_attempts` | Too many tries to open an encrypted archive were made in a short time. | Wait a few minutes, then try again. | user | yes | elitea-main |
+
 ### browsersession
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
