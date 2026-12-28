@@ -72,6 +72,6 @@ mod tests {
 
     #[test]
     fn nothing_kept_is_no_groups() {
-        assert!(kept_groups(&[], &[]).is_empty());
+        assert_eq!(kept_groups(&[], &[]).len(), 0);
     }
 }

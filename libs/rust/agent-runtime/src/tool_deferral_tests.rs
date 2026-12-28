@@ -369,7 +369,7 @@ fn nothing_kept_names_nothing_left_out() {
         Some(20_000),
         &DeferralSettings::default(),
     );
-    assert!(deferred.plan.expect("deferred").not_kept().is_empty());
+    assert_eq!(deferred.plan.expect("deferred").not_kept().len(), 0);
 }
 
 #[test]

@@ -2443,11 +2443,12 @@ fn the_profile_knows_whether_the_model_can_see_images() {
 #[test]
 fn the_profile_carries_what_the_version_keeps_ready_as_tool_groups() {
     let mut request = ordinary_request(AgentExecutionKind::Application);
-    assert!(
+    assert_eq!(
         OrdinaryNoToolProfile::validate(&request)
             .unwrap()
             .keep_ready()
-            .is_empty()
+            .len(),
+        0
     );
     request.payload.keep_ready_toolkits = vec!["jira".to_owned(), "github".to_owned()];
     request.payload.keep_ready_modules = vec!["attachments".to_owned(), "planner".to_owned()];
@@ -2459,11 +2460,12 @@ fn the_profile_carries_what_the_version_keeps_ready_as_tool_groups() {
     );
     let mut chat = ordinary_request(AgentExecutionKind::Adhoc);
     chat.payload.keep_ready_toolkits = vec!["jira".to_owned()];
-    assert!(
+    assert_eq!(
         OrdinaryNoToolProfile::validate(&chat)
             .unwrap()
             .keep_ready()
-            .is_empty()
+            .len(),
+        0
     );
 }
 
