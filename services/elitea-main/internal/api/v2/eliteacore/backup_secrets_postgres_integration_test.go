@@ -268,7 +268,7 @@ func restoreSecrets(t *testing.T, h *hostileHarness, archive projectbackup.Archi
 		ArchiveID: archive.ID, TargetMode: projectbackup.TargetNewProject, TargetName: "copy", TargetProject: projectOf(2).String(),
 	}
 	if archive.Encrypted {
-		key, err := projectbackup.NewKey(passphrase, projectbackup.KDFParams{Time: 1, MemoryKiB: 1024, Threads: 1})
+		key, err := h.service.KeyFor(ctx, h.source, archive, passphrase)
 		if err != nil {
 			t.Fatal(err)
 		}

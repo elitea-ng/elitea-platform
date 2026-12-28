@@ -144,7 +144,6 @@ var ConfigSectionDecl = WriteDecl{
 		configEntry("security_signals", plans.LevelNone),
 		configEntry("service_descriptors", plans.LevelNone),
 		configEntry("session_policy", plans.LevelNone),
-		configEntry("project_backups", plans.LevelNone),
 		configEntry("share_links", plans.LevelNone),
 		configEntry("skill_publishing", plans.LevelNone),
 		configEntry("support_assistant", plans.LevelNone),
