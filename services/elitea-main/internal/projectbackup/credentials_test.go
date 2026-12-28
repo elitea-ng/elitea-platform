@@ -355,3 +355,21 @@ func (r *readingStore) CreateCredential(context.Context, objectids.ProjectID, ob
 func (r *readingStore) RemoveJobCredentials(context.Context, objectids.ProjectID, objectids.UserID, string) (int, error) {
 	return 0, nil
 }
+
+// ADR-0073: "Tools in requests" is a field of the data of a model credential, so a
+// backup that carries the credential carries the setting, and the restore hands it to
+// the create route, which checks it. A backup without Passwords and keys carries the
+// names only, as for every other setting of a credential.
+func TestAModelCredentialCarriesItsToolsInRequestsSetting(t *testing.T) {
+	store := &fakeCredentialStore{taken: map[string]string{}}
+	vault := &fakeHiddenVault{hidden: map[string]SecretItem{}}
+	s := &Service{Secrets: vault, Credentials: store, Store: NewStore(&ledgerDB{})}
+	row := CredentialItem{Section: "llm", Type: "llm_model", Title: "model", Data: map[string]any{"model_name": "m", "tools_in_requests": "send_all"}}
+	_, out := restoreOf(t, s, store.taken, "job-1", []CredentialItem{row})
+	if out.Written != 1 {
+		t.Fatalf("outcome %+v", out)
+	}
+	if got := store.written[0].Data["tools_in_requests"]; got != "send_all" {
+		t.Errorf("the route gets %v for tools_in_requests, want send_all", got)
+	}
+}

@@ -30,6 +30,8 @@ The platform decides in this order:
 3. What the agent keeps ready ([Keep tools ready for an agent](/how-tos/agents-pipelines/keep-tools-ready)).
 4. The automatic choice.
 
+Inside a run on **Automatic**, the platform can still send every description for the rest of the run, when the model calls a tool wrongly or keeps reading descriptions, as long as they all fit half of the model's input. On a model reached through the Anthropic route the list of tools stays as the run started it.
+
 A tool that waits for the user's sign-in keeps waiting for it, whatever the setting.
 
 ## Where it holds

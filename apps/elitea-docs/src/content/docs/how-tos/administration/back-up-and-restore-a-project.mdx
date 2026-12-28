@@ -31,12 +31,12 @@ Under **Chats** the dialog says what the file will hold: your own chats and the 
 
 | Option in the dialog | What comes along |
 |---|---|
-| **Definitions and skill files** (always on) | Agents, pipelines, toolkits without their credentials, skills with their files, variables, tags, folders and evaluation datasets. Also every toolkit that no agent uses, the schedules, webhooks and triggers (switched off after a restore), the evaluation suites and dimensions of the project, and the project settings that a restore can carry. |
+| **Definitions and skill files** (always on) | Agents, pipelines, toolkits without their credentials, skills with their files, variables, tags, folders and evaluation datasets. The tools of each agent version come back in the same order, with **Keep ready** as it was for each toolkit and each built-in module. Also every toolkit that no agent uses, the schedules, webhooks and triggers (switched off after a restore), the evaluation suites and dimensions of the project, and the project settings that a restore can carry. |
 | **Agent memory** | What the agents remember for everyone. |
 | **Chats** | Your own chats and the shared chats you can read, with their attachments, and your personal memory. |
 | **Members** | The people of the project and their roles, by name of role. |
 | **Run history** | Past pipeline and evaluation runs, as history only. |
-| **Passwords and keys** | The named secrets with their allowed hosts, and the saved credentials and AI providers of the project with their values. The file is always encrypted. After a restore, the toolkits are connected to the restored credentials. Without this option the backup holds only the names of the credentials, and the restore lists them for you to pick again. |
+| **Passwords and keys** | The named secrets with their allowed hosts, and the saved credentials and AI providers of the project with their values. The file is always encrypted. After a restore, the toolkits are connected to the restored credentials. Without this option the backup holds only the names of the credentials, and the restore lists them for you to pick again. The setting **Tools in requests** of a model is part of its saved credential, so it comes back with the values, and not in a backup that holds only the names. |
 
 ### Members
 
