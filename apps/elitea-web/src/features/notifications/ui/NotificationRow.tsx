@@ -185,14 +185,30 @@ interface RowTextProps {
 
 function RowText({ group, info, unread, onOpen }: RowTextProps): ReactElement {
   return (
-      <Box sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+    <Box sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+      <Typography
+        variant="labelMedium"
+        component="p"
+        data-testid="notification-title"
+        sx={(theme: Theme) => ({
+          color: unread ? theme.vars.palette.role.text : theme.vars.palette.role.textMuted,
+          fontWeight: unread ? 700 : 400,
+          overflowWrap: 'anywhere',
+          display: '-webkit-box',
+          WebkitLineClamp: 2,
+          WebkitBoxOrient: 'vertical',
+          overflow: 'hidden',
+        })}
+      >
+        {unread && <Box component="span" sx={visuallyHidden}>{t('notifications.row.unread', 'Unread:')} </Box>}
+        {info.title}
+      </Typography>
+      {info.detail !== undefined && (
         <Typography
-          variant="labelMedium"
+          variant="bodySmall"
           component="p"
-          data-testid="notification-title"
           sx={(theme: Theme) => ({
-            color: unread ? theme.vars.palette.role.text : theme.vars.palette.role.textMuted,
-            fontWeight: unread ? 700 : 400,
+            color: theme.vars.palette.role.textMuted,
             overflowWrap: 'anywhere',
             display: '-webkit-box',
             WebkitLineClamp: 2,
@@ -200,53 +216,37 @@ function RowText({ group, info, unread, onOpen }: RowTextProps): ReactElement {
             overflow: 'hidden',
           })}
         >
-          {unread && <Box component="span" sx={visuallyHidden}>{t('notifications.row.unread', 'Unread:')} </Box>}
-          {info.title}
+          {info.detail}
         </Typography>
-        {info.detail !== undefined && (
-          <Typography
+      )}
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 1, rowGap: 0 }}>
+        <Typography
+          variant="bodySmall"
+          component="span"
+          sx={(theme: Theme) => ({ color: severityColor(theme, info.severity), fontWeight: 600 })}
+        >
+          {info.severityLabel}
+        </Typography>
+        <Typography variant="bodySmall" component="span" data-testid="notification-time" sx={(theme: Theme) => ({ color: theme.vars.palette.role.textMuted })}>
+          {timeText(group)}
+        </Typography>
+        {info.target !== null && info.actionLabel !== undefined && (
+          <Link
+            href={hrefOf(info.target)}
+            onClick={onOpen}
             variant="bodySmall"
-            component="p"
+            underline="always"
+            data-testid="notification-action"
             sx={(theme: Theme) => ({
-              color: theme.vars.palette.role.textMuted,
-              overflowWrap: 'anywhere',
-              display: '-webkit-box',
-              WebkitLineClamp: 2,
-              WebkitBoxOrient: 'vertical',
-              overflow: 'hidden',
+              color: theme.vars.palette.role.primaryText,
+              '&::after': { content: '""', position: 'absolute', inset: 0 },
+              '&:focus-visible': { outline: 'none' },
             })}
           >
-            {info.detail}
-          </Typography>
+            {info.actionLabel}
+          </Link>
         )}
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 1, rowGap: 0 }}>
-          <Typography
-            variant="bodySmall"
-            component="span"
-            sx={(theme: Theme) => ({ color: severityColor(theme, info.severity), fontWeight: 600 })}
-          >
-            {info.severityLabel}
-          </Typography>
-          <Typography variant="bodySmall" component="span" sx={(theme: Theme) => ({ color: theme.vars.palette.role.textMuted })}>
-            {timeText(group)}
-          </Typography>
-          {info.target !== null && info.actionLabel !== undefined && (
-            <Link
-              href={hrefOf(info.target)}
-              onClick={onOpen}
-              variant="bodySmall"
-              underline="always"
-              data-testid="notification-action"
-              sx={(theme: Theme) => ({
-                color: theme.vars.palette.role.primaryText,
-                '&::after': { content: '""', position: 'absolute', inset: 0 },
-                '&:focus-visible': { outline: 'none' },
-              })}
-            >
-              {info.actionLabel}
-            </Link>
-          )}
-        </Box>
       </Box>
+    </Box>
   );
 }
