@@ -467,7 +467,10 @@ mod tests {
             .insert("read_file".to_owned(), declaration.clone());
         let bare = elision.request_tokens(&request(turn(2)));
         let bytes = "read_file".len() + declaration.to_string().len();
-        assert_eq!(elision.request_tokens(&full), bare + estimate_tokens(bytes));
+        assert_eq!(
+            elision.request_tokens(&full),
+            bare + crate::context_budget::estimate_tokens(bytes)
+        );
         let mut deferring = full.clone();
         deferring
             .tools
