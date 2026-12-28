@@ -5939,7 +5939,7 @@ mod internal_tools_graph {
             .filter(|(tokens, name)| {
                 !known
                     .iter()
-                    .any(|(known_name, ceiling)| known_name == name && tokens <= ceiling)
+                    .any(|(known_name, ceiling)| *known_name == name.as_str() && tokens <= ceiling)
             })
             .collect();
         assert!(
