@@ -1480,17 +1480,6 @@ async function main(): Promise<void> {
       await ensureTag(req, baseUrl, `${PREFIX}tag_2`),
     ];
     const tokenUuid = await ensureToken(req, baseUrl, `${PREFIX}token`);
-    console.log("docs-seed: one finished project backup …");
-    // The admin persona holds project.backup.* here; the member (an editor) does
-    // not. A failed backup seed costs only the backup shots, never the others.
-    try {
-      await ensureBackup(adminReq, baseUrl);
-    } catch (error) {
-      notes.push(
-        `no backup was seeded (${error instanceof Error ? error.message : String(error)}) — the settings-backup-* shots show the empty list and cannot open a restore.`,
-      );
-    }
-
     console.log("docs-seed: agent …");
     const agent = await getOrCreateApplication(req, baseUrl, `${PREFIX}agent`, {
       description: `${PREFIX}documentation assistant agent`,
@@ -1588,6 +1577,17 @@ async function main(): Promise<void> {
             "the panel's empty/unset state on this stack.",
         );
       }
+    }
+
+    console.log("docs-seed: one finished project backup …");
+    // Made after the agent, the pipeline and the toolkits, so the backup holds a real project. The admin persona holds project.backup.* here; the member (an editor) does
+    // not. A failed backup seed costs only the backup shots, never the others.
+    try {
+      await ensureBackup(adminReq, baseUrl);
+    } catch (error) {
+      notes.push(
+        `no backup was seeded (${error instanceof Error ? error.message : String(error)}) — the settings-backup-* shots show the empty list and cannot open a restore.`,
+      );
     }
 
     console.log("docs-seed: conversation + participant …");

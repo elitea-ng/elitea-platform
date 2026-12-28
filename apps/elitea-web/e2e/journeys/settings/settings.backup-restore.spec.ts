@@ -13,7 +13,8 @@
  *    encrypted, and a wrong passphrase is refused with the server's sentence;
  *  - with the right one the preview shows the objects, and the restore ends
  *    with the agent in the second project and the reconnect list naming the
- *    secret that came without a list of allowed hosts;
+ *    secret that came without a list of allowed hosts, and a toolkit that no
+ *    agent uses is there too;
  *  - an ordinary member (the viewer persona) has no Backup and restore tab, and
  *    the address of the page leads back to General.
  *
@@ -40,6 +41,7 @@ const WRONG = 'e2e a passphrase that is not it';
 const AGENT = 'autotest_backup_agent';
 const SKILL = 'autotest_backup_skill';
 const SECRET = 'AUTOTEST_BACKUP_SECRET';
+const TOOLKIT = 'autotest_backup_toolkit';
 
 let source: ScratchProject | undefined;
 let target: ScratchProject | undefined;
@@ -70,6 +72,11 @@ async function seedSource(request: APIRequestContext, project: ScratchProject): 
     data: { name: SKILL, description: 'autotest_ made by the backup journey', versions: [{ name: 'base', instructions: 'Answer in one sentence.' }] },
   });
   expect(skill.ok(), `create skill: ${await skill.text()}`).toBe(true);
+  // A toolkit that no agent uses: it must come across too.
+  const toolkit = await request.post(`${API_BASE}/elitea_core/tools/prompt_lib/${project.id}`, {
+    data: { name: TOOLKIT, type: 'mcp', settings: { url: 'https://autotest.invalid/mcp', selected_tools: [] } },
+  });
+  expect(toolkit.ok(), `create toolkit: ${await toolkit.text()}`).toBe(true);
   const secret = await request.post(`${API_BASE}/secrets/secrets/default/${project.id}`, {
     data: { name: SECRET, value: `autotest${String(Date.now())}` },
   });
@@ -178,6 +185,9 @@ test.describe('the long journey, with the platform setting on', () => {
     const agents = await page.request.get(`${API_BASE}/elitea_core/applications/prompt_lib/${target.id}`, { params: { limit: '100' } });
     expect(agents.ok(), await agents.text()).toBe(true);
     expect(await agents.text()).toContain(AGENT);
+  const toolkits = await page.request.get(`${API_BASE}/elitea_core/tools/prompt_lib/${target.id}`, { params: { limit: '100' } });
+  expect(toolkits.ok(), await toolkits.text()).toBe(true);
+  expect(await toolkits.text(), 'a toolkit that no agent uses is in the target project').toContain(TOOLKIT);
   });
 });
 
