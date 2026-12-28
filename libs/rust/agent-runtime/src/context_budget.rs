@@ -316,14 +316,14 @@ fn tools_defer(tools: &[u8]) -> bool {
                 {
                     *found = true;
                 }
-                object
-                    .values()
-                    .for_each(|inner| names(inner, found, depth + 1));
+                for inner in object.values() {
+                    names(inner, found, depth + 1);
+                }
             }
             serde_json::Value::Array(items) if depth < 4 => {
-                items
-                    .iter()
-                    .for_each(|inner| names(inner, found, depth + 1));
+                for inner in items {
+                    names(inner, found, depth + 1);
+                }
             }
             _ => {}
         }

@@ -4721,12 +4721,10 @@ fn a_nested_run_reports_the_recorded_run_step_frame() {
     );
 }
 
-/// ADR-0073: a refused `call_tool` shows the tool that was asked for when it is
-/// a tool of the request, with its own arguments and a "Not run" error. It has
-/// no toolkit and is no failure of that tool. A name that is no tool of the
-/// request gets plain words. Driven through the projector.
-#[test]
-fn a_refused_call_tool_is_shown_as_not_run_and_belongs_to_no_toolkit() {
+/// A request of thirty long tools that defers, and the control that holds
+/// its plan.
+fn deferred_control()
+-> std::sync::Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl> {
     use elitea_agent_runtime::tool_deferral::{
         CALL_TOOL, DeferralSettings, READ_TOOLS, call_tool_parameters, defer_request,
         read_tools_parameters,
@@ -4758,6 +4756,17 @@ fn a_refused_call_tool_is_shown_as_not_run_and_belongs_to_no_toolkit() {
     );
     assert!(deferred.plan.is_some(), "the request defers");
     control.record(deferred.plan);
+    control
+}
+
+/// ADR-0073: a refused `call_tool` shows the tool that was asked for when it is
+/// a tool of the request, with its own arguments and a "Not run" error. It has
+/// no toolkit and is no failure of that tool. A name that is no tool of the
+/// request gets plain words. Driven through the projector.
+#[test]
+fn a_refused_call_tool_is_shown_as_not_run_and_belongs_to_no_toolkit() {
+    use elitea_agent_runtime::tool_deferral::CALL_TOOL;
+    let control = deferred_control();
 
     let catalog = ToolkitAttributionCatalog::from_bindings(
         [("my_github", Some(ToolkitId::from_test_number(17)), "github")],
@@ -4839,8 +4848,11 @@ fn a_refused_call_tool_is_shown_as_not_run_and_belongs_to_no_toolkit() {
             .get("toolkit_name")
             .is_none()
     );
+}
 
-    // The names of the two tools and their cards stay as they were.
+/// The names of the two tools and their cards stay as they were.
+#[test]
+fn the_cards_of_the_two_tools_keep_their_names() {
     use super::events::{deferral_card_arguments, deferral_card_name};
     assert_eq!(
         deferral_card_name("read_tools", &json!({"names": ["a"]}), &|_| true).as_deref(),

@@ -1050,7 +1050,7 @@ impl adk_core::Tool for NamedTool {
 #[tokio::test]
 async fn a_toolset_that_records_gives_the_groups_of_the_tools_it_lists() {
     use crate::tool_deferral_tools::ToolSurfaceControl;
-    use adk_core::{ReadonlyContext, Toolset};
+    use adk_core::ReadonlyContext;
     let control = ToolSurfaceControl::pending(DeferralSettings::default());
     assert_eq!(
         control.groups().len(),
