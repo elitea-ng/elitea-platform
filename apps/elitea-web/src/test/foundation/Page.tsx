@@ -216,6 +216,13 @@ function Contents({ labels }: { readonly labels: readonly { label: string; index
   );
 }
 
+const ROW_ATTRIBUTE = 'data-row';
+const STATE_ATTRIBUTE = 'data-state';
+
+/** The selector of a cell of a state grid, or of every cell of a row when no state is given. */
+export const cellSelector = (row: string, state?: string): string =>
+  `[${ROW_ATTRIBUTE}="${row}"]` + (state === undefined ? '' : `[${STATE_ATTRIBUTE}="${state}"]`);
+
 export const POINTER_STATES = ['default', 'hover', 'keyboard focus', 'pressed'] as const;
 
 const CELL_REF: Readonly<Record<string, typeof markHover>> = {
@@ -251,7 +258,7 @@ export function StateGrid({ states, rows }: StateGridProps): ReactNode {
         <Box key={label} sx={{ display: 'contents' }}>
           <Muted>{label}</Muted>
           {states.map((state) => (
-            <div key={state} data-state={state} data-row={label} ref={CELL_REF[state]}>
+            <div key={state} {...{ [STATE_ATTRIBUTE]: state, [ROW_ATTRIBUTE]: label }} ref={CELL_REF[state]}>
               {cell(state)}
             </div>
           ))}

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { COLOR_SCHEME_ATTRIBUTE, FONT_FACE_STYLE_ATTRIBUTE } from '@/shared/brand';
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
-import { BrandPage, ElementPage, Example, Schemes, StateGrid, VariableValue } from './Page';
+import { BrandPage, cellSelector, ElementPage, Example, Schemes, StateGrid, VariableValue } from './Page';
 
 const halves = (container: HTMLElement, scheme: string): Element[] =>
   Array.from(container.querySelectorAll(`[${COLOR_SCHEME_ATTRIBUTE}="${scheme}"]`));
@@ -106,9 +106,9 @@ describe('foundation page frame', () => {
         ]}
       />,
     );
-    const cell = container.querySelector('[data-row="small"][data-state="disabled"]');
+    const cell = container.querySelector(cellSelector('small', 'disabled'));
     expect(cell?.querySelector('button')).toBeDisabled();
-    expect(container.querySelectorAll('[data-row="small"]')).toHaveLength(2);
+    expect(container.querySelectorAll(cellSelector('small'))).toHaveLength(2);
   });
 
   it('declares the brand fonts while the page is shown, and removes them when it closes', () => {

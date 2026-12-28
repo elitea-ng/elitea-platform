@@ -9,7 +9,15 @@ import IconButton from '@mui/material/IconButton';
 import Link from '@mui/material/Link';
 
 import { BaseBtn } from '@/shared/ui/BaseBtn';
-import { ElementPage, Example, POINTER_STATES, Schemes, StateGrid, type StateGridRow } from '@/test/foundation/Page';
+import {
+  cellSelector,
+  ElementPage,
+  Example,
+  POINTER_STATES,
+  Schemes,
+  StateGrid,
+  type StateGridRow,
+} from '@/test/foundation/Page';
 
 /** The controls that start an action, in each variant and state of the theme. */
 const meta = {
@@ -92,7 +100,7 @@ const LOW_CONTRAST_PRESSED = [
 
 /** The look of the control in a cell of the light half: what a state can change. */
 function look(canvasElement: HTMLElement, row: string, state: string): string {
-  const control = canvasElement.querySelector(`[data-row="${row}"][data-state="${state}"]`)?.firstElementChild;
+  const control = canvasElement.querySelector(cellSelector(row, state))?.firstElementChild;
   if (!control) throw new Error(`no control in the cell ${row}, ${state}`);
   const { backgroundColor, color, outlineStyle, textDecorationLine } = getComputedStyle(control);
   return [backgroundColor, color, outlineStyle, textDecorationLine].join(' | ');
@@ -101,7 +109,7 @@ function look(canvasElement: HTMLElement, row: string, state: string): string {
 export const ButtonPage: Story = {
   name: 'Button',
   parameters: {
-    a11y: { context: { exclude: LOW_CONTRAST_PRESSED.map((row) => `[data-row="${row}"][data-state="pressed"]`) } },
+    a11y: { context: { exclude: LOW_CONTRAST_PRESSED.map((row) => cellSelector(row, 'pressed')) } },
   },
   render: () => (
     <ElementPage
