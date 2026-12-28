@@ -709,7 +709,7 @@ describe('Settings › Backup and restore — people of a members backup', () =>
     const dialog = await screen.findByTestId('restore-dialog');
     await user.click(within(dialog).getByTestId('restore-preview-button'));
     const preview = await within(dialog).findByTestId('restore-preview');
-    expect(within(preview).getByTestId('restore-block-left-out')).toHaveTextContent('Saved credentials hold keys, so a backup never carries them.');
+    expect(within(preview).getByTestId('restore-block-left-out')).toHaveTextContent('3 — Saved credentials and provider settings hold keys, so a backup never carries them.');
     expect(within(preview).getByTestId('backup-reconnect-secret-hosts')).toHaveTextContent('GITHUB_TOKEN: api.github.com, github.com');
   }, testTimeout(30_000));
 
