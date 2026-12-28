@@ -2,7 +2,7 @@
 
 This tool measures what the tool definitions cost an agent, and whether the
 agent still does its work. It is the benchmark of
-[ADR-0073](https://github.com/elitea-ng/elitea-docs) (tools on demand,
+ADR-0073 (tools on demand,
 story 1). It runs 40 tasks against an Elitea deployment through its public API,
 once for each way the deployment sends tools, and compares the two runs task by
 task.
