@@ -540,7 +540,9 @@ jobs:
           bash "${GITHUB_WORKSPACE}/scripts/ci/pull-third-party-images.sh" --image golang:1.27-trixie
           # The client runs twice, and the browser twice, in this order: the
           # reads of every role and the page that shows them, then the write
-          # journeys (issue 3828) and the page half of those. The write journeys
+          # journeys (issue 3828) and the page half of those, then the dangerous
+          # plan of every role and the refusal burst (issue 3839, the provider
+          # roles it writes for the approval journey below). The write journeys
           # make many rows, so they run after the page that looks for the first
           # reads in the Audit Trail.
           go_client() {
@@ -550,7 +552,7 @@ jobs:
               -e ELITEA_ADMINMCP_ORIGIN=http://localhost:8080 \
               -e ELITEA_ADMINMCP_EVIDENCE=/repo/apps/elitea-web/.playwright-state/admin-mcp-evidence.json \
               golang:1.27-trixie \
-              go test -tags conformance -count=1 -v -timeout 20m "$@"
+              go test -tags conformance -count=1 -v -timeout 40m "$@"
           }
           journey() {
             docker run --rm --network host \
@@ -563,13 +565,13 @@ jobs:
               mcr.microsoft.com/playwright:v1.62.1-noble \
               npx playwright test --project=admin-mcp-reads --reporter=list --output="playwright-results/admin-mcp-$1" "admin.agent-mcp-$1"
           }
-          go_client -skip '^TestAdminMCPWrites$' ./...
+          go_client -skip '^(TestAdminMCPWrites|TestAdminMCPFull|TestAdminMCPRefusalBurst)$' ./...
           journey reads
           echo "the reads of the administration MCP client took ${SECONDS}s"
           # The page half runs even when the client's write journeys failed, so
           # one run shows both; the step still fails with the first failure.
           failed=0
-          go_client -run '^TestAdminMCPWrites$' . || failed=$?
+          go_client -run '^(TestAdminMCPWrites|TestAdminMCPFull|TestAdminMCPRefusalBurst)$' . || failed=$?
           journey writes || failed=$((failed != 0 ? failed : $?))
           echo "the administration MCP step took ${SECONDS}s"
           exit "${failed}"

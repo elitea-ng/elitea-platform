@@ -107,6 +107,15 @@ func TestAdminMCPFull(t *testing.T) {
 	if w.found.TokenEndpoint == "" {
 		t.Fatal("discovery did not finish: nothing after it can run")
 	}
+	// What the browser's journey of the critical plan reads: the roles that may
+	// plan a provider, from the golden and not from a list of its own.
+	provider := entryNamed(t, entries, "plan_add_llm_provider", "")
+	if provider.Level != "critical" {
+		t.Fatalf("the golden says adding a provider is level %q; the browser journey is built on critical", provider.Level)
+	}
+	if cfg.Evidence != "" {
+		writeFullEvidence(t, cfg.Evidence, provider)
+	}
 	passed := map[string]bool{}
 	for _, who := range personas {
 		passed[who.Role] = t.Run(who.Role, func(t *testing.T) {
@@ -146,6 +155,23 @@ func TestAdminMCPFull(t *testing.T) {
 	}
 	if w.ran["dangerous_refused"] == 0 {
 		t.Error("no role was refused the dangerous journey")
+	}
+}
+
+// writeFullEvidence writes, beside the reads evidence, what the browser journey
+// of the critical plan needs: the tool, its permission and the built-in roles
+// that hold it. No credential is in it.
+func writeFullEvidence(t *testing.T, readsEvidence string, provider planEntry) {
+	t.Helper()
+	body, err := json.MarshalIndent(map[string]any{
+		"tool": provider.Tool, "permission": provider.Permission, "roles": provider.Roles,
+	}, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(filepath.Dir(readsEvidence), "admin-mcp-full-evidence.json")
+	if err := os.WriteFile(path, append(body, '\n'), 0o644); err != nil {
+		t.Fatalf("write the evidence of the full journey: %v", err)
 	}
 }
 
