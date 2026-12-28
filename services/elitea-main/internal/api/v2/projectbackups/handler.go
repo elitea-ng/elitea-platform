@@ -176,6 +176,12 @@ func (h *Handler) categoryReason(ctx context.Context, project objectids.ProjectI
 	if !h.Service.Builds(category) {
 		return projectbackup.ReasonNotYetAvailable
 	}
+	if category == projectbackup.CategoryMembers {
+		if may, err := h.Service.Members.May(ctx, project, person); err != nil || !may {
+			return projectbackup.ReasonPermissionMissing
+		}
+		return ""
+	}
 	if category != projectbackup.CategorySecrets {
 		return ""
 	}
@@ -238,6 +244,8 @@ func (h *Handler) refuseForPassphrase(w http.ResponseWriter, r *http.Request, er
 func (h *Handler) refuseForArchive(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case h.refuseForPassphrase(w, r, err):
+	case errors.Is(err, projectbackup.ErrMembersNotAllowed):
+		httperr.Write(w, r, h.logger(), http.StatusForbidden, faults.New(faults.BackupMembersNotAllowed, err))
 	case errors.Is(err, projectbackup.ErrUnsupportedVersion):
 		httperr.Write(w, r, h.logger(), http.StatusUnprocessableEntity, faults.New(faults.BackupArchiveUnsupportedVersion, err))
 	case errors.Is(err, projectbackup.ErrLimits):

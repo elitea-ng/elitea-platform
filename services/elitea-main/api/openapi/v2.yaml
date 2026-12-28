@@ -34097,7 +34097,7 @@ components:
             properties:
               reason:
                 type: string
-                enum: [person_not_found, person_erased, retention_would_remove, secret_exists, directory_managed, role_above_own, secret_not_valid]
+                enum: [person_not_found, person_erased, retention_would_remove, secret_exists, directory_managed, role_above_own, role_not_found, already_member, secret_not_valid]
                 description: Why some objects of the category cannot be restored.
               count: { type: integer }
     RestorePreview:

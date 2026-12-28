@@ -113,6 +113,32 @@ func (h *Handler) previewView(ctx context.Context, project objectids.ProjectID, 
 		}
 		out.Categories = append(out.Categories, item)
 	}
+	for _, skipped := range plan.Skipped {
+		for index := range out.Categories {
+			if string(out.Categories[index].Category) != string(skipped.Category) {
+				continue
+			}
+			list := []struct {
+				Count  int                                              `json:"count"`
+				Reason generated.RestoreCategoryPlanCannotRestoreReason `json:"reason"`
+			}{}
+			if out.Categories[index].CannotRestore != nil {
+				list = *out.Categories[index].CannotRestore
+			}
+			list = append(list, struct {
+				Count  int                                              `json:"count"`
+				Reason generated.RestoreCategoryPlanCannotRestoreReason `json:"reason"`
+			}{skipped.Count, generated.RestoreCategoryPlanCannotRestoreReason(skipped.Reason)})
+			out.Categories[index].CannotRestore = &list
+			if out.Categories[index].RestorableCount != nil {
+				left := *out.Categories[index].RestorableCount - skipped.Count
+				if left < 0 {
+					left = 0
+				}
+				out.Categories[index].RestorableCount = &left
+			}
+		}
+	}
 	for _, object := range plan.Objects {
 		skip := object.Skip
 		out.Objects = append(out.Objects, generated.RestoreObjectCount{Type: generated.RestoreObjectCountType(object.Type), Create: object.Create, Rename: object.Rename, Skip: &skip})

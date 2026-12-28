@@ -131,6 +131,15 @@ func (s *Service) Preview(ctx context.Context, sink Sink, o *Opened, target obje
 	if err := sink.Validate(ctx, target, person, defs); err != nil {
 		return Plan{}, err
 	}
+	if o.Manifest.Included(CategoryMembers) && s.Builds(CategoryMembers) {
+		outcome, err := s.planMembers(ctx, o, target, person)
+		if err != nil {
+			return Plan{}, err
+		}
+		plan.Objects = append(plan.Objects, ObjectPlan{Type: "member", Create: outcome.Added})
+		plan.Skipped = append(plan.Skipped, outcome.Skipped...)
+		plan.Reconnect.MembersNotFound = outcome.NotFound
+	}
 	for _, category := range AllCategories {
 		if category != CategoryDefinitions && o.Manifest.Included(category) && !s.Builds(category) {
 			if !slices.Contains(plan.Warnings, "category_not_restorable") {
@@ -279,6 +288,20 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 			result.Skipped = append(result.Skipped, Skipped{Category: CategorySecrets, Reason: "secret_not_valid", Count: outcome.Invalid})
 		}
 	}
+	withMembers := opened.Manifest.Included(CategoryMembers) && wants(job.Categories, CategoryMembers)
+	if withMembers {
+		outcome, err := s.restoreMembers(ctx, opened, target, person)
+		if err != nil {
+			// A new project that this restore made is removed with its objects.
+			if errors.Is(err, ErrMembersNotAllowed) {
+				return fail("members_not_allowed", err)
+			}
+			return fail("members_failed", errors.New("projectbackup: the members could not be added"))
+		}
+		result.Objects = append(result.Objects, ObjectPlan{Type: "member", Create: outcome.Added})
+		result.Skipped = append(result.Skipped, outcome.Skipped...)
+		reconnect.MembersNotFound = outcome.NotFound
+	}
 	made = objectids.ProjectID{} // the project is kept from here on
 	report := map[string]any{"objects": result.Objects, "skipped": result.Skipped, "reconnect": reconnect,
 		"source_project": opened.Manifest.SourceProject, "source_created_at": opened.Manifest.CreatedAt}
@@ -319,6 +342,8 @@ func restoreReason(err error) string {
 		return "archive_unreadable"
 	case errors.Is(err, ErrSecretsNotAllowed):
 		return "secrets_not_allowed"
+	case errors.Is(err, ErrMembersNotAllowed):
+		return "members_not_allowed"
 	case errors.Is(err, ErrScan):
 		return "scan_failed"
 	case errors.Is(err, ErrTargetSuspended):

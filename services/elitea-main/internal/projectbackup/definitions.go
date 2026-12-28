@@ -99,6 +99,9 @@ type Plan struct {
 	Clashes   []Clash      `json:"clashes"`
 	Reconnect Reconnect    `json:"reconnect"`
 	Warnings  []string     `json:"warnings"`
+	// Skipped are objects that a restore would not write, with the reason
+	// (the preview shows them as cannot_restore).
+	Skipped []Skipped `json:"skipped,omitempty"`
 }
 
 // ApplyInput is what a restore writes.
