@@ -24,7 +24,7 @@ const RADIUS_KEYS = new Set([
 ]);
 
 const ALLOWED_STRING_RE = /^\s*(?:var\(--el-shape-radius|inherit\s*$)/;
-const TEMPLATE_RADIUS_RE = /border(?:-[a-z]+)*-radius\s*:\s*(?!\s*var\(--el-shape-radius)[^;{}]*\d/i;
+const TEMPLATE_RADIUS_RE = /border(?:-[a-z]+)*-radius\s*:\s*(?!\s*var\(--el-shape-radius)(?:[^;{}]*\d|\s*var\()/i;
 
 export const adHocRadius = {
   meta: {
