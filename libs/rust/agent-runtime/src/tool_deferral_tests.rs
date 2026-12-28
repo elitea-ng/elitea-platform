@@ -739,14 +739,16 @@ fn read_tools_returns_definitions_by_name() {
 #[test]
 fn read_tools_takes_one_to_five_names() {
     let plan = plan();
-    for names in [json!([]), json!(["a", "b", "c", "d", "e", "f"])] {
-        let answer = plan.read(&json!({ "names": names }));
-        assert!(
-            answer["error"]
-                .as_str()
-                .is_some_and(|e| e.contains("1 to 5"))
-        );
-    }
+    let empty = plan.read(&json!({ "names": [] }));
+    assert!(
+        empty["error"]
+            .as_str()
+            .is_some_and(|e| e.contains("1 to 5"))
+    );
+    // Six names are no refusal: the sixth is left out.
+    let six = plan.read(&json!({ "names": ["a", "b", "c", "d", "e", "f"] }));
+    assert!(six.get("error").is_none(), "{six}");
+    assert_eq!(six["left_out"], json!(["f"]));
     assert!(plan.read(&json!({}))["error"].is_string());
     let five =
         plan.read(&json!({"names": ["tool_01", "tool_02", "tool_03", "tool_04", "tool_05"]}));
@@ -1116,7 +1118,7 @@ fn a_definition_still_in_the_history_is_not_repeated() {
     let read: BTreeSet<String> = ["tool_00".to_owned()].into();
     let (answer, new) = plan().read_with(&json!({"names": ["tool_00"]}), &read);
     assert_eq!(answer["already_read"], json!(["tool_00"]));
-    assert!(answer["tools"].as_array().expect("tools").is_empty());
+    assert_eq!(answer["tools"], json!([]));
     assert!(
         answer["hint"]
             .as_str()
