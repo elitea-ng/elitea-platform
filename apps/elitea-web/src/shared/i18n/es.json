@@ -11529,7 +11529,6 @@
   "projectBackup.delete.text": "La copia de seguridad hecha el ",
   "projectBackup.delete.title": "¿Eliminar esta copia de seguridad?",
   "projectBackup.details.categories": "Incluido en el archivo",
-  "projectBackup.details.excluded": "Nunca incluido en una copia de seguridad",
   "projectBackup.details.notIncluded": "{{name}}: no incluido",
   "projectBackup.details.reconnect": "Para volver a conectar tras una restauración",
   "projectBackup.details.summary": "Creada el {{date}}. {{size}}.",
@@ -11887,5 +11886,8 @@
   "projectBackup.state.partial": "Listo, con errores",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChats con sus archivos adjuntos, y tu memoria personal. Un chat restaurado es un historial cerrado: sus mensajes no se pueden volver a ejecutar.",
   "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tCreada el {{date}}.",
-  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tPerdiste el derecho a escribir esta parte mientras se ejecutaba la restauración."
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tPerdiste el derecho a escribir esta parte mientras se ejecutaba la restauración.",
+  "projectBackup.leftOut.title": "projectBackup.leftOut.title\tLo que queda fuera de esta copia de seguridad",
+  "projectBackup.reconnect.secretHosts": "projectBackup.reconnect.secretHosts\tHosts permitidos que debes volver a definir",
+  "projectBackup.reconnect.secretHostsHint": "projectBackup.reconnect.secretHostsHint\tLa lista está en el archivo, el valor no. Define de nuevo estos hosts en el secreto."
 }

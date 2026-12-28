@@ -93,7 +93,7 @@ function columnsOf(props: RestoreHistoryProps): GridTableColumn<ProjectRestoreOu
       label: t('projectBackup.column.by', 'Made by'),
       width: 'minmax(8rem, 1fr)',
       hideBelow: 1000,
-      render: (restore) => <IdText id={restore.created_by} name={props.names.get(restore.created_by)} short />,
+      render: (restore) => <IdText id={restore.created_by} name={restore.created_by_name ?? props.names.get(restore.created_by)} short />,
     },
     {
       field: 'actions',

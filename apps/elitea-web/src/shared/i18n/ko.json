@@ -11529,7 +11529,6 @@
   "projectBackup.delete.text": "백업 생성일: ",
   "projectBackup.delete.title": "이 백업을 삭제하시겠습니까?",
   "projectBackup.details.categories": "파일에 포함된 내용",
-  "projectBackup.details.excluded": "백업에 포함되지 않는 항목",
   "projectBackup.details.notIncluded": "{{name}}: 포함되지 않음",
   "projectBackup.details.reconnect": "복원 후 다시 연결해야 하는 항목",
   "projectBackup.details.summary": "생성일 {{date}}. {{size}}.",
@@ -11887,5 +11886,8 @@
   "projectBackup.state.partial": "완료됨(일부 실패)",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\t채팅(첨부 파일 포함)과 개인 메모리입니다. 복원된 채팅은 닫힌 기록이므로 메시지를 다시 실행할 수 없습니다.",
   "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\t생성일 {{date}}.",
-  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\t복원이 실행되는 동안 이 부분을 쓸 권한을 잃었습니다."
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\t복원이 실행되는 동안 이 부분을 쓸 권한을 잃었습니다.",
+  "projectBackup.leftOut.title": "projectBackup.leftOut.title\t이 백업에 포함되지 않은 항목",
+  "projectBackup.reconnect.secretHosts": "projectBackup.reconnect.secretHosts\t다시 설정해야 하는 허용 호스트",
+  "projectBackup.reconnect.secretHostsHint": "projectBackup.reconnect.secretHostsHint\t목록은 파일에 있지만 값은 없습니다. 이 호스트를 시크릿에 다시 설정하세요."
 }

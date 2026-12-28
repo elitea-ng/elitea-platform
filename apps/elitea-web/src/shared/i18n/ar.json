@@ -11529,7 +11529,6 @@
   "projectBackup.delete.text": "النسخة الاحتياطية التي أُنشئت في ",
   "projectBackup.delete.title": "هل تريد حذف هذه النسخة الاحتياطية؟",
   "projectBackup.details.categories": "المحفوظ في الملف",
-  "projectBackup.details.excluded": "لا تحتويه أي نسخة احتياطية أبدًا",
   "projectBackup.details.notIncluded": "{{name}}: غير مضمّن",
   "projectBackup.details.reconnect": "لإعادة الاتصال بعد الاستعادة",
   "projectBackup.details.summary": "أُنشئت {{date}}. {{size}}.",
@@ -11887,5 +11886,8 @@
   "projectBackup.state.partial": "اكتملت مع وجود إخفاقات",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tالمحادثات مع مرفقاتها، وذاكرتك الشخصية. المحادثة المستعادة سجل مغلق: لا يمكن تشغيل رسائلها مرة أخرى.",
   "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tأُنشئت {{date}}.",
-  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tفقدتَ حق كتابة هذا الجزء أثناء تشغيل الاستعادة."
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tفقدتَ حق كتابة هذا الجزء أثناء تشغيل الاستعادة.",
+  "projectBackup.leftOut.title": "projectBackup.leftOut.title\tما تُرك خارج هذه النسخة الاحتياطية",
+  "projectBackup.reconnect.secretHosts": "projectBackup.reconnect.secretHosts\tالمضيفون المسموح بهم لإعادة ضبطهم",
+  "projectBackup.reconnect.secretHostsHint": "projectBackup.reconnect.secretHostsHint\tالقائمة موجودة في الملف، أما القيمة فلا. اضبط هؤلاء المضيفين على السر مرة أخرى."
 }

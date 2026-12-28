@@ -93,6 +93,7 @@ describe('Settings › Backup and restore — the list', () => {
     const ready = await screen.findByTestId(`backup-row-${BACKUP_READY.id}`);
     expect(within(ready).getByTestId(`backup-state-${BACKUP_READY.id}`)).toHaveTextContent('Ready');
     expect(within(ready).getByText('Definitions and skill files (42), Agent memory (7)')).toBeInTheDocument();
+    expect(within(ready).getByText('Anna Admin')).toBeInTheDocument();
     for (const action of ['download', 'restore', 'details', 'delete']) {
       expect(within(ready).getByTestId(`backup-action-${action}`)).toBeInTheDocument();
     }
@@ -691,6 +692,26 @@ describe('Settings › Backup and restore — people of a members backup', () =>
     expect(within(within(dialog).getByTestId('backup-details-excluded')).getByText(/Chats of support, evaluation/)).toBeInTheDocument();
     expect(within(within(dialog).getByTestId('backup-details-categories')).queryByText(/not checked for passwords/)).toBeNull();
   });
+
+  it('lists what is left out with its reason in the details and in the preview, and the hosts to set again', async () => {
+    serve();
+    server.use(http.post(`${PROJECT_PATH}/backups/${BACKUP_READY.id}\\:preview`, () => HttpResponse.json(PREVIEW)));
+    const user = userEvent.setup();
+    mount();
+    const row = await screen.findByTestId(`backup-row-${BACKUP_READY.id}`);
+    await user.click(within(row).getByTestId('backup-action-details'));
+    const details = await screen.findByTestId('backup-details-dialog');
+    const left = within(details).getByTestId('backup-details-excluded');
+    expect(left).toHaveTextContent('Left out of this backup');
+    expect(left).toHaveTextContent('Audit records are never carried.');
+    await user.click(within(details).getByRole('button', { name: 'Close' }));
+    await user.click(within(row).getByTestId('backup-action-restore'));
+    const dialog = await screen.findByTestId('restore-dialog');
+    await user.click(within(dialog).getByTestId('restore-preview-button'));
+    const preview = await within(dialog).findByTestId('restore-preview');
+    expect(within(preview).getByTestId('restore-block-left-out')).toHaveTextContent('Saved credentials hold keys, so a backup never carries them.');
+    expect(within(preview).getByTestId('backup-reconnect-secret-hosts')).toHaveTextContent('GITHUB_TOKEN: api.github.com, github.com');
+  }, testTimeout(30_000));
 
   it('shows the chats in the preview: what cannot be restored, the caveat, and the memory that comes back off', async () => {
     serve();

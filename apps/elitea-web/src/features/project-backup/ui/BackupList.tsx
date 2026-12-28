@@ -143,7 +143,7 @@ function columnsOf(props: BackupListProps): GridTableColumn<ProjectBackupOutput>
       label: t('projectBackup.column.by', 'Made by'),
       width: 'minmax(8rem, 1fr)',
       hideBelow: 1000,
-      render: (backup) => <IdText id={backup.created_by} name={props.names.get(backup.created_by)} short />,
+      render: (backup) => <IdText id={backup.created_by} name={backup.created_by_name ?? props.names.get(backup.created_by)} short />,
     },
     { field: 'expires', label: t('projectBackup.column.expires', 'Kept until'), width: '8rem', hideBelow: 800, render: (backup) => formatDate(backup.expires_at) },
     {

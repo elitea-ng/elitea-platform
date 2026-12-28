@@ -11529,7 +11529,6 @@
   "projectBackup.delete.text": "یہ بیک اپ جو بنایا گیا تھا: ",
   "projectBackup.delete.title": "یہ بیک اپ حذف کریں؟",
   "projectBackup.details.categories": "فائل میں شامل",
-  "projectBackup.details.excluded": "بیک اپ میں کبھی شامل نہیں ہوتا",
   "projectBackup.details.notIncluded": "{{name}}: شامل نہیں",
   "projectBackup.details.reconnect": "بحالی کے بعد دوبارہ جوڑنے کے لیے",
   "projectBackup.details.summary": "بنایا گیا {{date}}۔ {{size}}۔",
@@ -11887,5 +11886,8 @@
   "projectBackup.state.partial": "مکمل، مگر کچھ ناکامیوں کے ساتھ",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tچیٹس ان کے منسلکات سمیت، اور آپ کی ذاتی یادداشت۔ بحال کی گئی چیٹ بند تاریخ ہے: اس کے پیغامات دوبارہ نہیں چلائے جا سکتے۔",
   "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tبنایا گیا {{date}}۔",
-  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tبحالی کے چلنے کے دوران آپ اس حصے کو لکھنے کا حق کھو بیٹھے۔"
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tبحالی کے چلنے کے دوران آپ اس حصے کو لکھنے کا حق کھو بیٹھے۔",
+  "projectBackup.leftOut.title": "projectBackup.leftOut.title\tاس بیک اپ میں کیا شامل نہیں",
+  "projectBackup.reconnect.secretHosts": "projectBackup.reconnect.secretHosts\tاجازت یافتہ ہوسٹس جو دوبارہ طے کرنے ہیں",
+  "projectBackup.reconnect.secretHostsHint": "projectBackup.reconnect.secretHostsHint\tفہرست فائل میں ہے، قدر نہیں۔ ان ہوسٹس کو راز پر دوبارہ طے کریں۔"
 }

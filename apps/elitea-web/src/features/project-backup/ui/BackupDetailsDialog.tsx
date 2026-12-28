@@ -15,6 +15,7 @@ import { BaseModal } from '@/shared/ui/BaseModal';
 import { formatDateTime } from '@/shared/ui/grid-table';
 
 import { categoryLabel, leftOutText, objectTypeLabel } from '../model/categories';
+import { LeftOutLines, leftOutTitle } from './LeftOutLines';
 import { formatBytes } from '../model/size';
 import { BackupNotes } from './BackupNotes';
 import { ReconnectListView } from './ReconnectListView';
@@ -60,14 +61,8 @@ function DetailsBody({ backup }: { readonly backup: ProjectBackupOutput }): Reac
       </Section>
       <BackupNotes notes={backup.notes} />
       {excluded.length === 0 ? null : (
-        <Section title={t('projectBackup.details.excluded', 'Never held by a backup')} testId="backup-details-excluded">
-          <Box component="ul" sx={linesSx}>
-            {excluded.map((entry) => (
-              <Typography key={entry.type} component="li" variant="bodySmall">
-                {`${objectTypeLabel(entry.type)}: ${entry.count.toLocaleString()}`}
-              </Typography>
-            ))}
-          </Box>
+        <Section title={leftOutTitle()} testId="backup-details-excluded">
+          <LeftOutLines entries={excluded} />
         </Section>
       )}
       {withheld.length === 0 ? null : (

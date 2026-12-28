@@ -11539,7 +11539,6 @@
   "projectBackup.delete.text": "The backup made on ",
   "projectBackup.delete.title": "Delete this backup?",
   "projectBackup.details.categories": "Held in the file",
-  "projectBackup.details.excluded": "Never held by a backup",
   "projectBackup.details.notIncluded": "{{name}}: not included",
   "projectBackup.details.reconnect": "To connect again after a restore",
   "projectBackup.details.summary": "Made {{date}}. {{size}}.",
@@ -11887,5 +11886,8 @@
   "projectBackup.state.partial": "Done, with failures",
   "projectBackup.categoryHelp.chatsShort": "Chats with their attachments, and your personal memory. A restored chat is closed history: its messages cannot run again.",
   "projectBackup.details.summaryNoSize": "Made {{date}}.",
-  "projectBackup.partReason.noLongerAllowed": "You lost the right to write this part while the restore was running."
+  "projectBackup.partReason.noLongerAllowed": "You lost the right to write this part while the restore was running.",
+  "projectBackup.leftOut.title": "Left out of this backup",
+  "projectBackup.reconnect.secretHosts": "Allowed hosts to set again",
+  "projectBackup.reconnect.secretHostsHint": "The list is in the file, the value is not. Set these hosts on the secret again."
 }

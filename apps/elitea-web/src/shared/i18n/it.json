@@ -11529,7 +11529,6 @@
   "projectBackup.delete.text": "Il backup creato il ",
   "projectBackup.delete.title": "Eliminare questo backup?",
   "projectBackup.details.categories": "Contenuto nel file",
-  "projectBackup.details.excluded": "Mai incluso in un backup",
   "projectBackup.details.notIncluded": "{{name}}: non incluso",
   "projectBackup.details.reconnect": "Da ricollegare dopo un ripristino",
   "projectBackup.details.summary": "Creato il {{date}}. {{size}}.",
@@ -11887,5 +11886,8 @@
   "projectBackup.state.partial": "Completato, con errori",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChat con i relativi allegati e la tua memoria personale. Una chat ripristinata è una cronologia chiusa: i suoi messaggi non possono essere eseguiti di nuovo.",
   "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tCreato il {{date}}.",
-  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tHai perso il diritto di scrivere questa parte mentre il ripristino era in corso."
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tHai perso il diritto di scrivere questa parte mentre il ripristino era in corso.",
+  "projectBackup.leftOut.title": "projectBackup.leftOut.title\tCosa non è incluso in questo backup",
+  "projectBackup.reconnect.secretHosts": "projectBackup.reconnect.secretHosts\tHost consentiti da impostare di nuovo",
+  "projectBackup.reconnect.secretHostsHint": "projectBackup.reconnect.secretHostsHint\tL’elenco è nel file, il valore no. Imposta di nuovo questi host sul segreto."
 }

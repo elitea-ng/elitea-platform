@@ -11529,7 +11529,6 @@
   "projectBackup.delete.text": "پشتیبان ساخته‌شده در ",
   "projectBackup.delete.title": "این پشتیبان حذف شود؟",
   "projectBackup.details.categories": "موجود در فایل",
-  "projectBackup.details.excluded": "هرگز در پشتیبان قرار نمی‌گیرد",
   "projectBackup.details.notIncluded": "{{name}}: شامل نشده است",
   "projectBackup.details.reconnect": "برای اتصال دوباره پس از بازیابی",
   "projectBackup.details.summary": "ساخته‌شده در {{date}}. {{size}}.",
@@ -11887,5 +11886,8 @@
   "projectBackup.state.partial": "انجام شد، با خطا",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tچت‌ها همراه با پیوست‌هایشان، و حافظهٔ شخصی شما. چت بازیابی‌شده تاریخچه‌ای بسته است: پیام‌های آن دیگر اجرا نمی‌شوند.",
   "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tساخته‌شده در {{date}}.",
-  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tدر حین اجرای بازیابی، حق نوشتن این بخش را از دست دادید."
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tدر حین اجرای بازیابی، حق نوشتن این بخش را از دست دادید.",
+  "projectBackup.leftOut.title": "projectBackup.leftOut.title\tآنچه در این پشتیبان نیست",
+  "projectBackup.reconnect.secretHosts": "projectBackup.reconnect.secretHosts\tمیزبان‌های مجاز که باید دوباره تنظیم شوند",
+  "projectBackup.reconnect.secretHostsHint": "projectBackup.reconnect.secretHostsHint\tفهرست در پرونده هست، اما مقدار نیست. این میزبان‌ها را دوباره روی راز تنظیم کنید."
 }

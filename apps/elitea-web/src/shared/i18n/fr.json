@@ -11529,7 +11529,6 @@
   "projectBackup.delete.text": "La sauvegarde effectuée le ",
   "projectBackup.delete.title": "Supprimer cette sauvegarde ?",
   "projectBackup.details.categories": "Contenu du fichier",
-  "projectBackup.details.excluded": "Jamais inclus dans une sauvegarde",
   "projectBackup.details.notIncluded": "{{name}} : non inclus",
   "projectBackup.details.reconnect": "À reconnecter après une restauration",
   "projectBackup.details.summary": "Créée le {{date}}. {{size}}.",
@@ -11887,5 +11886,8 @@
   "projectBackup.state.partial": "Terminé, avec des échecs",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChats avec leurs pièces jointes, ainsi que votre mémoire personnelle. Un chat restauré est un historique clos : ses messages ne peuvent plus être exécutés.",
   "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tCréée le {{date}}.",
-  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tVous avez perdu le droit d’écrire cette partie pendant la restauration."
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tVous avez perdu le droit d’écrire cette partie pendant la restauration.",
+  "projectBackup.leftOut.title": "projectBackup.leftOut.title\tCe qui n’est pas dans cette sauvegarde",
+  "projectBackup.reconnect.secretHosts": "projectBackup.reconnect.secretHosts\tHôtes autorisés à définir de nouveau",
+  "projectBackup.reconnect.secretHostsHint": "projectBackup.reconnect.secretHostsHint\tLa liste est dans le fichier, la valeur ne l’est pas. Définissez de nouveau ces hôtes sur le secret."
 }

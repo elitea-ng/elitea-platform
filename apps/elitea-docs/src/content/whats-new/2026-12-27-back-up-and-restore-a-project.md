@@ -9,3 +9,5 @@ A project administrator can now back up a project from **Settings**, **Backup an
 Chats can be part of a backup: your own chats and the shared chats you can read, with their attachments and your personal memory. A restored chat is closed history and carries a small mark, and a writer without an account shows as a name with "(restored)". The preview and the details also list what is in the file with a caveat, such as images that no check for passwords and keys can read.
 
 A restore that wrote its objects but failed in a later part now ends as "Done, with failures" and names the parts. A wrong passphrase for an uploaded file no longer needs a new upload, and a busy server asks you to try again.
+
+A backup now holds every toolkit of the project, also those that no agent uses. The details of a backup and the preview of a restore list what is left out, with the count and the reason, and the list of what to connect again names the allowed hosts of secrets to set again. The column "Made by" shows the name of the person.

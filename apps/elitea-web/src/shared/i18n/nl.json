@@ -11529,7 +11529,6 @@
   "projectBackup.delete.text": "De back-up gemaakt op ",
   "projectBackup.delete.title": "Deze back-up verwijderen?",
   "projectBackup.details.categories": "In het bestand opgenomen",
-  "projectBackup.details.excluded": "Nooit in een back-up opgenomen",
   "projectBackup.details.notIncluded": "{{name}}: niet opgenomen",
   "projectBackup.details.reconnect": "Opnieuw te koppelen na een herstel",
   "projectBackup.details.summary": "Gemaakt op {{date}}. {{size}}.",
@@ -11887,5 +11886,8 @@
   "projectBackup.state.partial": "Klaar, met fouten",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChats met hun bijlagen, en je persoonlijke geheugen. Een herstelde chat is afgesloten geschiedenis: de berichten kunnen niet opnieuw worden uitgevoerd.",
   "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tGemaakt op {{date}}.",
-  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tJe hebt het recht om dit onderdeel te schrijven verloren terwijl het herstel liep."
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tJe hebt het recht om dit onderdeel te schrijven verloren terwijl het herstel liep.",
+  "projectBackup.leftOut.title": "projectBackup.leftOut.title\tWat niet in deze back-up zit",
+  "projectBackup.reconnect.secretHosts": "projectBackup.reconnect.secretHosts\tToegestane hosts die je opnieuw moet instellen",
+  "projectBackup.reconnect.secretHostsHint": "projectBackup.reconnect.secretHostsHint\tDe lijst staat in het bestand, de waarde niet. Stel deze hosts opnieuw in op het geheim."
 }

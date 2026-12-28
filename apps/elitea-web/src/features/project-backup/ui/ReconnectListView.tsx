@@ -86,6 +86,14 @@ function groupsOf(reconnect: ReconnectListOutput): Group[] {
       lines: reconnect.enter_again ?? [],
     },
     {
+      id: 'secret-hosts',
+      title: t('projectBackup.reconnect.secretHosts', 'Allowed hosts to set again'),
+      hint: t('projectBackup.reconnect.secretHostsHint', 'The list is in the file, the value is not. Set these hosts on the secret again.'),
+      lines: (reconnect.secret_hosts ?? []).map((entry) => `${entry.name}: ${entry.hosts.join(', ')}`),
+      path: '/settings/secrets',
+      linkText: t('projectBackup.reconnect.openSecrets', 'Open the secrets'),
+    },
+    {
       id: 'secrets-kept',
       title: t('projectBackup.reconnect.secretsKept', 'Secrets that the project already had'),
       hint: t('projectBackup.reconnect.secretsKeptHint', 'They were not changed.'),

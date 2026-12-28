@@ -11529,7 +11529,6 @@
   "projectBackup.delete.text": "Die Sicherung vom ",
   "projectBackup.delete.title": "Diese Sicherung löschen?",
   "projectBackup.details.categories": "In der Datei enthalten",
-  "projectBackup.details.excluded": "Nie in einer Sicherung enthalten",
   "projectBackup.details.notIncluded": "{{name}}: nicht enthalten",
   "projectBackup.details.reconnect": "Nach einer Wiederherstellung erneut zu verbinden",
   "projectBackup.details.summary": "Erstellt {{date}}. {{size}}.",
@@ -11887,5 +11886,8 @@
   "projectBackup.state.partial": "Fertig, mit Fehlern",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChats samt Anhängen sowie Ihr persönliches Gedächtnis. Ein wiederhergestellter Chat ist ein abgeschlossener Verlauf: Seine Nachrichten können nicht erneut ausgeführt werden.",
   "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tErstellt {{date}}.",
-  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tSie haben das Recht, diesen Teil zu schreiben, während der Wiederherstellung verloren."
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tSie haben das Recht, diesen Teil zu schreiben, während der Wiederherstellung verloren.",
+  "projectBackup.leftOut.title": "projectBackup.leftOut.title\tNicht in dieser Sicherung enthalten",
+  "projectBackup.reconnect.secretHosts": "projectBackup.reconnect.secretHosts\tErlaubte Hosts, die Sie erneut setzen müssen",
+  "projectBackup.reconnect.secretHostsHint": "projectBackup.reconnect.secretHostsHint\tDie Liste steht in der Datei, der Wert nicht. Setzen Sie diese Hosts am Geheimnis erneut."
 }

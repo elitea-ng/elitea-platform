@@ -11529,7 +11529,6 @@
   "projectBackup.delete.text": "O backup feito em ",
   "projectBackup.delete.title": "Excluir este backup?",
   "projectBackup.details.categories": "Contido no arquivo",
-  "projectBackup.details.excluded": "Nunca incluído em um backup",
   "projectBackup.details.notIncluded": "{{name}}: não incluído",
   "projectBackup.details.reconnect": "Para conectar novamente após uma restauração",
   "projectBackup.details.summary": "Criado em {{date}}. {{size}}.",
@@ -11887,5 +11886,8 @@
   "projectBackup.state.partial": "Concluído, com falhas",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChats com seus anexos e a sua memória pessoal. Um chat restaurado é um histórico encerrado: suas mensagens não podem ser executadas de novo.",
   "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tCriado em {{date}}.",
-  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tVocê perdeu o direito de gravar esta parte enquanto a restauração era executada."
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tVocê perdeu o direito de gravar esta parte enquanto a restauração era executada.",
+  "projectBackup.leftOut.title": "projectBackup.leftOut.title\tO que ficou fora deste backup",
+  "projectBackup.reconnect.secretHosts": "projectBackup.reconnect.secretHosts\tHosts permitidos para definir de novo",
+  "projectBackup.reconnect.secretHostsHint": "projectBackup.reconnect.secretHostsHint\tA lista está no arquivo, o valor não. Defina esses hosts no segredo novamente."
 }

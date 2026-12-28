@@ -11529,7 +11529,6 @@
   "projectBackup.delete.text": "建立於 ",
   "projectBackup.delete.title": "刪除此備份？",
   "projectBackup.details.categories": "檔案中包含的內容",
-  "projectBackup.details.excluded": "備份絕不包含的內容",
   "projectBackup.details.notIncluded": "{{name}}：未包含",
   "projectBackup.details.reconnect": "還原後需要重新連線",
   "projectBackup.details.summary": "建立於 {{date}}。{{size}}。",
@@ -11887,5 +11886,8 @@
   "projectBackup.state.partial": "已完成，但有失敗項目",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\t聊天（含附件），以及你的個人記憶。已還原的聊天是已關閉的歷史記錄：其中的訊息無法再次執行。",
   "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\t建立於 {{date}}。",
-  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\t還原執行期間，你失去了寫入此部分的權限。"
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\t還原執行期間，你失去了寫入此部分的權限。",
+  "projectBackup.leftOut.title": "projectBackup.leftOut.title\t此備份未包含的內容",
+  "projectBackup.reconnect.secretHosts": "projectBackup.reconnect.secretHosts\t需要重新設定的允許主機",
+  "projectBackup.reconnect.secretHostsHint": "projectBackup.reconnect.secretHostsHint\t清單在檔案中，值不在。請在密鑰上重新設定這些主機。"
 }

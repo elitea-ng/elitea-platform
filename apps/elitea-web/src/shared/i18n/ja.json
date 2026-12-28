@@ -11529,7 +11529,6 @@
   "projectBackup.delete.text": "バックアップの作成日: ",
   "projectBackup.delete.title": "このバックアップを削除しますか?",
   "projectBackup.details.categories": "ファイルに含まれる内容",
-  "projectBackup.details.excluded": "バックアップに含まれないもの",
   "projectBackup.details.notIncluded": "{{name}}: 含まれていません",
   "projectBackup.details.reconnect": "復元後に再接続が必要なもの",
   "projectBackup.details.summary": "作成日時: {{date}}。{{size}}。",
@@ -11887,5 +11886,8 @@
   "projectBackup.state.partial": "完了(一部失敗)",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tチャット(添付ファイルを含む)と、個人用メモリです。復元されたチャットは閉じた履歴であり、そのメッセージを再び実行することはできません。",
   "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\t作成日時: {{date}}。",
-  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\t復元の実行中に、この部分を書き込む権限を失いました。"
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\t復元の実行中に、この部分を書き込む権限を失いました。",
+  "projectBackup.leftOut.title": "projectBackup.leftOut.title\tこのバックアップに含まれないもの",
+  "projectBackup.reconnect.secretHosts": "projectBackup.reconnect.secretHosts\tもう一度設定する許可ホスト",
+  "projectBackup.reconnect.secretHostsHint": "projectBackup.reconnect.secretHostsHint\tリストはファイルにありますが、値はありません。これらのホストをシークレットに再設定してください。"
 }

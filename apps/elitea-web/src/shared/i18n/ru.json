@@ -11529,7 +11529,6 @@
   "projectBackup.delete.text": "Резервная копия от ",
   "projectBackup.delete.title": "Удалить эту резервную копию?",
   "projectBackup.details.categories": "Содержимое файла",
-  "projectBackup.details.excluded": "Никогда не входит в резервную копию",
   "projectBackup.details.notIncluded": "{{name}}: не включено",
   "projectBackup.details.reconnect": "Подключить снова после восстановления",
   "projectBackup.details.summary": "Создана {{date}}. {{size}}.",
@@ -11887,5 +11886,8 @@
   "projectBackup.state.partial": "Готово, с ошибками",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tЧаты вместе с их вложениями, а также ваша личная память. Восстановленный чат — это закрытая история: его сообщения нельзя запустить снова.",
   "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tСоздана {{date}}.",
-  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tВы потеряли право записывать эту часть, пока шло восстановление."
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tВы потеряли право записывать эту часть, пока шло восстановление.",
+  "projectBackup.leftOut.title": "projectBackup.leftOut.title\tЧто не вошло в эту резервную копию",
+  "projectBackup.reconnect.secretHosts": "projectBackup.reconnect.secretHosts\tРазрешённые хосты, которые нужно задать заново",
+  "projectBackup.reconnect.secretHostsHint": "projectBackup.reconnect.secretHostsHint\tСписок есть в файле, значения нет. Задайте эти хосты для секрета заново."
 }

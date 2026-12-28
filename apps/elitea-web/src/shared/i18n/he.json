@@ -11529,7 +11529,6 @@
   "projectBackup.delete.text": "הגיבוי שנוצר בתאריך ",
   "projectBackup.delete.title": "למחוק את הגיבוי הזה?",
   "projectBackup.details.categories": "נכלל בקובץ",
-  "projectBackup.details.excluded": "לעולם לא נכלל בגיבוי",
   "projectBackup.details.notIncluded": "{{name}}: לא נכלל",
   "projectBackup.details.reconnect": "להתחברות מחדש לאחר שחזור",
   "projectBackup.details.summary": "נוצר {{date}}. {{size}}.",
@@ -11887,5 +11886,8 @@
   "projectBackup.state.partial": "הושלם, עם כשלים",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tצ'אטים עם הקבצים המצורפים שלהם, והזיכרון האישי שלך. צ'אט ששוחזר הוא היסטוריה סגורה: אי אפשר להריץ שוב את ההודעות שלו.",
   "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tנוצר {{date}}.",
-  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tאיבדת את ההרשאה לכתוב חלק זה בזמן שהשחזור רץ."
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tאיבדת את ההרשאה לכתוב חלק זה בזמן שהשחזור רץ.",
+  "projectBackup.leftOut.title": "projectBackup.leftOut.title\tמה שלא נכלל בגיבוי הזה",
+  "projectBackup.reconnect.secretHosts": "projectBackup.reconnect.secretHosts\tמארחים מותרים שיש להגדיר מחדש",
+  "projectBackup.reconnect.secretHostsHint": "projectBackup.reconnect.secretHostsHint\tהרשימה נמצאת בקובץ, הערך לא. הגדירו שוב את המארחים האלה בסוד."
 }

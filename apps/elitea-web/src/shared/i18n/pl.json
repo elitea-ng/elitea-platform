@@ -11529,7 +11529,6 @@
   "projectBackup.delete.text": "Kopia zapasowa utworzona dnia ",
   "projectBackup.delete.title": "Usunąć tę kopię zapasową?",
   "projectBackup.details.categories": "W pliku",
-  "projectBackup.details.excluded": "Nigdy nie wchodzi do kopii zapasowej",
   "projectBackup.details.notIncluded": "{{name}}: nie uwzględniono",
   "projectBackup.details.reconnect": "Do ponownego połączenia po przywróceniu",
   "projectBackup.details.summary": "Utworzono {{date}}. {{size}}.",
@@ -11887,5 +11886,8 @@
   "projectBackup.state.partial": "Ukończono, z błędami",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tCzaty wraz z załącznikami oraz Twoja pamięć osobista. Przywrócony czat to zamknięta historia: jego wiadomości nie mogą zostać uruchomione ponownie.",
   "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tUtworzono {{date}}.",
-  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tUtracono prawo do zapisania tej części w trakcie przywracania."
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tUtracono prawo do zapisania tej części w trakcie przywracania.",
+  "projectBackup.leftOut.title": "projectBackup.leftOut.title\tCzego nie ma w tej kopii zapasowej",
+  "projectBackup.reconnect.secretHosts": "projectBackup.reconnect.secretHosts\tDozwolone hosty do ponownego ustawienia",
+  "projectBackup.reconnect.secretHostsHint": "projectBackup.reconnect.secretHostsHint\tLista jest w pliku, wartości nie ma. Ustaw te hosty w sekrecie ponownie."
 }
