@@ -18,8 +18,8 @@ import {
 import { useRestoreActions, useRestoreJob, type PreviewRequest } from '../api/backupApi';
 import { isActive } from './backupState';
 
-export type RestoreStep = 'source' | 'preview' | 'job';
-export type RestoreSource = { readonly kind: 'file'; readonly file: File } | { readonly kind: 'kept'; readonly backup: ProjectBackupOutput };
+type RestoreStep = 'source' | 'preview' | 'job';
+type RestoreSource = { readonly kind: 'file'; readonly file: File } | { readonly kind: 'kept'; readonly backup: ProjectBackupOutput };
 export type RestoreMode = 'new_project' | 'this_project';
 
 const NEW_NAME_SUFFIX = ' (restored)';

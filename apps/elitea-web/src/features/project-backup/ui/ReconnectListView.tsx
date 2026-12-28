@@ -162,5 +162,5 @@ export function ReconnectListView({ reconnect, projectId }: ReconnectListViewPro
 
 const listSx = { display: 'flex', flexDirection: 'column', gap: 2, margin: 0, padding: 0, listStyle: 'none' } as const;
 const itemSx = { display: 'flex', flexDirection: 'column', gap: 0.5 } as const;
-const linesSx = { margin: 0, paddingLeft: 2.5 } as const;
+const linesSx = { margin: 0, paddingLeft: 3 } as const;
 const mutedSx = { color: 'role.textMuted' } as const;

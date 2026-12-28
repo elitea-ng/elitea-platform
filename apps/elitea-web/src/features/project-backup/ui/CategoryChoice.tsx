@@ -78,5 +78,5 @@ export function CategoryChoice({ rows, onToggle, label }: CategoryChoiceProps): 
 
 const listSx = { display: 'flex', flexDirection: 'column', gap: 1, border: 0, margin: 0, padding: 0, minWidth: 0 } as const;
 const itemSx = { display: 'flex', alignItems: 'flex-start', gap: 1 } as const;
-const textSx = { display: 'flex', flexDirection: 'column', gap: 0.25, minWidth: 0, paddingTop: 1 } as const;
+const textSx = { display: 'flex', flexDirection: 'column', gap: 0.5, minWidth: 0, paddingTop: 1 } as const;
 const mutedSx = { color: 'role.textMuted' } as const;

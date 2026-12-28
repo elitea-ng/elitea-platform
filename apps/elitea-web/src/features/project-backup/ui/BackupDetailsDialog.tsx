@@ -101,5 +101,5 @@ export function BackupDetailsDialog({ backup, onClose }: BackupDetailsDialogProp
 
 const columnSx = { display: 'flex', flexDirection: 'column', gap: 2 } as const;
 const sectionSx = { display: 'flex', flexDirection: 'column', gap: 0.5 } as const;
-const linesSx = { margin: 0, paddingLeft: 2.5 } as const;
+const linesSx = { margin: 0, paddingLeft: 3 } as const;
 const mutedSx = { color: 'role.textMuted' } as const;

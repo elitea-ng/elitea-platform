@@ -98,4 +98,4 @@ export function RestorePreviewFacts({ preview }: { readonly preview: RestorePrev
 
 const columnSx = { display: 'flex', flexDirection: 'column', gap: 2 } as const;
 const blockSx = { display: 'flex', flexDirection: 'column', gap: 0.5 } as const;
-const linesSx = { margin: 0, paddingLeft: 2.5 } as const;
+const linesSx = { margin: 0, paddingLeft: 3 } as const;
