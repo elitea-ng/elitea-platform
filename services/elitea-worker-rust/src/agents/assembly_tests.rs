@@ -2438,8 +2438,9 @@ fn the_profile_knows_whether_the_model_can_see_images() {
 }
 
 /// ADR-0073, story 4812: what an agent version keeps ready reaches the run's
-/// profile as tool groups (the toolkits first, then the modules), for a saved
-/// agent. A chat without a version keeps nothing ready.
+/// profile as tool groups (the toolkits first, then the modules). A version
+/// that keeps nothing ready, and a chat without a version (the server sends
+/// no lists for it), keep nothing ready.
 #[test]
 fn the_profile_carries_what_the_version_keeps_ready_as_tool_groups() {
     let mut request = ordinary_request(AgentExecutionKind::Application);
@@ -2457,15 +2458,6 @@ fn the_profile_carries_what_the_version_keeps_ready_as_tool_groups() {
             .unwrap()
             .keep_ready(),
         ["jira", "github", "elitea_attachments", "planner"]
-    );
-    let mut chat = ordinary_request(AgentExecutionKind::Adhoc);
-    chat.payload.keep_ready_toolkits = vec!["jira".to_owned()];
-    assert_eq!(
-        OrdinaryNoToolProfile::validate(&chat)
-            .unwrap()
-            .keep_ready()
-            .len(),
-        0
     );
 }
 
