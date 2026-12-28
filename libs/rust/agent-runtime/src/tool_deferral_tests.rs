@@ -673,9 +673,9 @@ fn call_tool_runs_a_tool_that_is_already_direct_like_a_call_of_its_own() {
 
 #[test]
 fn loose_values_and_a_text_of_arguments_read_the_same_through_call_tool_and_directly() {
-    // A direct call keeps the arguments it was given: a text "5" for a
-    // number is left to the tool. Through call_tool the arguments are the
-    // same, whether they come as an object or as one JSON text.
+    // Through call_tool the arguments are the same, whether they come as an
+    // object or as one JSON text, and a text that is exactly a number is
+    // read as the number the definition declares.
     let plan = plan();
     let loose = json!({"path": "a", "count": "5"});
     let by_object = plan.resolve_call(CALL_TOOL, &json!({"name": "tool_01", "arguments": loose}));
@@ -685,7 +685,7 @@ fn loose_values_and_a_text_of_arguments_read_the_same_through_call_tool_and_dire
     );
     let expected = CallOutcome::Replace {
         name: "tool_01".to_owned(),
-        args: loose,
+        args: json!({"path": "a", "count": 5}),
     };
     assert_eq!(by_object, expected);
     assert_eq!(by_text, expected);

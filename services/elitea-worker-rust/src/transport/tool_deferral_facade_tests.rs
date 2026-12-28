@@ -815,7 +815,10 @@ async fn call_tool_naming_a_direct_tool_runs_it_and_loose_values_agree_with_a_di
     assert_eq!(calls.len(), 2);
     assert_eq!(calls[0].0, "tool_00");
     assert_eq!(calls[0].0, calls[1].0);
-    assert_eq!(calls[0].1, calls[1].1, "the same arguments both ways");
+    // Through call_tool a text that is exactly a number is read as the number
+    // the definition declares; a direct call is left to the tool.
+    assert_eq!(calls[0].1, json!({"path": "a", "count": 5}));
+    assert_eq!(calls[1].1, json!({"path": "a", "count": "5"}));
 }
 
 fn rejection(status: u16, message: &str) -> http::Response<Body> {

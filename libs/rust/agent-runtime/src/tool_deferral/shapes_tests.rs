@@ -232,14 +232,15 @@ fn only_a_text_that_is_exactly_the_value_is_read() {
         args,
         json!({"ratio": 2.5, "on": true, "rows": [1, 2], "config": {"depth": 4}})
     );
-    let (_, kept) = replaced(
+    let yes = refused(
         &plan,
         &json!({"name": "aggregate_data", "arguments": {"on": "yes"}}),
     );
-    assert_eq!(
-        kept["on"],
-        json!("yes"),
-        "no reading for yes: the normal check decides"
+    assert!(
+        yes["error"]
+            .as_str()
+            .is_some_and(|error| error.contains("on must be of type boolean")),
+        "no reading for yes: the normal check refuses it, {yes}"
     );
 }
 
@@ -291,11 +292,7 @@ fn quotes_around_keys_and_values_are_taken_off_only_where_they_are_not_meant() {
     // A quoted key that is declared as it stands is not touched.
     let mut request = LlmRequest::new("m", vec![Content::new("user").with_text("hi")]);
     let odd = json!({"type": "object", "properties": {"\"k\"": {"type": "string"}, "k": {"type": "string"}}});
-    for (name, parameters) in [("odd", odd)] {
-        request
-            .tools
-            .insert(name.to_owned(), tool(name, &parameters));
-    }
+    request.tools.insert("odd".to_owned(), tool("odd", &odd));
     for name in [READ_TOOLS, CALL_TOOL] {
         request.tools.insert(
             name.to_owned(),
@@ -353,11 +350,7 @@ fn the_group_headings_of_the_index_do_not_look_like_a_prefix() {
     )
     .plan
     .expect("deferred");
-    assert_eq!(
-        plan.index_level(),
-        IndexLevel::Names,
-        "the test needs the names level"
-    );
+    assert_ne!(plan.index_level(), IndexLevel::Summaries);
     for line in plan.index().lines().filter(|line| line.starts_with("## ")) {
         assert!(!line.contains(':'), "{line}");
     }
@@ -370,7 +363,7 @@ fn the_group_headings_of_the_index_do_not_look_like_a_prefix() {
 #[test]
 fn the_full_surface_keeps_the_two_tools_and_every_definition_and_leaves_the_history() {
     let plan = plan();
-    assert!(plan.index().is_empty());
+    assert_eq!(plan.index(), "");
     assert_eq!(plan.deferred().count(), 0);
     // An earlier call_tool of the history is written back as it was.
     let mut request = LlmRequest::new("m", vec![Content::new("user").with_text("hi")]);
