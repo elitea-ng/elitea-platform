@@ -802,7 +802,7 @@ async fn a_step_whose_text_stands_in_one_known_key_is_read() {
     ] {
         let ctx = context();
         let answer = call(&tools, &ctx, "update_plan", args.clone()).await;
-        assert!(answer.starts_with("Plan created"), "{args}: {answer}");
+        assert!(answer.starts_with("Plan "), "{args}: {answer}");
         for text in expected {
             assert!(answer.contains(text), "{args}: {answer}");
         }

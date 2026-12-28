@@ -1357,7 +1357,7 @@ async fn the_responses_route_holds_a_written_call_and_shows_other_text_whole() {
 /// request an earlier release sent): the only difference is the two tools.
 #[tokio::test(flavor = "current_thread")]
 async fn the_full_surface_sends_the_bound_definitions_byte_for_byte() {
-    async fn sent_tools(control: Option<&Arc<ToolSurfaceControl>>) -> Value {
+    async fn sent_tools(shared: Option<&Arc<ToolSurfaceControl>>) -> Value {
         let (client, captured) = test_model_gateway_client(
             vec![TestModelGatewayOutcome::Response(
                 test_model_gateway_response(Body::new(Full::new(Bytes::from(chat_sse(&[]))))),
@@ -1366,8 +1366,8 @@ async fn the_full_surface_sends_the_bound_definitions_byte_for_byte() {
         )
         .expect("a client");
         let plain = control();
-        let mut invocation = invocation("fixture-model", control.unwrap_or(&plain));
-        if control.is_none() {
+        let mut invocation = invocation("fixture-model", shared.unwrap_or(&plain));
+        if shared.is_none() {
             invocation.tool_surface = None;
         }
         let bound = client
