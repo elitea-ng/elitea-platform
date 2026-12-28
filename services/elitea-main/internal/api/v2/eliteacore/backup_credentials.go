@@ -170,8 +170,8 @@ func (b *BackupCredentials) WriteCredentials(ctx context.Context, project object
 		}
 		tag, err := tx.Exec(ctx, fmt.Sprintf(`
 			INSERT INTO %[1]s.configuration (id, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
-			SELECT gen_random_uuid(), $1, NULLIF($2, ''), $3, $4, $5, $6::jsonb, $7::jsonb, false, $8, 'user', $9, now() AT TIME ZONE 'UTC'
-			WHERE NOT EXISTS (SELECT 1 FROM %[1]s.configuration WHERE elitea_title = $3)`, s),
+			SELECT gen_random_uuid(), $1::uuid, NULLIF($2::text, ''), $3::text, $4::text, $5::text, $6::jsonb, $7::jsonb, false, $8::boolean, 'user', $9::uuid, now() AT TIME ZONE 'UTC'
+			WHERE NOT EXISTS (SELECT 1 FROM %[1]s.configuration WHERE elitea_title = $3::text)`, s),
 			project, row.Label, row.Title, row.Type, row.Section, string(data), string(metaJSON), row.StatusOK, person)
 		if err != nil {
 			return 0, fmt.Errorf("restore: write a credential: %w", err)

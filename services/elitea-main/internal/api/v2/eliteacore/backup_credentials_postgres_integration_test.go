@@ -327,12 +327,12 @@ func TestTheEvaluationSetUpAndTheSettingsRoundTrip(t *testing.T) {
 	if strings.Contains(excluded, "a-case") {
 		t.Errorf("excluded cases were carried: %s", excluded)
 	}
-	if h.count(t, `SELECT count(*) FROM `+schemaOf(2)+`.eval_dimensions`) != 1 {
+	if h.count(t, `SELECT count(*) FROM %s.eval_dimensions`) != 1 {
 		t.Error("a dimension of the catalogue was carried")
 	}
 	// An existing project keeps its settings: nothing of the archive is written.
-	if h.count(t, `SELECT count(*) FROM `+schemaOf(2)+`.project_proactivity_settings`) != 0 ||
-		h.count(t, `SELECT count(*) FROM `+schemaOf(2)+`.inbound_webhook_project_settings WHERE webhook_grants`) != 0 {
+	if h.count(t, `SELECT count(*) FROM %s.project_proactivity_settings`) != 0 ||
+		h.count(t, `SELECT count(*) FROM %s.inbound_webhook_project_settings WHERE webhook_grants`) != 0 {
 		t.Error("a restore into a project that exists changed its settings")
 	}
 	excludedLines, _, err := eliteacore.NewBackupSource(eliteacore.NewHandler(h.pool)).LeftOut(ctx, projectOf(1))
