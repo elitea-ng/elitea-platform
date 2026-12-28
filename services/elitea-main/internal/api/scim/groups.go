@@ -148,7 +148,7 @@ func (h *Handler) CreateGroup(w http.ResponseWriter, r *http.Request) {
 			"the group "+strconv.Quote(displayName)+" is not bound to a project on this deployment. "+
 				"A SCIM group here grants one project role, and which project and which role are "+
 				"authored by an administrator — group provisioning never creates a project. "+
-				"Bind the group under Console › People and access › SCIM, then push it again.")
+				"Bind the group under Console › People and projects › SCIM, then push it again.")
 		return
 	}
 	if err != nil {

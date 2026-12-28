@@ -546,7 +546,7 @@ func writeToolkitGrants(ctx context.Context, tx pgx.Tx, request connectorapprova
 	}
 	if availability == string(toolkitcatalogue.AvailabilityDisabled) {
 		return nil, connectorapproval.Refuse(connectorapproval.TypeDisabledCode, fmt.Sprintf(
-			"The deployment's toolkit policy disables %q. Change it under Console › Agents and governance › Toolkits before approving.", request.ToolkitType))
+			"The deployment's toolkit policy disables %q. Change it under Console › Agents › Toolkits before approving.", request.ToolkitType))
 	}
 	if request.PlatformWide && request.TargetKind != connectorapproval.TargetToolkitType {
 		return nil, nil
