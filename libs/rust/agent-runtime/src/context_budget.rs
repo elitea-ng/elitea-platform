@@ -706,7 +706,7 @@ mod tests {
             send_all_tools: false,
         };
         let cases = fixture["cases"].as_array().expect("cases");
-        assert!(!cases.is_empty());
+        assert_ne!(cases.len(), 0);
         for case in cases {
             let budget =
                 RequestContextBudget::resolve(Some(limits_of(case)), &serde_json::Map::new(), None)
@@ -720,7 +720,7 @@ mod tests {
             );
         }
         let invalid = fixture["invalid"].as_array().expect("invalid");
-        assert!(!invalid.is_empty());
+        assert_ne!(invalid.len(), 0);
         for case in invalid {
             assert!(
                 RequestContextBudget::resolve(Some(limits_of(case)), &serde_json::Map::new(), None)

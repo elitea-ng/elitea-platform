@@ -17,16 +17,17 @@ Keep ready is off by default. It belongs to a version of the agent: publishing, 
 
 ## What it costs
 
-Next to the switch you see about how many tokens the toolkit or module adds to every request. It is an estimate, worked out by the platform from the size of the descriptions. Keep ready only what you need: every token kept ready is a token the model cannot use to read your conversation.
+Next to the switch you see about how many tokens the toolkit or module adds to every request. It is an estimate, worked out by the platform from the whole size of each tool's definition: its name, its description and its inputs. For a toolkit whose tools are only known when the agent runs, such as a remote MCP server, and for a tool the platform has not measured, the page says **size unknown** and does not count it as nothing. Keep ready only what you need: every token kept ready is a token the model cannot use to read your conversation.
 
-Everything an agent keeps ready together may take at most a fifth of what the model can read. The toolkits count in the order of the page, then the modules. When the next one does not fit, it and the ones after it go back to the short list. The page shows a warning at the switch that does not fit the model you chose, and the run records which ones were left out.
+Everything an agent keeps ready together may take at most a fifth of what the model can read as input. That is the input the platform works out for the model: its window, less the space kept for the answer and a safety margin, and at most the model's own input limit. The toolkits count in the order of the page, then the modules. When the next one does not fit, it and the ones after it go back to the short list. After a switch whose size is unknown the page cannot tell whether the later ones fit, and says so. The page shows a warning at the switch that does not fit the model you chose, and the run records which ones were left out.
 
 ## Other rules
 
 - **Swarm mode** and the **Agent & Pipeline Builder** switch bind no tool of their own in a run, so they have no switch.
 - A model can be set to **Send all** (see [Choose how a model gets tools](/how-tos/administration/tools-in-requests)). Then every description is sent anyway and Keep ready changes nothing.
 - A tool that needs your confirmation or a sign-in to the service keeps asking for it, whatever Keep ready says.
-- Agents an agent calls as tools do not keep anything ready from this agent's choice. Their own model decides.
+- Agents an agent calls as tools do not keep anything ready from this agent's choice. Each keeps ready what its own version says, measured against its own model.
+- A release runs with the Keep ready choice it was published with, also after the version is changed again or an older release is brought back.
 - The older module **Smart tools selection** is gone. An agent that still has it stored runs, opens and saves as before.
 
 ## Command line and files
