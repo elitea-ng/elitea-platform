@@ -1510,6 +1510,54 @@ SELECT EXISTS (SELECT 1 FROM elitea_lifecycle.agent_registry
 	return owner, err
 }
 
+// AgentMemoryPendingAgent is an agent with entries that wait for approval.
+type AgentMemoryPendingAgent struct {
+	ID    objectids.ApplicationID
+	Name  string
+	Count int
+}
+
+// MaxPendingAgents is how many agents PendingMemoryAgents names.
+const MaxPendingAgents = 100
+
+// PendingMemoryAgents lists the agents of the project that have pending agent
+// memory entries written by the restore, with the live count. approveAny says
+// that the person holds the permission to approve for every agent; otherwise
+// only the agents that the person owns are listed.
+func (s *AgentMemory) PendingMemoryAgents(ctx context.Context, projectID objectids.ProjectID, restoreID string, person objectids.UserID, approveAny bool) ([]AgentMemoryPendingAgent, error) {
+	schema, err := tenantschema.Quote(projectID.String())
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
+SELECT e.application_id, a.name, count(*)
+FROM %[1]s.agent_memory_entries e JOIN %[1]s.applications a ON a.id = e.application_id
+WHERE e.status = 'pending' AND e.subject_user_id IS NULL
+  AND e.written_by_user_id = (SELECT created_by FROM centry.project_backup_jobs
+        WHERE id = $2::uuid AND kind = 'restore' AND COALESCE(target_project_guid, project_guid) = $1::uuid)
+  AND e.created_at >= (SELECT started_at FROM centry.project_backup_jobs WHERE id = $2::uuid)
+  AND e.created_at <= (SELECT COALESCE(finished_at, clock_timestamp()) FROM centry.project_backup_jobs WHERE id = $2::uuid)
+  AND ($4::boolean OR EXISTS (SELECT 1 FROM elitea_lifecycle.agent_registry r
+        WHERE r.tenant_project_id = $1 AND r.application_id = e.application_id
+          AND $3 IN (r.business_owner_id, r.technical_owner_id)))
+GROUP BY e.application_id, a.name
+ORDER BY a.name, e.application_id
+LIMIT %[2]d`, schema, MaxPendingAgents), projectID, restoreID, person, approveAny)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []AgentMemoryPendingAgent
+	for rows.Next() {
+		var item AgentMemoryPendingAgent
+		if err := rows.Scan(&item.ID, &item.Name, &item.Count); err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
 // MaxApproveAll is how many pending entries one approve-all call moves.
 const MaxApproveAll = 200
 

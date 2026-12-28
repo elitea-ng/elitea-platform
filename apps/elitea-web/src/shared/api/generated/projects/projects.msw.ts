@@ -1703,6 +1703,17 @@ export const getListProjectRestoresResponseMock = (
       },
       undefined,
     ]),
+    pending_memory_agents: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        id: faker.string.uuid(),
+        name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        count: faker.number.int(),
+      })),
+      undefined,
+    ]),
     progress: faker.helpers.arrayElement([
       {
         done: faker.helpers.arrayElement([faker.number.int(), undefined]),
@@ -1909,6 +1920,17 @@ export const getStartProjectRestoreResponseMock = (
         undefined,
       ]),
     },
+    undefined,
+  ]),
+  pending_memory_agents: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      id: faker.string.uuid(),
+      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      count: faker.number.int(),
+    })),
     undefined,
   ]),
   progress: faker.helpers.arrayElement([
@@ -2118,6 +2140,17 @@ export const getGetProjectRestoreResponseMock = (
     },
     undefined,
   ]),
+  pending_memory_agents: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      id: faker.string.uuid(),
+      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      count: faker.number.int(),
+    })),
+    undefined,
+  ]),
   progress: faker.helpers.arrayElement([
     {
       done: faker.helpers.arrayElement([faker.number.int(), undefined]),
@@ -2323,6 +2356,17 @@ export const getCancelProjectRestoreResponseMock = (
         undefined,
       ]),
     },
+    undefined,
+  ]),
+  pending_memory_agents: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      id: faker.string.uuid(),
+      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      count: faker.number.int(),
+    })),
     undefined,
   ]),
   progress: faker.helpers.arrayElement([

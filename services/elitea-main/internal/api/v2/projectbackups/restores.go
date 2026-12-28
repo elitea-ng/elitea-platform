@@ -553,7 +553,7 @@ func (h *Handler) GetRestore(w http.ResponseWriter, r *http.Request) {
 	if !h.ready(w, r) {
 		return
 	}
-	project, _, _, ok := h.who(w, r)
+	project, person, _, ok := h.who(w, r)
 	id, idOK := idParam(r, "restoreID")
 	if !ok {
 		return
@@ -567,7 +567,30 @@ func (h *Handler) GetRestore(w http.ResponseWriter, r *http.Request) {
 		notFound(w, r, h.logger())
 		return
 	}
-	writeJSON(w, http.StatusOK, restoreView(job))
+	view := restoreView(job)
+	if h.Waiting != nil && job.State == projectbackup.StateSucceeded && job.TargetProject != nil {
+		if target, ok := objectids.Param[objectids.ProjectID](*job.TargetProject); ok {
+			waiting, err := h.Waiting.Waiting(r.Context(), target, job.ID, person)
+			if err != nil {
+				h.logger().Warn("restore: could not read the memory that waits for approval", "reason", "read_failed")
+			} else if len(waiting) > 0 {
+				list := make([]struct {
+					Count int                `json:"count"`
+					Id    objectids.ObjectID `json:"id"`
+					Name  string             `json:"name"`
+				}, 0, len(waiting))
+				for _, agent := range waiting {
+					list = append(list, struct {
+						Count int                `json:"count"`
+						Id    objectids.ObjectID `json:"id"`
+						Name  string             `json:"name"`
+					}{agent.Count, objectids.ObjectID(agent.ID), agent.Name})
+				}
+				view.PendingMemoryAgents = &list
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, view)
 }
 
 // CancelRestore asks a restore to stop. A restore that has begun to write the

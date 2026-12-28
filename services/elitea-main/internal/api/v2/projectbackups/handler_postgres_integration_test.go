@@ -291,3 +291,56 @@ func TestARestoreIntoANewProjectNeedsTheCreateRight(t *testing.T) {
 		t.Errorf("a refused restore queued %d jobs", jobs)
 	}
 }
+
+type fakeWaiting struct {
+	agents []projectbackups.WaitingAgent
+	asked  int
+}
+
+func (w *fakeWaiting) Waiting(context.Context, objectids.ProjectID, string, objectids.UserID) ([]projectbackups.WaitingAgent, error) {
+	w.asked++
+	return w.agents, nil
+}
+
+// Without the call in GetRestore the list is missing, and the web would have to
+// ask every agent of the project; a restore that did not succeed lists none.
+func TestReadOfARestoreListsTheAgentsWithWaitingMemory(t *testing.T) {
+	f := newFixture(t)
+	agent := objectids.ApplicationIDFromTestNumber(7)
+	waiting := &fakeWaiting{agents: []projectbackups.WaitingAgent{{ID: agent, Name: "Support agent", Count: 3}}}
+	f.handler.Waiting = waiting
+	id := readyBackup(t, f)
+	var archiveID string
+	if err := f.pool.QueryRow(context.Background(), `SELECT archive_id::text FROM centry.project_backup_jobs WHERE id = $1`, id).Scan(&archiveID); err != nil {
+		t.Fatal(err)
+	}
+	restoreID := uuid.NewString()
+	if _, err := f.handler.Service.Store.CreateJob(context.Background(), projectbackup.NewJob{
+		ID: restoreID, Project: f.project.String(), Kind: projectbackup.KindRestore, CreatedBy: f.person.String(),
+		Categories: []projectbackup.Category{projectbackup.CategoryDefinitions}, ArchiveID: archiveID,
+		TargetMode: projectbackup.TargetThisProject, TargetProject: f.project.String(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	queued := f.do(t, http.MethodGet, "/restores/"+restoreID, nil, true)
+	if queued.Code != http.StatusOK || strings.Contains(queued.Body.String(), "pending_memory_agents") || waiting.asked != 0 {
+		t.Fatalf("a restore that has not succeeded lists agents: %d %s", queued.Code, queued.Body.String())
+	}
+	if _, err := f.pool.Exec(context.Background(), `UPDATE centry.project_backup_jobs SET state = 'succeeded', finished_at = now() WHERE id = $1`, restoreID); err != nil {
+		t.Fatal(err)
+	}
+	done := f.do(t, http.MethodGet, "/restores/"+restoreID, nil, true)
+	var view struct {
+		Agents []struct {
+			ID    string `json:"id"`
+			Name  string `json:"name"`
+			Count int    `json:"count"`
+		} `json:"pending_memory_agents"`
+	}
+	if err := json.Unmarshal(done.Body.Bytes(), &view); err != nil {
+		t.Fatal(err)
+	}
+	if len(view.Agents) != 1 || view.Agents[0].ID != agent.String() || view.Agents[0].Name != "Support agent" || view.Agents[0].Count != 3 {
+		t.Fatalf("pending_memory_agents = %+v (%s)", view.Agents, done.Body.String())
+	}
+}

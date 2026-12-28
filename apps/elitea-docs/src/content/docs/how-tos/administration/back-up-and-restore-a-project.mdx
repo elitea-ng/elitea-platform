@@ -65,7 +65,7 @@ Rules of a restore:
 - A name that is taken gets the suffix " (restored)". Nothing is replaced or merged.
 - Every object gets a new id. You become the owner and the author.
 - Triggers, schedules, webhooks and the heartbeat come back switched off. A webhook has no usable secret: use **Regenerate** to see a new one once.
-- Restored agent memory is put in the review queue of each agent, as a new memory seed is. It is not used before the owner approves it. The preview and the result say how many entries wait. On the Memory tab of an agent, **Approve all** approves the waiting entries at once (200 for each step, one transaction). It needs the same right as approving one entry. A restore can also be named, so that only its entries are approved.
+- Restored agent memory is put in the review queue of each agent, as a new memory seed is. It is not used before the owner approves it. The preview and the result say how many entries wait. On the Memory tab of an agent, **Approve all** approves the waiting entries at once (200 for each step, one transaction). It needs the same right as approving one entry. A restore can also be named, so that only its entries are approved. The result of a restore lists the restored agents that still have waiting memory, with the live count, for the agents you may approve for.
 - A file that was edited by hand cannot add a credential, an id of another project, a system application or any authority. Every object passes the same checks as a normal import.
 
 ## Legal hold

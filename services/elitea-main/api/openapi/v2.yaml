@@ -34206,6 +34206,20 @@ components:
               reason: { type: string }
               count: { type: integer }
         reconnect: { $ref: '#/components/schemas/ReconnectList' }
+        pending_memory_agents:
+          type: array
+          description: >
+            Only on the read of one finished restore. The restored agents that
+            still have memory entries waiting for approval, only agents the caller
+            may approve for, at most 100. `count` is read from the live state, so
+            it goes down after an approval and the agent leaves the list at zero.
+          items:
+            type: object
+            required: [id, name, count]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              count: { type: integer }
         progress:
           type: object
           properties:

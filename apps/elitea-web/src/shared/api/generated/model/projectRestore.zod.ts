@@ -68,6 +68,18 @@ export const ProjectRestore = zod.object({
     )
     .optional(),
   reconnect: ReconnectList.optional(),
+  pending_memory_agents: zod
+    .array(
+      zod.object({
+        id: zod.uuid(),
+        name: zod.string(),
+        count: zod.int(),
+      }),
+    )
+    .optional()
+    .describe(
+      "Only on the read of one finished restore. The restored agents that still have memory entries waiting for approval, only agents the caller may approve for, at most 100. `count` is read from the live state, so it goes down after an approval and the agent leaves the list at zero.\n",
+    ),
   progress: zod
     .object({
       done: zod.int().optional(),

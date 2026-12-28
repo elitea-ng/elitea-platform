@@ -11,6 +11,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
+	v2agentmemory "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentmemory"
 	v2core "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	v2projectbackups "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectbackups"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
@@ -85,8 +86,12 @@ func composeProjectBackups(cfg RouterConfig, core *v2core.Handler, provisioner *
 	if cfg.OnProjectBackups != nil {
 		cfg.OnProjectBackups(&projectbackup.Runner{Service: service, Sink: sink})
 	}
+	var waiting v2projectbackups.MemoryWaiting
+	if memory, memoryErr := dbrepos.ComposeAgentMemory(cfg.Pool); memoryErr == nil && memory != nil {
+		waiting = backupMemoryWaiting{store: memory, permissions: permissions}
+	}
 	return &v2projectbackups.Handler{
-		Service: service, Sink: sink, Maker: maker,
+		Service: service, Sink: sink, Maker: maker, Waiting: waiting,
 		CanCreateProject: func(r *http.Request) (bool, error) {
 			return apimw.HoldsCentralPermission(r.Context(), permissions, adminaccess.ProjectsProjectCreate)
 		},
@@ -111,11 +116,18 @@ func (p backupSecretsPolicy) AllowSecrets(ctx context.Context) (bool, error) {
 }
 
 func (p backupSecretsPolicy) MayManageSecrets(ctx context.Context, project objectids.ProjectID, person objectids.UserID) (bool, error) {
-	if p.permissions == nil {
+	return personHolds(ctx, p.permissions, project, person,
+		adminaccess.ConfigurationSecretsSecretView, adminaccess.ConfigurationSecretsSecretCreate, adminaccess.ConfigurationSecretsSecretEdit)
+}
+
+// personHolds says whether the person holds every one of the permissions in the
+// project (the default mode). A project that denies the person holds none.
+func personHolds(ctx context.Context, permissions auth.PermissionResolver, project objectids.ProjectID, person objectids.UserID, needs ...string) (bool, error) {
+	if permissions == nil {
 		return false, nil
 	}
 	id := person.String()
-	resolution, err := p.permissions.ResolvePermissions(ctx, auth.User{ID: id, UserID: id}, auth.PermissionModeDefault, project.String())
+	resolution, err := permissions.ResolvePermissions(ctx, auth.User{ID: id, UserID: id}, auth.PermissionModeDefault, project.String())
 	if errors.Is(err, auth.ErrPermissionDenied) {
 		return false, nil
 	}
@@ -126,14 +138,36 @@ func (p backupSecretsPolicy) MayManageSecrets(ctx context.Context, project objec
 	for _, permission := range resolution.Permissions {
 		held[permission] = true
 	}
-	for _, need := range []string{
-		adminaccess.ConfigurationSecretsSecretView, adminaccess.ConfigurationSecretsSecretCreate, adminaccess.ConfigurationSecretsSecretEdit,
-	} {
+	for _, need := range needs {
 		if !held[need] {
 			return false, nil
 		}
 	}
 	return true, nil
+}
+
+// backupMemoryWaiting lists the restored agents whose memory waits for approval,
+// for the agents that the person may approve for: all of them with the approve
+// permission, otherwise the ones the person owns.
+type backupMemoryWaiting struct {
+	store       *dbrepos.AgentMemory
+	permissions auth.PermissionResolver
+}
+
+func (w backupMemoryWaiting) Waiting(ctx context.Context, target objectids.ProjectID, restoreID string, person objectids.UserID) ([]v2projectbackups.WaitingAgent, error) {
+	approveAny, err := personHolds(ctx, w.permissions, target, person, v2agentmemory.ApprovePermission)
+	if err != nil {
+		return nil, err
+	}
+	found, err := w.store.PendingMemoryAgents(ctx, target, restoreID, person, approveAny)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]v2projectbackups.WaitingAgent, 0, len(found))
+	for _, item := range found {
+		out = append(out, v2projectbackups.WaitingAgent{ID: item.ID, Name: item.Name, Count: item.Count})
+	}
+	return out, nil
 }
 
 func backupWorkerName() string {
