@@ -439,7 +439,7 @@ fn a_refused_name_gives_the_nearest_names_and_one_clear_definition() {
 
 #[test]
 fn a_call_without_a_name_is_told_its_shape_in_one_line() {
-    let plan = plan();
+    let plan = deferring_plan();
     let answer = refused(&plan, &json!({"arguments": {"order_id": 1}}));
     let hint = answer["hint"].as_str().expect("hint");
     assert!(
