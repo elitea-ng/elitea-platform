@@ -1757,6 +1757,11 @@ export type previewProjectBackupRestoreResponse429 = {
   status: 429;
 };
 
+export type previewProjectBackupRestoreResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
 export type previewProjectBackupRestoreResponseSuccess =
   previewProjectBackupRestoreResponse200 & {
     headers: Headers;
@@ -1767,6 +1772,7 @@ export type previewProjectBackupRestoreResponseError = (
   | previewProjectBackupRestoreResponse404
   | previewProjectBackupRestoreResponse422
   | previewProjectBackupRestoreResponse429
+  | previewProjectBackupRestoreResponse503
 ) & {
   headers: Headers;
 };
@@ -2058,6 +2064,11 @@ export type previewProjectRestoreResponse429 = {
   status: 429;
 };
 
+export type previewProjectRestoreResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
 export type previewProjectRestoreResponseSuccess =
   previewProjectRestoreResponse200 & {
     headers: Headers;
@@ -2070,6 +2081,7 @@ export type previewProjectRestoreResponseError = (
   | previewProjectRestoreResponse413
   | previewProjectRestoreResponse422
   | previewProjectRestoreResponse429
+  | previewProjectRestoreResponse503
 ) & {
   headers: Headers;
 };
@@ -2513,6 +2525,303 @@ export function useDeleteProjectRestorePreview<
   const queryOptions = getDeleteProjectRestorePreviewQueryOptions(
     projectId,
     previewId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type previewProjectRestoreUploadResponse200 = {
+  data: RestorePreview;
+  status: 200;
+};
+
+export type previewProjectRestoreUploadResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type previewProjectRestoreUploadResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type previewProjectRestoreUploadResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type previewProjectRestoreUploadResponse422 = {
+  data: ErrorResponse;
+  status: 422;
+};
+
+export type previewProjectRestoreUploadResponse429 = {
+  data: ErrorResponse;
+  status: 429;
+};
+
+export type previewProjectRestoreUploadResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type previewProjectRestoreUploadResponseSuccess =
+  previewProjectRestoreUploadResponse200 & {
+    headers: Headers;
+  };
+export type previewProjectRestoreUploadResponseError = (
+  | previewProjectRestoreUploadResponse401
+  | previewProjectRestoreUploadResponse403
+  | previewProjectRestoreUploadResponse404
+  | previewProjectRestoreUploadResponse422
+  | previewProjectRestoreUploadResponse429
+  | previewProjectRestoreUploadResponse503
+) & {
+  headers: Headers;
+};
+
+export type previewProjectRestoreUploadResponse =
+  | previewProjectRestoreUploadResponseSuccess
+  | previewProjectRestoreUploadResponseError;
+
+export const getPreviewProjectRestoreUploadUrl = (
+  projectId: string,
+  previewId: string,
+) => {
+  return `/projects/${projectId}/restore_previews/${previewId}:preview`;
+};
+
+/**
+ * Issue 3920. A refused passphrase does not drop the upload: it stays for its 24 hours, and the answer of the refusal carries the header `Elitea-Preview-Id`. The count of attempts per person stays the same. Any other refusal drops the upload. Writes nothing. Needs `project.restore.apply`.
+ * @summary Preview an uploaded archive again, for example with a new passphrase
+ */
+export const previewProjectRestoreUpload = async (
+  projectId: string,
+  previewId: string,
+  restorePreviewFromBackupRequest?: RestorePreviewFromBackupRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<previewProjectRestoreUploadResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<previewProjectRestoreUploadResponse>(
+    getPreviewProjectRestoreUploadUrl(projectId, previewId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(restorePreviewFromBackupRequest),
+    },
+  );
+};
+
+export const getPreviewProjectRestoreUploadQueryKey = (
+  projectId: string,
+  previewId: string,
+  restorePreviewFromBackupRequest?: RestorePreviewFromBackupRequest,
+) => {
+  return [
+    "POST",
+    `/projects/${projectId}/restore_previews/${previewId}:preview`,
+    restorePreviewFromBackupRequest,
+  ] as const;
+};
+
+export const getPreviewProjectRestoreUploadQueryOptions = <
+  TData = Awaited<ReturnType<typeof previewProjectRestoreUpload>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  projectId: string,
+  previewId: string,
+  restorePreviewFromBackupRequest?: RestorePreviewFromBackupRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof previewProjectRestoreUpload>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getPreviewProjectRestoreUploadQueryKey(
+      projectId,
+      previewId,
+      restorePreviewFromBackupRequest,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof previewProjectRestoreUpload>>
+  > = ({ signal }) =>
+    previewProjectRestoreUpload(
+      projectId,
+      previewId,
+      restorePreviewFromBackupRequest,
+      { signal, ...requestOptions },
+    );
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      previewId !== null &&
+      previewId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof previewProjectRestoreUpload>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type PreviewProjectRestoreUploadQueryResult = NonNullable<
+  Awaited<ReturnType<typeof previewProjectRestoreUpload>>
+>;
+export type PreviewProjectRestoreUploadQueryError =
+  N401Response | N403Response | ErrorResponse;
+
+export function usePreviewProjectRestoreUpload<
+  TData = Awaited<ReturnType<typeof previewProjectRestoreUpload>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  projectId: string,
+  previewId: string,
+  restorePreviewFromBackupRequest: undefined | RestorePreviewFromBackupRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof previewProjectRestoreUpload>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof previewProjectRestoreUpload>>,
+          TError,
+          Awaited<ReturnType<typeof previewProjectRestoreUpload>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function usePreviewProjectRestoreUpload<
+  TData = Awaited<ReturnType<typeof previewProjectRestoreUpload>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  projectId: string,
+  previewId: string,
+  restorePreviewFromBackupRequest?: RestorePreviewFromBackupRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof previewProjectRestoreUpload>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof previewProjectRestoreUpload>>,
+          TError,
+          Awaited<ReturnType<typeof previewProjectRestoreUpload>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function usePreviewProjectRestoreUpload<
+  TData = Awaited<ReturnType<typeof previewProjectRestoreUpload>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  projectId: string,
+  previewId: string,
+  restorePreviewFromBackupRequest?: RestorePreviewFromBackupRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof previewProjectRestoreUpload>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Preview an uploaded archive again, for example with a new passphrase
+ */
+
+export function usePreviewProjectRestoreUpload<
+  TData = Awaited<ReturnType<typeof previewProjectRestoreUpload>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  projectId: string,
+  previewId: string,
+  restorePreviewFromBackupRequest?: RestorePreviewFromBackupRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof previewProjectRestoreUpload>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getPreviewProjectRestoreUploadQueryOptions(
+    projectId,
+    previewId,
+    restorePreviewFromBackupRequest,
     options,
   );
 

@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Runner takes the queued jobs, one at a time per replica, and runs them. A job
@@ -152,11 +154,29 @@ func (r *Runner) sweep(ctx context.Context, logger *slog.Logger) {
 		return
 	}
 	for _, archive := range expired {
-		if archive.ObjectKey == "" {
-			continue
-		}
-		if err := r.Service.Blobs.Delete(ctx, archive.Project, archive.ObjectKey); err != nil {
+		// The key comes from the id, so a row that never learned its key still
+		// has its bytes removed.
+		if err := r.Service.Blobs.Delete(ctx, archive.Project, ObjectKeyFor(archive.ID)); err != nil {
 			logger.WarnContext(ctx, "project backup: delete expired bytes failed", "archive", archive.ID)
 		}
+	}
+	// A project that a restore into a new project made, and that nothing was
+	// applied to, is removed whatever way the job ended (failed, cancelled,
+	// expired).
+	if r.Sink != nil {
+		targets, err := r.Service.Store.AbandonedTargets(ctx, 20)
+		if err != nil {
+			logger.WarnContext(ctx, "project backup: list abandoned projects failed", "error", err)
+		}
+		for _, target := range targets {
+			if id, ok := objectids.Param[objectids.ProjectID](target.Project); ok {
+				if err := r.Sink.RemoveProject(ctx, id); err != nil {
+					logger.WarnContext(ctx, "project backup: remove abandoned project failed", "job", target.Job)
+				}
+			}
+		}
+	}
+	if _, err := r.Service.Store.DeleteOldRows(ctx); err != nil {
+		logger.WarnContext(ctx, "project backup: delete old rows failed", "error", err)
 	}
 }

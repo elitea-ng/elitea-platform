@@ -34135,15 +34135,7 @@ components:
         enter_again: { type: array, items: { type: string }, description: Names of values that are hidden from people and so were not in the archive. }
         secrets_kept: { type: array, items: { type: string }, description: Names of secrets that the target already held. They were not changed. }
         hosts_missing: { type: array, items: { type: string }, description: Names of restored secrets that came without a list of allowed hosts. They have none until a person sets one. }
-        models_missing: { type: array, items: { type: string } }
-        webhooks:
-          type: array
-          items:
-            type: object
-            required: [name]
-            properties:
-              name: { type: string }
-              note: { type: string }
+        models_missing: { type: array, items: { type: string }, description: 'Models that agents of the archive name and this installation does not hold. Those agents got the default model of the project.' }
         switched_off:
           type: object
           properties:
@@ -34153,7 +34145,7 @@ components:
             heartbeats: { type: integer }
         pending_memory: { type: integer, description: 'How many memory entries come back as pending. A person approves them before an agent reads them: approveAgentMemory approves many at once.' }
         disabled_memory: { type: integer, description: 'How many personal memory entries come back switched off. A person turns on the ones they want; a switched-off entry is not read into a chat.' }
-        needs_indexing: { type: array, items: { type: string } }
+        needs_indexing: { type: array, items: { type: string }, description: Toolkits that name an index or an embedding model. Indexes are never in a backup; run the index of each again. }
         members_not_found: { type: array, items: { type: string }, description: E-mail addresses or names that matched nobody. }
     ProjectBackupState:
       type: string
@@ -34331,7 +34323,11 @@ components:
           description: Needed again for an encrypted archive. Never stored or logged.
     ProjectRestoreState:
       type: string
-      enum: [queued, running, succeeded, failed, canceled]
+      enum: [queued, running, succeeded, partial, failed, canceled]
+      description: >
+        `partial` means the objects were written but some later part (secrets,
+        members) did not finish. The report names the parts. A retry never
+        writes the objects again.
     ProjectRestore:
       type: object
       required: [id, state, created_by, created_at, target, categories]
@@ -65504,6 +65500,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The server is reading other archives now (`backup.busy`). Try again in a moment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
 
   /projects/{project_id}/restore_previews:
     parameters:
@@ -65567,6 +65568,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The server is reading other archives now (`backup.busy`). Try again in a moment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
 
   /projects/{project_id}/restore_previews/{preview_id}:
     parameters:
@@ -65595,6 +65601,56 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '409':
           description: A restore in progress reads this preview (`backup.running`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/restore_previews/{preview_id}:preview:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: preview_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: previewProjectRestoreUpload
+      summary: Preview an uploaded archive again, for example with a new passphrase
+      description: >
+        Issue 3920. A refused passphrase does not drop the upload: it stays for its
+        24 hours, and the answer of the refusal carries the header
+        `Elitea-Preview-Id`. The count of attempts per person stays the same. Any
+        other refusal drops the upload. Writes nothing. Needs `project.restore.apply`.
+      tags: [projects]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RestorePreviewFromBackupRequest' }
+      responses:
+        '200':
+          description: What a restore would do
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RestorePreview' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: There is no such preview in this project, or it has ended
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422':
+          description: The archive cannot be read (`backup.archive_unreadable`, `backup.archive_unsupported_version`, `backup.archive_limits_exceeded`, `backup.passphrase_wrong`, `backup.passphrase_required`, `backup.secrets_need_encryption`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429':
+          description: Too many attempts to open an encrypted archive
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The server is reading other archives now (`backup.busy`). Try again in a moment.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

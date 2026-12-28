@@ -26,8 +26,11 @@ const (
 	StateQueued    = "queued"
 	StateRunning   = "running"
 	StateSucceeded = "succeeded"
-	StateFailed    = "failed"
-	StateCanceled  = "canceled"
+	// StatePartial ends a restore whose objects were written and whose later
+	// parts (passwords and keys, members) failed. The report names the parts.
+	StatePartial  = "partial"
+	StateFailed   = "failed"
+	StateCanceled = "canceled"
 
 	TargetNewProject  = "new_project"
 	TargetThisProject = "this_project"
@@ -66,6 +69,11 @@ type Job struct {
 	ProgressTotal   int
 	Report          json.RawMessage
 	ErrorReason     string
+	// AppliedAt is set in the transaction that wrote the objects of a restore.
+	// A job that is taken again with it set never applies a second time.
+	AppliedAt *time.Time
+	// Applied is what the transaction and the steps after it recorded.
+	Applied json.RawMessage
 }
 
 // Archive is one row of the archive table.
@@ -93,13 +101,13 @@ func NewStore(db DB) *Store { return &Store{db: db} }
 
 const jobColumns = `id::text, project_guid::text, kind, state, created_by::text, created_at, started_at, finished_at,
 	attempts, cancel_requested, categories, encrypted, archive_id::text, COALESCE(target_mode, ''),
-	COALESCE(target_name, ''), target_project_guid::text, progress_done, progress_total, report, COALESCE(error_reason, '')`
+	COALESCE(target_name, ''), target_project_guid::text, progress_done, progress_total, report, COALESCE(error_reason, ''), applied_at, applied_report`
 
 func scanJob(row pgx.Row) (Job, error) {
 	var job Job
 	err := row.Scan(&job.ID, &job.Project, &job.Kind, &job.State, &job.CreatedBy, &job.CreatedAt, &job.StartedAt, &job.FinishedAt,
 		&job.Attempts, &job.CancelRequested, &job.Categories, &job.Encrypted, &job.ArchiveID, &job.TargetMode,
-		&job.TargetName, &job.TargetProject, &job.ProgressDone, &job.ProgressTotal, &job.Report, &job.ErrorReason)
+		&job.TargetName, &job.TargetProject, &job.ProgressDone, &job.ProgressTotal, &job.Report, &job.ErrorReason, &job.AppliedAt, &job.Applied)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Job{}, ErrNotFound
 	}
@@ -219,6 +227,14 @@ func (s *Store) Claim(ctx context.Context, owner string, lease time.Duration) (J
 	if err != nil {
 		return Job{}, false, err
 	}
+	if job.Kind == KindBackup && job.Attempts > 1 {
+		// The earlier attempt died with an archive half made: it is ended here,
+		// and the sweep removes its bytes.
+		if _, err := s.db.Exec(ctx, `UPDATE centry.project_backup_archives SET state = 'failed'
+			WHERE job_id = $1::uuid AND state = 'pending'`, id); err != nil {
+			return Job{}, false, err
+		}
+	}
 	job.SealedKey = sealed
 	return job, true, nil
 }
@@ -275,11 +291,51 @@ func (s *Store) SetTarget(ctx context.Context, id, project string) error {
 	return err
 }
 
+// MarkAppliedSQL is the statement that marks a restore as applied. The sink
+// runs it in the SAME transaction as the objects, with the job id and the
+// report of the apply as JSON, so that no crash can leave objects without the
+// marker. It changes nothing when the marker is set.
+const MarkAppliedSQL = `UPDATE centry.project_backup_jobs SET applied_at = COALESCE(applied_at, clock_timestamp()),
+	applied_report = COALESCE(applied_report, $2::jsonb) WHERE id = $1::uuid`
+
+// MarkApplied is the same statement run on its own. A sink that wrote the
+// marker itself makes this a no-op; a test sink that did not gets it here.
+func (s *Store) MarkApplied(ctx context.Context, id string, report any) error {
+	data, err := json.Marshal(report)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(ctx, MarkAppliedSQL, id, string(data))
+	return err
+}
+
+// SaveApplied replaces the report of an applied job: the steps after the apply
+// record what they did, so that a job that is taken again repeats none of them.
+func (s *Store) SaveApplied(ctx context.Context, id string, report any) error {
+	data, err := json.Marshal(report)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(ctx, `UPDATE centry.project_backup_jobs SET applied_report = $2::jsonb
+		WHERE id = $1::uuid AND applied_at IS NOT NULL`, id, string(data))
+	return err
+}
+
+// LinkArchive records which backup job makes an archive.
+func (s *Store) LinkArchive(ctx context.Context, archiveID, jobID string) error {
+	_, err := s.db.Exec(ctx, `UPDATE centry.project_backup_archives SET job_id = $2::uuid WHERE id = $1::uuid`, archiveID, jobID)
+	return err
+}
+
+// ObjectKeyFor is where the bytes of an archive are stored. It depends on the
+// id only, so a sweep removes the bytes of a row that never learned its key.
+func ObjectKeyFor(archiveID string) string { return "archives/" + archiveID }
+
 // DropSealedKeys removes the key of every job that is finished. It is a
 // backstop for a crash between the end of a job and its Finish.
 func (s *Store) DropSealedKeys(ctx context.Context) (int64, error) {
 	tag, err := s.db.Exec(ctx, `UPDATE centry.project_backup_jobs SET sealed_key = NULL
-		WHERE sealed_key IS NOT NULL AND state IN ('succeeded', 'failed', 'canceled')`)
+		WHERE sealed_key IS NOT NULL AND state IN ('succeeded', 'partial', 'failed', 'canceled')`)
 	return tag.RowsAffected(), err
 }
 
@@ -376,9 +432,18 @@ func (s *Store) DeleteArchive(ctx context.Context, project, id string) (string, 
 
 // Expired marks the archives past their time deleted and returns them.
 func (s *Store) Expired(ctx context.Context, limit int) ([]Archive, error) {
+	// An archive that a queued or running job reads is never taken (the delete
+	// of a preview refuses it the same way). A failed archive goes at once, and
+	// so does a ready backup whose job did not succeed.
 	rows, err := s.db.Query(ctx, `UPDATE centry.project_backup_archives SET state = 'deleted'
-		WHERE id IN (SELECT id FROM centry.project_backup_archives
-			WHERE state IN ('pending', 'ready', 'failed') AND expires_at < clock_timestamp() LIMIT $1 FOR UPDATE SKIP LOCKED)
+		WHERE id IN (SELECT a.id FROM centry.project_backup_archives a
+			WHERE ((a.state IN ('pending', 'ready', 'failed') AND a.expires_at < clock_timestamp())
+				OR a.state = 'failed'
+				OR (a.origin = 'backup' AND a.state = 'ready' AND a.job_id IS NOT NULL AND EXISTS (
+					SELECT 1 FROM centry.project_backup_jobs j WHERE j.id = a.job_id AND j.state IN ('failed', 'canceled'))))
+			AND NOT EXISTS (SELECT 1 FROM centry.project_backup_jobs r
+				WHERE r.archive_id = a.id AND r.state IN ('queued', 'running'))
+			LIMIT $1 FOR UPDATE OF a SKIP LOCKED)
 		RETURNING `+archiveColumns, limit)
 	if err != nil {
 		return nil, err
@@ -390,6 +455,7 @@ func (s *Store) Expired(ctx context.Context, limit int) ([]Archive, error) {
 		if err != nil {
 			return nil, err
 		}
+		archive.ObjectKey = ObjectKeyFor(archive.ID)
 		out = append(out, archive)
 	}
 	return out, rows.Err()
@@ -446,16 +512,66 @@ const MaxAttempts = 5
 //
 // It is the cleanup for a crash: the key of a job never outlives the job.
 func (s *Store) EndStuck(ctx context.Context) (int64, error) {
+	// A job whose lease is still valid has a live worker and is never ended
+	// here, however old it is or however often it was taken. A restore that
+	// was applied ends as partial, with the report of what was written.
 	tag, err := s.db.Exec(ctx, `
 		UPDATE centry.project_backup_jobs SET
-			state = CASE WHEN cancel_requested THEN 'canceled' ELSE 'failed' END,
-			error_reason = CASE WHEN cancel_requested THEN NULL ELSE 'expired' END,
+			state = CASE WHEN applied_at IS NOT NULL THEN 'partial' WHEN cancel_requested THEN 'canceled' ELSE 'failed' END,
+			error_reason = CASE WHEN applied_at IS NOT NULL OR NOT cancel_requested THEN 'expired' ELSE NULL END,
+			report = CASE WHEN applied_at IS NOT NULL THEN COALESCE(applied_report, report) ELSE report END,
 			finished_at = clock_timestamp(), lease_until = NULL, sealed_key = NULL
-		WHERE state IN ('queued', 'running') AND (
-			(state = 'running' AND cancel_requested AND lease_until < clock_timestamp())
-			OR created_at < clock_timestamp() - $1::interval
-			OR attempts >= $2)`, fmt.Sprintf("%d hours", int(MaxJobAge.Hours())), MaxAttempts)
+		WHERE state IN ('queued', 'running')
+			AND (state = 'queued' OR lease_until IS NULL OR lease_until < clock_timestamp())
+			AND ((state = 'running' AND cancel_requested)
+				OR created_at < clock_timestamp() - $1::interval
+				OR attempts >= $2)`, fmt.Sprintf("%d hours", int(MaxJobAge.Hours())), MaxAttempts)
 	return tag.RowsAffected(), err
+}
+
+// JobRetention is how long a finished job row (and a deleted archive row) is
+// kept: the list of restores and the report of a restore reach back this far.
+const JobRetention = 90 * 24 * time.Hour
+
+// DeleteOldRows removes finished jobs and deleted archives older than
+// JobRetention. It answers how many rows it removed.
+func (s *Store) DeleteOldRows(ctx context.Context) (int64, error) {
+	span := fmt.Sprintf("%d hours", int(JobRetention.Hours()))
+	jobs, err := s.db.Exec(ctx, `DELETE FROM centry.project_backup_jobs
+		WHERE state IN ('succeeded', 'partial', 'failed', 'canceled') AND finished_at < clock_timestamp() - $1::interval`, span)
+	if err != nil {
+		return 0, err
+	}
+	archives, err := s.db.Exec(ctx, `DELETE FROM centry.project_backup_archives
+		WHERE state = 'deleted' AND created_at < clock_timestamp() - $1::interval`, span)
+	return jobs.RowsAffected() + archives.RowsAffected(), err
+}
+
+// AbandonedTarget is a project that a restore into a new project made and that
+// nothing was ever applied to.
+type AbandonedTarget struct{ Job, Project string }
+
+// AbandonedTargets lists the projects that ended jobs of a restore into a new
+// project still hold with nothing applied: the job failed, was cancelled or
+// expired before the transaction of the objects. A job that applied keeps its
+// project.
+func (s *Store) AbandonedTargets(ctx context.Context, limit int) ([]AbandonedTarget, error) {
+	rows, err := s.db.Query(ctx, `SELECT id::text, target_project_guid::text FROM centry.project_backup_jobs
+		WHERE kind = 'restore' AND target_mode = 'new_project' AND target_project_guid IS NOT NULL
+			AND applied_at IS NULL AND state IN ('failed', 'canceled') ORDER BY finished_at LIMIT $1`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []AbandonedTarget
+	for rows.Next() {
+		var a AbandonedTarget
+		if err := rows.Scan(&a.Job, &a.Project); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
 }
 
 // UploadKeepFor is how long an uploaded archive (a restore preview) is kept.
@@ -463,6 +579,13 @@ const UploadKeepFor = 24 * time.Hour
 
 // MaxUploads is how many uploaded archives a project holds at once.
 const MaxUploads = 5
+
+// HasActiveJob says whether the project has a job that is queued or running.
+func (s *Store) HasActiveJob(ctx context.Context, project string) (bool, error) {
+	var n int
+	err := s.db.QueryRow(ctx, `SELECT count(*) FROM centry.project_backup_jobs WHERE project_guid = $1::uuid AND state IN ('queued', 'running')`, project).Scan(&n)
+	return n > 0, err
+}
 
 // ArchiveInUse says whether a queued or running job reads the archive.
 func (s *Store) ArchiveInUse(ctx context.Context, id string) (bool, error) {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -237,10 +238,6 @@ func (k *BackupSink) Apply(ctx context.Context, in projectbackup.ApplyInput) (pr
 			return result, err
 		}
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return result, err
-	}
-	committed = true
 	result.Objects = append([]projectbackup.ObjectPlan{
 		{Type: "application", Create: len(outcome.resultAgents)},
 		{Type: "toolkit", Create: len(outcome.resultToolkits)},
@@ -253,6 +250,7 @@ func (k *BackupSink) Apply(ctx context.Context, in projectbackup.ApplyInput) (pr
 		result.Objects = append(result.Objects, projectbackup.ObjectPlan{Type: "memory", Create: pendingMemory})
 	}
 	result.Skipped = append(result.Skipped, skipped...)
+	result.ModelsMissing = modelsMissing(outcome.resultAgents)
 	if chats != nil {
 		done := chats.finish()
 		result.Objects = append(result.Objects,
@@ -263,6 +261,19 @@ func (k *BackupSink) Apply(ctx context.Context, in projectbackup.ApplyInput) (pr
 			result.Skipped = append(result.Skipped, projectbackup.Skipped(cannot))
 		}
 	}
+	// The marker that this restore was applied is written in the SAME transaction
+	// as the objects: a worker that is taken over after a crash finds it and
+	// never applies a second time.
+	if in.JobID != "" {
+		query, args := projectbackup.MarkAppliedArgs(in.JobID, result)
+		if _, err := tx.Exec(ctx, query, args...); err != nil {
+			return result, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return result, err
+	}
+	committed = true
 	return result, nil
 }
 
@@ -296,8 +307,22 @@ func attachRestoredSkillFiles(ctx context.Context, tx pgx.Tx, projectID string, 
 // by the person who restores, through the one write that an import uses. The
 // owner of the agent reviews them, as for the memory seeds of an agent file: a
 // memory is text that a model reads later, so it is not trusted on arrival.
+// backupBatch is how many rows of history or memory go in one round trip.
+const backupBatch = 500
+
 func restoreAgentMemory(ctx context.Context, tx pgx.Tx, target objectids.ProjectID, person objectids.UserID, outcome importOutcome, memory func(func(projectbackup.MemoryEntry) error) error) (int, error) {
 	written := 0
+	// Entries go in batches of backupBatch, one round trip each: a project with
+	// many entries is not one round trip per entry.
+	pending := make([]repos.AgentMemorySeedFor, 0, backupBatch)
+	flush := func() error {
+		if err := repos.InsertAgentMemorySeedBatch(ctx, tx, target, person, pending); err != nil {
+			return err
+		}
+		written += len(pending)
+		pending = pending[:0]
+		return nil
+	}
 	err := memory(func(entry projectbackup.MemoryEntry) error {
 		agent, ok := outcome.agents[entry.Agent]
 		if !ok {
@@ -307,13 +332,62 @@ func restoreAgentMemory(ctx context.Context, tx pgx.Tx, target objectids.Project
 		if !kind.AgentWritable() {
 			return nil
 		}
-		_, err := repos.InsertAgentMemorySeed(ctx, tx, target, agent.appID, person, repos.AgentMemorySeed{
-			Kind: kind, Content: entry.Content, Pinned: entry.Pinned,
+		pending = append(pending, repos.AgentMemorySeedFor{
+			Application: agent.appID, Seed: repos.AgentMemorySeed{Kind: kind, Content: entry.Content, Pinned: entry.Pinned},
 		})
-		if err == nil {
-			written++
+		if len(pending) >= backupBatch {
+			return flush()
 		}
-		return err
+		return nil
 	})
-	return written, err
+	if err != nil {
+		return written, err
+	}
+	return written, flush()
+}
+
+// modelsMissing lists, by name and without repeats, the models that the agents
+// of an import named and this installation does not hold: each such agent was
+// given the default model, and the person is told which model it was meant for.
+func modelsMissing(agents []map[string]any) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, agent := range agents {
+		model, ok := agent["model"].(*importModelResolution)
+		if !ok || model == nil || !model.Defaulted || model.Requested == "" || seen[model.Requested] {
+			continue
+		}
+		seen[model.Requested] = true
+		out = append(out, model.Requested)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// ModelsMissing names the models that the agents of the archive request and the
+// catalogue of the project does not hold. It reads the catalogue as an import
+// does, and writes nothing.
+func (k *BackupSink) ModelsMissing(ctx context.Context, target objectids.ProjectID, defs projectbackup.Definitions) ([]string, error) {
+	resolver := k.h.importModelResolverFor(ctx, target.String())
+	if !resolver.ready {
+		return nil, nil
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, application := range defs.Applications {
+		versions, _ := application["versions"].([]any)
+		for _, raw := range versions {
+			version, _ := raw.(map[string]any)
+			settings, _ := version["llm_settings"].(map[string]any)
+			name, _ := settings["model_name"].(string)
+			name = strings.TrimSpace(name)
+			if name == "" || seen[name] || resolver.find(name, settings) != nil {
+				continue
+			}
+			seen[name] = true
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
 }

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/google/uuid"
@@ -266,6 +267,12 @@ func (h *Handler) DeleteBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if job.ArchiveID != nil {
+		// A restore that reads this archive keeps it, as the delete of a preview
+		// does.
+		if inUse, err := h.Service.Store.ArchiveInUse(r.Context(), *job.ArchiveID); err != nil || inUse {
+			httperr.Write(w, r, h.logger(), http.StatusConflict, faults.New(faults.BackupRunning, errors.New("in use")))
+			return
+		}
 		key, err := h.Service.Store.DeleteArchive(r.Context(), project.String(), *job.ArchiveID)
 		if err == nil && key != "" {
 			_ = h.Service.Blobs.Delete(r.Context(), project.String(), key)
@@ -305,7 +312,8 @@ func (h *Handler) Download(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.Service.Audit.Event(r.Context(), project.String(), person.String(), "project.backup.downloaded",
-		map[string]any{"job": job.ID, "archive": archive.ID, "encrypted": archive.Encrypted}); err != nil {
+		map[string]any{"job": job.ID, "archive": archive.ID, "encrypted": archive.Encrypted,
+			"holds_secrets": slices.Contains(archive.Categories, string(projectbackup.CategorySecrets))}); err != nil {
 		httperr.Write(w, r, h.logger(), http.StatusServiceUnavailable, faults.New(faults.BackupAuditUnavailable, errors.New("audit")))
 		return
 	}

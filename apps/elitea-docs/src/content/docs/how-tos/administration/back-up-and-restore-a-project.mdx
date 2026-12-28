@@ -67,10 +67,10 @@ A restore of chats follows these rules:
 
 ## What a backup never holds
 
-- Passwords, keys, tokens and the values of secrets. A text that looks like a secret is cut out of the file. The backup lists the object and the field, never the text.
+- Passwords, keys, tokens and the values of secrets, unless an administrator turned on the platform setting and you chose **Passwords and keys** (see [Passwords and keys](#passwords-and-keys)). Even then, the file is encrypted, and hidden secrets are never carried. Everywhere else a text that looks like a secret is cut out of the file. The backup lists the object and the field, never the text.
 - Audit records, sessions and access tokens, legal holds, retention rules.
 - Agent identities, delegation grants, approval grants, webhook consents and skill trust. A restore never gives any authority.
-- The steps of a run, budgets and usage, and search indexes. The restore tells you what needs to be indexed again.
+- The steps of a run, budgets and usage, and search indexes. The restore lists the toolkits that name an index or an embedding model, so that you run their index again.
 
 If a text is too long to check, or the check fails, the backup fails. It does not skip the text.
 
@@ -112,6 +112,10 @@ In the preview, a text such as "In the backup, with a caveat" lists what is in t
 In the result, **Approve all** approves the memory that this restore wrote, only in the agents the server names for you; the others stay for the owner of the agent. A restored chat shows a small mark, **Restored from a backup**. A writer who has no account here is shown by name with "(restored)", without a picture and without a link to a profile.
 
 <Screenshot id="settings-backup-restore-preview" alt="The restore preview with the counts, the categories and the target" />
+
+After that step, the secrets and the members are written one part at a time. If one of them fails, the restore ends as **Restored, but some parts failed**. The result names the parts. The objects stay, and a retry never writes them again: it only does the parts that are left. A restore that is stopped by a crash is taken again the same way. A restore into a new project removes the new project only when nothing was written.
+
+When a worker takes a backup or a restore, it checks again that the person still holds the right to do it, in that project, and that the account is not suspended. If not, the job ends with `backup.no_longer_allowed`. The platform settings for secrets and for the chats of other members are read again just before they are used.
 
 Rules of a restore:
 
@@ -164,10 +168,9 @@ The preview and the result list, by name only, with a link to the page where you
 - the saved credentials and providers that the toolkits used, which you must pick again (**Open the credentials**);
 - the names of secrets that agents refer to (**Open the secrets**);
 - the values that are hidden from people and so were not in the file;
-- the models that this installation does not have (**Open the AI providers**);
-- the webhooks that need a new secret (**Open the inbound webhooks**);
-- the triggers, schedules, webhooks and heartbeats that are switched off until you switch them on;
-- the toolkits that need indexing again;
+- the models that this installation does not have (**Open the AI providers**): the agents that named them got the default model of the project, and the result lists the names that were meant;
+- the triggers, schedules, webhooks and heartbeats that are switched off until you switch them on (a restored webhook has no secret: use Regenerate on it);
+- the toolkits that name an index or an embedding model (**Open the toolkits**): an index is never in a backup, so run it again;
 - the people who were not found in the project you restore into. Nobody is created or invited.
 
 <Screenshot id="settings-backup-restore-result" alt="The result of a restore with the list of what to connect again" />
@@ -179,5 +182,10 @@ The preview and the result list, by name only, with a link to the page where you
 - One file of a skill can be 32 MiB at most.
 - A file that is over a limit is refused with a clear message.
 - A file from a newer major version of the format is refused.
+- A file that holds passwords and keys and is not encrypted is refused at the preview, with the reason.
+- A preview copies the file to disk and reads all of it. A replica does four at a time and one for each person; when it is busy the answer is "busy, try again" (`backup.busy`, 503), and nothing is lost.
+- A wrong passphrase does not drop an uploaded file: it stays for its 24 hours and you try again. The number of tries for each person stays the same.
+- Tested sizes: unit tests read a single file of 12 MiB that packs at a ratio of 200:1 and a list of 300 secrets, and the integration tests run the whole round trip on small projects. A file of the full 5 GiB was not tested. Plan for a long preview of a large file.
+- The rows of finished jobs and of deleted archives are kept for 90 days, then removed. The list of restores reaches back that far.
 
 A restored message is linked to the account of another member only when you restore a backup that this server keeps itself, the platform setting for the chats of other members is on, and the mark of the installation matches. For a file that you uploaded, every other writer is shown by the name in the file and marked as restored, also with the setting on, because a mark in a file proves nothing. A chat whose owner cannot be matched is owned by you, so that you can open it, but no message of it is shown as written by you.

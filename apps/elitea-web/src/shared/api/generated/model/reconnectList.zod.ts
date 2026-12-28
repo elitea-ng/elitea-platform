@@ -79,15 +79,12 @@ export const ReconnectList = zod
       .describe(
         "Names of restored secrets that came without a list of allowed hosts. They have none until a person sets one.",
       ),
-    models_missing: zod.array(zod.string()).optional(),
-    webhooks: zod
-      .array(
-        zod.object({
-          name: zod.string(),
-          note: zod.string().optional(),
-        }),
-      )
-      .optional(),
+    models_missing: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "Models that agents of the archive name and this installation does not hold. Those agents got the default model of the project.",
+      ),
     switched_off: zod
       .object({
         triggers: zod.int().optional(),
@@ -108,7 +105,12 @@ export const ReconnectList = zod
       .describe(
         "How many personal memory entries come back switched off. A person turns on the ones they want; a switched-off entry is not read into a chat.",
       ),
-    needs_indexing: zod.array(zod.string()).optional(),
+    needs_indexing: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "Toolkits that name an index or an embedding model. Indexes are never in a backup; run the index of each again.",
+      ),
     members_not_found: zod
       .array(zod.string())
       .optional()

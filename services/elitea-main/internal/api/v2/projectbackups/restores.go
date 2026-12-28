@@ -73,6 +73,18 @@ func reconnectView(in projectbackup.Reconnect) generated.ReconnectList {
 		names := in.EnterAgain
 		out.EnterAgain = &names
 	}
+	if len(in.ModelsMissing) > 0 {
+		names := in.ModelsMissing
+		out.ModelsMissing = &names
+	}
+	if len(in.NeedsIndexing) > 0 {
+		names := in.NeedsIndexing
+		out.NeedsIndexing = &names
+	}
+	if len(in.MembersNotFound) > 0 {
+		names := in.MembersNotFound
+		out.MembersNotFound = &names
+	}
 	switched := struct {
 		Heartbeats *int `json:"heartbeats,omitempty"`
 		Schedules  *int `json:"schedules,omitempty"`
@@ -230,18 +242,33 @@ func (h *Handler) previewView(ctx context.Context, project objectids.ProjectID, 
 	return out
 }
 
-func (h *Handler) previewOf(w http.ResponseWriter, r *http.Request, project objectids.ProjectID, person objectids.UserID, archive projectbackup.Archive, passphrase string) {
+// previewOf previews an archive. It answers whether an uploaded archive is to
+// be dropped: it is not when the refusal is about the passphrase or the load
+// (the person tries again on the same upload, within its day), and it is for
+// any other refusal. The header names the upload so that the screen can try
+// again with `previewProjectRestoreUpload`.
+func (h *Handler) previewOf(w http.ResponseWriter, r *http.Request, project objectids.ProjectID, person objectids.UserID, archive projectbackup.Archive, passphrase string) (dropUpload bool) {
 	ctx := r.Context()
+	if archive.Origin == "upload" {
+		w.Header().Set("Elitea-Preview-Id", archive.ID)
+	}
+	// A preview copies the archive to disk and reads all of it, so a replica
+	// runs a few at a time, and one person one at a time.
+	if !h.gate.enter(person.String()) {
+		httperr.Write(w, r, h.logger(), http.StatusServiceUnavailable, faults.New(faults.BackupBusy, errors.New("busy")))
+		return false
+	}
+	defer h.gate.leave(person.String())
 	var key *projectbackup.Key
 	if archive.Encrypted {
 		if !h.allow(ctx, person.String()) {
 			httperr.Write(w, r, h.logger(), http.StatusTooManyRequests, faults.New(faults.BackupTooManyAttempts, errors.New("too many attempts")))
-			return
+			return false
 		}
 		derived, err := h.Service.KeyFor(ctx, project.String(), archive, passphrase)
 		if err != nil {
 			h.refuseForArchive(w, r, err)
-			return
+			return !passphraseProblem(err)
 		}
 		key = derived
 		if key != nil {
@@ -251,23 +278,30 @@ func (h *Handler) previewOf(w http.ResponseWriter, r *http.Request, project obje
 	opened, err := h.Service.OpenArchive(ctx, project.String(), archive, key)
 	if err != nil {
 		h.refuseForArchive(w, r, err)
-		return
+		return !passphraseProblem(err)
 	}
 	defer opened.Close()
 	plan, err := h.Service.Preview(ctx, h.Sink, opened, project, person)
 	if err != nil {
-		if errors.Is(err, projectbackup.ErrUnreadable) || errors.Is(err, projectbackup.ErrLimits) || errors.Is(err, projectbackup.ErrUnsupportedVersion) {
+		if errors.Is(err, projectbackup.ErrUnreadable) || errors.Is(err, projectbackup.ErrLimits) || errors.Is(err, projectbackup.ErrUnsupportedVersion) || errors.Is(err, projectbackup.ErrSecretsNotEncrypted) {
 			h.refuseForArchive(w, r, err)
-			return
+			return true
 		}
 		httperr.Write(w, r, h.logger(), http.StatusUnprocessableEntity, faults.New(faults.BackupArchiveUnreadable, errors.New("the import rules refused the archive")))
-		return
+		return true
 	}
 	newAllowed := false
 	if h.CanCreateProject != nil {
 		newAllowed, _ = h.CanCreateProject(r)
 	}
 	writeJSON(w, http.StatusOK, h.previewView(r.Context(), project, person, archive, opened.Manifest, plan, newAllowed))
+	return false
+}
+
+// passphraseProblem says whether a refusal is about the passphrase (wrong or
+// missing) and so leaves an upload for another try.
+func passphraseProblem(err error) bool {
+	return errors.Is(err, projectbackup.ErrPassphraseWrong) || errors.Is(err, projectbackup.ErrPassphraseRequired)
 }
 
 // PreviewBackup previews a restore of a backup that the server keeps.
@@ -300,7 +334,7 @@ func (h *Handler) PreviewBackup(w http.ResponseWriter, r *http.Request) {
 		httperr.Write(w, r, h.logger(), http.StatusNotFound, faults.New(faults.BackupNotReady, errors.New("not ready")))
 		return
 	}
-	h.previewOf(w, r, project, person, *archive, passphrase)
+	_ = h.previewOf(w, r, project, person, *archive, passphrase)
 }
 
 // PreviewUpload takes an archive that a person uploads and previews it. The
@@ -381,9 +415,38 @@ func (h *Handler) PreviewUpload(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) previewOfUpload(w http.ResponseWriter, r *http.Request, project objectids.ProjectID, person objectids.UserID, archive projectbackup.Archive, passphrase string) {
-	rec := &statusRecorder{ResponseWriter: w}
-	h.previewOf(rec, r, project, person, archive, passphrase)
-	if rec.status >= 400 {
+	if h.previewOf(w, r, project, person, archive, passphrase) {
+		h.dropArchive(project.String(), archive.ID, archive.ObjectKey)
+	}
+}
+
+// PreviewUploadAgain previews an upload that is still kept, with the passphrase
+// of a new try. The count of tries per person stays: it is the same limit.
+func (h *Handler) PreviewUploadAgain(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	project, person, _, ok := h.who(w, r)
+	id, idOK := idParam(r, "preview_id")
+	if !ok {
+		return
+	}
+	if !idOK {
+		notFound(w, r, h.logger())
+		return
+	}
+	var body generated.RestorePreviewFromBackupRequest
+	if !readBody(w, r, &body) {
+		return
+	}
+	passphrase := derefString(body.Passphrase)
+	body.Passphrase = nil
+	archive, err := h.Service.Store.Archive(r.Context(), project.String(), id)
+	if err != nil || archive.Origin != "upload" || archive.State != "ready" || archive.CreatedBy != person.String() || archive.ExpiresAt.Before(time.Now()) {
+		notFound(w, r, h.logger())
+		return
+	}
+	if h.previewOf(w, r, project, person, archive, passphrase) {
 		h.dropArchive(project.String(), archive.ID, archive.ObjectKey)
 	}
 }
@@ -405,23 +468,6 @@ func (c *countingReader) Read(p []byte) (int, error) {
 	n, err := c.r.Read(p)
 	c.n += int64(n)
 	return n, err
-}
-
-type statusRecorder struct {
-	http.ResponseWriter
-	status int
-}
-
-func (s *statusRecorder) WriteHeader(code int) {
-	s.status = code
-	s.ResponseWriter.WriteHeader(code)
-}
-
-func (s *statusRecorder) Write(p []byte) (int, error) {
-	if s.status == 0 {
-		s.status = http.StatusOK
-	}
-	return s.ResponseWriter.Write(p)
 }
 
 // restoreSourceView says where the archive of a restore came from.
@@ -725,6 +771,15 @@ func (h *Handler) StartRestore(w http.ResponseWriter, r *http.Request) {
 	case projectbackup.TargetNewProject:
 		if h.CanCreateProject == nil || h.Maker == nil {
 			httperr.Write(w, r, h.logger(), http.StatusForbidden, faults.New(faults.BackupProjectCreateNotAllowed, errors.New("not composed")))
+			return
+		}
+		// The project is made only when the restore can be queued: a project that
+		// has a job running is refused before one is created.
+		if active, err := h.Service.Store.HasActiveJob(ctx, project.String()); err != nil || active {
+			if err == nil {
+				err = projectbackup.ErrInProgress
+			}
+			httperr.Write(w, r, h.logger(), http.StatusConflict, faults.New(faults.BackupInProgress, err))
 			return
 		}
 		allowed, err := h.CanCreateProject(r)

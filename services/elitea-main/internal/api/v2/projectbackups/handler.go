@@ -12,6 +12,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -33,18 +34,19 @@ const (
 
 // Paths, relative to /api/v2.
 const (
-	OptionsPath         = "/projects/{projectID}/backup_options"
-	BackupsPath         = "/projects/{projectID}/backups"
-	BackupPath          = "/projects/{projectID}/backups/{backup_id}"
-	BackupCancelPath    = "/projects/{projectID}/backups/{backup_id}:cancel"
-	BackupDownloadPath  = "/projects/{projectID}/backups/{backup_id}/download"
-	BackupPreviewPath   = "/projects/{projectID}/backups/{backup_id}:preview"
-	RestorePreviewsPath = "/projects/{projectID}/restore_previews"
-	RestorePreviewPath  = "/projects/{projectID}/restore_previews/{previewID}"
-	RestoredRunsPath    = "/projects/{projectID}/restored_runs"
-	RestoresPath        = "/projects/{projectID}/restores"
-	RestorePath         = "/projects/{projectID}/restores/{restore_id}"
-	RestoreCancelPath   = "/projects/{projectID}/restores/{restore_id}:cancel"
+	OptionsPath             = "/projects/{projectID}/backup_options"
+	BackupsPath             = "/projects/{projectID}/backups"
+	BackupPath              = "/projects/{projectID}/backups/{backup_id}"
+	BackupCancelPath        = "/projects/{projectID}/backups/{backup_id}:cancel"
+	BackupDownloadPath      = "/projects/{projectID}/backups/{backup_id}/download"
+	BackupPreviewPath       = "/projects/{projectID}/backups/{backup_id}:preview"
+	RestorePreviewsPath     = "/projects/{projectID}/restore_previews"
+	RestorePreviewPath      = "/projects/{projectID}/restore_previews/{previewID}"
+	RestorePreviewAgainPath = "/projects/{projectID}/restore_previews/{preview_id}:preview"
+	RestoredRunsPath        = "/projects/{projectID}/restored_runs"
+	RestoresPath            = "/projects/{projectID}/restores"
+	RestorePath             = "/projects/{projectID}/restores/{restore_id}"
+	RestoreCancelPath       = "/projects/{projectID}/restores/{restore_id}:cancel"
 )
 
 // ProjectMaker makes the project of a restore into a new project, and removes
@@ -79,6 +81,46 @@ type Handler struct {
 	// console's administration mode.
 	CanCreateProject func(r *http.Request) (bool, error)
 	Logger           *slog.Logger
+	// gate bounds the previews that read an archive at the same time.
+	gate previewGate
+}
+
+// maxPreviews is how many previews one replica runs at once, and
+// maxPreviewsPerPerson how many one person may have running. A preview opens
+// the archive, which costs a copy to disk and a pass over its bytes.
+const (
+	maxPreviews          = 4
+	maxPreviewsPerPerson = 1
+)
+
+type previewGate struct {
+	mu     sync.Mutex
+	total  int
+	people map[string]int
+}
+
+// enter takes a slot, or answers false when the replica or the person is busy.
+func (g *previewGate) enter(person string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.people == nil {
+		g.people = map[string]int{}
+	}
+	if g.total >= maxPreviews || g.people[person] >= maxPreviewsPerPerson {
+		return false
+	}
+	g.total++
+	g.people[person]++
+	return true
+}
+
+func (g *previewGate) leave(person string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.total--
+	if g.people[person]--; g.people[person] <= 0 {
+		delete(g.people, person)
+	}
 }
 
 func (h *Handler) logger() *slog.Logger {
@@ -99,6 +141,7 @@ func (h *Handler) Mount(r chi.Router, gate func(permission string) func(http.Han
 	r.With(gate(PermissionDownload)).Get(BackupDownloadPath, h.Download)
 	r.With(gate(PermissionRestore)).Post(BackupPreviewPath, h.PreviewBackup)
 	r.With(gate(PermissionRestore)).Post(RestorePreviewsPath, h.PreviewUpload)
+	r.With(gate(PermissionRestore)).Post(RestorePreviewAgainPath, h.PreviewUploadAgain)
 	r.With(gate(PermissionRestore)).Delete(RestorePreviewPath, h.DeletePreview)
 	r.With(gate(PermissionRestore)).Get(RestoredRunsPath, h.ListRestoredRuns)
 	r.With(gate(PermissionRestore)).Get(RestoresPath, h.ListRestores)
@@ -263,6 +306,8 @@ func (h *Handler) refuseForArchive(w http.ResponseWriter, r *http.Request, err e
 	case h.refuseForPassphrase(w, r, err):
 	case errors.Is(err, projectbackup.ErrMembersNotAllowed):
 		httperr.Write(w, r, h.logger(), http.StatusForbidden, faults.New(faults.BackupMembersNotAllowed, err))
+	case errors.Is(err, projectbackup.ErrSecretsNotEncrypted):
+		httperr.Write(w, r, h.logger(), http.StatusUnprocessableEntity, faults.New(faults.BackupSecretsNeedEncryption, err))
 	case errors.Is(err, projectbackup.ErrUnsupportedVersion):
 		httperr.Write(w, r, h.logger(), http.StatusUnprocessableEntity, faults.New(faults.BackupArchiveUnsupportedVersion, err))
 	case errors.Is(err, projectbackup.ErrLimits):
