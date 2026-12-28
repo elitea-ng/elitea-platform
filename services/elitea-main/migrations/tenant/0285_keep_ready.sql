@@ -1,4 +1,4 @@
--- 0284_keep_ready.sql — "Keep ready" on the link between an agent version and
+-- 0285_keep_ready.sql — "Keep ready" on the link between an agent version and
 -- a toolkit (ADR-0073, issue 4812).
 --
 -- entity_tool_mapping.keep_ready

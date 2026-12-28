@@ -2560,9 +2560,9 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 283: tenant/0283_agent_key.sql, the stable key of an agent and the lock that keeps a
 	// new webhook out of an apply of an agent file (ADR-0070, issues 4562 and 4565).
 	//
-	// 284: tenant/0284_keep_ready.sql, "Keep ready" on the link between a version and a
-	// toolkit (ADR-0073, issue 4812).
-	require.EqualValues(t, 284, Head(tenant))
+	// 285: tenant/0285_keep_ready.sql, "Keep ready" on the link between a version and a
+	// toolkit (ADR-0073, issue 4812). 284 is the backup branch's (#3920).
+	require.EqualValues(t, 285, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own
