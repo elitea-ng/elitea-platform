@@ -1165,7 +1165,7 @@ async fn ordinary_text_comes_out_the_same_split_at_every_position() {
                     .collect();
                 let responses = answer_of(provider, &pieces, &control()).await;
                 assert_eq!(shown_text(&responses), answer, "{provider} cut {cut}");
-                assert!(calls_of(&responses).is_empty());
+                assert_eq!(calls_of(&responses).len(), 0);
                 assert!(
                     ends_the_turn(&responses),
                     "{provider}: an answer ends the turn"
@@ -1181,7 +1181,7 @@ async fn a_json_answer_that_is_not_a_call_is_shown_whole() {
         let text = r#"{"name":"Alice","arguments":{"a":1}}"#;
         let responses = answer_of(provider, &[&text[..7], &text[7..]], &control()).await;
         assert_eq!(shown_text(&responses), text, "{provider}");
-        assert!(calls_of(&responses).is_empty());
+        assert_eq!(calls_of(&responses).len(), 0);
     }
 }
 
@@ -1197,7 +1197,7 @@ async fn after_two_corrections_the_text_is_shown_as_it_is() {
             WRITTEN,
             "{provider}: a person who asks for it gets it"
         );
-        assert!(calls_of(&responses).is_empty());
+        assert_eq!(calls_of(&responses).len(), 0);
     }
 }
 
@@ -1209,7 +1209,7 @@ async fn a_request_that_did_not_offer_call_tool_holds_nothing() {
     let run = run_chat(text_sse(&[WRITTEN]), small, &control).await;
     let responses = run.responses.expect("an answer");
     assert_eq!(shown_text(&responses), WRITTEN);
-    assert!(calls_of(&responses).is_empty());
+    assert_eq!(calls_of(&responses).len(), 0);
 }
 
 /// A stream that ends before the answer is complete (the caller went away, or

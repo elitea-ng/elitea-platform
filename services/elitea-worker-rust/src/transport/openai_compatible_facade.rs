@@ -2309,7 +2309,7 @@ impl OpenAiStreamState {
             }));
         };
 
-        let written = self.end_hold(&finish, &mut parts);
+        let written = self.end_hold(finish, &mut parts);
         let mut has_tool_calls = matches!(finish, OpenAiFinish::ToolCalls);
         if has_tool_calls {
             let (calls, rejected) = self.finish_tool_calls()?;
@@ -2361,7 +2361,7 @@ impl OpenAiStreamState {
 
     /// The answer ends: text still held is shown, unless all of it is a call
     /// written as text, which becomes a refused call (nothing in it runs).
-    fn end_hold(&mut self, finish: &OpenAiFinish, parts: &mut Vec<Part>) -> Option<Part> {
+    fn end_hold(&mut self, finish: OpenAiFinish, parts: &mut Vec<Part>) -> Option<Part> {
         if !self.hold.holding() {
             return None;
         }
