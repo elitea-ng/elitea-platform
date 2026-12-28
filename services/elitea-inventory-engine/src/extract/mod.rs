@@ -220,7 +220,7 @@ pub const PROMPTS_SHA256: &str = "72cf48ae618ef4d6fe1a3073fa1ed7c04dc037f2ee0871
 /// relation prompt. It moves with the chunking and the conversion of an
 /// answer, which the prompts asset's digest does not see.
 pub const EXTRACTION_SHA256: &str =
-    "90e37775171b4033e54b4995668cc56702493a957b651f0b4ea0e1e3ddf98551";
+    "c8e7da61a97dc83e17c6e72d57734a06e12f536b97c9d6679ffd24d2101c574e";
 
 /// How the extractors retry a failed call (a refusal, a transport error,
 /// an answer that is not JSON) and how much runs at once.
