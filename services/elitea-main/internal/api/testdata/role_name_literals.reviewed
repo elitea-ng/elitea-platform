@@ -64,6 +64,7 @@ internal/application/identity/provision.go | const InitialAdministrationRole | l
 
 # ── Project roles ───────────────────────────────────────────────────────────
 internal/api/router.go | func (supportProjectProvisioner).Provision | literal:admin | 1 | project | The project role the support project's administrator gets at creation.
+internal/api/project_backups_compose.go | func (backupProjectMaker).Make | literal:admin | 1 | project | The project role the restorer gets in the project that a restore into a new project makes, as the project create route gives it.
 internal/api/v2/projects/create.go | func (Handler).CreateProject | literal:admin | 1 | project | The project role the creator of a project gets.
 internal/api/v2/moderation/project_requests.go | func (Handler).decideProjectRequest | literal:admin | 1 | project | The project role the requester of an approved project gets.
 internal/application/projectprovisioning/steps.go | const ownerProjectRole | literal:admin | 1 | project | The owner role of a new project.

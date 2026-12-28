@@ -50,6 +50,8 @@ const (
 // internal/api/adminsurface/composed.go, or listed here with a reason a
 // reviewer can check against router.go.
 var surfaceRouterUnsetFields = map[string]string{
+	"OnProjectBackups": "starts the runner of project backups and restores after the router built it; the runner makes " +
+		"no administration decision, and the routes it serves are gated per project permission",
 	"PlanSlots": "seals the secrets that wait for a plan; the slot routes are mounted without it and answer 503",
 	"FreshSignIn": "the fresh sign-in the approval page of a critical plan starts (ADR-0064, issue 3836); the approval routes " +
 		"are mounted without it and answer 503",
