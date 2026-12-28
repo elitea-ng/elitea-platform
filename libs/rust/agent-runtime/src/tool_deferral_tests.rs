@@ -1254,3 +1254,29 @@ fn a_record_entry_is_applied_only_to_the_call_of_the_same_tool() {
         &json!({"name": "tool_05", "arguments": {"path": "q"}})
     );
 }
+
+/// `arguments` of `call_tool` is a free object. Under every provider profile
+/// the wire rewrite leaves a schema the provider takes: Gemini loses
+/// `additionalProperties` (it keeps a plain `type: object`), the others keep
+/// it, and no profile is left with a violation.
+#[test]
+fn the_two_control_tools_have_schemas_every_provider_profile_accepts() {
+    use elitea_llm_wire::tool_schema::{SchemaProfile, normalize_tool_schema, wire_violations};
+    for profile in SchemaProfile::ALL {
+        for raw in [call_tool_parameters(), read_tools_parameters()] {
+            let wire = normalize_tool_schema(&raw, profile);
+            assert_eq!(
+                wire_violations(&wire, profile),
+                Vec::<String>::new(),
+                "{profile:?}: {wire}"
+            );
+        }
+    }
+    let gemini = normalize_tool_schema(&call_tool_parameters(), SchemaProfile::Gemini);
+    let arguments = &gemini["properties"]["arguments"];
+    assert_eq!(arguments["type"], "object");
+    assert!(
+        arguments.get("additionalProperties").is_none(),
+        "{arguments}"
+    );
+}
