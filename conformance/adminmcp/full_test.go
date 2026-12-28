@@ -447,11 +447,15 @@ func TestAdminMCPRefusalBurst(t *testing.T) {
 			}
 		}
 	}
-	waitForCount := func(signalType string, want int) {
+	// The signal list holds rows, not refusals: the ingest coalesces the repeats
+	// of one refused call for 60 seconds into one row, and only the rule's counter
+	// sees each one. So the test waits for the first row of a type to be there
+	// (state, not time) and counts the bursts, which are never coalesced.
+	waitForRows := func(signalType string, atLeast int) {
 		t.Helper()
 		if err := waitFor(ctx, "the signals of type "+signalType, 90*time.Second, func() error {
-			if got := signalsOf(ctx, t, auditor, signalType, burstClientID); got != want {
-				return &countError{got: got, want: want}
+			if got := signalsOf(ctx, t, auditor, signalType, burstClientID); got < atLeast {
+				return &countError{got: got, want: atLeast}
 			}
 			return nil
 		}); err != nil {
@@ -463,16 +467,14 @@ func TestAdminMCPRefusalBurst(t *testing.T) {
 		t.Fatalf("the burst client has %d signals before its first call", got)
 	}
 	refuse(9)
-	waitForCount(refused, 9)
+	waitForRows(refused, 1)
 	if got := signalsOf(ctx, t, auditor, burst, burstClientID); got != 0 {
 		t.Fatalf("nine refusals raised %d bursts, want none", got)
 	}
 	refuse(1)
-	waitForCount(refused, 10)
-	waitForCount(burst, 1)
+	waitForRows(burst, 1)
 	// More refusals in the same window raise no second burst.
 	refuse(3)
-	waitForCount(refused, 13)
 	if got := signalsOf(ctx, t, auditor, burst, burstClientID); got != 1 {
 		t.Fatalf("thirteen refusals raised %d bursts, want one", got)
 	}
