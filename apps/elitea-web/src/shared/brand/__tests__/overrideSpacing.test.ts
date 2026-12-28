@@ -9,9 +9,9 @@ import { DEFAULT_BRAND_PACK } from '../tokens';
 
 /**
  * The component overrides take their spacing from the scale (ADR-0062 stage
- * 4). Check 10 of the theme gate does not count the brand layer, so this test
- * holds the folder. It reads the styles that the theme emits, so a length
- * behind a variable or a template string is seen too.
+ * 4). Check 10 of the theme gate counts the lengths that the source writes.
+ * This test reads the styles that the theme emits, so a length behind a
+ * variable or a template string is seen too.
  */
 const TOKENS = join(import.meta.dirname, '../../../../../../libs/ts/client-core/src/brand/tokens.json');
 const COMFORTABLE_PX = 8;
