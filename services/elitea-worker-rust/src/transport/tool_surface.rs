@@ -103,6 +103,28 @@ impl AdmittedTools {
         self.names.contains(name)
     }
 
+    /// The name a call is read as. A request that defers tools lists them under
+    /// a group, and a small model writes the group in front (`group:name`):
+    /// when that is no tool of the request and what follows the last colon is,
+    /// the call is the call of that tool. Only this request's own names count,
+    /// so no tool is admitted that was not already.
+    pub(crate) fn salvage_name(&self, name: String) -> String {
+        if self.control.is_none() || self.names.contains(&name) {
+            return name;
+        }
+        match name.rsplit_once(':') {
+            Some((group, tail)) if !group.is_empty() && self.names.contains(tail) => {
+                tracing::info!(
+                    event = "model_tool_name_group_dropped",
+                    tool_name = %tool_deferral::noted_name(tail),
+                    "a call named its tool with a group in front; it was read as the tool"
+                );
+                tail.to_owned()
+            }
+            _ => name,
+        }
+    }
+
     /// Whether the request offered `call_tool`: only then can an answer that
     /// writes a call as text be taken for one.
     pub(crate) fn offers_call_tool(&self) -> bool {

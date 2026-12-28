@@ -762,8 +762,8 @@ const STEP_TEXT_KEYS: [&str; 5] = ["step", "description", "title", "text", "cont
 const STEP_EXAMPLE: &str = r#"{"step": "Write the report", "status": "pending"}"#;
 
 /// One `steps` item: the SDK's string (a pending step) or Codex's
-/// `{step, status}`. An object whose text stands in exactly one of
-/// `STEP_TEXT_KEYS` is read too; other keys are ignored, a missing status is
+/// `{step, status}`. An object whose text stands in one of `STEP_TEXT_KEYS` (the
+/// first that is there) is read too; other keys are ignored, a missing status is
 /// pending (as for a string), and a status that is present must be valid.
 fn step_argument(value: &Value) -> Result<Step, String> {
     match value {
@@ -772,20 +772,11 @@ fn step_argument(value: &Value) -> Result<Step, String> {
             status: PENDING.to_owned(),
         }),
         Value::Object(fields) => {
-            let present: Vec<&str> = STEP_TEXT_KEYS
-                .iter()
-                .copied()
-                .filter(|key| fields.contains_key(*key))
-                .collect();
-            let [key] = present.as_slice() else {
-                return Err(if present.is_empty() {
-                    "has no text: write it in \"step\"".to_owned()
-                } else {
-                    format!(
-                        "has its text in more than one key ({}): use only \"step\"",
-                        present.join(", ")
-                    )
-                });
+            // The text is the first of the keys that is there: a model that
+            // writes a `title` next to a `description` means one step, and
+            // refusing it made it write the same plan again and again.
+            let Some(key) = STEP_TEXT_KEYS.iter().find(|key| fields.contains_key(**key)) else {
+                return Err("has no text: write it in \"step\"".to_owned());
             };
             let Some(description) = fields.get(*key).and_then(Value::as_str) else {
                 return Err(format!("has \"{key}\" that is not a string"));

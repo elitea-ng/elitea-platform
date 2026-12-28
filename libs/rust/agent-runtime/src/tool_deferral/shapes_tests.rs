@@ -161,6 +161,31 @@ fn a_name_inside_the_arguments_is_read_only_when_the_outer_name_is_missing() {
     );
 }
 
+/// Captured: after reading `filter_data` a 12B model sent the same call
+/// without `name` 25 times, whatever the answer said.
+#[test]
+fn a_call_without_a_name_is_told_the_one_tool_its_arguments_fit() {
+    let plan = plan();
+    let answer = refused(
+        &plan,
+        &json!({"arguments": {"order_id": 7, "priority": "express"}}),
+    );
+    let hint = answer["hint"].as_str().unwrap_or_default();
+    assert!(hint.contains("name \"shipment_create\""), "{answer}");
+    // Fitting two tools, or none: the plain answer.
+    for args in [
+        json!({"arguments": {"key": "a"}}),
+        json!({"arguments": {"nothing_declared": 1}}),
+        json!({"arguments": {}}),
+    ] {
+        let answer = refused(&plan, &args);
+        assert!(
+            !answer["hint"].as_str().unwrap_or_default().contains("fit"),
+            "{answer}"
+        );
+    }
+}
+
 #[test]
 fn a_tool_with_a_parameter_called_name_is_never_misread() {
     let plan = plan();

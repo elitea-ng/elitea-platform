@@ -195,6 +195,46 @@ impl ToolPlan {
         answer
     }
 
+    /// The answer to a call that has no name, with the name of the one tool of
+    /// this request whose parameters the arguments fit, when there is one: a
+    /// small model that left the name out repeats the call as it is when it is
+    /// only told to give one.
+    pub(super) fn missing_name_answer_for(&self, args: &Value) -> Value {
+        let mut answer = Self::missing_name_answer();
+        if let Some(name) = self.only_tool_fitting(args) {
+            answer["hint"] = json!(format!(
+                "Nothing ran. These arguments fit {name}: call {CALL_TOOL} again with name \"{name}\" and the same arguments."
+            ));
+        }
+        answer
+    }
+
+    /// The one tool of this request that declares every key of the call's
+    /// `arguments` and gets all it requires; none when there are none or
+    /// several.
+    fn only_tool_fitting(&self, args: &Value) -> Option<String> {
+        let arguments = decode_arguments(args.get("arguments")).ok()?;
+        let keys = arguments.as_object().filter(|keys| !keys.is_empty())?;
+        let mut fitting = self.declarations.iter().filter(|(name, declaration)| {
+            let Some(parameters) = declaration.get("parameters") else {
+                return false;
+            };
+            let declared = parameters.get("properties").and_then(Value::as_object);
+            let required = parameters.get("required").and_then(Value::as_array);
+            self.knows(name)
+                && declared
+                    .is_some_and(|declared| keys.keys().all(|key| declared.contains_key(key)))
+                && required.is_none_or(|required| {
+                    required
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .all(|key| keys.contains_key(key))
+                })
+        });
+        let (name, _) = fitting.next()?;
+        fitting.next().is_none().then(|| name.clone())
+    }
+
     /// What to say to a call that has no name at all.
     pub(super) fn missing_name_answer() -> Value {
         json!({

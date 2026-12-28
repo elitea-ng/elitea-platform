@@ -730,7 +730,7 @@ impl ToolPlan {
             });
         };
         match refusal {
-            Refusal::NoName => Self::missing_name_answer(),
+            Refusal::NoName => self.missing_name_answer_for(args),
             Refusal::Unknown(raw) => self.unknown_name_answer(&raw),
             Refusal::NotDeferred(name) => json!({
                 "error": format!("{} is not a tool to run with call_tool", noted_name(&name)),

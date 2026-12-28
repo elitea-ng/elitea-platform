@@ -818,6 +818,27 @@ async fn a_step_whose_text_stands_in_one_known_key_is_read() {
     assert!(answer.contains("1 in progress"), "{answer}");
 }
 
+/// Captured: a 12B model wrote `description` and `title` in every step, was
+/// refused for it 24 times in a row and wrote the same plan each time.
+#[tokio::test]
+async fn a_step_with_its_text_in_two_keys_is_read_by_the_first() {
+    let tools = tools().await;
+    let ctx = context();
+    let answer = call(
+        &tools,
+        &ctx,
+        "update_plan",
+        json!({"steps": [
+            {"description": "Group by region", "status": "pending", "title": "Group"},
+            {"step": "Publish", "title": "Other"}
+        ]}),
+    )
+    .await;
+    assert!(!answer.starts_with("Error updating plan"), "{answer}");
+    assert!(answer.contains("Group by region"), "{answer}");
+    assert!(answer.contains("Publish"), "{answer}");
+}
+
 /// A refused step is named by its place, says what is wrong and shows one
 /// correct step; the status stays strict where it is written.
 #[tokio::test]
@@ -827,10 +848,6 @@ async fn a_refused_step_is_named_with_the_reason_and_an_example() {
         (
             json!({"steps": ["a", {"type": "string"}]}),
             "step 2 of 2 has no text",
-        ),
-        (
-            json!({"steps": [{"step": "a", "description": "b"}]}),
-            "step 1 of 1 has its text in more than one key (step, description)",
         ),
         (
             json!({"steps": [{"step": 3}]}),
