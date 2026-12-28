@@ -15,6 +15,9 @@ const SIZE_KEY_RE = /^(?:(?:min|max)(?:Height|Width|BlockSize|InlineSize)|height
 const FRACTION_KEY_RE = /^(?:(?:min|max)(?:Height|Width)|height|width)$/;
 const BORDER_KEY_RE = /^border(?:Top|Right|Bottom|Left|(?:Inline|Block)(?:Start|End)?)?(Width)?$/;
 
+/** The keys where `sx` reads a number as a whole border: `borderTop: 1` is `1px solid`. */
+const WHOLE_BORDER_KEY_RE = /^border(?:Top|Right|Bottom|Left)?$/;
+
 const camel = (property) => property.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
 
 /** The kind of a style key, `minWidth` or `min-width`; undefined when it has none. */
@@ -51,8 +54,8 @@ const widthName = (px) => `BORDER_WIDTH.${px < 2 ? 'thin' : 'thick'}`;
 /** The fix that the message names for a value of `px` (the table of item 3). */
 export function fixFor(kind, key, value, px, context) {
   if (kind === 'border-width') {
-    // In `sx`, `border: 1` is `1px solid`: a width alone has no style, and the border disappears.
-    const whole = context === 'sx' && typeof value === 'number' && !key.endsWith('Width');
+    // A width alone has no style there, and the border disappears.
+    const whole = context === 'sx' && typeof value === 'number' && WHOLE_BORDER_KEY_RE.test(key);
     return whole ? `use \`\${${widthName(px)}} solid\`, BORDER_WIDTH is ${FROM}` : `use ${widthName(px)} ${FROM}`;
   }
   if (px <= 2) return `this is a line, use ${widthName(px)} ${FROM}`;
