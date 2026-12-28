@@ -85,7 +85,8 @@ const rootSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', heigh
 
 const stripSx: SxProps<Theme> = (theme) => ({
   flexShrink: 0,
-  padding: '0 1.5rem',
+  paddingBlock: 0,
+  paddingInline: theme.spacing(3),
   borderBottom: `0.0625rem solid ${theme.vars.palette.border.table ?? 'transparent'}`,
 });
 

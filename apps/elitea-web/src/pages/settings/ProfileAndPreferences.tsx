@@ -68,5 +68,5 @@ const headingSx: SxProps<Theme> = (theme) => ({
   maxWidth: '50rem',
   margin: '1.5rem auto 0',
   padding: '0 1.5rem',
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.textMuted,
 });
