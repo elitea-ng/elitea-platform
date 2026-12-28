@@ -38,8 +38,9 @@ prototype shortcuts into new code merely to preserve current behavior.
 
 - `npm run lint` runs `.oxlintrc.json`. Of the spacing rules it fails only
   on raw px (`elitea/raw-px-spacing` has no options there). It does not run
-  `elitea/page-h1`, `elitea/status-chip`, `elitea/search-input` or
-  `elitea/legacy-palette-id`. A clean lint does not mean that check 10 passes.
+  `elitea/page-h1`, `elitea/status-chip`, `elitea/search-input`,
+  `elitea/mui-icon` or `elitea/legacy-palette-id`. A clean lint does not
+  mean that check 10 passes.
 - `npm run theme-gate` runs checks 1–11. Check 11 stops `role.primary` and
   `primary.main` (any variable before `.palette`, ternaries, the value on the
   next line, `color="primary"` on Typography, Link and icons) as a `color:`.
@@ -65,6 +66,13 @@ prototype shortcuts into new code merely to preserve current behavior.
   number. Take a part that more than one module needs from `shared/ui`.
   The spacing, check 10 and `elitea/no-raw-color` messages name the fix;
   for colour it is `theme.vars.palette.role.*`.
+
+- Take an icon from `src/shared/ui/icons`:
+  `<SvgIcon component={CloseIcon} inheritViewBox />`. Check 10 counts each
+  import from `@mui/icons-material`, in `shared/ui` too, and names the icon to
+  use by the map `src/shared/ui/icons/mui-pairs.json`. An icon with no pair
+  goes into the set: one SVG with `currentColor` in `svg/`, its module and its
+  row in the map.
 
 ## Architecture boundaries
 

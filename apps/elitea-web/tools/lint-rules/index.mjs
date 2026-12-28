@@ -11,6 +11,7 @@
 import { adHocFontSize } from './rules/ad-hoc-font-size.mjs';
 import { adHocRadius } from './rules/ad-hoc-radius.mjs';
 import { legacyPaletteId } from './rules/legacy-palette-id.mjs';
+import { muiIcon } from './rules/mui-icon.mjs';
 import { pageH1 } from './rules/page-h1.mjs';
 import { statusChip } from './rules/status-chip.mjs';
 import { searchInput } from './rules/search-input.mjs';
@@ -48,6 +49,7 @@ export default {
     'no-raw-webstorage': noRawWebstorage, //   STOR-1 (member-expression half, issue #22)
     'no-adhoc-envelope-unwrap': noAdHocEnvelopeUnwrap, // R-A6 (issue #132)
     'legacy-palette-id': legacyPaletteId, //   R-T15, theme-gate check 10 only (ADR-0062)
+    'mui-icon': muiIcon, //   R-I1, icons from shared/ui/icons, theme-gate check 10 only (ADR-0062)
     'page-h1': pageH1, //   page title by PageHeader, theme-gate check 10 only (ADR-0062)
     'search-input': searchInput, // search fields, theme-gate check 10 only (ADR-0062)
     'status-chip': statusChip, // status by StatusChip, theme-gate check 10 only (ADR-0062)

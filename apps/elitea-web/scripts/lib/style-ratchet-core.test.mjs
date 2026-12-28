@@ -257,7 +257,7 @@ describe('totals and formatting', () => {
     expect(formatCounts(counts)).toEqual([
       'src/app: mui-dialog 1',
       'src/features/foo: spacing-rem 1',
-      'total: spacing-rem 1, spacing-px 0, spacing-off-scale 0, mui-dialog 1, mui-switch 0, legacy-palette 0, page-h1 0, mui-table 0, status-chip 0, mui-drawer 0, mui-avatar 0, mui-card 0, search-input 0, empty-state-art 0, mui-list-row 0, raw-color 0, ad-hoc-radius 0, mui-internal-selector 0, theme-palette 0',
+      'total: spacing-rem 1, spacing-px 0, spacing-off-scale 0, mui-dialog 1, mui-switch 0, legacy-palette 0, page-h1 0, mui-table 0, status-chip 0, mui-drawer 0, mui-avatar 0, mui-card 0, search-input 0, empty-state-art 0, mui-list-row 0, raw-color 0, ad-hoc-radius 0, mui-internal-selector 0, theme-palette 0, mui-icon 0',
     ]);
   });
 

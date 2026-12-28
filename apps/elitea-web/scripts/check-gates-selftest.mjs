@@ -255,6 +255,8 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
 // names the fix. In features/tone it adds a raw colour, an ad-hoc radius, an
 // internal MUI selector and a theme.palette read, and in features/hidden a raw
 // colour and a radius under disable comments, which hide neither (Amendment 2).
+// In features/icons it adds three MUI icons: one with a pair, one with a turned
+// pair and one with no pair, and in shared/ui one more (Amendment 4).
 // The head also adds alias and relative empty-state picture imports in separate folders.
 // GREEN: the head removes one rem value and
 // adds another in the same folder, adds a step on the scale, a type-only Dialog
@@ -270,6 +272,8 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
 // It also adds what the four kinds of Amendment 2 leave out: a mix of theme
 // colours, a mask, an inherited radius and a DOM query in features/tone, the
 // legal exceptions in shared/brand and the avatar colours, and a desktop step.
+// In features/icons it keeps a MUI icon that the base has, and adds a type-only
+// import of one and an icon of shared/ui/icons.
 {
   const RATCHET = join(FIXTURES, 'theme-gate-ratchet');
   const run = (dir) =>
@@ -321,6 +325,11 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
     'src/features/hidden/ui/hidden.styles.ts:3 [raw-color]',
     'src/features/hidden ad-hoc-radius: 0 → 1',
     'src/features/hidden/ui/hidden.styles.ts:4 [ad-hoc-radius]',
+    'src/features/icons mui-icon: 0 → 3',
+    '[mui-icon] Close → CloseIcon from shared/ui/icons/close-icon',
+    '[mui-icon] ExpandMore → ArrowRightIcon from shared/ui/icons/arrow-right-icon, turned 90°',
+    '[mui-icon] MoreVert has no pair in shared/ui/icons: add the icon to shared/ui/icons and its row to mui-pairs.json there',
+    'src/shared/ui mui-icon: 0 → 1',
   ];
   const missing = expected.filter((line) => !badOut.includes(line));
   const greenOk = good.status === 0 && goodOut.includes('theme-gate 10-style-ratchet: PASS');

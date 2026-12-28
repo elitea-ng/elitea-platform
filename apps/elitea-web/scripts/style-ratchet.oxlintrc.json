@@ -57,6 +57,10 @@
     // Bind named, default and namespace imports, as elitea/status-chip does.
     // Deeper MUI paths are not listed: the exports map rejects them (TS2307).
     "elitea/search-input": "error",
+    // R-I1, Amendment 4: a new icon comes from shared/ui/icons. The message
+    // names the icon by the map src/shared/ui/icons/mui-pairs.json. shared/ui
+    // is counted too: this is not a wrapper kind, so it has no exception below.
+    "elitea/mui-icon": "error",
     // R-T14: Dialog and Switch go through their shared/ui wrappers; ADR-0062
     // decision 4: a table is GridTable from shared/ui (DataGrid is not counted,
     // D35 keeps two tables on it); a side panel is ResizableDrawer from

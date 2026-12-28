@@ -1,0 +1,79 @@
+/**
+ * Direct imports of MUI icons, for theme-gate check 10 (the style ratchet)
+ * ONLY (ADR-0062 Amendment 4, items 2 and 3). It is not in .oxlintrc.json:
+ * existing imports are allowed, a PR may not add more in a folder than it
+ * removes (scripts/lib/style-ratchet-core.mjs).
+ *
+ * A new icon comes from shared/ui/icons (R-I1). The map
+ * `src/shared/ui/icons/mui-pairs.json`, `{ "<MUI icon>": { "icon": "<module>",
+ * "rotate": <degrees> } }`, names the icon of the set that takes the place of
+ * a MUI icon; `rotate` is there for a turned arrow only. The map is read from
+ * THIS checkout, next to the rule, so theme-gate counts the base tree with the
+ * head's map (decision 3.2).
+ *
+ * Counts each MUI icon that a file imports or re-exports, by its own path
+ * (`@mui/icons-material/Close`) or through the barrel. The count is of imports,
+ * not of elements: screens pass an icon as a value (`icon: CloseIcon`). A
+ * type-only import or export is not counted. The whole package, `import * as`
+ * or `export *` from the barrel, is one finding.
+ * Known limits: a second use of an icon that the file already imports, and a
+ * dynamic `import()`, are not seen.
+ */
+import { readFileSync } from 'node:fs';
+
+const PACKAGE = '@mui/icons-material';
+const MAP_URL = new URL('../../../src/shared/ui/icons/mui-pairs.json', import.meta.url);
+
+/** MUI icon → { icon, rotate? }. Read once per oxlint process. */
+const PAIRS = new Map(Object.entries(JSON.parse(readFileSync(MAP_URL, 'utf8'))));
+
+/** `close-icon` → `CloseIcon`: the one export of the module (icons.smoke.test.tsx holds it). */
+const exportName = (moduleName) => moduleName.replace(/(?:^|-)([a-z0-9])/g, (_, first) => first.toUpperCase());
+
+function message(muiIcon) {
+  const pair = PAIRS.get(muiIcon);
+  if (!pair) {
+    return `[mui-icon] ${muiIcon} has no pair in shared/ui/icons: add the icon to shared/ui/icons and its row to mui-pairs.json there`;
+  }
+  const turned = pair.rotate ? `, turned ${pair.rotate}°` : '';
+  return `[mui-icon] ${muiIcon} → ${exportName(pair.icon)} from shared/ui/icons/${pair.icon}${turned}`;
+}
+
+const WHOLE_PACKAGE = `[mui-icon] all of ${PACKAGE} at once: take each icon from shared/ui/icons`;
+
+const nameOf = (node) => (node.type === 'Identifier' ? node.name : node.value);
+
+export const muiIcon = {
+  meta: {
+    type: 'suggestion',
+    docs: { description: 'R-I1: a new icon comes from shared/ui/icons; mui-pairs.json names it for a MUI icon' },
+    schema: [],
+  },
+  create(context) {
+    /** `names` gives the icons that the statement takes from the barrel, or null for all of them. */
+    const check = (node, names) => {
+      const source = node.source?.value;
+      if (typeof source !== 'string') return;
+      if (source.startsWith(`${PACKAGE}/`)) context.report({ node, message: message(source.split('/').pop()) });
+      if (source !== PACKAGE) return;
+      if (names === null) context.report({ node, message: WHOLE_PACKAGE });
+      else for (const name of names) context.report({ node, message: message(name) });
+    };
+    return {
+      ImportDeclaration(node) {
+        const specifiers = node.specifiers.filter((spec) => spec.importKind !== 'type');
+        if (node.importKind === 'type' || specifiers.length === 0) return;
+        const named = specifiers.every((spec) => spec.type === 'ImportSpecifier');
+        check(node, named ? specifiers.map((spec) => nameOf(spec.imported)) : null);
+      },
+      ExportNamedDeclaration(node) {
+        const specifiers = node.specifiers.filter((spec) => spec.exportKind !== 'type');
+        if (node.exportKind === 'type' || specifiers.length === 0) return;
+        check(node, specifiers.map((spec) => nameOf(spec.local)));
+      },
+      ExportAllDeclaration(node) {
+        if (node.exportKind !== 'type') check(node, null);
+      },
+    };
+  },
+};
