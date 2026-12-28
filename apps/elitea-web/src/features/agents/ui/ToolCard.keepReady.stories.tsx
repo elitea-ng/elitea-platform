@@ -58,7 +58,7 @@ async function rowIsInsideTheCard(canvasElement: HTMLElement): Promise<void> {
   const row = canvas.getByTestId('agent-toolkit-keep-ready-row').getBoundingClientRect();
   const header = canvas.getByTestId('keep-ready-toolkit-story').getBoundingClientRect();
   const next = canvas.getByTestId('next-heading').getBoundingClientRect();
-  const toggle = canvas.getByRole('checkbox', { name: /Keep .* ready/ }).getBoundingClientRect();
+  const toggle = canvas.getByRole('switch', { name: /Keep .* ready/ }).getBoundingClientRect();
   await expect(row.top).toBeGreaterThanOrEqual(card.top);
   await expect(row.bottom).toBeLessThanOrEqual(card.bottom + 1);
   await expect(row.left).toBeGreaterThanOrEqual(card.left);
