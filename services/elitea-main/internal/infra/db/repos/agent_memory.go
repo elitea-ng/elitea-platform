@@ -1532,7 +1532,7 @@ func (s *AgentMemory) PendingMemoryAgents(ctx context.Context, projectID objecti
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
 SELECT e.application_id, a.name, count(*)
 FROM %[1]s.agent_memory_entries e JOIN %[1]s.applications a ON a.id = e.application_id
-WHERE e.status = 'pending' AND e.subject_user_id IS NULL
+WHERE e.status = 'pending' AND e.subject_user_id IS NULL AND %[3]s
   AND e.written_by_user_id = (SELECT created_by FROM centry.project_backup_jobs
         WHERE id = $2::uuid AND kind = 'restore' AND COALESCE(target_project_guid, project_guid) = $1::uuid)
   AND e.created_at >= (SELECT started_at FROM centry.project_backup_jobs WHERE id = $2::uuid)
@@ -1542,7 +1542,7 @@ WHERE e.status = 'pending' AND e.subject_user_id IS NULL
           AND $3 IN (r.business_owner_id, r.technical_owner_id)))
 GROUP BY e.application_id, a.name
 ORDER BY a.name, e.application_id
-LIMIT %[2]d`, schema, MaxPendingAgents), projectID, restoreID, person, approveAny)
+LIMIT %[2]d`, schema, MaxPendingAgents, NotSystemApplicationSQL("a")), projectID, restoreID, person, approveAny)
 	if err != nil {
 		return nil, err
 	}

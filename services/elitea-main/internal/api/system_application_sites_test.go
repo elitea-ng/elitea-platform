@@ -65,7 +65,7 @@ var reviewedApplicationQuerySites = map[string]int{
 	"internal/infra/db/repos/agent_breaker.go":           1,
 	"internal/infra/db/repos/agent_heartbeats.go":        1,
 	"internal/infra/db/repos/agent_lifecycle.go":         2,
-	"internal/infra/db/repos/agent_memory.go":            2,
+	"internal/infra/db/repos/agent_memory.go":            3,
 	"internal/infra/db/repos/agent_proposals.go":         4,
 	"internal/infra/db/repos/agent_teams.go":             1,
 	"internal/infra/db/repos/agent_workforce.go":         1,

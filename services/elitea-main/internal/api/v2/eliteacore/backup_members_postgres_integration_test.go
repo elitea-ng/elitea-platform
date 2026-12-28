@@ -54,6 +54,10 @@ func (r *recordingNotifier) NotifyUsersAddedToProject(_ context.Context, rows []
 	return nil
 }
 
+func (r *recordingNotifier) NotifyChatUsersAdded(context.Context, []notifications.ChatUserAdded) error {
+	return nil
+}
+
 func mustExec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), sql, args...); err != nil {
