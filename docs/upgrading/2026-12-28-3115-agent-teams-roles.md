@@ -11,6 +11,7 @@ The default pack colours stay the same in both schemes.
 | `role.text` | `text.secondary` | on a team card: the name; in the **Edit team** dialog: the count of the agents and the line about their order |
 | `role.dangerFill` | `error.main` | **Delete** in the **⋯** menu of a team card |
 | `role.primary` | `primary.main` | the ground of the star on the avatar of the lead |
+| `role.onPrimary` | `primary.contrastText` | the star on the avatar of the lead |
 | `role.border` | `border.lines` | the ring of **+N** after the avatars |
 
 The previous ids still paint the screens that read them. On these screens, the titles and the plain text of the dialogs keep `text.secondary`,
@@ -18,7 +19,9 @@ the rows of the agents in the **Edit team** dialog keep `text.secondary`, `borde
 
 **Who is affected.** If a deployment states one of these roles with a different colour from the previous id, the places
 above now follow the role. A deployment that tunes only the previous id sees no change: when the role is not stated, it
-takes the tuned id through `legacy-roles.json`.
+takes the tuned id through `legacy-roles.json`. The star is the exception: `primary.contrastText` is not on that map.
+`brand.onBrand` gives its colour to `role.onPrimary` while that role is not stated and `role.primary` has the brand colour. If a deployment
+has a light primary colour and no `brand.onBrand`, state `role.onPrimary` with a dark colour.
 This applies to a brand pack file (`BRAND_PACK_PATH`) and to `scheme_tokens`.
 
 **What to do.** Nothing, to follow the roles on these screens. To keep the old colour, state the role with the colour of the

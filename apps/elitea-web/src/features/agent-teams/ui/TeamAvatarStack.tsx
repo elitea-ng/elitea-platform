@@ -160,7 +160,7 @@ const leadBadgeSx: SxProps<Theme> = (theme: Theme) => ({
   fontSize: theme.typography.labelSmall.fontSize,
   padding: theme.spacing(0.125),
   background: theme.vars.palette.role.primary,
-  color: theme.vars.palette.primary.contrastText,
+  color: theme.vars.palette.role.onPrimary,
   boxShadow: `0 0 0 2px ${theme.vars.palette.background.card.default}`,
 });
 

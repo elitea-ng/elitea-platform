@@ -71,8 +71,10 @@ describe('a team card', () => {
     expectColour(screen.getByRole('time'), 'textMuted');
   });
 
-  it('has the badge of the lead on the primary role', () => {
-    expect(rulesOf(screen.getByTestId('agent-team-lead-badge'))).toContain('background: var(--el-palette-role-primary)');
+  it('has the badge of the lead on the primary role, and its star in the role of a label on that fill', () => {
+    const badge = screen.getByTestId('agent-team-lead-badge');
+    expect(rulesOf(badge)).toContain('background: var(--el-palette-role-primary)');
+    expectColour(badge, 'onPrimary');
   });
 
   it('has the count of the other agents in the muted role, with the border role around it', () => {
