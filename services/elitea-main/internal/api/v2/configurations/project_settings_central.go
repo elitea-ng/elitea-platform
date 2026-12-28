@@ -36,6 +36,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 
 	"github.com/go-chi/chi/v5"
 
@@ -78,19 +79,37 @@ type settingsOverrideGate struct {
 
 func (g settingsOverrideGate) fallback(pattern string) middleware.CentralFallback {
 	return func(r *http.Request) (*http.Request, bool, error) {
-		permissions := adminaccess.OverrideRoutePermissions(r.Method, pattern)
-		if len(permissions) == 0 {
+		guarded := adminaccess.OverrideRoutePermissions(r.Method, pattern)
+		texts := adminaccess.PlatformTextRoutePermissions(r.Method, pattern)
+		if len(guarded) == 0 && len(texts) == 0 {
 			return r, false, nil
 		}
 		// The central permission first: a caller without it is refused
 		// before anything of the project is read.
-		userID, held, err := middleware.ResolveCentralPermission(r.Context(), g.resolver, permissions...)
+		userID, held, err := middleware.ResolveCentralPermission(
+			r.Context(), g.resolver, append(slices.Clone(guarded), texts...)...)
 		if err != nil || !held {
 			return r, false, err
 		}
 		next, types, ok, err := g.types(r)
-		if err != nil || !ok || !adminaccess.OverrideAllows(r.Method, pattern, types...) {
+		if err != nil || !ok {
 			return next, false, err
+		}
+		// The types decide which permission admits the caller: the guarded
+		// settings take the project settings pair, the two platform texts take
+		// the platform texts pair, and a request that mixes them takes neither
+		// branch. A holder of one pair never reaches the other pair's types.
+		switch {
+		case adminaccess.OverrideAllows(r.Method, pattern, types...):
+			if !holdsCentral(r.Context(), g.resolver, guarded) {
+				return next, false, nil
+			}
+		case adminaccess.PlatformTextOverrideAllows(r.Method, pattern, types...):
+			if !holdsCentral(r.Context(), g.resolver, texts) {
+				return next, false, nil
+			}
+		default:
+			return next, false, nil
 		}
 		// The handler sees the caller as the member branch leaves it: the
 		// resolved numeric id on the user (author_id, the audit actor), and
@@ -105,6 +124,13 @@ func (g settingsOverrideGate) fallback(pattern string) middleware.CentralFallbac
 		adminaccess.MarkCentralOverride(ctx)
 		return next.WithContext(ctx), true, nil
 	}
+}
+
+// holdsCentral reports whether the caller holds any of permissions centrally;
+// a failed resolution is false.
+func holdsCentral(ctx context.Context, resolver auth.PermissionResolver, permissions []string) bool {
+	held, err := middleware.HoldsCentralPermission(ctx, resolver, permissions...)
+	return err == nil && held
 }
 
 type centralSettingsAdmittedKey struct{}

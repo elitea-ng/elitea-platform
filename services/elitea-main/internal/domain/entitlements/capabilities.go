@@ -294,6 +294,7 @@ var Capabilities = map[string][]Capability{
 	adminaccess.LLMAlertsManage:           {OverrideCaps},
 	adminaccess.PlatformConfigManage:      {AdministerPlatform},
 	adminaccess.PlatformEmailManage:       {AdministerPlatform},
+	adminaccess.PlatformTextsManage:       {AdministerPlatform},
 	adminaccess.PlatformMaintenanceManage: {AdministerPlatform},
 	adminaccess.PlatformOperationsManage:  {AdministerPlatform},
 	adminaccess.MCPCatalogueManage:        {AdministerPlatform, ApproveConnectors},

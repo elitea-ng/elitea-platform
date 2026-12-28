@@ -140,7 +140,7 @@ func (h *currentConfigurationMutationHandler) settingsWriteForbidden(
 	if !projectSettingsWriteForbidden(r.Context(), h.permissions, projectID.String(), typeNames...) {
 		return false
 	}
-	writeCurrentConfigurationMutationError(w, http.StatusForbidden, projectSettingsPermissionMessage, "type")
+	writeCurrentConfigurationMutationError(w, http.StatusForbidden, settingsForbiddenMessage(typeNames...), "type")
 	return true
 }
 

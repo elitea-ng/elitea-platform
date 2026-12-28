@@ -99,6 +99,14 @@ const (
 	RunsEvidenceRead = "runs.evidence.read"
 
 	// Platform.
+	// The platform texts (shared 0452): the AI instructions (service prompts)
+	// and the display settings (environment settings), two kinds of
+	// configuration row of the public project that act on the whole platform.
+	// super_admin and admin hold both. A write of such a row, through any
+	// route, takes PlatformTextsManage (internal/api/v2/configurations,
+	// platform_texts.go); the reads of every project are unchanged.
+	PlatformTextsView                    = "platform.texts.view"
+	PlatformTextsManage                  = "platform.texts.manage"
 	ConfigurationBranding                = "configuration.branding"
 	ConfigurationNativeClients           = "configuration.native_clients"
 	ConfigurationMicrosoftApps           = "configuration.microsoft_apps"
@@ -274,6 +282,8 @@ func tableRows() []Permission {
 		row(RunsEvidenceRead, AreaSecurity, ClassRead),
 
 		// Platform.
+		row(PlatformTextsView, AreaPlatform, ClassRead),
+		row(PlatformTextsManage, AreaPlatform, ClassWrite),
 		row(ConfigurationBranding, AreaPlatform, ClassWrite),
 		row(ConfigurationNativeClients, AreaPlatform, ClassWrite),
 		row(ConfigurationMicrosoftApps, AreaPlatform, ClassWrite),

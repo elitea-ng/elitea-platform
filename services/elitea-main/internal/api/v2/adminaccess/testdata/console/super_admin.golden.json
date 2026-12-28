@@ -180,6 +180,11 @@
           "level": "write"
         },
         {
+          "id": "platform-texts",
+          "label_key": "pages.admin.console.item.platform-texts",
+          "level": "write"
+        },
+        {
           "id": "email",
           "label_key": "pages.admin.console.item.email",
           "level": "write"
