@@ -134,10 +134,12 @@ func canonicalURL(raw string) string {
 	if host == "" {
 		return ""
 	}
-	if converted, convErr := idna.Lookup.ToASCII(host); convErr == nil {
+	if net.ParseIP(host) == nil {
+		converted, convErr := idna.Lookup.ToASCII(host)
+		if convErr != nil {
+			return ""
+		}
 		host = converted
-	} else {
-		return ""
 	}
 	authority := host
 	if strings.Contains(host, ":") {

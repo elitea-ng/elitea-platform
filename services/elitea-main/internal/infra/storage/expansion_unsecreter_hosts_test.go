@@ -44,10 +44,12 @@ func hostsUnsecreter(t *testing.T, requirement HostsRequirement) *CurrentVaultUn
 				"token":    "bound-value",
 				"plain":    "plain-value",
 				"hostname": "https://other.example.net",
+				"pinned":   "pinned-value",
 			}},
 			hosts: map[string][]string{
 				"token":    {"jira.example.com", "*.atlassian.net", "api.atlassian.com", "api.media.atlassian.com"},
 				"hostname": {"jira.example.com"},
+				"pinned":   {"jira.example.com:8443"},
 			},
 		}},
 		projectLoads: map[objectids.ProjectID]int{},
@@ -89,12 +91,22 @@ func TestBoundSecretResolvesOnlyForAListedDestination(t *testing.T) {
 	require.Equal(t, "evil.example.org", refusal.Host)
 }
 
-// Fails without the change: a port that is not the default was ignored.
+// Fails without the change: a port that is not on the list was ignored. An
+// entry without a port allows any port; an entry with a port allows that port only.
 func TestBoundSecretChecksThePort(t *testing.T) {
 	u := hostsUnsecreter(t, nil)
-	doc := map[string]any{"base_url": "https://jira.example.com:8443", "api_key": "{{secret.token}}"}
-	_, err := unsecret(secrethosts.WithType(context.Background(), "jira"), t, u, doc)
-	requireRefusal(t, err, secrethosts.KindNotListed)
+	ctx := secrethosts.WithType(context.Background(), "jira")
+	anyPort := map[string]any{"base_url": "https://jira.example.com:8443", "api_key": "{{secret.token}}"}
+	_, err := unsecret(ctx, t, u, anyPort)
+	require.NoError(t, err)
+
+	pinned := func(url string) error {
+		_, err := unsecret(ctx, t, u, map[string]any{"base_url": url, "api_key": "{{secret.pinned}}"})
+		return err
+	}
+	require.NoError(t, pinned("https://jira.example.com:8443"))
+	requireRefusal(t, pinned("https://jira.example.com:9443"), secrethosts.KindNotListed)
+	requireRefusal(t, pinned("https://jira.example.com"), secrethosts.KindNotListed)
 }
 
 // Fails without the change: a second URL field of the document was not read.
