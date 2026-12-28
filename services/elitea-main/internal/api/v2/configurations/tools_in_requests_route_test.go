@@ -10,6 +10,7 @@ import (
 
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 const toolsInRequestsPath = "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009"
@@ -26,7 +27,11 @@ func TestToolsInRequestsOfAProjectModelNeedsThePermissionToUpdateIt(t *testing.T
 		handler.CurrentConfigurationDeletePermission,
 	} {
 		mutator := &currentConfigurationMutatorStub{}
-		route := credentialChangeRoute(t, mutator, currentMutationReader{}, held, &recordedChanges{})
+		route := newCurrentConfigurationMutationRoute(t, mutator, permissionResolverFunc(
+			func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
+				return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: []string{held}}, nil
+			},
+		))
 		response := httptest.NewRecorder()
 		route.ServeHTTP(response, currentMutationRequest(http.MethodPut, toolsInRequestsPath, `{"data":{"tools_in_requests":"send_all"}}`))
 		if response.Code != http.StatusForbidden || mutator.calls != 0 {
