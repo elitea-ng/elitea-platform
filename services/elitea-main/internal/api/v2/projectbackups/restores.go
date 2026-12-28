@@ -276,7 +276,7 @@ func (h *Handler) PreviewBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	project, person, _, ok := h.who(w, r)
-	id, idOK := idParam(r, "backupID")
+	id, idOK := idParam(r, "backup_id")
 	if !ok {
 		return
 	}
@@ -592,7 +592,7 @@ func (h *Handler) GetRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	project, person, _, ok := h.who(w, r)
-	id, idOK := idParam(r, "restoreID")
+	id, idOK := idParam(r, "restore_id")
 	if !ok {
 		return
 	}
@@ -638,7 +638,7 @@ func (h *Handler) CancelRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	project, _, _, ok := h.who(w, r)
-	id, idOK := idParam(r, "restoreID")
+	id, idOK := idParam(r, "restore_id")
 	if !ok {
 		return
 	}

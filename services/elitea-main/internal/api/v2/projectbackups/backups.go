@@ -200,7 +200,7 @@ func (h *Handler) GetBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	project, _, _, ok := h.who(w, r)
-	id, idOK := idParam(r, "backupID")
+	id, idOK := idParam(r, "backup_id")
 	if !ok {
 		return
 	}
@@ -222,7 +222,7 @@ func (h *Handler) CancelBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	project, _, _, ok := h.who(w, r)
-	id, idOK := idParam(r, "backupID")
+	id, idOK := idParam(r, "backup_id")
 	if !ok {
 		return
 	}
@@ -248,7 +248,7 @@ func (h *Handler) DeleteBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	project, person, _, ok := h.who(w, r)
-	id, idOK := idParam(r, "backupID")
+	id, idOK := idParam(r, "backup_id")
 	if !ok {
 		return
 	}
@@ -282,7 +282,7 @@ func (h *Handler) Download(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	project, person, _, ok := h.who(w, r)
-	id, idOK := idParam(r, "backupID")
+	id, idOK := idParam(r, "backup_id")
 	if !ok {
 		return
 	}
