@@ -188,8 +188,8 @@
               "level": "write"
             },
             {
-              "id": "platform-texts",
-              "label_key": "pages.admin.console.item.platform-texts",
+              "id": "ai-instructions",
+              "label_key": "pages.admin.console.item.ai-instructions",
               "level": "write"
             },
             {
@@ -408,8 +408,8 @@
               "level": "write"
             },
             {
-              "id": "platform-texts",
-              "label_key": "pages.admin.console.item.platform-texts",
+              "id": "ai-instructions",
+              "label_key": "pages.admin.console.item.ai-instructions",
               "level": "write"
             },
             {

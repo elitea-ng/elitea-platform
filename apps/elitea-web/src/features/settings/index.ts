@@ -60,10 +60,6 @@ import { ProfileIdentity } from './ui/profile/ProfileIdentity';
 import { ProfileValidationSchema, deserializeProfileFormData, serializeProfileFormData } from './lib/profile/profileUtils';
 export type { ProfileFormValues } from './lib/profile/profileUtils';
 
-import { ENVIRONMENT_FIELD_DEFAULTS, ENVIRONMENT_FIELD_ORDER, ENVIRONMENT_SECTION } from './lib/environment/environment.constants';
-import { buildFieldDefinition, parseFieldValue, validateFieldValue } from './lib/environment/environmentField.helpers';
-import { EnvironmentFieldRow } from './ui/environment/EnvironmentFieldRow';
-export type { EnvironmentFieldDefinition } from './lib/environment/environmentField.helpers';
 
 import { PreferencesFormContent } from './ui/preferences/PreferencesFormContent';
 
@@ -143,9 +139,6 @@ export const aiPersonalityFeature = { AIPersonalityFormContent, SettingsFormProv
 
 /** Memory tab (`pages/settings/Memory.tsx`) — hosted by `aiPersonalityFeature.SettingsFormProvider`. */
 export const memoryFeature = { MemoryFormContent };
-
-/** The field rows of the console's Display settings (`pages/admin/DisplaySettings.tsx`). */
-export const environmentFeature = { ENVIRONMENT_FIELD_DEFAULTS, ENVIRONMENT_FIELD_ORDER, ENVIRONMENT_SECTION, buildFieldDefinition, parseFieldValue, validateFieldValue, EnvironmentFieldRow };
 
 /**
  * AI-configuration tab (`pages/settings/AIConfiguration.tsx`).

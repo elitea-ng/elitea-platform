@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { holdsPlatformTextsView, PLATFORM_TEXTS_CONSOLE_PATH } from './PlatformTextsMoved';
+import { holdsPlatformTextsView, AI_INSTRUCTIONS_CONSOLE_PATH } from './PlatformTextsMoved';
 
 describe('holdsPlatformTextsView', () => {
   it('is true only for a granted platform.texts.view', () => {
@@ -12,6 +12,6 @@ describe('holdsPlatformTextsView', () => {
     expect(holdsPlatformTextsView({})).toBe(false);
   });
   it('points at the console page', () => {
-    expect(PLATFORM_TEXTS_CONSOLE_PATH).toBe('/console/platform-texts');
+    expect(AI_INSTRUCTIONS_CONSOLE_PATH).toBe('/console/ai-instructions');
   });
 });

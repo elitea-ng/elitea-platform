@@ -41,7 +41,7 @@ import (
 
 // platformTextsPermissionMessage is the 403 of a write of one of the two types
 // by a caller who lacks platform.texts.manage, on every implementation.
-const platformTextsPermissionMessage = "this setting needs the platform texts permission"
+const platformTextsPermissionMessage = "this setting needs the AI instructions permission"
 
 // HasPlatformTextType reports whether one of typeNames is a platform text type.
 func hasPlatformTextType(typeNames []string) bool {

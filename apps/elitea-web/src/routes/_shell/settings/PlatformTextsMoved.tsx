@@ -21,8 +21,8 @@ import { PageFrame, PageHeader } from '@/shared/ui/page-frame';
 
 import { DEFAULT_SETTINGS_TAB } from '@/shared/ui/settings/SettingsRedirect';
 
-export const PLATFORM_TEXTS_VIEW_PERMISSION = 'platform.texts.view';
-export const PLATFORM_TEXTS_CONSOLE_PATH = `${CONSOLE_BASE_PATH}/platform-texts`;
+const PLATFORM_TEXTS_VIEW_PERMISSION = 'platform.texts.view';
+export const AI_INSTRUCTIONS_CONSOLE_PATH = `${CONSOLE_BASE_PATH}/ai-instructions`;
 
 interface PermissionRow {
   readonly name?: string | null;
@@ -50,7 +50,7 @@ export function PlatformTextsMoved() {
   const allowed = holdsPlatformTextsView(query.data?.data);
 
   useEffect(() => {
-    if (settled && allowed) window.location.replace(PLATFORM_TEXTS_CONSOLE_PATH);
+    if (settled && allowed) window.location.replace(AI_INSTRUCTIONS_CONSOLE_PATH);
   }, [settled, allowed]);
 
   if (!settled || allowed) return null;
@@ -60,7 +60,7 @@ export function PlatformTextsMoved() {
         title={t('routes.settings.platformTextsMoved.title', 'This setting moved to the management console')}
         subtitle={t(
           'routes.settings.platformTextsMoved.body',
-          'The AI instructions and display settings of the platform are now managed by administrators with the platform texts permission. Ask an administrator if you need a change.',
+          'The AI instructions of the platform are now managed by administrators with the AI instructions permission. Ask an administrator if you need a change.',
         )}
         actions={
           <Button variant="outlined" onClick={() => void navigate({ to: '/settings/$tab', params: { tab: DEFAULT_SETTINGS_TAB } })}>

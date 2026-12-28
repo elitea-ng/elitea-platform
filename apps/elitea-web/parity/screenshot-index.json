@@ -1406,21 +1406,21 @@
     },
     {
       "file": null,
-      "route": "/console/platform-texts",
-      "targetComponent": "src/pages/admin/PlatformTexts.tsx",
+      "route": "/console/ai-instructions",
+      "targetComponent": "src/pages/admin/AiInstructions.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
-      "notes": "The platform texts: the AI instructions table (where each is used, built-in or changed, edit and reset) and the display settings form. The stack stores no changed text, so every row reads Built-in.",
+      "notes": "The AI instructions table: what each is called, where it is used, built-in or changed, edit and reset. The stack stores no changed text, so every row reads Built-in.",
       "surface": "admin",
       "baseline": null
     },
     {
       "file": null,
-      "route": "/console/platform-texts",
-      "targetComponent": "src/pages/admin/PlatformTexts.tsx",
+      "route": "/console/ai-instructions",
+      "targetComponent": "src/pages/admin/AiInstructions.tsx",
       "theme": "light",
       "wiringStatus": "wired",
-      "notes": "The platform texts: the AI instructions table (where each is used, built-in or changed, edit and reset) and the display settings form. The stack stores no changed text, so every row reads Built-in.",
+      "notes": "The AI instructions table: what each is called, where it is used, built-in or changed, edit and reset. The stack stores no changed text, so every row reads Built-in.",
       "surface": "admin",
       "baseline": null
     },

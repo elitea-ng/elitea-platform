@@ -1,17 +1,15 @@
 /**
- * Console › Platform texts: what the two kinds of rows mean, as pure functions.
+ * Console › AI instructions: what the rows mean, as pure functions.
  *
  * AI instructions are `service_prompt` rows (section `service_prompts`) of the
- * public project; display settings are the `environment_settings` row. The
- * page reads and writes them through the generic configuration routes, and
- * the server lets only `platform.texts.manage` write them.
+ * public project. The page reads and writes them through the generic
+ * configuration routes, and the server lets only `platform.texts.manage` write them.
  */
 import type { AvailableConfigurationType, ConfigurationItem, ConfigurationsListResponse } from '@/shared/api/configurationsApi';
 import { t } from '@/shared/i18n';
 
 export const SERVICE_PROMPT_SECTION = 'service_prompts';
-export const SERVICE_PROMPT_TYPE = 'service_prompt';
-export const ENVIRONMENT_SECTION = 'environment_settings';
+const SERVICE_PROMPT_TYPE = 'service_prompt';
 
 /** The keys the server's type schema allows, in the order a person reads them. */
 export interface InstructionRow {
@@ -27,7 +25,7 @@ export interface InstructionRow {
 }
 
 /** Every row the list carries, the project's own and the shared bucket. */
-export function listedRows(data: ConfigurationsListResponse | undefined): readonly ConfigurationItem[] {
+function listedRows(data: ConfigurationsListResponse | undefined): readonly ConfigurationItem[] {
   const shared = (data as { readonly shared?: { readonly items?: readonly ConfigurationItem[] } } | undefined)?.shared?.items ?? [];
   return [...(data?.items ?? []), ...shared];
 }
@@ -39,13 +37,13 @@ function dataProperties(types: readonly AvailableConfigurationType[] | undefined
 }
 
 /** The prompt keys the server allows. */
-export function allowedPromptKeys(types: readonly AvailableConfigurationType[] | undefined): string[] {
+function allowedPromptKeys(types: readonly AvailableConfigurationType[] | undefined): string[] {
   const keys = (dataProperties(types, SERVICE_PROMPT_TYPE).key as { enum?: unknown[] } | undefined)?.enum;
   return Array.isArray(keys) ? Array.from(new Set(keys.map((key) => String(key).trim().toLowerCase()).filter(Boolean))) : [];
 }
 
 /** The built-in text of every key, as the type schema declares it. */
-export function builtInPrompts(types: readonly AvailableConfigurationType[] | undefined): Record<string, string> {
+function builtInPrompts(types: readonly AvailableConfigurationType[] | undefined): Record<string, string> {
   const raw = (dataProperties(types, SERVICE_PROMPT_TYPE).prompt as { default_by_key?: unknown } | undefined)?.default_by_key;
   if (raw === null || typeof raw !== 'object') return {};
   const out: Record<string, string> = {};
@@ -53,40 +51,60 @@ export function builtInPrompts(types: readonly AvailableConfigurationType[] | un
   return out;
 }
 
-/** Where each instruction is used, in plain words. A key with no entry says it is not used by a screen yet. */
-export function usedInText(key: string): string {
+/**
+ * The instructions something reads, with the name a person knows and where each is used. A key
+ * that is not here is read by nothing (the server keeps its drafts' prompts in source), so it has no row.
+ */
+function describe(key: string): { readonly label: string; readonly usedIn: string } | undefined {
   switch (key) {
     case 'llm_system_assistant':
-      return t('pages.admin.platformTexts.used.llm_system_assistant', 'Pipelines: the AI helper for the system message of an LLM node');
+      return {
+        label: t('pages.admin.platformTexts.name.llm_system_assistant', 'AI helper: LLM system message'),
+        usedIn: t('pages.admin.platformTexts.used.llm_system_assistant', 'Pipelines: the AI helper for the system message of an LLM node'),
+      };
     case 'llm_task_assistant':
-      return t('pages.admin.platformTexts.used.llm_task_assistant', 'Pipelines: the AI helper for the task message of an LLM node');
+      return {
+        label: t('pages.admin.platformTexts.name.llm_task_assistant', 'AI helper: LLM task message'),
+        usedIn: t('pages.admin.platformTexts.used.llm_task_assistant', 'Pipelines: the AI helper for the task message of an LLM node'),
+      };
     case 'code_assistant':
-      return t('pages.admin.platformTexts.used.code_assistant', 'Pipelines: the AI helper for a Code node');
+      return {
+        label: t('pages.admin.platformTexts.name.code_assistant', 'AI helper: Code node'),
+        usedIn: t('pages.admin.platformTexts.used.code_assistant', 'Pipelines: the AI helper for a Code node'),
+      };
     case 'router_assistant':
-      return t('pages.admin.platformTexts.used.router_assistant', 'Pipelines: the AI helper for the condition of a Router node');
+      return {
+        label: t('pages.admin.platformTexts.name.router_assistant', 'AI helper: Router condition'),
+        usedIn: t('pages.admin.platformTexts.used.router_assistant', 'Pipelines: the AI helper for the condition of a Router node'),
+      };
     case 'state_modifier_assistant':
-      return t('pages.admin.platformTexts.used.state_modifier_assistant', 'Pipelines: the AI helper for a State modifier node');
+      return {
+        label: t('pages.admin.platformTexts.name.state_modifier_assistant', 'AI helper: State modifier'),
+        usedIn: t('pages.admin.platformTexts.used.state_modifier_assistant', 'Pipelines: the AI helper for a State modifier node'),
+      };
     case 'decision_assistant':
-      return t('pages.admin.platformTexts.used.decision_assistant', 'Pipelines: the AI helper for the description of a Decision node');
+      return {
+        label: t('pages.admin.platformTexts.name.decision_assistant', 'AI helper: Decision description'),
+        usedIn: t('pages.admin.platformTexts.used.decision_assistant', 'Pipelines: the AI helper for the description of a Decision node'),
+      };
     case 'printer_assistant':
-      return t('pages.admin.platformTexts.used.printer_assistant', 'Pipelines: the AI helper for the final message of a Printer node');
+      return {
+        label: t('pages.admin.platformTexts.name.printer_assistant', 'AI helper: Printer message'),
+        usedIn: t('pages.admin.platformTexts.used.printer_assistant', 'Pipelines: the AI helper for the final message of a Printer node'),
+      };
     case 'edit_application_draft':
-      return t('pages.admin.platformTexts.used.edit_application_draft', 'Agents and skills: Edit with AI');
+      return {
+        label: t('pages.admin.platformTexts.name.edit_application_draft', 'Edit with AI'),
+        usedIn: t('pages.admin.platformTexts.used.edit_application_draft', 'Agents and skills: Edit with AI'),
+      };
     case 'mermaid_quick_fix':
-      return t('pages.admin.platformTexts.used.mermaid_quick_fix', 'Chat: Fix with AI on a diagram that does not draw');
+      return {
+        label: t('pages.admin.platformTexts.name.mermaid_quick_fix', 'Fix a diagram (Mermaid)'),
+        usedIn: t('pages.admin.platformTexts.used.mermaid_quick_fix', 'Chat: Fix with AI on a diagram that does not draw'),
+      };
     default:
-      return t('pages.admin.platformTexts.used.other', 'Not read by a screen of this version; kept for the API');
+      return undefined;
   }
-}
-
-/** The human name of a key: `edit_application_draft` reads "Edit application draft", `llm_task_assistant` "LLM task assistant". */
-export function instructionLabel(key: string): string {
-  const words = key
-    .split(/[_-]+/)
-    .filter(Boolean)
-    .map((word) => (word === 'llm' ? 'LLM' : word))
-    .join(' ');
-  return words === '' ? key : words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /** The instruction rows, one per allowed key: the saved text when there is one, else the built-in one. */
@@ -105,19 +123,21 @@ export function buildInstructionRows(
   const keys = allowedPromptKeys(types);
   for (const key of saved.keys()) if (!keys.includes(key)) keys.push(key);
   return keys
-    .map((key) => {
+    .flatMap((key) => {
+      const info = describe(key);
+      if (info === undefined) return [];
       const row = saved.get(key);
       const builtIn = built[key] ?? '';
       const text = typeof row?.data.prompt === 'string' && row.data.prompt.trim() !== '' ? row.data.prompt : builtIn;
-      return {
+      return [{
         key,
         rowId: row === undefined ? undefined : String(row.id),
-        label: instructionLabel(key),
+        label: info.label,
         text,
         builtIn,
         changed: row !== undefined && text !== builtIn,
-        usedIn: usedInText(key),
-      };
+        usedIn: info.usedIn,
+      }];
     })
     .sort((a, b) => a.key.localeCompare(b.key));
 }

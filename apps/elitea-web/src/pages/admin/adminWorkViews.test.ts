@@ -100,7 +100,7 @@ const ROLE_VIEWS: Record<string, Record<string, readonly string[]>> = {
       'configuration',
       'branding',
       'email',
-      'platform-texts',
+      'ai-instructions',
       'schedules-tasks',
       'service-descriptors',
       'secrets',

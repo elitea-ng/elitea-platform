@@ -11,8 +11,8 @@ const types: AvailableConfigurationType[] = [
       properties: {
         data: {
           properties: {
-            key: { enum: ['edit_application_draft', 'code_assistant'] },
-            prompt: { default_by_key: { edit_application_draft: 'Edit {current_config} with {{literal}}', code_assistant: 'Write code' } },
+            key: { enum: ['edit_application_draft', 'code_assistant', 'skill_generator'] },
+            prompt: { default_by_key: { edit_application_draft: 'Edit {current_config} with {{literal}}', code_assistant: 'Write code', skill_generator: 'x' } },
           },
         },
       },
@@ -37,7 +37,7 @@ describe('placeholders', () => {
 describe('buildInstructionRows', () => {
   it('lists every allowed key with the built-in text when nothing is saved', () => {
     const rows = buildInstructionRows(undefined, types);
-    expect(rows.map((r) => r.key)).toEqual(['code_assistant', 'edit_application_draft']);
+    expect(rows.map((r) => r.key)).toEqual(['code_assistant', 'edit_application_draft']); // skill_generator: nothing reads it, so no row
     expect(rows.every((r) => !r.changed && r.rowId === undefined)).toBe(true);
     expect(rows[0]?.text).toBe('Write code');
   });
@@ -56,11 +56,14 @@ describe('buildInstructionRows', () => {
   });
 });
 
-describe('labels', () => {
-  it('writes LLM in capitals', () => {
-    const rows = buildInstructionRows(undefined, [
-      { type: 'service_prompt', config_schema: { properties: { data: { properties: { key: { enum: ['llm_task_assistant'] } } } } } },
-    ]);
-    expect(rows[0]?.label).toBe('LLM task assistant');
+describe('names', () => {
+  it('uses the names people know, not the keys', () => {
+    const rows = buildInstructionRows(undefined, types);
+    expect(rows.map((r) => r.label)).toEqual(['AI helper: Code node', 'Edit with AI']);
+    expect(rows[1]?.usedIn).toBe('Agents and skills: Edit with AI');
+  });
+  it('shows no row for a key nothing reads, even when a text is saved for it', () => {
+    const data = { items: [row('skill_generator', 'Mine')] } as unknown as ConfigurationsListResponse;
+    expect(buildInstructionRows(data, types).map((r) => r.key)).not.toContain('skill_generator');
   });
 });

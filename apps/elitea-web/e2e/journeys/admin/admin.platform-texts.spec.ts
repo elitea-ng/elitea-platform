@@ -1,9 +1,10 @@
 /**
- * Journey: the AI instructions and display settings are the console's
- * (permission `platform.texts.manage`).
+ * Journey: the AI instructions (and the stored environment settings row) are the
+ * console's to change (permission `platform.texts.manage`).
  *
  * What it proves, on the real server:
- *  - the administrator opens Console › Platform texts and sees both sections;
+ *  - the administrator opens Console › AI instructions and sees the table, and no second
+ *    heading with the same words;
  *  - a holder of an administration role WITHOUT the permission (the LLM
  *    manager) cannot write either kind of row through the generic
  *    configuration route, and reading stays open to a project member;
@@ -31,15 +32,20 @@ async function publicProjectId(request: Awaited<ReturnType<typeof playwrightRequ
 
 test.use({ storageState: STORAGE_STATE.admin });
 
-test('Platform texts opens for the administrator with both sections', async ({ page }) => {
-  await page.goto('/console/platform-texts');
-  await expect(page.getByRole('heading', { level: 1, name: 'Platform texts' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'AI instructions' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Display settings' })).toBeVisible();
+test('AI instructions opens for the administrator and the old addresses lead to it', async ({ page }) => {
+  await page.goto('/console/ai-instructions');
+  await expect(page.getByRole('heading', { level: 1, name: 'AI instructions' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'AI instructions' })).toHaveCount(1);
   await expect(page.getByTestId('platform-texts-instructions')).toBeVisible();
+  // A name people know, and no row of an instruction nothing reads.
+  await expect(page.getByRole('cell', { name: 'Fix a diagram (Mermaid)' })).toBeVisible();
+  await expect(page.getByTestId('platform-texts-edit-skill_generator')).toHaveCount(0);
+  await page.goto('/app/settings/environment');
+  await page.waitForURL((url) => url.pathname === '/console/ai-instructions', { timeout: 20_000 });
 });
 
-test('a role without platform.texts.manage cannot write either kind of row; the administrator can', async ({}, testInfo) => {
+test('a role without platform.texts.manage cannot write either kind of row; the administrator can', async () => {
+  const testInfo = test.info();
   test.setTimeout(120_000);
   const tag = `${testInfo.project.name}_${randomBytes(4).toString('hex')}`;
   const admin = await playwrightRequest.newContext({ baseURL: BASE_URL, storageState: STORAGE_STATE.admin });

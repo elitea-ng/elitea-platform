@@ -211,9 +211,9 @@
       "level_b": ""
     },
     {
-      "id": "platform-texts",
+      "id": "ai-instructions",
       "area": "platform",
-      "label_key": "pages.admin.console.item.platform-texts",
+      "label_key": "pages.admin.console.item.ai-instructions",
       "level_a": "write",
       "level_b": ""
     },

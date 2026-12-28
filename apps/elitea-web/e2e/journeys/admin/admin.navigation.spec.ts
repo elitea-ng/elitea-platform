@@ -107,7 +107,7 @@ const ITEMS = [
   { area: 'platform', id: 'configuration', heading: 'Configuration', path: '/console/configuration' },
   { area: 'platform', id: 'branding', heading: 'Branding', path: '/console/branding' },
   { area: 'platform', id: 'email', heading: 'E-mail', path: '/console/email' },
-  { area: 'platform', id: 'platform-texts', heading: 'Platform texts', path: '/console/platform-texts' },
+  { area: 'platform', id: 'ai-instructions', heading: 'AI instructions', path: '/console/ai-instructions' },
   { area: 'platform', id: 'schedules-tasks', heading: 'Schedules and tasks', path: '/console/schedules' },
   {
     area: 'platform',

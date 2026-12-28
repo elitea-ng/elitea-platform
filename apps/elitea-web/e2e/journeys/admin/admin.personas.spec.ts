@@ -79,7 +79,7 @@ const EVERY_AREA: Readonly<Record<string, readonly string[]>> = {
     'configuration',
     'branding',
     'email',
-    'platform-texts',
+    'ai-instructions',
     'schedules-tasks',
     'service-descriptors',
     'secrets',

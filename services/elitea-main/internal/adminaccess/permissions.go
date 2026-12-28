@@ -99,11 +99,11 @@ const (
 	RunsEvidenceRead = "runs.evidence.read"
 
 	// Platform.
-	// The platform texts (shared 0452): the AI instructions (service prompts)
-	// and the display settings (environment settings), two kinds of
-	// configuration row of the public project that act on the whole platform.
-	// super_admin and admin hold both. A write of such a row, through any
-	// route, takes PlatformTextsManage (internal/api/v2/configurations,
+	// AI instructions (shared 0452; console item "ai-instructions"): the
+	// service prompts and the environment settings, two kinds of configuration
+	// row of the public project that act on the whole platform. The names stay
+	// platform.texts.*. super_admin and admin hold both. A write of such a row,
+	// through any route, takes PlatformTextsManage (internal/api/v2/configurations,
 	// platform_texts.go); the reads of every project are unchanged.
 	PlatformTextsView                    = "platform.texts.view"
 	PlatformTextsManage                  = "platform.texts.manage"

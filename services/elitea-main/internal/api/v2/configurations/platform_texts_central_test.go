@@ -25,7 +25,7 @@ const (
 	textsProject = "00000000-0000-0000-0000-000000000007"
 	textsList    = "/api/v2/configurations/configurations/" + textsProject
 	textsRow     = "/api/v2/configurations/configuration/" + textsProject + "/"
-	textsRefused = "this setting needs the platform texts permission"
+	textsRefused = "this setting needs the AI instructions permission"
 )
 
 var (

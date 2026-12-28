@@ -43,7 +43,7 @@ export function pageSynonymLines(): Readonly<Record<string, string>> {
     configuration: t('pages.admin.console.synonyms.configuration', 'settings, features, options, switches'),
     branding: t('pages.admin.console.synonyms.branding', 'logo, colors, theme, appearance'),
     email: t('pages.admin.console.synonyms.email', 'SMTP, mail, notifications, sender'),
-    'platform-texts': t('pages.admin.console.synonyms.platform-texts', 'prompts, AI instructions, service prompts, sender name, toast, display settings, environment'),
+    'ai-instructions': t('pages.admin.console.synonyms.ai-instructions', 'prompts, service prompts, AI helper, Edit with AI, system messages'),
     'schedules-tasks': t('pages.admin.console.synonyms.schedules-tasks', 'cron, jobs, scheduled, background tasks'),
     'service-descriptors': t('pages.admin.console.synonyms.service-descriptors', 'services, definitions, descriptors'),
     secrets: t('pages.admin.console.synonyms.secrets', 'passwords, keys, vault, credentials'),

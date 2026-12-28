@@ -204,7 +204,7 @@ var consoleItems = []ConsoleItem{
 	// The AI instructions and the display settings (shared 0452): rows of the
 	// public project that act on the whole platform. The view half opens the
 	// page read-only; the manage half saves.
-	consoleItem("platform-texts", AreaPlatform, PlatformTextsView, PlatformTextsManage),
+	consoleItem("ai-instructions", AreaPlatform, PlatformTextsView, PlatformTextsManage),
 	consoleItem("email", AreaPlatform, PlatformEmailManage),
 	// "Tasks" and "Schedules & Tasks" are one item.
 	consoleItem("schedules-tasks", AreaPlatform,

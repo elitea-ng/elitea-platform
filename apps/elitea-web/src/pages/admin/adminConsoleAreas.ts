@@ -295,7 +295,7 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
     }),
     item('branding', 'platform', '/branding', t('pages.admin.nav.branding', 'Branding'), PaletteOutlinedIcon),
     item('email', 'platform', '/email', t('pages.admin.nav.email', 'E-mail'), MailOutlineIcon),
-    item('platform-texts', 'platform', '/platform-texts', t('pages.admin.nav.platformTexts', 'Platform texts'), TextSnippetOutlinedIcon),
+    item('ai-instructions', 'platform', '/ai-instructions', t('pages.admin.nav.aiInstructions', 'AI instructions'), TextSnippetOutlinedIcon),
     item(
       'schedules-tasks',
       'platform',

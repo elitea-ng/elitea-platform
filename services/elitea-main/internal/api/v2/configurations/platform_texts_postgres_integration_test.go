@@ -100,7 +100,7 @@ func TestTheCompatibilityRoutesHoldThePlatformTextsToTheirPermission(t *testing.
 	// from outside the project, and the audit record says it was central.
 	for _, body := range []map[string]any{promptBody("Code"), displayBody()} {
 		refused := settingsDo(t, member, http.MethodPost, settingsList, body)
-		if refused.Code != http.StatusForbidden || !strings.Contains(refused.Body.String(), "platform texts permission") {
+		if refused.Code != http.StatusForbidden || !strings.Contains(refused.Body.String(), "AI instructions permission") {
 			t.Fatalf("member create of %v = %d %s, want the platform texts 403", body["type"], refused.Code, refused.Body.String())
 		}
 		if got := settingsDo(t, settingsManager, http.MethodPost, settingsList, body).Code; got != http.StatusForbidden {
