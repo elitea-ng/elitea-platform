@@ -286,6 +286,7 @@ pub(crate) fn prepare<'a>(
             plan: deferred.plan,
             record: Some(Arc::clone(control.calls())),
             control: Some(Arc::clone(control)),
+            id_seed: String::new(),
         },
         bound,
         index_bytes,

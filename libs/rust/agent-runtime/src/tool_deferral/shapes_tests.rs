@@ -526,7 +526,8 @@ async fn an_answer_written_as_a_call_gets_the_fixed_correction_and_counts_as_a_r
 /// and answers that only wrote a call as text count toward it too.
 #[test]
 fn the_fallback_counts_refusals_in_a_row_and_written_as_text_answers() {
-    let control = ToolSurfaceControl::new(BTreeMap::new(), DeferralSettings::default());
+    use crate::tool_deferral_tools::{REFUSALS_BEFORE_FALLBACK, ToolSurfaceControl};
+    let control = ToolSurfaceControl::pending(DeferralSettings::default());
     for turn in 0..REFUSALS_BEFORE_FALLBACK - 1 {
         control.note_refusal(&json!({"name": format!("ghost_{turn}")}));
     }
@@ -540,7 +541,7 @@ fn the_fallback_counts_refusals_in_a_row_and_written_as_text_answers() {
     }
     assert!(control.fallback_due());
 
-    let written = ToolSurfaceControl::new(BTreeMap::new(), DeferralSettings::default());
+    let written = ToolSurfaceControl::pending(DeferralSettings::default());
     assert!(written.take_text_correction().is_some());
     assert!(!written.fallback_due());
     assert!(written.take_text_correction().is_some());
