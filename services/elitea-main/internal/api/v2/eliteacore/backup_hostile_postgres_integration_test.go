@@ -82,8 +82,6 @@ func newHostileHarness(t *testing.T) *hostileHarness {
 // into project 2. It returns the error of the run, and whether the job failed.
 func (h *hostileHarness) restore(t *testing.T, defs projectbackup.Definitions) (string, error) {
 	t.Helper()
-	ctx := context.Background()
-	person := importLinkPrincipal.String()
 	var buf bytes.Buffer
 	w := projectbackup.NewWriter(&buf)
 	if err := w.AddJSON(projectbackup.DefinitionsName, defs); err != nil {

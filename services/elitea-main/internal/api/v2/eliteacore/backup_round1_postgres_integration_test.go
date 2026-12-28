@@ -140,8 +140,8 @@ func TestHostileFileWithAWrongChecksumIsRefusedAndWritesNothing(t *testing.T) {
 	}
 }
 
-// rowsOf formats the rows of a query, run in the schema of project n, as lines.
-func rowsOf(t *testing.T, h *hostileHarness, n int, query string) string {
+// backupRowsOf formats the rows of a query, run in the schema of project n, as lines.
+func backupRowsOf(t *testing.T, h *hostileHarness, n int, query string) string {
 	t.Helper()
 	rows, err := h.pool.Query(context.Background(), strings.ReplaceAll(query, "%s", schemaOf(n)))
 	if err != nil {
@@ -190,7 +190,7 @@ func TestRoundTripKeepsBindingsAndPinsObjectByObject(t *testing.T) {
 			FROM %s.entity_skill_mapping m JOIN %s.application_versions v ON v.id = m.entity_version_id
 			JOIN %s.applications a ON a.id = v.application_id JOIN %s.skills s ON s.id = m.skill_id ORDER BY 1, 2, 3`,
 	} {
-		source, target := rowsOf(t, h, 1, query), rowsOf(t, h, 2, query)
+		source, target := backupRowsOf(t, h, 1, query), backupRowsOf(t, h, 2, query)
 		if source == "" {
 			t.Errorf("%s: the seed holds none, so the test checks nothing", name)
 		}
