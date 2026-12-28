@@ -57,7 +57,7 @@ func boundFixture(t *testing.T) fixture {
 		Data: []byte(`{"api_key":"{{secret.bound_key}}","api_base":"https://llm.internal.example.org/v1"}`),
 	}
 	f.server.vaults = &boundVaults{vault: boundVault{
-		fakeVault: fakeVault{"bound_key": "sk-bound", "own_key": "sk-own"},
+		fakeVault: fakeVault{"bound_key": "sk-bound", "own_key": "sk-own", "own_aws": "aws-own"},
 		hosts:     map[string][]string{"bound_key": {"api.openai.com"}},
 	}}
 	return f
