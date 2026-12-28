@@ -81,10 +81,10 @@ describe('a review', () => {
 });
 
 describe('the step that picks how to hire', () => {
-  it('sets the help under each choice in from the scale', () => {
+  it('sets the help under each choice in by the width of the radio, and under it from the scale', () => {
     renderWithTheme(<ModeStep value="install" onChange={vi.fn()} />);
     const help = screen.getByText('You get an editable copy. It remembers the version it came from.');
-    expectRule(help, `margin-left: ${spacingStep(4)};`);
+    expectRule(help, 'margin-left: 2rem;');
     expectRule(help, `margin-top: ${spacingStep(-0.5)};`);
   });
 });
@@ -112,6 +112,7 @@ describe('an opened welcome message', () => {
     try {
       renderWithTheme(<AgentWelcomeMessage welcome_message="Hello, I check invoices." />);
       await userEvent.setup().click(await screen.findByTestId('agent-welcome-message-show-more'));
+      expect(screen.getByTestId('agent-welcome-message-show-more')).toHaveTextContent('Show less');
     } finally {
       vi.restoreAllMocks();
     }

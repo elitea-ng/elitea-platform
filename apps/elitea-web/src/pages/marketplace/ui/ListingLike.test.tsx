@@ -87,12 +87,6 @@ describe('ListingLike', () => {
     expect(screen.getByRole('button', { name: 'Like Triage' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByTestId('marketplace-like-count')).toHaveTextContent('2');
   });
-});
-
-describe('a refused like in the theme roles (ADR-0062 stage 4)', () => {
-  afterEach(() => {
-    resetGeneratedClient();
-  });
 
   it('paints the heart in the danger role, the text role of an error', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });

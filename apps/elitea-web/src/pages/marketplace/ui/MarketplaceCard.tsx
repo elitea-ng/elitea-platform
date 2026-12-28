@@ -164,7 +164,7 @@ const styles: Record<string, SxProps<Theme>> = {
     color: 'inherit',
     textDecoration: 'none',
   },
-  like: { position: 'absolute', right: '1rem', bottom: '0.5rem', display: 'flex', alignItems: 'center', gap: 1 },
+  like: { position: 'absolute', right: (theme) => theme.spacing(2), bottom: (theme) => theme.spacing(1), display: 'flex', alignItems: 'center', gap: 1 },
   header: { display: 'flex', alignItems: 'center', gap: 1.5, width: '100%' },
   icon: (theme: Theme) => ({ width: '2rem', height: '2rem', flexShrink: 0, borderRadius: theme.vars.shape.radiusSm }),
   monogram: (theme: Theme) => ({

@@ -276,4 +276,5 @@ const fieldsetSx: SxProps<Theme> = {
   minWidth: 0,
 };
 const versionRowSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 0.5 };
-const helpSx: SxProps<Theme> = { marginLeft: 4, marginTop: -0.5 };
+// The indent lines the help up with the label of its radio, and the radio keeps its width in every density.
+const helpSx: SxProps<Theme> = { marginLeft: '2rem', marginTop: -0.5 };

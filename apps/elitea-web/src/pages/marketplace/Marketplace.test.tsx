@@ -463,7 +463,10 @@ describe('the Marketplace on the scale (ADR-0062 stage 4)', () => {
     expect(rulesOf(header?.firstElementChild as Element)).toMatch(/[{;]\s*color: var\(--el-palette-role-text\)/);
     expect(gapOf(within(card).getByText('Tier low').parentElement?.parentElement)).toBe(spacingStep(0.5));
     expect(gapOf(within(card).getByText('9 hires').parentElement)).toBe(spacingStep(1));
-    expect(gapOf(within(card).getByRole('button', { name: 'Like Research Agent' }).parentElement)).toBe(spacingStep(1));
+    const like = within(card).getByRole('button', { name: 'Like Research Agent' }).parentElement as Element;
+    expect(gapOf(like)).toBe(spacingStep(1));
+    expect(rulesOf(like)).toContain(`right: ${spacingStep(2)};`);
+    expect(rulesOf(like)).toContain(`bottom: ${spacingStep(1)};`);
   });
 
   it('has the scale in the footer of a skill card, beside Try', async () => {
