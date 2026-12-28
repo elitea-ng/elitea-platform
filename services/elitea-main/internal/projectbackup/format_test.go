@@ -13,7 +13,7 @@ import (
 const testPassphrase = "correct horse battery staple"
 
 func testManifest() Manifest {
-	return Manifest{Categories: []CategoryRecord{{Category: string(CategoryDefinitions), Included: true}}}
+	return Manifest{Categories: []CategoryRecord{{Category: CategoryDefinitions, Included: true}}}
 }
 
 func buildArchive(t *testing.T, files map[string][]byte) []byte {
