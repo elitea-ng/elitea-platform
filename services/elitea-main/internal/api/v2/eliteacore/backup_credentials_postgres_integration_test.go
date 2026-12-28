@@ -584,6 +584,8 @@ func TestTheResultNamesWhatWasNotChosenAndShowsWhatWasChosen(t *testing.T) {
 type lostAnswerSink struct {
 	*eliteacore.BackupSink
 	unreadable *atomic.Bool
+	// failOnce makes the next read of the journal fail after a real apply.
+	failOnce *atomic.Bool
 }
 
 func (l *lostAnswerSink) Apply(ctx context.Context, in projectbackup.ApplyInput) (projectbackup.ApplyResult, error) {
@@ -594,6 +596,9 @@ func (l *lostAnswerSink) Apply(ctx context.Context, in projectbackup.ApplyInput)
 	if _, err := l.BackupSink.Apply(ctx, in); err != nil {
 		return projectbackup.ApplyResult{}, err
 	}
+	if l.failOnce != nil {
+		l.failOnce.Store(true)
+	}
 	return projectbackup.ApplyResult{}, errors.New("the commit answer was lost")
 }
 
@@ -601,17 +606,22 @@ func (l *lostAnswerSink) Apply(ctx context.Context, in projectbackup.ApplyInput)
 type flakyJournal struct {
 	projectbackup.DB
 	broken *atomic.Bool
+	once   *atomic.Bool
+}
+
+func (f flakyJournal) fails() bool {
+	return f.broken.Load() || (f.once != nil && f.once.CompareAndSwap(true, false))
 }
 
 func (f flakyJournal) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
-	if f.broken.Load() {
+	if f.fails() {
 		return failingRow{}
 	}
 	return f.DB.QueryRow(ctx, sql, args...)
 }
 
 func (f flakyJournal) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
-	if f.broken.Load() {
+	if f.fails() {
 		return nil, errors.New("the journal cannot be read")
 	}
 	return f.DB.Query(ctx, sql, args...)
@@ -627,8 +637,11 @@ func (failingRow) Scan(...any) error { return errors.New("the journal cannot be 
 func TestALostAnswerOfTheCommitRemovesNothing(t *testing.T) {
 	c := credentialsHarness(t)
 	archive := c.backup(t)
-	sink := &lostAnswerSink{BackupSink: c.sink}
-	done := restoreSecretsSink(t, c.hostileHarness, archive, secretsCats, secretPass, projectbackup.TargetThisProject, nil, sink, c.service)
+	once := &atomic.Bool{}
+	flaky := *c.service
+	flaky.Store = projectbackup.NewStore(flakyJournal{DB: c.pool, broken: &atomic.Bool{}, once: once})
+	sink := &lostAnswerSink{BackupSink: c.sink, failOnce: once}
+	done := restoreSecretsSink(t, c.hostileHarness, archive, secretsCats, secretPass, projectbackup.TargetThisProject, nil, sink, &flaky)
 	if done.State != projectbackup.StatePartial {
 		t.Fatalf("state %s %q", done.State, done.ErrorReason)
 	}
@@ -653,7 +666,7 @@ func TestAnUnreadableJobLeavesTheCleanupToTheReaper(t *testing.T) {
 	archive := c.backup(t)
 	broken := &atomic.Bool{}
 	flaky := *c.service
-	flaky.Store = projectbackup.NewStore(flakyJournal{DB: c.pool, broken: broken})
+	flaky.Store = projectbackup.NewStore(flakyJournal{DB: c.pool, broken: broken, once: nil})
 	sink := &lostAnswerSink{BackupSink: c.sink, unreadable: broken}
 	done := restoreSecretsSink(t, c.hostileHarness, archive, secretsCats, secretPass, projectbackup.TargetThisProject, nil, sink, &flaky)
 	if !strings.Contains(string(done.Report), "credentials_cleanup_failed") && done.State != projectbackup.StateFailed {
