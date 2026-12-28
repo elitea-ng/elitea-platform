@@ -5912,7 +5912,7 @@ mod internal_tools_graph {
             plan.index().len(),
             plan.index_level(),
         );
-        let heaviest = surface
+        let mut long: Vec<(u64, &String)> = surface
             .iter()
             .map(|tool| {
                 (
@@ -5920,9 +5920,10 @@ mod internal_tools_graph {
                     &tool.name,
                 )
             })
-            .max();
-        let (tokens, name) = heaviest.expect("tools");
-        assert!(tokens <= 700, "{name} costs {tokens} tokens");
+            .filter(|(tokens, _)| *tokens > 700)
+            .collect();
+        long.sort_unstable_by(|a, b| b.cmp(a));
+        assert!(long.is_empty(), "definitions over 700 tokens: {long:?}");
     }
 
     const PLAN_TOOLS: [&str; 5] = [

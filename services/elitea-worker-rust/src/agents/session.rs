@@ -5218,6 +5218,18 @@ fn root_agent_builder(
         .disallow_transfer_to_peers(true)
 }
 
+/// ADR-0073: a step that only read tool definitions does not use up the step
+/// limit.
+fn give_back_free_reads(
+    builder: LlmAgentBuilder,
+    surface: Option<&Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>>,
+) -> LlmAgentBuilder {
+    match surface {
+        Some(surface) => builder.free_iteration(surface.free_iteration()),
+        None => builder,
+    }
+}
+
 fn build_runtime_agent(
     model: Arc<dyn Llm>,
     generation_config: GenerateContentConfig,
@@ -5279,9 +5291,7 @@ fn build_runtime_agent(
         .map_or_else(|| model.clone(), |c| c.delegation_model(model.clone()));
     let mut builder =
         instruction_plan.bind_builder(root_agent_builder(model, generation_config, max_iterations));
-    if let Some(surface) = &tool_surface {
-        builder = builder.free_iteration(surface.free_iteration());
-    }
+    builder = give_back_free_reads(builder, tool_surface.as_ref());
     let context_events = if let Some(checkpoint) = checkpoint {
         // Persist the prepared request, including authoritative instructions.
         // Recovery substitutes that exact request after fresh tool binding.
