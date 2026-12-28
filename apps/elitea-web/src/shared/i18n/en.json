@@ -11496,5 +11496,12 @@
   "pages.admin.toolkitTypes.category.productivity": "Productivity",
   "pages.admin.toolkitTypes.category.project_management": "Project management",
   "pages.admin.toolkitTypes.category.testing": "Testing",
-  "pages.admin.projectActivity.scroll": "Project members"
+  "pages.admin.projectActivity.scroll": "Project members",
+  "entities.secret.hostsPlaceholder": "api.example.com, *.example.com",
+  "entities.secret.table.allowedHosts": "Allowed hosts",
+  "entities.secret.table.anyHost": "Any host",
+  "entities.secret.validation.hostCount": "A secret can have at most {{count}} hosts",
+  "entities.secret.validation.hostEntry": "{{entry}} is not a host. Use a name such as api.example.com or *.example.com, with an optional port.",
+  "toolkits.editor.savedSecretHost": "Toolkit saved. The secret {{secret}} does not allow the host {{host}}. The toolkit cannot use the secret until you add the host to it.",
+  "toolkits.editor.savedSecretHosts": "Toolkit saved. {{count}} hosts are not allowed by their secrets, for example {{host}} by {{secret}}. The toolkit cannot use these secrets until you add the hosts to them."
 }

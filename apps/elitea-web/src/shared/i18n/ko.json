@@ -11496,5 +11496,12 @@
   "pages.admin.toolkitTypes.category.productivity": "생산성",
   "pages.admin.toolkitTypes.category.project_management": "프로젝트 관리",
   "pages.admin.toolkitTypes.category.testing": "테스트",
-  "pages.admin.projectActivity.scroll": "프로젝트 구성원"
+  "pages.admin.projectActivity.scroll": "프로젝트 구성원",
+  "entities.secret.hostsPlaceholder": "api.example.com, *.example.com",
+  "entities.secret.table.allowedHosts": "허용된 호스트",
+  "entities.secret.table.anyHost": "모든 호스트",
+  "entities.secret.validation.hostCount": "시크릿에는 호스트를 최대 {{count}}개까지 지정할 수 있습니다",
+  "entities.secret.validation.hostEntry": "{{entry}}은(는) 호스트가 아닙니다. api.example.com 또는 *.example.com 같은 이름을 사용하고, 포트는 선택 사항입니다.",
+  "toolkits.editor.savedSecretHost": "툴킷을 저장했습니다. 시크릿 {{secret}}은(는) 호스트 {{host}}을(를) 허용하지 않습니다. 시크릿에 이 호스트를 추가하기 전에는 툴킷이 해당 시크릿을 사용할 수 없습니다.",
+  "toolkits.editor.savedSecretHosts": "툴킷을 저장했습니다. 호스트 {{count}}개가 해당 시크릿에서 허용되지 않습니다(예: {{secret}}의 {{host}}). 시크릿에 호스트를 추가하기 전에는 툴킷이 이 시크릿을 사용할 수 없습니다."
 }

@@ -77,6 +77,8 @@ const existingRow: SecretRow = {
   isDefault: false,
   secretValue: '{{secret.API_KEY}}',
   isNew: false,
+  allowedHosts: [],
+  hostsText: '',
 };
 
 describe('SecretsTable', () => {
@@ -161,6 +163,8 @@ describe('SecretsTable — creating a row while on a later page (elitea_issues 4
       isDefault: false,
       secretValue: `{{secret.KEY_${String(i).padStart(2, '0')}}}`,
       isNew: false,
+      allowedHosts: [],
+      hostsText: '',
     }));
   }
 
@@ -177,7 +181,7 @@ describe('SecretsTable — creating a row while on a later page (elitea_issues 4
     // The "+" action (owned by the caller, above this component) prepends a
     // new draft row — simulated here by re-rendering with one added.
     const rowsWithDraft: SecretRow[] = [
-      { id: 'draft-1', name: '', secretName: '', isDefault: false, secretValue: '', isNew: true },
+      { id: 'draft-1', name: '', secretName: '', isDefault: false, secretValue: '', isNew: true, allowedHosts: [], hostsText: '' },
       ...rows,
     ];
     rerender(<SecretsTable {...makeProps({ rows: rowsWithDraft })} />);

@@ -11496,5 +11496,12 @@
   "pages.admin.toolkitTypes.category.productivity": "生産性",
   "pages.admin.toolkitTypes.category.project_management": "プロジェクト管理",
   "pages.admin.toolkitTypes.category.testing": "テスト",
-  "pages.admin.projectActivity.scroll": "プロジェクトのメンバー"
+  "pages.admin.projectActivity.scroll": "プロジェクトのメンバー",
+  "entities.secret.hostsPlaceholder": "api.example.com, *.example.com",
+  "entities.secret.table.allowedHosts": "許可するホスト",
+  "entities.secret.table.anyHost": "すべてのホスト",
+  "entities.secret.validation.hostCount": "1 つのシークレットに指定できるホストは最大 {{count}} 件です",
+  "entities.secret.validation.hostEntry": "{{entry}} はホストではありません。api.example.com や *.example.com のような名前を使い、ポートは省略できます。",
+  "toolkits.editor.savedSecretHost": "ツールキットを保存しました。シークレット {{secret}} はホスト {{host}} を許可していません。このホストをシークレットに追加するまで、ツールキットはそのシークレットを使用できません。",
+  "toolkits.editor.savedSecretHosts": "ツールキットを保存しました。{{count}} 件のホストがシークレットで許可されていません（例: {{secret}} での {{host}}）。ホストをシークレットに追加するまで、ツールキットはこれらのシークレットを使用できません。"
 }

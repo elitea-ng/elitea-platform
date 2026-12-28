@@ -110,6 +110,15 @@ const COLUMNS: GridColDef[] = [
     renderCell: () => null,
   },
   {
+    field: 'allowedHosts',
+    headerName: t('entities.secret.table.allowedHosts', 'Allowed hosts'),
+    flex: 1.5,
+    minWidth: 180,
+    sortable: false,
+    renderEditCell: () => null,
+    renderCell: () => null,
+  },
+  {
     field: 'actions',
     headerName: t('entities.secret.table.actions', 'Actions'),
     flex: 0.5,

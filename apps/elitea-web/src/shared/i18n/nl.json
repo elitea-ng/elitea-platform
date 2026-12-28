@@ -11496,5 +11496,12 @@
   "pages.admin.toolkitTypes.category.productivity": "Productiviteit",
   "pages.admin.toolkitTypes.category.project_management": "Projectbeheer",
   "pages.admin.toolkitTypes.category.testing": "Testen",
-  "pages.admin.projectActivity.scroll": "Projectleden"
+  "pages.admin.projectActivity.scroll": "Projectleden",
+  "entities.secret.hostsPlaceholder": "api.example.com, *.example.com",
+  "entities.secret.table.allowedHosts": "Toegestane hosts",
+  "entities.secret.table.anyHost": "Elke host",
+  "entities.secret.validation.hostCount": "Een secret kan maximaal {{count}} hosts hebben",
+  "entities.secret.validation.hostEntry": "{{entry}} is geen host. Gebruik een naam zoals api.example.com of *.example.com, eventueel met een poort.",
+  "toolkits.editor.savedSecretHost": "Toolkit opgeslagen. Het secret {{secret}} staat de host {{host}} niet toe. De toolkit kan het secret pas gebruiken als je de host eraan toevoegt.",
+  "toolkits.editor.savedSecretHosts": "Toolkit opgeslagen. {{count}} hosts worden niet toegestaan door hun secrets, bijvoorbeeld {{host}} door {{secret}}. De toolkit kan deze secrets pas gebruiken als je de hosts eraan toevoegt."
 }

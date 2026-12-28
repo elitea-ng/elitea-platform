@@ -11496,5 +11496,12 @@
   "pages.admin.toolkitTypes.category.productivity": "Produktivität",
   "pages.admin.toolkitTypes.category.project_management": "Projektmanagement",
   "pages.admin.toolkitTypes.category.testing": "Testen",
-  "pages.admin.projectActivity.scroll": "Projektmitglieder"
+  "pages.admin.projectActivity.scroll": "Projektmitglieder",
+  "entities.secret.hostsPlaceholder": "api.example.com, *.example.com",
+  "entities.secret.table.allowedHosts": "Erlaubte Hosts",
+  "entities.secret.table.anyHost": "Beliebiger Host",
+  "entities.secret.validation.hostCount": "Ein Secret kann höchstens {{count}} Hosts haben",
+  "entities.secret.validation.hostEntry": "{{entry}} ist kein Host. Verwenden Sie einen Namen wie api.example.com oder *.example.com, optional mit Port.",
+  "toolkits.editor.savedSecretHost": "Toolkit gespeichert. Das Secret {{secret}} erlaubt den Host {{host}} nicht. Das Toolkit kann das Secret erst verwenden, wenn Sie den Host dort hinzufügen.",
+  "toolkits.editor.savedSecretHosts": "Toolkit gespeichert. {{count}} Hosts sind von ihren Secrets nicht erlaubt, zum Beispiel {{host}} durch {{secret}}. Das Toolkit kann diese Secrets erst verwenden, wenn Sie die Hosts dort hinzufügen."
 }

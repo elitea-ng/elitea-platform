@@ -11496,5 +11496,12 @@
   "pages.admin.toolkitTypes.category.productivity": "Продуктивність",
   "pages.admin.toolkitTypes.category.project_management": "Управління проєктами",
   "pages.admin.toolkitTypes.category.testing": "Тестування",
-  "pages.admin.projectActivity.scroll": "Учасники проєкту"
+  "pages.admin.projectActivity.scroll": "Учасники проєкту",
+  "entities.secret.hostsPlaceholder": "api.example.com, *.example.com",
+  "entities.secret.table.allowedHosts": "Дозволені хости",
+  "entities.secret.table.anyHost": "Будь-який хост",
+  "entities.secret.validation.hostCount": "Секрет може мати щонайбільше {{count}} хостів",
+  "entities.secret.validation.hostEntry": "{{entry}} — не хост. Використайте ім’я на кшталт api.example.com або *.example.com, за потреби з портом.",
+  "toolkits.editor.savedSecretHost": "Набір інструментів збережено. Секрет {{secret}} не дозволяє хост {{host}}. Набір інструментів не зможе використати секрет, доки ви не додасте до нього цей хост.",
+  "toolkits.editor.savedSecretHosts": "Набір інструментів збережено. Хости не дозволені своїми секретами: {{count}} шт., наприклад {{host}} у секреті {{secret}}. Набір інструментів не зможе використати ці секрети, доки ви не додасте до них хости."
 }

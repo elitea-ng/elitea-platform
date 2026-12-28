@@ -11496,5 +11496,12 @@
   "pages.admin.toolkitTypes.category.productivity": "פרודוקטיביות",
   "pages.admin.toolkitTypes.category.project_management": "ניהול פרויקטים",
   "pages.admin.toolkitTypes.category.testing": "בדיקות",
-  "pages.admin.projectActivity.scroll": "חברי הפרויקט"
+  "pages.admin.projectActivity.scroll": "חברי הפרויקט",
+  "entities.secret.hostsPlaceholder": "api.example.com, *.example.com",
+  "entities.secret.table.allowedHosts": "מארחים מותרים",
+  "entities.secret.table.anyHost": "כל מארח",
+  "entities.secret.validation.hostCount": "לסוד יכולים להיות לכל היותר {{count}} מארחים",
+  "entities.secret.validation.hostEntry": "{{entry}} אינו מארח. השתמשו בשם כמו api.example.com או *.example.com, עם יציאה (פורט) אופציונלית.",
+  "toolkits.editor.savedSecretHost": "ערכת הכלים נשמרה. הסוד {{secret}} אינו מתיר את המארח {{host}}. ערכת הכלים לא תוכל להשתמש בסוד עד שתוסיפו לו את המארח.",
+  "toolkits.editor.savedSecretHosts": "ערכת הכלים נשמרה. הסודות אינם מתירים {{count}} מארחים, למשל {{host}} בסוד {{secret}}. ערכת הכלים לא תוכל להשתמש בסודות האלה עד שתוסיפו להם את המארחים."
 }

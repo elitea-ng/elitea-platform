@@ -11496,5 +11496,12 @@
   "pages.admin.toolkitTypes.category.productivity": "Produtividade",
   "pages.admin.toolkitTypes.category.project_management": "Gerenciamento de projetos",
   "pages.admin.toolkitTypes.category.testing": "Testes",
-  "pages.admin.projectActivity.scroll": "Membros do projeto"
+  "pages.admin.projectActivity.scroll": "Membros do projeto",
+  "entities.secret.hostsPlaceholder": "api.example.com, *.example.com",
+  "entities.secret.table.allowedHosts": "Hosts permitidos",
+  "entities.secret.table.anyHost": "Qualquer host",
+  "entities.secret.validation.hostCount": "Um segredo pode ter no máximo {{count}} hosts",
+  "entities.secret.validation.hostEntry": "{{entry}} não é um host. Use um nome como api.example.com ou *.example.com, com uma porta opcional.",
+  "toolkits.editor.savedSecretHost": "Toolkit salvo. O segredo {{secret}} não permite o host {{host}}. O toolkit não pode usar o segredo até você adicionar o host a ele.",
+  "toolkits.editor.savedSecretHosts": "Toolkit salvo. {{count}} hosts não são permitidos pelos respectivos segredos, por exemplo {{host}} por {{secret}}. O toolkit não pode usar esses segredos até você adicionar os hosts a eles."
 }

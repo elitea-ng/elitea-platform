@@ -1,7 +1,10 @@
 import type { ReactNode } from 'react';
 import { useCallback, useMemo } from 'react';
 
+import { useBoundSecretHosts } from '@/entities/secret';
+
 import type { ToolkitWriteResult, UseToolkitCreateMutation, UseToolkitEditMutation } from '../api/toolkits';
+import { secretHostWarnings } from '../lib/helpers/secretHostWarnings';
 import { useToolkitSaveValidation } from '../model/useToolkitSaveValidation';
 
 import { useToolkitEditorNotice } from './ToolkitEditorNotice';
@@ -124,6 +127,8 @@ export function ToolkitEditor({ toolkit, isVisible, onCloseToolkitEditor, onTool
   // #2016: a Save click is always answered in words (saved / blocked / refused).
   const notice = useToolkitEditorNotice();
   const { failed: noticeFailed, saved: noticeSaved } = notice;
+  // Issue 4105: a secret with a list of allowed hosts that the toolkit points at another host is a warning at Save.
+  const boundSecretHosts = useBoundSecretHosts();
 
   const { isDirty, setIsDirty, validationState, setValidationState, revertCredentialsRef, isCreating, isMCP, projectId, toolkitId, scopedProjectId, isPublic, isError, editToolDetail, formInitialValues, setFormInitialValues, handleChangeToolDetail, handleDiscard } = state;
 
@@ -194,9 +199,9 @@ export function ToolkitEditor({ toolkit, isVisible, onCloseToolkitEditor, onTool
         onToolkitUpdated?.(updated, true);
       }
       setIsDirty(false);
-      if (!isCreating) noticeSaved();
+      if (!isCreating) noticeSaved(secretHostWarnings(toolkitData.settings, boundSecretHosts));
     },
-    [isCreating, toolkit, onToolkitUpdated, setIsDirty, noticeSaved],
+    [isCreating, toolkit, onToolkitUpdated, setIsDirty, noticeSaved, boundSecretHosts],
   );
 
   if (!toolkit) return null;

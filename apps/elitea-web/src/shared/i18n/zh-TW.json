@@ -11496,5 +11496,12 @@
   "pages.admin.toolkitTypes.category.productivity": "生產力",
   "pages.admin.toolkitTypes.category.project_management": "專案管理",
   "pages.admin.toolkitTypes.category.testing": "測試",
-  "pages.admin.projectActivity.scroll": "專案成員"
+  "pages.admin.projectActivity.scroll": "專案成員",
+  "entities.secret.hostsPlaceholder": "api.example.com, *.example.com",
+  "entities.secret.table.allowedHosts": "允許的主機",
+  "entities.secret.table.anyHost": "任何主機",
+  "entities.secret.validation.hostCount": "一個金鑰最多可設定 {{count}} 個主機",
+  "entities.secret.validation.hostEntry": "{{entry}} 不是主機。請使用 api.example.com 或 *.example.com 這樣的名稱，連接埠為選填。",
+  "toolkits.editor.savedSecretHost": "工具組已儲存。金鑰 {{secret}} 不允許主機 {{host}}。在金鑰中新增該主機之前，工具組無法使用該金鑰。",
+  "toolkits.editor.savedSecretHosts": "工具組已儲存。有 {{count}} 個主機未被其金鑰允許，例如金鑰 {{secret}} 不允許 {{host}}。在金鑰中新增這些主機之前，工具組無法使用這些金鑰。"
 }

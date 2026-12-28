@@ -11496,5 +11496,12 @@
   "pages.admin.toolkitTypes.category.productivity": "Productivité",
   "pages.admin.toolkitTypes.category.project_management": "Gestion de projet",
   "pages.admin.toolkitTypes.category.testing": "Tests",
-  "pages.admin.projectActivity.scroll": "Membres du projet"
+  "pages.admin.projectActivity.scroll": "Membres du projet",
+  "entities.secret.hostsPlaceholder": "api.example.com, *.example.com",
+  "entities.secret.table.allowedHosts": "Hôtes autorisés",
+  "entities.secret.table.anyHost": "Tout hôte",
+  "entities.secret.validation.hostCount": "Un secret peut avoir au plus {{count}} hôtes",
+  "entities.secret.validation.hostEntry": "{{entry}} n'est pas un hôte. Utilisez un nom comme api.example.com ou *.example.com, avec un port facultatif.",
+  "toolkits.editor.savedSecretHost": "Boîte à outils enregistrée. Le secret {{secret}} n'autorise pas l'hôte {{host}}. La boîte à outils ne peut pas utiliser le secret tant que vous n'y ajoutez pas l'hôte.",
+  "toolkits.editor.savedSecretHosts": "Boîte à outils enregistrée. {{count}} hôtes ne sont pas autorisés par leurs secrets, par exemple {{host}} par {{secret}}. La boîte à outils ne peut pas utiliser ces secrets tant que vous n'y ajoutez pas les hôtes."
 }

@@ -11496,5 +11496,12 @@
   "pages.admin.toolkitTypes.category.productivity": "Produktywność",
   "pages.admin.toolkitTypes.category.project_management": "Zarządzanie projektami",
   "pages.admin.toolkitTypes.category.testing": "Testowanie",
-  "pages.admin.projectActivity.scroll": "Członkowie projektu"
+  "pages.admin.projectActivity.scroll": "Członkowie projektu",
+  "entities.secret.hostsPlaceholder": "api.example.com, *.example.com",
+  "entities.secret.table.allowedHosts": "Dozwolone hosty",
+  "entities.secret.table.anyHost": "Dowolny host",
+  "entities.secret.validation.hostCount": "Sekret może mieć co najwyżej {{count}} hostów",
+  "entities.secret.validation.hostEntry": "{{entry}} nie jest hostem. Użyj nazwy takiej jak api.example.com lub *.example.com, z opcjonalnym portem.",
+  "toolkits.editor.savedSecretHost": "Zestaw narzędzi zapisany. Sekret {{secret}} nie zezwala na host {{host}}. Zestaw narzędzi nie może użyć tego sekretu, dopóki nie dodasz do niego hosta.",
+  "toolkits.editor.savedSecretHosts": "Zestaw narzędzi zapisany. Sekrety nie zezwalają na hosty w liczbie {{count}}, na przykład {{host}} w sekrecie {{secret}}. Zestaw narzędzi nie może użyć tych sekretów, dopóki nie dodasz do nich hostów."
 }

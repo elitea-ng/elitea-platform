@@ -11496,5 +11496,12 @@
   "pages.admin.toolkitTypes.category.productivity": "الإنتاجية",
   "pages.admin.toolkitTypes.category.project_management": "إدارة المشاريع",
   "pages.admin.toolkitTypes.category.testing": "الاختبار",
-  "pages.admin.projectActivity.scroll": "أعضاء المشروع"
+  "pages.admin.projectActivity.scroll": "أعضاء المشروع",
+  "entities.secret.hostsPlaceholder": "api.example.com, *.example.com",
+  "entities.secret.table.allowedHosts": "المضيفون المسموح بهم",
+  "entities.secret.table.anyHost": "أي مضيف",
+  "entities.secret.validation.hostCount": "يمكن أن يحتوي السر على {{count}} مضيفًا كحد أقصى",
+  "entities.secret.validation.hostEntry": "{{entry}} ليس مضيفًا. استخدم اسمًا مثل api.example.com أو *.example.com، مع منفذ اختياري.",
+  "toolkits.editor.savedSecretHost": "حُفظت مجموعة الأدوات. السر {{secret}} لا يسمح بالمضيف {{host}}. لا تستطيع مجموعة الأدوات استخدام السر حتى تضيف المضيف إليه.",
+  "toolkits.editor.savedSecretHosts": "حُفظت مجموعة الأدوات. لا تسمح الأسرار بـ {{count}} من المضيفين، مثل {{host}} في السر {{secret}}. لا تستطيع مجموعة الأدوات استخدام هذه الأسرار حتى تضيف المضيفين إليها."
 }

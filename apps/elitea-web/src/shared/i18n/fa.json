@@ -11496,5 +11496,12 @@
   "pages.admin.toolkitTypes.category.productivity": "بهره‌وری",
   "pages.admin.toolkitTypes.category.project_management": "مدیریت پروژه",
   "pages.admin.toolkitTypes.category.testing": "آزمون",
-  "pages.admin.projectActivity.scroll": "اعضای پروژه"
+  "pages.admin.projectActivity.scroll": "اعضای پروژه",
+  "entities.secret.hostsPlaceholder": "api.example.com, *.example.com",
+  "entities.secret.table.allowedHosts": "میزبان‌های مجاز",
+  "entities.secret.table.anyHost": "هر میزبان",
+  "entities.secret.validation.hostCount": "یک راز محرمانه می‌تواند حداکثر {{count}} میزبان داشته باشد",
+  "entities.secret.validation.hostEntry": "{{entry}} یک میزبان نیست. نامی مانند api.example.com یا *.example.com را با درگاه اختیاری وارد کنید.",
+  "toolkits.editor.savedSecretHost": "جعبه‌ابزار ذخیره شد. راز محرمانه {{secret}} میزبان {{host}} را مجاز نمی‌داند. جعبه‌ابزار تا زمانی که میزبان را به آن اضافه نکنید نمی‌تواند از این راز استفاده کند.",
+  "toolkits.editor.savedSecretHosts": "جعبه‌ابزار ذخیره شد. رازهای محرمانه {{count}} میزبان را مجاز نمی‌دانند، برای مثال {{host}} در {{secret}}. جعبه‌ابزار تا زمانی که میزبان‌ها را به آن‌ها اضافه نکنید نمی‌تواند از این رازها استفاده کند."
 }

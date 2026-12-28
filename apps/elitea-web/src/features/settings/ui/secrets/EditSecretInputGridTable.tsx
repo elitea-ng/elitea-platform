@@ -14,6 +14,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import TextField from '@mui/material/TextField';
 
 import { t } from '@/shared/i18n';
+import { hostListProblem, splitHostText } from '@/shared/lib/secretHosts';
 
 /** Matches the baseline's `MAX_VARIABLES_LENGTH` (`common/constants.js:69`). */
 const MAX_SECRET_LENGTH = 768;
@@ -31,8 +32,8 @@ const NAME_PATTERN = /^[a-zA-Z0-9_]*$/;
 export interface EditSecretInputGridTableProps {
   /** Unique row identifier. */
   id: string;
-  /** Field being edited: `"name"` | `"secretValue"`. */
-  field: 'name' | 'secretValue';
+  /** Field being edited: `"name"` | `"secretValue"` | `"allowedHosts"`. */
+  field: 'name' | 'secretValue' | 'allowedHosts';
   /** Current displayed value. */
   value: string;
   /** Full row data (used to check `isNew` for focus behaviour). */
@@ -63,6 +64,19 @@ export const EditSecretInputGridTable = memo(function EditSecretInputGridTable({
         'entities.secret.validation.nameCharacters',
         'Only letters, digits and underscore are allowed',
       );
+    }
+    if (field === 'allowedHosts') {
+      const problem = hostListProblem(splitHostText(inputValue));
+      if (problem?.problem === 'count') {
+        return t('entities.secret.validation.hostCount', 'A secret can have at most {{count}} hosts', { count: 32 });
+      }
+      if (problem) {
+        return t(
+          'entities.secret.validation.hostEntry',
+          '{{entry}} is not a host. Use a name such as api.example.com or *.example.com, with an optional port.',
+          { entry: problem.entry },
+        );
+      }
     }
     return null;
   }, [field, inputValue]);
@@ -133,6 +147,11 @@ export const EditSecretInputGridTable = memo(function EditSecretInputGridTable({
       onKeyDown={handleKeyDown}
       error={Boolean(validationError) || isAtLimit}
       helperText={helperText}
+      placeholder={
+        field === 'allowedHosts'
+          ? t('entities.secret.hostsPlaceholder', 'api.example.com, *.example.com')
+          : undefined
+      }
       slotProps={{
         htmlInput: { maxLength: MAX_SECRET_LENGTH },
       }}
