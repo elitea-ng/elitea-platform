@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -178,6 +179,19 @@ func TestEveryServedToolkitTypeIsClassified(t *testing.T) {
 	for _, typ := range snapshot.Types {
 		if _, ok := lookupType(typ); !ok {
 			t.Errorf("toolkit type %q has no destination declaration; add it to the table", typ)
+		}
+	}
+}
+
+func TestRefusalCodesAreRegistered(t *testing.T) {
+	raw, err := os.ReadFile("../../../../libs/go/faults/registry/main.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []Kind{KindNotListed, KindNoDestination, KindListRequired, KindUnreadable} {
+		code := string((&Refusal{Secret: "s", Host: "h", Kind: kind}).Code())
+		if !strings.Contains(string(raw), `"code": "`+code+`"`) {
+			t.Errorf("the code %s of %s is not in the registry", code, kind)
 		}
 	}
 }

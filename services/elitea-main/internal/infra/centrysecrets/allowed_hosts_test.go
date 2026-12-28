@@ -1,9 +1,11 @@
 package centrysecrets
 
 import (
+	"bytes"
 	"errors"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func writeHosts(t *testing.T, token []byte, mutations ...Mutation) []byte {
@@ -96,5 +98,29 @@ func TestTransferCarriesValueAndList(t *testing.T) {
 	secret, err := openToken(t, restored).LookupBound("bound")
 	if err != nil || secret.Value != "v" || !reflect.DeepEqual(secret.AllowedHosts, hosts) {
 		t.Fatalf("the restore brings the list back: %+v, %v", secret, err)
+	}
+}
+
+// Fails without the change: a vault that holds both external_access and
+// allowed_hosts must keep both through a write of another secret.
+func TestExternalAccessAndHostsBothSurviveAWrite(t *testing.T) {
+	key, ok := decodeFernetKey([]byte(pythonProjectKey))
+	if !ok {
+		t.Fatal("fixture key is invalid")
+	}
+	original, err := encryptFernet(key,
+		[]byte(`{"secrets":{"shared":"s","bound":"b"},"hidden_secrets":{},"external_access":{"shared":true},"allowed_hosts":{"bound":["api.example.com"]}}`),
+		time.Unix(1_700_000_000, 0), bytes.NewReader([]byte("0123456789abcdef")))
+	clearKey(&key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := writeHosts(t, original, Mutation{Collection: RegularSecrets, Name: "other", Value: "x"})
+	vault := openToken(t, token)
+	if !vault.AllowsExternalAccess("shared") {
+		t.Fatal("a write dropped external_access")
+	}
+	if got := vault.AllowedHosts("bound"); !reflect.DeepEqual(got, []string{"api.example.com"}) {
+		t.Fatalf("a write dropped allowed_hosts: %v", got)
 	}
 }
