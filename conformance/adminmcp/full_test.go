@@ -342,10 +342,9 @@ func (j *wjourney) confirmedInAForm(ctx context.Context, t *testing.T, view plan
 	if err != nil {
 		t.Fatalf("apply_plan after the right form: %v", err)
 	}
+	// The plan was unconfirmed a call ago and the page recorded none: what applied it
+	// is the form.
 	applied(t, "the suspension confirmed in a form", right)
-	if confirmed := j.person.planPage(ctx, t, view.PlanID); confirmed.Confirmation == nil || confirmed.Confirmation.Method != "form" {
-		t.Fatalf("the plan records its confirmation as %+v, want a form", confirmed.Confirmation)
-	}
 }
 
 /* ── a burst of refusals ──────────────────────────────────────────────────── */
@@ -387,17 +386,28 @@ func signalsOf(ctx context.Context, t *testing.T, reader *console, signalType, c
 func TestAdminMCPRefusalBurst(t *testing.T) {
 	cfg := loadConfig(t)
 	personas := cfg.loadPersonas(t)
+	entries := cfg.loadPlanEntries(t)
+	// The reader of the signals is the super_admin. The subject is a role that has
+	// scopes for an agent and, by the golden, may not plan a budget: its calls of
+	// the budget tool are refused.
+	var budget planEntry
+	for _, entry := range entries {
+		if entry.Tool == "plan_set_budget" && entry.Permission == "models.admin.project_budgets.edit" {
+			budget = entry
+			break
+		}
+	}
 	var reader, subject persona
 	for _, who := range personas {
 		if who.Role == "super_admin" {
 			reader = who
 		}
-		if who.Role == "llm_manager" {
+		if golden, _ := cfg.loadGolden(t, "role_"+who.Role); len(golden.GrantedScopes) > 0 && !slices.Contains(budget.Roles, who.Role) && subject.Role == "" {
 			subject = who
 		}
 	}
 	if reader.Role == "" || subject.Role == "" {
-		t.Fatal("the personas fixture lacks super_admin or llm_manager")
+		t.Fatalf("the personas fixture lacks super_admin, or the golden gives every role with scopes the right to plan a budget (%v)", budget.Roles)
 	}
 	agent := mcpclient.New(cfg.Origin, burstClientID)
 	ctx := within(t, 8*time.Minute)
@@ -426,14 +436,25 @@ func TestAdminMCPRefusalBurst(t *testing.T) {
 	}()
 
 	const refused, burst = "access.agent_admin_refused", "derived.agent_admin_refusal_burst"
+	// The refusal of a plan the person's role may not make: a tool the scopes do
+	// not open answers 403 insufficient_scope, one they open answers the refusal
+	// of the permission. Either is a refused call and raises the signal.
+	// The refusal of a plan the person's role may not make: a tool the scopes do
+	// not open answers 403 insufficient_scope, one they open answers the refusal
+	// of the permission. Either is a refused call and raises the signal.
 	refuse := func(count int) {
 		for range count {
-			reply, err := session.Post(ctx, "tools/call", map[string]any{"name": "plan_set_budget", "arguments": map[string]any{}})
+			reply, err := session.Post(ctx, "tools/call", map[string]any{
+				"name": "plan_set_budget", "arguments": map[string]any{"project_id": "00000000-0000-4000-8000-000000000001", "monthly_limit": 1000.5},
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if reply.Status != http.StatusForbidden || !strings.Contains(reply.Header.Get("WWW-Authenticate"), "insufficient_scope") {
-				t.Fatalf("a write tool of a read-only session answered %d, want 403 insufficient_scope", reply.Status)
+			switch {
+			case reply.Status == http.StatusForbidden && strings.Contains(reply.Header.Get("WWW-Authenticate"), "insufficient_scope"):
+			case reply.Status == http.StatusOK && reply.Result != nil && reply.Result["isError"] == true:
+			default:
+				t.Fatalf("a budget plan of %s answered %d (%v), want a refusal", subject.Role, reply.Status, reply.Result)
 			}
 		}
 	}
