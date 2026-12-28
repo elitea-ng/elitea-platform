@@ -5252,7 +5252,7 @@ fn build_runtime_agent(
     let OrdinaryRuntimeBindings {
         toolsets,
         sensitive_tools,
-        delegated_authorization,
+        mut delegated_authorization,
         internal_tools,
         // Reported by the session seed, never by the agent graph (#973/#983).
         skipped_application_children: _,
@@ -5272,11 +5272,9 @@ fn build_runtime_agent(
         subagent_host: _,
         subagent_pause_rx,
         external_waits,
-        // The model facade holds it too (ordinary.rs); the loop gives back
-        // the steps that only read definitions.
+        // Also held by the model facade; the loop gives back free reads.
         tool_surface,
     } = runtime;
-    let mut delegated_authorization = delegated_authorization;
     let (model, toolsets) = crate::toolkits::bind_authorization_model_tools(
         model,
         toolsets,
