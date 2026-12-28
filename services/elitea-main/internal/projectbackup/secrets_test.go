@@ -216,3 +216,24 @@ func TestARepeatOfARestoreMakesTheSameNamesAndWritesNothingTwice(t *testing.T) {
 		t.Errorf("the repeat wrote again: %+v rows %d", second, len(store.written))
 	}
 }
+
+// Removing restorableCredential lets a hand-made file write a row of a platform
+// text type or of a section that a backup never reads: this test fails then.
+func TestAHandMadeFileCannotWriteAPlatformTextOrAnUnknownSection(t *testing.T) {
+	store := &fakeCredentialStore{taken: map[string]string{}}
+	s := &Service{Secrets: &fakeHiddenVault{hidden: map[string]SecretItem{}}, Credentials: store}
+	file := SecretsFile{Credentials: []CredentialItem{
+		{Section: "credentials", Type: "github", Title: "fine", Data: map[string]any{}},
+		{Section: "credentials", Type: " Service_Prompt ", Title: "text one", Data: map[string]any{}},
+		{Section: "llm", Type: "ENVIRONMENT_SETTINGS", Title: "text two", Data: map[string]any{}},
+		{Section: "project_settings", Type: "github", Title: "other section", Data: map[string]any{}},
+		{Section: "", Type: "github", Title: "no section", Data: map[string]any{}},
+	}}
+	out, err := s.restoreCredentials(context.Background(), objectids.ProjectIDFromTestNumber(2), objectids.UserIDFromTestNumber(1), "job-2", &file, &Definitions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Written != 1 || out.Invalid != 4 || len(store.written) != 1 || store.written[0].Title != "fine" {
+		t.Errorf("outcome %+v written %+v", out, store.written)
+	}
+}

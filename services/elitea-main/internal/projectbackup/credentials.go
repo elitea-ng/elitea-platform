@@ -300,7 +300,7 @@ func (s *Service) restoreCredentials(ctx context.Context, target objectids.Proje
 	seen := map[string]bool{}
 	for _, row := range file.Credentials {
 		row.Title = strings.TrimSpace(row.Title)
-		if row.Title == "" || len(row.Title) > 256 || row.Type == "" || len(row.Type) > 128 || len(row.Section) > 128 || seen[row.Title] || row.Data == nil {
+		if row.Title == "" || len(row.Title) > 256 || row.Type == "" || len(row.Type) > 128 || len(row.Section) > 128 || seen[row.Title] || row.Data == nil || !restorableCredential(row) {
 			out.Invalid++
 			continue
 		}
@@ -376,4 +376,20 @@ func subtractCarried(rec *Reconnect, file SecretsFile, jobID string) {
 // environment, prompts) and are not carried.
 var CredentialSections = []string{
 	"ai_credentials", "credentials", "llm", "embedding", "image_generation", "asr", "tts", "vectorstorage", "storage",
+}
+
+// platformTextTypes are the types of the configuration table that hold the
+// texts of the platform. They need their own permission and a backup never
+// carries them, so a file that names one is not honoured.
+var platformTextTypes = []string{"service_prompt", "environment_settings"}
+
+// restorableCredential says whether a row of a file may be written as a saved
+// credential: its section is one that a backup reads and its type is not one of
+// the platform texts. The file may have been edited by hand.
+func restorableCredential(row CredentialItem) bool {
+	if !slices.Contains(CredentialSections, strings.TrimSpace(row.Section)) {
+		return false
+	}
+	kind := strings.ToLower(strings.TrimSpace(row.Type))
+	return !slices.Contains(platformTextTypes, kind)
 }

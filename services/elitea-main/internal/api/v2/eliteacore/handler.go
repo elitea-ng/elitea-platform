@@ -4087,7 +4087,9 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 			if bindingsKept(ctx) {
 				// A restore with passwords and keys wrote the credentials and the
 				// secrets that the toolkit names: it keeps those references.
+				original := settings
 				settings, unbound = forkedToolkitSettings(settings)
+				restoreSecretReferences(original, settings)
 			} else {
 				settings, unbound = unboundToolkitSettings(settings)
 			}
