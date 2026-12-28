@@ -49,6 +49,7 @@ import { Route as ShellSettingsTabRouteImport } from './routes/_shell/settings/$
 import { Route as ShellSettingsAgentWorkforceRouteImport } from './routes/_shell/settings/agent-workforce'
 import { Route as ShellSettingsAiPersonalityRouteImport } from './routes/_shell/settings/ai-personality'
 import { Route as ShellSettingsAnalyticsRouteImport } from './routes/_shell/settings/analytics'
+import { Route as ShellSettingsBackupRouteImport } from './routes/_shell/settings/backup'
 import { Route as ShellSettingsCreateConfigurationRouteImport } from './routes/_shell/settings/create-configuration'
 import { Route as ShellSettingsCreatePersonalTokenRouteImport } from './routes/_shell/settings/create-personal-token'
 import { Route as ShellSettingsDbActionsRouteImport } from './routes/_shell/settings/db-actions'
@@ -314,6 +315,11 @@ const ShellSettingsAiPersonalityRoute =
 const ShellSettingsAnalyticsRoute = ShellSettingsAnalyticsRouteImport.update({
   id: '/analytics',
   path: '/analytics',
+  getParentRoute: () => ShellSettingsRouteRoute,
+} as any)
+const ShellSettingsBackupRoute = ShellSettingsBackupRouteImport.update({
+  id: '/backup',
+  path: '/backup',
   getParentRoute: () => ShellSettingsRouteRoute,
 } as any)
 const ShellSettingsCreateConfigurationRoute =
@@ -701,6 +707,7 @@ export interface FileRoutesByFullPath {
   '/settings/agent-workforce': typeof ShellSettingsAgentWorkforceRoute
   '/settings/ai-personality': typeof ShellSettingsAiPersonalityRoute
   '/settings/analytics': typeof ShellSettingsAnalyticsRoute
+  '/settings/backup': typeof ShellSettingsBackupRoute
   '/settings/create-configuration': typeof ShellSettingsCreateConfigurationRouteWithChildren
   '/settings/create-personal-token': typeof ShellSettingsCreatePersonalTokenRoute
   '/settings/db-actions': typeof ShellSettingsDbActionsRoute
@@ -804,6 +811,7 @@ export interface FileRoutesByTo {
   '/settings/agent-workforce': typeof ShellSettingsAgentWorkforceRoute
   '/settings/ai-personality': typeof ShellSettingsAiPersonalityRoute
   '/settings/analytics': typeof ShellSettingsAnalyticsRoute
+  '/settings/backup': typeof ShellSettingsBackupRoute
   '/settings/create-configuration': typeof ShellSettingsCreateConfigurationRouteWithChildren
   '/settings/create-personal-token': typeof ShellSettingsCreatePersonalTokenRoute
   '/settings/db-actions': typeof ShellSettingsDbActionsRoute
@@ -911,6 +919,7 @@ export interface FileRoutesById {
   '/_shell/settings/agent-workforce': typeof ShellSettingsAgentWorkforceRoute
   '/_shell/settings/ai-personality': typeof ShellSettingsAiPersonalityRoute
   '/_shell/settings/analytics': typeof ShellSettingsAnalyticsRoute
+  '/_shell/settings/backup': typeof ShellSettingsBackupRoute
   '/_shell/settings/create-configuration': typeof ShellSettingsCreateConfigurationRouteWithChildren
   '/_shell/settings/create-personal-token': typeof ShellSettingsCreatePersonalTokenRoute
   '/_shell/settings/db-actions': typeof ShellSettingsDbActionsRoute
@@ -1017,6 +1026,7 @@ export interface FileRouteTypes {
     | '/settings/agent-workforce'
     | '/settings/ai-personality'
     | '/settings/analytics'
+    | '/settings/backup'
     | '/settings/create-configuration'
     | '/settings/create-personal-token'
     | '/settings/db-actions'
@@ -1120,6 +1130,7 @@ export interface FileRouteTypes {
     | '/settings/agent-workforce'
     | '/settings/ai-personality'
     | '/settings/analytics'
+    | '/settings/backup'
     | '/settings/create-configuration'
     | '/settings/create-personal-token'
     | '/settings/db-actions'
@@ -1226,6 +1237,7 @@ export interface FileRouteTypes {
     | '/_shell/settings/agent-workforce'
     | '/_shell/settings/ai-personality'
     | '/_shell/settings/analytics'
+    | '/_shell/settings/backup'
     | '/_shell/settings/create-configuration'
     | '/_shell/settings/create-personal-token'
     | '/_shell/settings/db-actions'
@@ -1589,6 +1601,13 @@ declare module '@tanstack/react-router' {
       path: '/analytics'
       fullPath: '/settings/analytics'
       preLoaderRoute: typeof ShellSettingsAnalyticsRouteImport
+      parentRoute: typeof ShellSettingsRouteRoute
+    }
+    '/_shell/settings/backup': {
+      id: '/_shell/settings/backup'
+      path: '/backup'
+      fullPath: '/settings/backup'
+      preLoaderRoute: typeof ShellSettingsBackupRouteImport
       parentRoute: typeof ShellSettingsRouteRoute
     }
     '/_shell/settings/create-configuration': {
@@ -2062,6 +2081,7 @@ interface ShellSettingsRouteRouteChildren {
   ShellSettingsAgentWorkforceRoute: typeof ShellSettingsAgentWorkforceRoute
   ShellSettingsAiPersonalityRoute: typeof ShellSettingsAiPersonalityRoute
   ShellSettingsAnalyticsRoute: typeof ShellSettingsAnalyticsRoute
+  ShellSettingsBackupRoute: typeof ShellSettingsBackupRoute
   ShellSettingsCreateConfigurationRoute: typeof ShellSettingsCreateConfigurationRouteWithChildren
   ShellSettingsCreatePersonalTokenRoute: typeof ShellSettingsCreatePersonalTokenRoute
   ShellSettingsDbActionsRoute: typeof ShellSettingsDbActionsRoute
@@ -2095,6 +2115,7 @@ const ShellSettingsRouteRouteChildren: ShellSettingsRouteRouteChildren = {
   ShellSettingsAgentWorkforceRoute: ShellSettingsAgentWorkforceRoute,
   ShellSettingsAiPersonalityRoute: ShellSettingsAiPersonalityRoute,
   ShellSettingsAnalyticsRoute: ShellSettingsAnalyticsRoute,
+  ShellSettingsBackupRoute: ShellSettingsBackupRoute,
   ShellSettingsCreateConfigurationRoute:
     ShellSettingsCreateConfigurationRouteWithChildren,
   ShellSettingsCreatePersonalTokenRoute: ShellSettingsCreatePersonalTokenRoute,

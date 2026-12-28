@@ -58,6 +58,21 @@ export function secretHostsOff(
   return before !== undefined && before !== false;
 }
 
+/**
+ * True when saving the draft of the Project backups section turns a switch on ("may contain
+ * passwords and keys", "may contain the chats of other members"), as the server's
+ * `project_backups:widen` names it. A save that only turns a switch off, or leaves it, has no reason.
+ */
+export function projectBackupsWidens(
+  section: AdminConfigSection | undefined,
+  stored: Readonly<Record<string, unknown>> | undefined,
+  draft: Readonly<Record<string, unknown>>,
+): boolean {
+  if (section?.id !== PROJECT_BACKUPS_SECTION) return false;
+  return Object.entries(draft).some(([key, value]) => value === true && stored?.[key] !== true);
+}
+
+const PROJECT_BACKUPS_SECTION = 'project_backups';
 const SECRET_HOSTS_SECTION = 'default_secrets';
 const SECRET_HOSTS_KEY = 'require_secret_hosts';
 

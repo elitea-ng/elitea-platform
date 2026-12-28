@@ -472,3 +472,15 @@ Each check has a stable `id`, a `severity` and a `state` of `pass` or `attention
 | `legacy_format_tokens` | `info` | Unexpired personal access tokens are in the older signed format. A token created now has the `elitea_pat_` format and is stored as a hash. Replace the old ones: `ELITEA_PAT_LEGACY_FORMAT` refuses them by default, and only an explicit `accept` or `warn` lets them authenticate. The check also says how many of them an earlier release wrote for the platform's own use: the platform no longer uses them, so delete them. This check is never a failure. |
 
 If the built-in record is missing, the two built-in checks and `custom_role_legacy_permission` need attention and say to run the database migrations. A check that cannot read the database makes the whole read answer `500`, so the list is never shown with a check missing.
+
+## Backup and restore permissions
+
+Three project permissions control [backup and restore of a project](/how-tos/administration/back-up-and-restore-a-project):
+
+| Permission | What it allows |
+|---|---|
+| `project.backup.create` | Make, list, read, cancel and delete a backup. |
+| `project.backup.download` | Download the file of a backup. Each download is audited before the first byte. |
+| `project.restore.apply` | Preview and apply a restore, and read the restores. |
+
+The project role `admin` holds all three, in every existing project and in every new one. No other role holds them, and no administration role of the console holds them. A platform administrator gets them only by entering the project in the normal administration mode. A restore into a new project also needs `projects.project.create`.

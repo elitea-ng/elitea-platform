@@ -139,6 +139,8 @@ var ConfigSectionDecl = WriteDecl{
 		configEntry("notifications", plans.LevelNone),
 		configEntry("platform_preamble", plans.LevelNone),
 		configEntry("proactivity", plans.LevelNone),
+		configEntry("project_backups:narrow", plans.LevelNone),
+		configEntry("project_backups:widen", plans.LevelDangerous),
 		configEntry("remote_agents", plans.LevelNone),
 		configEntry("resources", plans.LevelNone),
 		configEntry("run_caps", plans.LevelNone),

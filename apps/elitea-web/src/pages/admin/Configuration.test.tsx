@@ -18,7 +18,7 @@ import { HttpResponse, http } from 'msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
-import { AdminConfiguration } from './Configuration';
+import { AdminConfiguration, AdminConfigurationOf } from './Configuration';
 import { isFieldVisible, widgetFor } from './ConfigurationSectionForm';
 import { listItemTypeFor } from './configurationFields';
 import { linkUrlError, toConfigLinks, withoutBlankLinks } from './ConfigurationLinksEditor';
@@ -802,5 +802,60 @@ describe('AdminConfiguration — widening coding clients', () => {
     await user.click(screen.getByRole('button', { name: /^Save/ }));
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]!.body).not.toHaveProperty('reason_code');
+  });
+});
+
+/*
+ * Saving the Project backups section asks for a reason only when a switch goes
+ * on (issue 3920): "may contain passwords and keys" and "may contain the chats
+ * of other members" both start off. Turning one off, or saving with both off,
+ * needs none. The reason is sent under the section's own action.
+ */
+describe('AdminConfiguration — widening project backups', () => {
+  const BACKUPS = {
+    id: 'project_backups',
+    title: 'Project backups',
+    access: { area: 'platform' },
+    level: 'write',
+    fields: [
+      { key: 'allow_secrets', type: 'boolean', title: 'Project backups may contain passwords and keys' },
+      { key: 'allow_chats_of_others', type: 'boolean', title: 'Project backups may contain the chats of other members' },
+    ],
+  };
+
+  beforeEach(() => {
+    serveConsoleLevel('write', 'configuration');
+    serveSections([BACKUPS]);
+    server.use(
+      http.get('*/console/plugin_config_values/console/project_backups', () =>
+        HttpResponse.json({ values: { allow_secrets: false, allow_chats_of_others: true } }),
+      ),
+    );
+  });
+
+  it('asks for a reason and sends it when a switch is turned on', async () => {
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminConfigurationOf homes={['access']} />);
+    const toggle = await screen.findByLabelText('Project backups may contain passwords and keys');
+    await waitFor(() => expect(toggle).toBeEnabled());
+    await user.click(toggle);
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
+    expect(writes()).toEqual([]);
+    expect(await screen.findByRole('heading', { name: 'Widen project backups' })).toBeInTheDocument();
+    await confirmDangerousAction(user, 'project_backups', { code: 'request', text: 'audit export' });
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]!.body).toEqual({ values: { allow_secrets: true }, reason_code: 'request', reason: 'audit export' });
+  });
+
+  it('saves turning a switch off at once, with no reason', async () => {
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminConfigurationOf homes={['access']} />);
+    const toggle = await screen.findByLabelText('Project backups may contain the chats of other members');
+    await waitFor(() => expect(toggle).toBeEnabled());
+    await user.click(toggle);
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(screen.queryByTestId('admin-dangerous-dialog')).not.toBeInTheDocument();
+    expect(writes()[0]!.body).toEqual({ values: { allow_chats_of_others: false } });
   });
 });

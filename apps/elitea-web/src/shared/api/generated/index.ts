@@ -22,6 +22,7 @@ export * from "./httpactions/httpactions";
 export * from "./inventory/inventory";
 export * from "./marketplace/marketplace";
 export * from "./notifications/notifications";
+export * from "./projects/projects";
 export * from "./resources/resources";
 export * from "./search/search";
 export * from "./secrets/secrets";

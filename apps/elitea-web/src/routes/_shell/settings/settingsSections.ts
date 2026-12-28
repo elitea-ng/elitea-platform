@@ -14,6 +14,7 @@
  * makes the reference's slug resolve as well, so a link copied out of
  * production still lands on the right screen.
  */
+import { PERMISSIONS } from '@/shared/lib/permissions';
 import { DESKTOP_SETTINGS_TABS } from '@/shared/ui/settings/desktopSettingsTabs';
 import type { SettingsSection } from '@/shared/ui/settings/SettingsDrawer';
 
@@ -59,6 +60,12 @@ export interface SettingsSectionGates {
    * anyone else.
    */
   readonly monitoringViewer: boolean;
+  /**
+   * The caller holds `project.backup.create` in the selected project (issue
+   * 3920): backing up and restoring a project is the project admin's, and the
+   * server refuses the backup routes to anyone else.
+   */
+  readonly backupAdmin: boolean;
 }
 
 /** The permission the Agent workforce page requires. */
@@ -70,8 +77,11 @@ export const SECURITY_VIEW_PERMISSION = 'security.signals.project.view';
 /** The permission the project Monitoring page requires. */
 export const MONITORING_READ_PERMISSION = 'models.applications.evaluation.monitoring.read';
 
+/** The permission the project Backup and restore page requires. */
+export const BACKUP_PERMISSION = PERMISSIONS.projectBackup.create;
+
 /** The tabs whose gate is a permission of the selected project: they wait for the permission list. */
-export const PERMISSION_GATED_TABS: readonly string[] = ['agent-workforce', 'security', 'monitoring'];
+export const PERMISSION_GATED_TABS: readonly string[] = ['agent-workforce', 'security', 'monitoring', 'backup'];
 
 /** Tabs that exist only in the public project (`publicOnly` in the reference). */
 const PUBLIC_ONLY_TABS = ['prompts', 'environment'] as const;
@@ -101,12 +111,23 @@ export function isTabHidden(tab: string | undefined, gates: SettingsSectionGates
   if (tab === 'agent-workforce') return !gates.workforceManager;
   if (tab === 'security') return !gates.securityViewer;
   if (tab === 'monitoring') return !gates.monitoringViewer;
+  if (tab === 'backup') return !gates.backupAdmin;
   return false;
 }
 
+/** The last project rows: people, the backup, then the two platform-flag pages. */
+function trailingProjectTabs(gates: SettingsSectionGates): { id: string; label: string }[] {
+  return [
+    ...(gates.isPersonalProject ? [] : [{ id: 'users', label: 'Users' }]),
+    // Issue 3920: back up and restore the project, for a holder of project.backup.create (the project admin).
+    ...(gates.backupAdmin ? [{ id: 'backup', label: 'Backup and restore' }] : []),
+    ...(gates.analyticsVisible ? [{ id: 'analytics', label: 'Analytics' }] : []),
+    ...(gates.usageVisible ? [{ id: 'usage', label: 'Usage' }] : []),
+  ];
+}
+
 export function buildSettingsSections(gates: SettingsSectionGates): SettingsSection[] {
-  const { isPublicProject, isPersonalProject, analyticsVisible, usageVisible, workforceManager, securityViewer, monitoringViewer } =
-    gates;
+  const { isPublicProject, workforceManager, securityViewer, monitoringViewer } = gates;
 
   const publicKnown = gates.publicProjectSettled !== false;
   const projectTabs = [
@@ -134,9 +155,7 @@ export function buildSettingsSections(gates: SettingsSectionGates): SettingsSect
     ...(monitoringViewer ? [{ id: 'monitoring', label: 'Monitoring' }] : []),
     { id: 'http-actions', label: 'HTTP actions' },
     { id: 'db-actions', label: 'DB actions' },
-    ...(isPersonalProject ? [] : [{ id: 'users', label: 'Users' }]),
-    ...(analyticsVisible ? [{ id: 'analytics', label: 'Analytics' }] : []),
-    ...(usageVisible ? [{ id: 'usage', label: 'Usage' }] : []),
+    ...trailingProjectTabs(gates),
   ];
 
   return [

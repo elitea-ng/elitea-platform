@@ -92,6 +92,7 @@ reason on every write of it.
 | `PUT /api/v2/console/plugin_config_values/console/{plugin}` | `coding_clients:widen` | dangerous |
 | `PUT /api/v2/console/plugin_config_values/console/{plugin}` | `default_secrets:off` | dangerous |
 | `PUT /api/v2/console/plugin_config_values/console/{plugin}` | `maintenance:on` | dangerous |
+| `PUT /api/v2/console/plugin_config_values/console/{plugin}` | `project_backups:widen` | dangerous |
 | `PUT /api/v2/console/retention/policies/{dataClass}` | `shorten` | critical |
 | `DELETE /api/v2/console/retention/policies/{dataClass}/projects/{projectID}` | `shorten` | critical |
 | `PUT /api/v2/console/retention/policies/{dataClass}/projects/{projectID}` | `shorten` | critical |

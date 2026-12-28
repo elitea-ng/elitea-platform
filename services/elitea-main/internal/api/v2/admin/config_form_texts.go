@@ -610,6 +610,14 @@ var formTexts = map[string]formSectionText{
 			"max_absolute_lifetime_seconds": {title: "Session limit (seconds)", description: "Sign a browser out this long after sign-in, whatever it does. 1 minute to 365 days."},
 		},
 	},
+	"project_backups": {
+		title:       "Project backups",
+		description: "What a project backup may hold besides the definitions. Both switches are off by default.",
+		fields: map[string]formFieldText{
+			"allow_secrets":         {title: "Passwords and keys", description: "Off: a backup and a restore never carry a password or a key. On: a person who may manage the secrets of a project can put them in a backup that is encrypted with a passphrase."},
+			"allow_chats_of_others": {title: "Chats of other members", description: "Off: a backup holds only the shared chats and the private chats of the person who makes it."},
+		},
+	},
 	"share_links": {
 		title:       "Share links",
 		description: "How long a link that shares a conversation may live. It limits links created from now on.",

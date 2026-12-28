@@ -116,6 +116,8 @@ import type {
   ApplicationUpdatedResponse,
   ApplicationVersionDetail,
   ApplicationVersionDetailExpanded,
+  ApproveAgentMemory200,
+  ApproveAgentMemoryBody,
   ApproveDelegationGrantRequest,
   AuthorDetail,
   BatchReplaceVersionReferencesParams,
@@ -12943,6 +12945,282 @@ export function useDeleteAgentMemoryEntry<
     projectId,
     applicationId,
     entryId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type approveAgentMemoryResponse200 = {
+  data: ApproveAgentMemory200;
+  status: 200;
+};
+
+export type approveAgentMemoryResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
+export type approveAgentMemoryResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type approveAgentMemoryResponse403 = {
+  data: AgentMemoryRefusal;
+  status: 403;
+};
+
+export type approveAgentMemoryResponseSuccess =
+  approveAgentMemoryResponse200 & {
+    headers: Headers;
+  };
+export type approveAgentMemoryResponseError = (
+  | approveAgentMemoryResponse400
+  | approveAgentMemoryResponse401
+  | approveAgentMemoryResponse403
+) & {
+  headers: Headers;
+};
+
+export type approveAgentMemoryResponse =
+  approveAgentMemoryResponseSuccess | approveAgentMemoryResponseError;
+
+export const getApproveAgentMemoryUrl = (
+  projectId: string,
+  applicationId: string,
+) => {
+  return `/elitea_core/agent_memory_approvals/prompt_lib/${projectId}/${applicationId}`;
+};
+
+/**
+ * Issue 3920. Moves the pending entries that the caller may see to active, at most 200 per call, in one transaction. Each entry gets a new version and the same audit event as approving it alone. It needs the same right as approving one entry (ownership of the agent or `models.applications.memory.approve`). When `more` is true, call again. `restore_id` limits the call to the entries that one restore wrote. Requires `models.applications.memory.list`.
+ * @summary Approve the pending memory entries of an agent at once
+ */
+export const approveAgentMemory = async (
+  projectId: string,
+  applicationId: string,
+  approveAgentMemoryBody?: ApproveAgentMemoryBody,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<approveAgentMemoryResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<approveAgentMemoryResponse>(
+    getApproveAgentMemoryUrl(projectId, applicationId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(approveAgentMemoryBody),
+    },
+  );
+};
+
+export const getApproveAgentMemoryQueryKey = (
+  projectId: string,
+  applicationId: string,
+  approveAgentMemoryBody?: ApproveAgentMemoryBody,
+) => {
+  return [
+    "POST",
+    `/elitea_core/agent_memory_approvals/prompt_lib/${projectId}/${applicationId}`,
+    approveAgentMemoryBody,
+  ] as const;
+};
+
+export const getApproveAgentMemoryQueryOptions = <
+  TData = Awaited<ReturnType<typeof approveAgentMemory>>,
+  TError = N400Response | N401Response | AgentMemoryRefusal,
+>(
+  projectId: string,
+  applicationId: string,
+  approveAgentMemoryBody?: ApproveAgentMemoryBody,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof approveAgentMemory>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getApproveAgentMemoryQueryKey(
+      projectId,
+      applicationId,
+      approveAgentMemoryBody,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof approveAgentMemory>>
+  > = ({ signal }) =>
+    approveAgentMemory(projectId, applicationId, approveAgentMemoryBody, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      applicationId !== null &&
+      applicationId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof approveAgentMemory>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ApproveAgentMemoryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof approveAgentMemory>>
+>;
+export type ApproveAgentMemoryQueryError =
+  N400Response | N401Response | AgentMemoryRefusal;
+
+export function useApproveAgentMemory<
+  TData = Awaited<ReturnType<typeof approveAgentMemory>>,
+  TError = N400Response | N401Response | AgentMemoryRefusal,
+>(
+  projectId: string,
+  applicationId: string,
+  approveAgentMemoryBody: undefined | ApproveAgentMemoryBody,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof approveAgentMemory>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof approveAgentMemory>>,
+          TError,
+          Awaited<ReturnType<typeof approveAgentMemory>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useApproveAgentMemory<
+  TData = Awaited<ReturnType<typeof approveAgentMemory>>,
+  TError = N400Response | N401Response | AgentMemoryRefusal,
+>(
+  projectId: string,
+  applicationId: string,
+  approveAgentMemoryBody?: ApproveAgentMemoryBody,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof approveAgentMemory>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof approveAgentMemory>>,
+          TError,
+          Awaited<ReturnType<typeof approveAgentMemory>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useApproveAgentMemory<
+  TData = Awaited<ReturnType<typeof approveAgentMemory>>,
+  TError = N400Response | N401Response | AgentMemoryRefusal,
+>(
+  projectId: string,
+  applicationId: string,
+  approveAgentMemoryBody?: ApproveAgentMemoryBody,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof approveAgentMemory>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Approve the pending memory entries of an agent at once
+ */
+
+export function useApproveAgentMemory<
+  TData = Awaited<ReturnType<typeof approveAgentMemory>>,
+  TError = N400Response | N401Response | AgentMemoryRefusal,
+>(
+  projectId: string,
+  applicationId: string,
+  approveAgentMemoryBody?: ApproveAgentMemoryBody,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof approveAgentMemory>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getApproveAgentMemoryQueryOptions(
+    projectId,
+    applicationId,
+    approveAgentMemoryBody,
     options,
   );
 

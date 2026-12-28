@@ -40,6 +40,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -203,3 +204,14 @@ func vaultNamePart(part string) string {
 	}
 	return strings.Trim(builder.String(), "_")
 }
+
+// adminHiddenShape is the shape that AdminHiddenSecretName gives a name:
+// feature, subject with a digest, field, joined by two underscores.
+var adminHiddenShape = regexp.MustCompile(`^[a-z0-9_]+__[a-z0-9_]*_[0-9a-f]{8}__[a-z0-9_]+$`)
+
+// IsAdminHiddenName says whether a hidden name is one that the platform made for
+// itself with AdminHiddenSecretName (webhook signing, mail, sign-in providers,
+// prebuilt tools, ...). A project backup never carries such a name. The list of
+// the places that make them is checked by a test, so a new maker cannot be
+// forgotten here.
+func IsAdminHiddenName(name string) bool { return adminHiddenShape.MatchString(name) }

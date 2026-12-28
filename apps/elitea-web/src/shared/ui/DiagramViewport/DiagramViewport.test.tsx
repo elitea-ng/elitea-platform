@@ -138,12 +138,13 @@ describe('DiagramViewport (issue 3987)', () => {
 
   it('fits again when the viewport changes size, not only the diagram', async () => {
     const watched: Element[] = [];
-    let notify: (() => void) | undefined;
+    // Every observer is told, as a browser does: the dialog around the diagram watches its own content too.
+    const callbacks: Array<() => void> = [];
     vi.stubGlobal(
       'ResizeObserver',
       class {
         constructor(callback: () => void) {
-          notify = callback;
+          callbacks.push(callback);
         }
         observe(element: Element): void {
           watched.push(element);
@@ -174,7 +175,7 @@ describe('DiagramViewport (issue 3987)', () => {
       expect(watched.length).toBeGreaterThanOrEqual(2);
       viewportWidth = 800; // the viewport grows to the size of the diagram
       act(() => {
-        notify?.();
+        for (const callback of callbacks) callback();
       });
       await waitFor(() => {
         expect(scaleOf(dialog)).toBe(1);

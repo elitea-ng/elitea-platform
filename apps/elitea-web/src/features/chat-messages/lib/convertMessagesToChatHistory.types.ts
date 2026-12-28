@@ -20,6 +20,10 @@ export interface ChatMessage {
   readonly nodeRecoveryRequired?: NodeRecoveryBinding | undefined;
   readonly staticPause?: StaticPauseBinding | undefined;
   readonly executionGeneration?: string | undefined;
+  /** Written by a project restore (issue 3920): closed history that cannot run again. */
+  readonly restoredFromBackup?: boolean | undefined;
+  /** The writer has no account here: a name taken from a restored file, shown with a "restored" label. */
+  readonly writerRestored?: boolean | undefined;
   /** Final result metadata delivered after the success progress markers. */
   readonly responseMetadata?: Readonly<Record<string, unknown>> | undefined;
   /** Persisted `meta.skipped_capabilities`: what this turn was configured with but could not serve. Live turns carry it in `responseMetadata`. */

@@ -60,3 +60,5 @@ export async function clearAllAgentMemory(projectId: string, applicationId: Agen
 export async function setAgentMemoryOptedOut(projectId: string, applicationId: AgentId, optedOut: boolean): Promise<void> {
   await setAgentMemoryOptOut(projectId, applicationId, { opted_out: optedOut });
 }
+
+export { approveAllAgentMemory } from '@/shared/api/agentMemoryApprove';

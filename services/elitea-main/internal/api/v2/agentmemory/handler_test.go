@@ -24,6 +24,7 @@ type fakeStore struct {
 	approver  bool
 	viewers   []repos.AgentMemoryViewer
 	cleared   bool
+	approved  []string
 	deleteErr error
 }
 
@@ -62,6 +63,11 @@ func (f *fakeStore) ClearMemory(context.Context, objectids.ProjectID, objectids.
 	return 3, nil
 }
 
+func (f *fakeStore) ApproveAllMemory(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, _ repos.AgentMemoryViewer, restoreID string) (repos.AgentMemoryApproveAll, error) {
+	f.approved = append(f.approved, restoreID)
+	return repos.AgentMemoryApproveAll{Approved: 2, More: true}, nil
+}
+
 func (f *fakeStore) SetSubjectOptOut(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.UserID, bool) error {
 	return nil
 }
@@ -84,6 +90,7 @@ func serve(t *testing.T, store *fakeStore, held map[string]bool, userID, method,
 	router.Patch(EntryPath, handler.Update)
 	router.Delete(EntryPath, handler.Delete)
 	router.Put(OptOutPath, handler.SetOptOut)
+	router.Post(ApprovePath, handler.ApproveAll)
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: userID, UserID: userID, AuthType: "user"}))
 	recorder := httptest.NewRecorder()
@@ -166,5 +173,27 @@ func TestListFiltersAndNamesItsPeople(t *testing.T) {
 		if got := serve(t, &fakeStore{}, nil, "00000000-0000-0000-0000-000000000009", http.MethodGet, "/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011?"+query, ""); got.Code != http.StatusBadRequest {
 			t.Fatalf("%s: %d", query, got.Code)
 		}
+	}
+}
+
+func TestApproveAllNeedsTheRightOfApprovingOne(t *testing.T) {
+	const path = "/agent_memory_approvals/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011"
+	user := "00000000-0000-0000-0000-000000000004"
+	store := &fakeStore{}
+	if got := serve(t, store, map[string]bool{UpdatePermission: true}, user, http.MethodPost, path, ""); got.Code != http.StatusForbidden || len(store.approved) != 0 {
+		t.Fatalf("an editor without memory.approve: %d", got.Code)
+	}
+	store = &fakeStore{}
+	got := serve(t, store, map[string]bool{ApprovePermission: true}, user, http.MethodPost, path, "")
+	if got.Code != http.StatusOK || len(store.approved) != 1 || !strings.Contains(got.Body.String(), `"more":true`) {
+		t.Fatalf("memory.approve: %d %s", got.Code, got.Body.String())
+	}
+	store = &fakeStore{owner: true}
+	if got := serve(t, store, nil, user, http.MethodPost, path, `{"restore_id":"00000000-0000-0000-0000-000000000021"}`); got.Code != http.StatusOK || store.approved[0] != "00000000-0000-0000-0000-000000000021" {
+		t.Fatalf("the owner with a restore: %d", got.Code)
+	}
+	store = &fakeStore{owner: true}
+	if got := serve(t, store, nil, user, http.MethodPost, path, `{"restore_id":"nope"}`); got.Code != http.StatusBadRequest || len(store.approved) != 0 {
+		t.Fatalf("a bad restore id: %d", got.Code)
 	}
 }

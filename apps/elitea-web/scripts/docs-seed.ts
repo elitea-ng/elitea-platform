@@ -744,6 +744,30 @@ async function ensureSecret(
   return name;
 }
 
+/**
+ * One finished backup of the seeded project, so the backup list and the restore
+ * shots have data (issue 3920). Made by the admin persona (the member is only an editor). Reused when a ready backup already exists.
+ * Definitions only: no passphrase, so the restore preview needs no extra step.
+ */
+async function ensureBackup(
+  request: APIRequestContext,
+  baseUrl: string,
+): Promise<void> {
+  const path = `/projects/${PROJECT_ID}/backups`;
+  const ready = async (): Promise<boolean> => {
+    const listed = requireOk("list backups", await api(request, baseUrl, "GET", path));
+    return ((listed.items ?? []) as { state?: string }[]).some((row) => row.state === "ready");
+  };
+  if (await ready()) return;
+  requireOk("create backup", await api(request, baseUrl, "POST", path, { categories: ["definitions"] }), [200, 201, 202]);
+  const deadline = Date.now() + 120_000;
+  while (Date.now() < deadline) {
+    if (await ready()) return;
+    await new Promise((done) => setTimeout(done, 2_000));
+  }
+  throw new Error("the backup of the seeded project did not become ready in 120 s");
+}
+
 async function ensureBucketWithFile(
   request: APIRequestContext,
   baseUrl: string,
@@ -1456,7 +1480,6 @@ async function main(): Promise<void> {
       await ensureTag(req, baseUrl, `${PREFIX}tag_2`),
     ];
     const tokenUuid = await ensureToken(req, baseUrl, `${PREFIX}token`);
-
     console.log("docs-seed: agent …");
     const agent = await getOrCreateApplication(req, baseUrl, `${PREFIX}agent`, {
       description: `${PREFIX}documentation assistant agent`,
@@ -1554,6 +1577,17 @@ async function main(): Promise<void> {
             "the panel's empty/unset state on this stack.",
         );
       }
+    }
+
+    console.log("docs-seed: one finished project backup …");
+    // Made after the agent, the pipeline and the toolkits, so the backup holds a real project. The admin persona holds project.backup.* here; the member (an editor) does
+    // not. A failed backup seed costs only the backup shots, never the others.
+    try {
+      await ensureBackup(adminReq, baseUrl);
+    } catch (error) {
+      notes.push(
+        `no backup was seeded (${error instanceof Error ? error.message : String(error)}) — the settings-backup-* shots show the empty list and cannot open a restore.`,
+      );
     }
 
     console.log("docs-seed: conversation + participant …");
