@@ -56,6 +56,7 @@ type codeSecretVault struct {
 	value   string
 	shared  bool
 	missing bool
+	bound   bool
 	lookups int
 }
 
@@ -64,6 +65,9 @@ func (v *codeSecretVault) Lookup(string) (centrysecrets.Secret, error) {
 	v.lookups++
 	if v.missing {
 		return centrysecrets.Secret{}, centrysecrets.ErrSecretNotFound
+	}
+	if v.bound {
+		return centrysecrets.Secret{}, &centrysecrets.BoundError{Name: "name"}
 	}
 	return centrysecrets.Secret{Value: v.value}, nil
 }
@@ -177,5 +181,18 @@ func TestCodeCommittedSecretAuthorizationRechecksSharingWithoutLookup(t *testing
 	}
 	if vault.lookups != 1 || len(vaults.reads) != 3 || vaults.admin != 0 {
 		t.Fatal("authorization reread a secret or used a fallback")
+	}
+}
+
+// Issue 4105: code names no destination for a secret, so a secret with a list
+// of allowed hosts is refused there as a policy denial and no value comes out.
+// Fails without the change: the value was returned.
+func TestCodeSecretWithAListOfAllowedHostsIsDenied(t *testing.T) {
+	vault := &codeSecretVault{value: "bound-value", shared: true, bound: true}
+	vaults := &codeSecretVaults{projects: map[objectids.ProjectID]*codeSecretVault{objectids.ProjectIDFromTestNumber(101): vault}}
+	service, _ := NewRuntimeCodeSecretService(&codeSecretAuthorizer{1, objectids.ProjectIDFromTestNumber(9), nil}, codeSecretPermissions{}, codeSecretScope{}, vaults, codeSecretPolicy(true))
+	value, err := service.Read(t.Context(), ContentClaim{}, "personal", "name")
+	if !errors.Is(err, ErrCodeSecretPolicyDenied) || value != "" {
+		t.Fatalf("value=%q err=%v", value, err)
 	}
 }
