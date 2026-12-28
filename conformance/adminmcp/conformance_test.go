@@ -47,6 +47,36 @@ var readCases = []readCase{
 	{tool: "read_access", args: map[string]any{"view": "role_definitions"}, view: "role_definitions", permission: "access.roles.view"},
 	{tool: "read_budgets", args: map[string]any{"view": "project_budgets", "limit": 5}, view: "project_budgets", permission: "models.admin.project_budgets.view"},
 	{tool: "read_security", args: map[string]any{"view": "audit_event_types"}, view: "audit_event_types", permission: "models.admin.audit_trail.view"},
+	{tool: "read_platform", args: map[string]any{"view": "email_settings"}, view: "email_settings", permission: "platform.email.manage"},
+}
+
+// loginSecretKeys are the keys of the relay login that no answer of
+// read_platform holds: the password and the login name (a mailbox of a person).
+// Only whether a login is set (relay_login_set) may be said.
+var loginSecretKeys = []string{"password", "username"}
+
+// holdsLoginKey reports the first key at any depth whose name is a login key.
+func holdsLoginKey(value any) (string, bool) {
+	switch typed := value.(type) {
+	case map[string]any:
+		for key, inner := range typed {
+			for _, secret := range loginSecretKeys {
+				if strings.Contains(strings.ToLower(key), secret) {
+					return key, true
+				}
+			}
+			if found, ok := holdsLoginKey(inner); ok {
+				return found, true
+			}
+		}
+	case []any:
+		for _, inner := range typed {
+			if found, ok := holdsLoginKey(inner); ok {
+				return found, true
+			}
+		}
+	}
+	return "", false
 }
 
 // skippedTools are the tools of a list that no read of this suite calls, and
@@ -452,6 +482,17 @@ func (j *journey) callRead(ctx context.Context, t *testing.T, tool string) *mcpc
 		}
 		if _, has := result.Structured["data"]; !has {
 			t.Fatalf("%s answered no data", c.tool)
+		}
+	}
+	if c.tool == "read_platform" {
+		// The answer says whether a relay login is set and nothing of it: no
+		// password and no login name, under any key, at any depth.
+		if key, found := holdsLoginKey(result.Structured); found {
+			t.Fatalf("%s answered the key %q: the relay login is never in the answer", c.tool, key)
+		}
+		data, _ := result.Structured["data"].(map[string]any)
+		if _, has := data["relay_login_set"]; !has {
+			t.Fatalf("%s answered no relay_login_set: %v", c.tool, data)
 		}
 	}
 	j.called = append(j.called, tool)
