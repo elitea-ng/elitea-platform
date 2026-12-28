@@ -23,7 +23,7 @@ import { exchangeOf } from '../lib/runExchange';
 /** The oldest groups the server embeds, capped; a run is a handful of turns. */
 const EXCHANGE_MESSAGES = 50;
 
-const rootSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '1rem' };
+const rootSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1, marginBottom: 2 };
 const entrySx: SxProps<Theme> = { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' };
 
 export function RunHistoryExchange({ projectId, conversationId }: { readonly projectId: string; readonly conversationId: string }): ReactNode {
@@ -42,7 +42,7 @@ export function RunHistoryExchange({ projectId, conversationId }: { readonly pro
     <Box sx={rootSx} data-testid="run-history-exchange">
       {entries.map((entry) => (
         <Box key={entry.id} data-testid="run-history-exchange-entry" data-role={entry.role}>
-          <Typography variant="labelSmall" color="text.secondary">
+          <Typography variant="labelSmall">
             {entry.role === 'user' ? t('entities.runHistory.exchange.user', 'You') : t('entities.runHistory.exchange.assistant', 'Agent')}
           </Typography>
           <Typography variant="bodyMedium" sx={entrySx}>
