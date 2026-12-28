@@ -164,7 +164,13 @@ export const getListProjectBackupsResponseMock = (
       ]),
       left_out_reason: faker.helpers.arrayElement([
         faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          faker.helpers.arrayElement([
+            "not_in_archive",
+            "not_yet_available",
+            "setting_off",
+            "private_chats_of_others",
+            "hidden_value",
+          ] as const),
           null,
         ]),
         undefined,
@@ -225,6 +231,20 @@ export const getListProjectBackupsResponseMock = (
           undefined,
         ]),
         enter_again: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 10 }) },
+            (_, i) => i + 1,
+          ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+          undefined,
+        ]),
+        secrets_kept: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 10 }) },
+            (_, i) => i + 1,
+          ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+          undefined,
+        ]),
+        hosts_missing: faker.helpers.arrayElement([
           Array.from(
             { length: faker.number.int({ min: 1, max: 10 }) },
             (_, i) => i + 1,
@@ -362,7 +382,13 @@ export const getCreateProjectBackupResponseMock = (
     left_out_count: faker.helpers.arrayElement([faker.number.int(), undefined]),
     left_out_reason: faker.helpers.arrayElement([
       faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        faker.helpers.arrayElement([
+          "not_in_archive",
+          "not_yet_available",
+          "setting_off",
+          "private_chats_of_others",
+          "hidden_value",
+        ] as const),
         null,
       ]),
       undefined,
@@ -420,6 +446,20 @@ export const getCreateProjectBackupResponseMock = (
         undefined,
       ]),
       enter_again: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+        undefined,
+      ]),
+      secrets_kept: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+        undefined,
+      ]),
+      hosts_missing: faker.helpers.arrayElement([
         Array.from(
           { length: faker.number.int({ min: 1, max: 10 }) },
           (_, i) => i + 1,
@@ -550,7 +590,13 @@ export const getGetProjectBackupResponseMock = (
     left_out_count: faker.helpers.arrayElement([faker.number.int(), undefined]),
     left_out_reason: faker.helpers.arrayElement([
       faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        faker.helpers.arrayElement([
+          "not_in_archive",
+          "not_yet_available",
+          "setting_off",
+          "private_chats_of_others",
+          "hidden_value",
+        ] as const),
         null,
       ]),
       undefined,
@@ -608,6 +654,20 @@ export const getGetProjectBackupResponseMock = (
         undefined,
       ]),
       enter_again: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+        undefined,
+      ]),
+      secrets_kept: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+        undefined,
+      ]),
+      hosts_missing: faker.helpers.arrayElement([
         Array.from(
           { length: faker.number.int({ min: 1, max: 10 }) },
           (_, i) => i + 1,
@@ -738,7 +798,13 @@ export const getCancelProjectBackupResponseMock = (
     left_out_count: faker.helpers.arrayElement([faker.number.int(), undefined]),
     left_out_reason: faker.helpers.arrayElement([
       faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        faker.helpers.arrayElement([
+          "not_in_archive",
+          "not_yet_available",
+          "setting_off",
+          "private_chats_of_others",
+          "hidden_value",
+        ] as const),
         null,
       ]),
       undefined,
@@ -796,6 +862,20 @@ export const getCancelProjectBackupResponseMock = (
         undefined,
       ]),
       enter_again: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+        undefined,
+      ]),
+      secrets_kept: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+        undefined,
+      ]),
+      hosts_missing: faker.helpers.arrayElement([
         Array.from(
           { length: faker.number.int({ min: 1, max: 10 }) },
           (_, i) => i + 1,
@@ -922,7 +1002,15 @@ export const getPreviewProjectBackupRestoreResponseMock = (
         { length: faker.number.int({ min: 1, max: 10 }) },
         (_, i) => i + 1,
       ).map(() => ({
-        reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        reason: faker.helpers.arrayElement([
+          "person_not_found",
+          "person_erased",
+          "retention_would_remove",
+          "secret_exists",
+          "directory_managed",
+          "role_above_own",
+          "secret_not_valid",
+        ] as const),
         count: faker.number.int(),
       })),
       undefined,
@@ -932,7 +1020,21 @@ export const getPreviewProjectBackupRestoreResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    type: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    type: faker.helpers.arrayElement([
+      "agent",
+      "pipeline",
+      "application",
+      "skill",
+      "toolkit",
+      "folder",
+      "schedule",
+      "webhook",
+      "heartbeat",
+      "secret",
+      "chat",
+      "member",
+      "run",
+    ] as const),
     create: faker.number.int(),
     rename: faker.number.int(),
     skip: faker.helpers.arrayElement([faker.number.int(), undefined]),
@@ -994,6 +1096,20 @@ export const getPreviewProjectBackupRestoreResponseMock = (
       ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
       undefined,
     ]),
+    secrets_kept: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+      undefined,
+    ]),
+    hosts_missing: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+      undefined,
+    ]),
     models_missing: faker.helpers.arrayElement([
       Array.from(
         { length: faker.number.int({ min: 1, max: 10 }) },
@@ -1039,10 +1155,10 @@ export const getPreviewProjectBackupRestoreResponseMock = (
     ]),
   },
   warnings: faker.helpers.arrayElement([
-    Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+    faker.helpers.arrayElements([
+      "category_not_restorable",
+      "legal_hold_additive_only",
+    ] as const),
     undefined,
   ]),
   targets: {
@@ -1100,7 +1216,15 @@ export const getPreviewProjectRestoreResponseMock = (
         { length: faker.number.int({ min: 1, max: 10 }) },
         (_, i) => i + 1,
       ).map(() => ({
-        reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        reason: faker.helpers.arrayElement([
+          "person_not_found",
+          "person_erased",
+          "retention_would_remove",
+          "secret_exists",
+          "directory_managed",
+          "role_above_own",
+          "secret_not_valid",
+        ] as const),
         count: faker.number.int(),
       })),
       undefined,
@@ -1110,7 +1234,21 @@ export const getPreviewProjectRestoreResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    type: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    type: faker.helpers.arrayElement([
+      "agent",
+      "pipeline",
+      "application",
+      "skill",
+      "toolkit",
+      "folder",
+      "schedule",
+      "webhook",
+      "heartbeat",
+      "secret",
+      "chat",
+      "member",
+      "run",
+    ] as const),
     create: faker.number.int(),
     rename: faker.number.int(),
     skip: faker.helpers.arrayElement([faker.number.int(), undefined]),
@@ -1172,6 +1310,20 @@ export const getPreviewProjectRestoreResponseMock = (
       ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
       undefined,
     ]),
+    secrets_kept: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+      undefined,
+    ]),
+    hosts_missing: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+      undefined,
+    ]),
     models_missing: faker.helpers.arrayElement([
       Array.from(
         { length: faker.number.int({ min: 1, max: 10 }) },
@@ -1217,10 +1369,10 @@ export const getPreviewProjectRestoreResponseMock = (
     ]),
   },
   warnings: faker.helpers.arrayElement([
-    Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+    faker.helpers.arrayElements([
+      "category_not_restorable",
+      "legal_hold_additive_only",
+    ] as const),
     undefined,
   ]),
   targets: {
@@ -1272,7 +1424,21 @@ export const getListProjectRestoresResponseMock = (
         { length: faker.number.int({ min: 1, max: 10 }) },
         (_, i) => i + 1,
       ).map(() => ({
-        type: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        type: faker.helpers.arrayElement([
+          "agent",
+          "pipeline",
+          "application",
+          "skill",
+          "toolkit",
+          "folder",
+          "schedule",
+          "webhook",
+          "heartbeat",
+          "secret",
+          "chat",
+          "member",
+          "run",
+        ] as const),
         create: faker.number.int(),
         rename: faker.number.int(),
         skip: faker.helpers.arrayElement([faker.number.int(), undefined]),
@@ -1320,6 +1486,20 @@ export const getListProjectRestoresResponseMock = (
           undefined,
         ]),
         enter_again: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 10 }) },
+            (_, i) => i + 1,
+          ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+          undefined,
+        ]),
+        secrets_kept: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 10 }) },
+            (_, i) => i + 1,
+          ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+          undefined,
+        ]),
+        hosts_missing: faker.helpers.arrayElement([
           Array.from(
             { length: faker.number.int({ min: 1, max: 10 }) },
             (_, i) => i + 1,
@@ -1437,7 +1617,21 @@ export const getStartProjectRestoreResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      type: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      type: faker.helpers.arrayElement([
+        "agent",
+        "pipeline",
+        "application",
+        "skill",
+        "toolkit",
+        "folder",
+        "schedule",
+        "webhook",
+        "heartbeat",
+        "secret",
+        "chat",
+        "member",
+        "run",
+      ] as const),
       create: faker.number.int(),
       rename: faker.number.int(),
       skip: faker.helpers.arrayElement([faker.number.int(), undefined]),
@@ -1485,6 +1679,20 @@ export const getStartProjectRestoreResponseMock = (
         undefined,
       ]),
       enter_again: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+        undefined,
+      ]),
+      secrets_kept: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+        undefined,
+      ]),
+      hosts_missing: faker.helpers.arrayElement([
         Array.from(
           { length: faker.number.int({ min: 1, max: 10 }) },
           (_, i) => i + 1,
@@ -1595,7 +1803,21 @@ export const getGetProjectRestoreResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      type: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      type: faker.helpers.arrayElement([
+        "agent",
+        "pipeline",
+        "application",
+        "skill",
+        "toolkit",
+        "folder",
+        "schedule",
+        "webhook",
+        "heartbeat",
+        "secret",
+        "chat",
+        "member",
+        "run",
+      ] as const),
       create: faker.number.int(),
       rename: faker.number.int(),
       skip: faker.helpers.arrayElement([faker.number.int(), undefined]),
@@ -1643,6 +1865,20 @@ export const getGetProjectRestoreResponseMock = (
         undefined,
       ]),
       enter_again: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+        undefined,
+      ]),
+      secrets_kept: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+        undefined,
+      ]),
+      hosts_missing: faker.helpers.arrayElement([
         Array.from(
           { length: faker.number.int({ min: 1, max: 10 }) },
           (_, i) => i + 1,
@@ -1753,7 +1989,21 @@ export const getCancelProjectRestoreResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      type: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      type: faker.helpers.arrayElement([
+        "agent",
+        "pipeline",
+        "application",
+        "skill",
+        "toolkit",
+        "folder",
+        "schedule",
+        "webhook",
+        "heartbeat",
+        "secret",
+        "chat",
+        "member",
+        "run",
+      ] as const),
       create: faker.number.int(),
       rename: faker.number.int(),
       skip: faker.helpers.arrayElement([faker.number.int(), undefined]),
@@ -1801,6 +2051,20 @@ export const getCancelProjectRestoreResponseMock = (
         undefined,
       ]),
       enter_again: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+        undefined,
+      ]),
+      secrets_kept: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+        undefined,
+      ]),
+      hosts_missing: faker.helpers.arrayElement([
         Array.from(
           { length: faker.number.int({ min: 1, max: 10 }) },
           (_, i) => i + 1,
@@ -2115,6 +2379,28 @@ export const getPreviewProjectRestoreMockHandler = (
   );
 };
 
+export const getDeleteProjectRestorePreviewMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.delete(
+    "*/projects/:projectId/restore_previews/:previewId",
+    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+      await delay(0);
+      if (typeof overrideResponse === "function") {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
+
 export const getListProjectRestoresMockHandler = (
   overrideResponse?:
     | ProjectRestoreList
@@ -2228,6 +2514,7 @@ export const getProjectsMock = () => [
   getDownloadProjectBackupMockHandler(),
   getPreviewProjectBackupRestoreMockHandler(),
   getPreviewProjectRestoreMockHandler(),
+  getDeleteProjectRestorePreviewMockHandler(),
   getListProjectRestoresMockHandler(),
   getStartProjectRestoreMockHandler(),
   getGetProjectRestoreMockHandler(),

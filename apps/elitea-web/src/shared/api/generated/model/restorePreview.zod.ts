@@ -63,7 +63,12 @@ export const RestorePreview = zod.object({
   clashes: zod.array(RestoreClash).max(restorePreviewClashesMax).optional(),
   withheld_text: zod.array(BackupWithheldField).optional(),
   reconnect: ReconnectList,
-  warnings: zod.array(zod.string()).optional().describe("Codes."),
+  warnings: zod
+    .array(zod.enum(["category_not_restorable", "legal_hold_additive_only"]))
+    .optional()
+    .describe(
+      "Notices of the preview, as codes. `category_not_restorable`, a category of the archive that this server cannot restore; `legal_hold_additive_only`, the target is under a legal hold, so a restore only adds.",
+    ),
   targets: zod.object({
     new_project_allowed: zod
       .boolean()

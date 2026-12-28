@@ -67,6 +67,18 @@ export const ReconnectList = zod
       .describe(
         "Names of values that are hidden from people and so were not in the archive.",
       ),
+    secrets_kept: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "Names of secrets that the target already held. They were not changed.",
+      ),
+    hosts_missing: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "Names of restored secrets that came without a list of allowed hosts. They have none until a person sets one.",
+      ),
     models_missing: zod.array(zod.string()).optional(),
     webhooks: zod
       .array(

@@ -58,10 +58,16 @@ export const RestoreCategoryPlan = zod.object({
     .array(
       zod.object({
         reason: zod
-          .string()
-          .describe(
-            "A code, for example `person_not_found`, `person_erased`, `retention_would_remove`, `secret_exists`.",
-          ),
+          .enum([
+            "person_not_found",
+            "person_erased",
+            "retention_would_remove",
+            "secret_exists",
+            "directory_managed",
+            "role_above_own",
+            "secret_not_valid",
+          ])
+          .describe("Why some objects of the category cannot be restored."),
         count: zod.int(),
       }),
     )

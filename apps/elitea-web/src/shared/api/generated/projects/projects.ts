@@ -2081,7 +2081,7 @@ export const getPreviewProjectRestoreUrl = (projectId: string) => {
 };
 
 /**
- * Issue 3920. A `multipart/form-data` upload that is read as a stream: the optional text part `passphrase` must come BEFORE the part `file`. The file is kept on the server as a preview for 7 days (it counts as one of the 10 archives) and is never held whole in memory. The server checks the archive with the limits of a hostile input (size, number of entries, ratio, names, SHA-256 of every file, an unknown major version is refused) and writes nothing else. The answer lists, for each category, the count in the archive and what cannot be restored with the reason, the clashes that would be renamed, and the list of what the person must connect again. Needs `project.restore.apply`.
+ * Issue 3920. A `multipart/form-data` upload that is read as a stream: the optional text part `passphrase` must come BEFORE the part `file`. The file is kept on the server as a preview for 24 hours (it does not use one of the 10 kept backups; a project holds at most 5 previews) and is never held whole in memory. The server checks the archive with the limits of a hostile input (size, number of entries, ratio, names, SHA-256 of every file, an unknown major version is refused) and writes nothing else. The answer lists, for each category, the count in the archive and what cannot be restored with the reason, the clashes that would be renamed, and the list of what the person must connect again. Needs `project.restore.apply`.
  * @summary Upload an archive and see what a restore would do
  */
 export const previewProjectRestore = async (
@@ -2268,6 +2268,250 @@ export function usePreviewProjectRestore<
   const queryOptions = getPreviewProjectRestoreQueryOptions(
     projectId,
     previewProjectRestoreBody,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type deleteProjectRestorePreviewResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type deleteProjectRestorePreviewResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type deleteProjectRestorePreviewResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type deleteProjectRestorePreviewResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type deleteProjectRestorePreviewResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type deleteProjectRestorePreviewResponseSuccess =
+  deleteProjectRestorePreviewResponse204 & {
+    headers: Headers;
+  };
+export type deleteProjectRestorePreviewResponseError = (
+  | deleteProjectRestorePreviewResponse401
+  | deleteProjectRestorePreviewResponse403
+  | deleteProjectRestorePreviewResponse404
+  | deleteProjectRestorePreviewResponse409
+) & {
+  headers: Headers;
+};
+
+export type deleteProjectRestorePreviewResponse =
+  | deleteProjectRestorePreviewResponseSuccess
+  | deleteProjectRestorePreviewResponseError;
+
+export const getDeleteProjectRestorePreviewUrl = (
+  projectId: string,
+  previewId: string,
+) => {
+  return `/projects/${projectId}/restore_previews/${previewId}`;
+};
+
+/**
+ * Issue 3920. Frees the preview and its bytes at once; a preview also ends by itself after 24 hours. A kept backup is not a preview: delete it with `deleteProjectBackup`. A preview that a restore in progress reads is not dropped (409). Needs `project.restore.apply`.
+ * @summary Drop an uploaded archive that is not needed any more
+ */
+export const deleteProjectRestorePreview = async (
+  projectId: string,
+  previewId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<deleteProjectRestorePreviewResponse> => {
+  return eliteaFetch<deleteProjectRestorePreviewResponse>(
+    getDeleteProjectRestorePreviewUrl(projectId, previewId),
+    {
+      ...options,
+      method: "DELETE",
+    },
+  );
+};
+
+export const getDeleteProjectRestorePreviewQueryKey = (
+  projectId: string,
+  previewId: string,
+) => {
+  return [
+    "DELETE",
+    `/projects/${projectId}/restore_previews/${previewId}`,
+  ] as const;
+};
+
+export const getDeleteProjectRestorePreviewQueryOptions = <
+  TData = Awaited<ReturnType<typeof deleteProjectRestorePreview>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  projectId: string,
+  previewId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteProjectRestorePreview>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getDeleteProjectRestorePreviewQueryKey(projectId, previewId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof deleteProjectRestorePreview>>
+  > = ({ signal }) =>
+    deleteProjectRestorePreview(projectId, previewId, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      previewId !== null &&
+      previewId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof deleteProjectRestorePreview>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type DeleteProjectRestorePreviewQueryResult = NonNullable<
+  Awaited<ReturnType<typeof deleteProjectRestorePreview>>
+>;
+export type DeleteProjectRestorePreviewQueryError =
+  N401Response | N403Response | ErrorResponse;
+
+export function useDeleteProjectRestorePreview<
+  TData = Awaited<ReturnType<typeof deleteProjectRestorePreview>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  projectId: string,
+  previewId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteProjectRestorePreview>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof deleteProjectRestorePreview>>,
+          TError,
+          Awaited<ReturnType<typeof deleteProjectRestorePreview>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDeleteProjectRestorePreview<
+  TData = Awaited<ReturnType<typeof deleteProjectRestorePreview>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  projectId: string,
+  previewId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteProjectRestorePreview>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof deleteProjectRestorePreview>>,
+          TError,
+          Awaited<ReturnType<typeof deleteProjectRestorePreview>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDeleteProjectRestorePreview<
+  TData = Awaited<ReturnType<typeof deleteProjectRestorePreview>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  projectId: string,
+  previewId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteProjectRestorePreview>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Drop an uploaded archive that is not needed any more
+ */
+
+export function useDeleteProjectRestorePreview<
+  TData = Awaited<ReturnType<typeof deleteProjectRestorePreview>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  projectId: string,
+  previewId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteProjectRestorePreview>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getDeleteProjectRestorePreviewQueryOptions(
+    projectId,
+    previewId,
     options,
   );
 

@@ -2,8 +2,11 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"os"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
@@ -15,6 +18,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/buildinfo"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/projectbackup"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal"
 )
@@ -72,7 +76,8 @@ func composeProjectBackups(cfg RouterConfig, core *v2core.Handler, provisioner *
 		Blobs: projectbackup.ObjectBlobs{Store: cfg.ObjectStore, Ensure: func(ctx context.Context, project objectids.ProjectID) error {
 			return dbrepos.RequireProjectBackupBucket(ctx, buckets, project)
 		}},
-		Sealer: sealer, Audit: auditor, Version: buildinfo.Version, Owner: backupWorkerName(),
+		SecretsPolicy: backupSecretsPolicy{pool: cfg.Pool, permissions: permissions},
+		Sealer:        sealer, Audit: auditor, Version: buildinfo.Version, Owner: backupWorkerName(),
 	}
 	sink := v2core.NewBackupSink(core, lifecycle)
 	if cfg.OnProjectBackups != nil {
@@ -84,6 +89,49 @@ func composeProjectBackups(cfg RouterConfig, core *v2core.Handler, provisioner *
 			return apimw.HoldsCentralPermission(r.Context(), permissions, adminaccess.ProjectsProjectCreate)
 		},
 	}
+}
+
+// backupSecretsPolicy answers the two questions that stand before a backup or a
+// restore of passwords and keys: the platform setting (read on each call, off
+// when it cannot be read) and the person's existing rights on the project's
+// secrets.
+type backupSecretsPolicy struct {
+	pool        *pgxpool.Pool
+	permissions auth.PermissionResolver
+}
+
+func (p backupSecretsPolicy) AllowSecrets(ctx context.Context) (bool, error) {
+	policy, err := platformconfig.LoadProjectBackupPolicy(ctx, p.pool)
+	if err != nil {
+		return false, err
+	}
+	return policy.Secrets, nil
+}
+
+func (p backupSecretsPolicy) MayManageSecrets(ctx context.Context, project objectids.ProjectID, person objectids.UserID) (bool, error) {
+	if p.permissions == nil {
+		return false, nil
+	}
+	id := person.String()
+	resolution, err := p.permissions.ResolvePermissions(ctx, auth.User{ID: id, UserID: id}, auth.PermissionModeDefault, project.String())
+	if errors.Is(err, auth.ErrPermissionDenied) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	held := map[string]bool{}
+	for _, permission := range resolution.Permissions {
+		held[permission] = true
+	}
+	for _, need := range []string{
+		adminaccess.ConfigurationSecretsSecretView, adminaccess.ConfigurationSecretsSecretCreate, adminaccess.ConfigurationSecretsSecretEdit,
+	} {
+		if !held[need] {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 func backupWorkerName() string {
