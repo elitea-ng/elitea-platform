@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
+import type { SnackbarProps } from '@mui/material/Snackbar';
 import { ThemeProvider, type Theme } from '@mui/material/styles';
 
 type Overlay = 'tooltip' | 'select';
@@ -42,6 +43,20 @@ const STAY_AT_THE_SIDE = [
   { name: 'flip', enabled: false },
   { name: 'preventOverflow', enabled: false },
 ];
+
+/** The sides of a toast in a wide window. MUI drops them in a window under 600px; the frame is as wide in any window. */
+const TOAST_SIDES = {
+  left: { left: 24, right: 'auto' },
+  center: { left: '50%', right: 'auto', transform: 'translateX(-50%)' },
+  right: { left: 'auto', right: 24 },
+} as const;
+
+/** A toast in the middle starts there, and would wrap its line at the edge of a narrow frame without a width. */
+const atItsSide = ({ ownerState }: { readonly ownerState: SnackbarProps }) => ({
+  width: 'max-content',
+  maxWidth: 'calc(100% - 48px)',
+  ...TOAST_SIDES[ownerState.anchorOrigin?.horizontal ?? 'left'],
+});
 
 interface Entry {
   readonly defaultProps?: object | undefined;
@@ -114,10 +129,7 @@ function inPlace(host: HTMLElement, open: Overlay | undefined) {
           styleOverrides: { root: { position: 'relative' }, paper: { position: 'relative', width: 'max-content' } },
         }),
         MuiMenu: added(own.MuiMenu, { defaultProps: { autoFocus: false, disableAutoFocus: true } }),
-        // A toast in the middle starts there, and would wrap its line at the edge of a narrow frame.
-        MuiSnackbar: added(own.MuiSnackbar, {
-          styleOverrides: { root: { width: 'max-content', maxWidth: 'calc(100% - 48px)' } },
-        }),
+        MuiSnackbar: added(own.MuiSnackbar, { styleOverrides: { root: atItsSide } }),
       },
     };
   };
