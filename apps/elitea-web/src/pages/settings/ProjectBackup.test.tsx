@@ -722,4 +722,87 @@ describe('Settings › Backup and restore — people of a members backup', () =>
     expect(within(preview).getByTestId('backup-reconnect-secrets-kept')).toHaveTextContent('EXISTING_KEY');
     expect(within(preview).getByTestId('backup-reconnect-secret-names')).toHaveTextContent('OTHER_KEY');
   }, testTimeout(30_000));
+
+  it('asks again about the kept upload after a wrong passphrase, without sending the file again', async () => {
+    serve();
+    const KEPT = PREVIEW.id;
+    let uploads = 0;
+    const asked: unknown[] = [];
+    server.use(
+      http.post(`${PROJECT_PATH}/restore_previews`, () => {
+        uploads += 1;
+        return HttpResponse.json({ code: 'backup.passphrase_required', error: 'x' }, { status: 422, headers: { 'Elitea-Preview-Id': KEPT } });
+      }),
+      http.post(`${PROJECT_PATH}/restore_previews/${KEPT}\\:preview`, async ({ request }) => {
+        const body = (await request.json()) as { passphrase?: string };
+        asked.push(body.passphrase);
+        return body.passphrase === 'right words here'
+          ? HttpResponse.json(PREVIEW)
+          : HttpResponse.json({ code: 'backup.passphrase_wrong', error: 'x' }, { status: 422, headers: { 'Elitea-Preview-Id': KEPT } });
+      }),
+    );
+    const user = userEvent.setup();
+    mount();
+    const dialog = await chooseFile(user);
+    await user.click(within(dialog).getByTestId('restore-preview-button'));
+    await user.type(await within(dialog).findByTestId('backup-passphrase-input'), 'wrong words here');
+    await user.click(within(dialog).getByTestId('restore-preview-button'));
+    expect(await within(dialog).findByText(/passphrase is wrong/)).toBeInTheDocument();
+    await user.clear(within(dialog).getByTestId('backup-passphrase-input'));
+    await user.type(within(dialog).getByTestId('backup-passphrase-input'), 'right words here');
+    await user.click(within(dialog).getByTestId('restore-preview-button'));
+    expect(await within(dialog).findByTestId('restore-preview')).toBeInTheDocument();
+    expect(uploads).toBe(1);
+    expect(asked).toEqual(['wrong words here', 'right words here']);
+  }, testTimeout(30_000));
+
+  it('says the server is busy and offers to try again', async () => {
+    serve();
+    let calls = 0;
+    server.use(
+      http.post(`${PROJECT_PATH}/restore_previews`, () => {
+        calls += 1;
+        return calls === 1 ? HttpResponse.json({ code: 'backup.busy', error: 'x' }, { status: 503 }) : HttpResponse.json(PREVIEW);
+      }),
+    );
+    const user = userEvent.setup();
+    mount();
+    const dialog = await chooseFile(user);
+    await user.click(within(dialog).getByTestId('restore-preview-button'));
+    expect(await within(dialog).findByText('The server is busy. Try again in a moment.')).toBeInTheDocument();
+    await user.click(within(dialog).getByTestId('restore-busy-retry'));
+    expect(await within(dialog).findByTestId('restore-preview')).toBeInTheDocument();
+  }, testTimeout(30_000));
+
+  it('refuses a file with passwords and keys that is not encrypted, in words', async () => {
+    serve();
+    server.use(http.post(`${PROJECT_PATH}/restore_previews`, () => HttpResponse.json({ code: 'backup.secrets_need_encryption', error: 'x' }, { status: 422 })));
+    const user = userEvent.setup();
+    mount();
+    const dialog = await chooseFile(user);
+    await user.click(within(dialog).getByTestId('restore-preview-button'));
+    expect(await within(dialog).findByText(/is not encrypted, so it is refused/)).toBeInTheDocument();
+  }, testTimeout(30_000));
+
+  it('shows a partial restore with the failed parts, the link to the project and no way to start again', async () => {
+    serve();
+    const partial = { ...RESTORE_DONE, state: 'partial', error_reason: 'restore_incomplete', failed_parts: [{ part: 'secrets', reason: 'secrets_not_allowed' }] };
+    server.use(
+      http.post(`${PROJECT_PATH}/restore_previews`, () => HttpResponse.json(PREVIEW)),
+      http.post(`${PROJECT_PATH}/restores`, () => HttpResponse.json(partial, { status: 202 })),
+      http.get(`${PROJECT_PATH}/restores/${RESTORE_DONE.id}`, () => HttpResponse.json(partial)),
+    );
+    const user = userEvent.setup();
+    mount();
+    const dialog = await chooseFile(user);
+    await user.click(within(dialog).getByTestId('restore-preview-button'));
+    await within(dialog).findByTestId('restore-preview');
+    await user.click(within(dialog).getByTestId('restore-start'));
+    const notice = await within(dialog).findByTestId('restore-partial', undefined, { timeout: testTimeout(15_000) });
+    expect(notice).toHaveTextContent('Restored, but these parts failed');
+    expect(within(dialog).getByTestId('restore-partial-parts')).toHaveTextContent('Passwords and keys');
+    expect(within(dialog).getByTestId('restore-job-state')).toHaveTextContent('Done, with failures');
+    expect(within(dialog).getByTestId('restore-result')).toBeInTheDocument();
+    expect(within(dialog).queryByTestId('restore-start')).toBeNull();
+  }, testTimeout(30_000));
 });

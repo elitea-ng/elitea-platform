@@ -115,7 +115,8 @@ test('a project with an agent, a skill and a secret is backed up with a passphra
   const secrets = ((await options.json()) as { categories: { category: string; available: boolean; unavailable_reason?: string | null }[] }).categories.find(
     (entry) => entry.category === 'secrets',
   );
-  test.skip(secrets?.available !== true, `passwords and keys are not offered on this stack (${String(secrets?.unavailable_reason)}): no key ring`);
+  // Not a skip: a journey that skips reads as a success. Passwords and keys must be on offer here once the setting is on.
+  expect(secrets?.available, `passwords and keys must be offered on the e2e stack (reason: ${String(secrets?.unavailable_reason)})`).toBe(true);
 
   await seedSource(page.request, source);
 
@@ -139,6 +140,15 @@ test('a project with an agent, a skill and a secret is backed up with a passphra
   const file = test.info().outputPath('project.elitea-backup');
   await (await download).saveAs(file);
 
+  // The file goes up once. A wrong passphrase keeps it on the server, and the next try asks about the kept upload.
+  const uploads: string[] = [];
+  const asks: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() !== 'POST') return;
+    if (request.url().endsWith('/restore_previews')) uploads.push(request.url());
+    if (/\/restore_previews\/[^/]+:preview$/.test(request.url())) asks.push(request.url());
+  });
+
   // The second project reads the file: the passphrase is asked after the server says so.
   await openBackupPage(page, target);
   await page.getByTestId('backup-restore-button').click();
@@ -154,6 +164,8 @@ test('a project with an agent, a skill and a secret is backed up with a passphra
   await restore.getByTestId('backup-passphrase-input').fill('');
   await startPreviewWithPassphrase(page, PASSPHRASE);
   await expect(restore.getByTestId('restore-preview')).toBeVisible({ timeout: 60_000 });
+  expect(uploads, 'the file is uploaded once').toHaveLength(1);
+  expect(asks.length, 'the wrong and the right passphrase ask about the kept upload').toBe(2);
   await expect(restore.getByTestId('restore-objects')).toContainText('Secrets');
   await restore.getByRole('radio', { name: /This project/ }).check();
   await restore.getByTestId('restore-start').click();

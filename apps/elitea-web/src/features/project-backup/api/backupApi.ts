@@ -44,6 +44,7 @@ import {
   listRestoredRuns,
   previewProjectBackupRestore,
   previewProjectRestore,
+  previewProjectRestoreUpload,
   startProjectRestore,
 } from '@/shared/api/generated/projects/projects';
 import { unwrapBody } from '@/shared/api/unwrap';
@@ -155,7 +156,9 @@ export function useBackupActions(projectId: string): BackupActions {
 /** What the person picked to preview: an uploaded file, or an archive the server keeps. */
 export type PreviewRequest =
   | { readonly kind: 'file'; readonly file: File; readonly passphrase: string }
-  | { readonly kind: 'kept'; readonly backupId: string; readonly passphrase: string };
+  | { readonly kind: 'kept'; readonly backupId: string; readonly passphrase: string }
+  /** An upload the server kept after a wrong or missing passphrase: ask again about it, without uploading the file again. */
+  | { readonly kind: 'upload'; readonly previewId: string; readonly passphrase: string };
 
 export interface RestoreActions {
   readonly preview: UseMutationResult<RestorePreviewOutput, Error, PreviewRequest>;
@@ -171,11 +174,15 @@ export function useRestoreActions(projectId: string): RestoreActions {
   const preview = useMutation({
     mutationFn: async (request: PreviewRequest) => {
       const passphrase = request.passphrase === '' ? undefined : request.passphrase;
-      const response =
-        request.kind === 'file'
-          ? await previewProjectRestore(projectId, { ...(passphrase === undefined ? {} : { passphrase }), file: request.file })
-          : await previewProjectBackupRestore(projectId, request.backupId, passphrase === undefined ? {} : { passphrase });
-      return unwrapBody(response) as RestorePreviewOutput;
+      const body = passphrase === undefined ? {} : { passphrase };
+      switch (request.kind) {
+        case 'file':
+          return unwrapBody(await previewProjectRestore(projectId, { ...body, file: request.file })) as RestorePreviewOutput;
+        case 'upload':
+          return unwrapBody(await previewProjectRestoreUpload(projectId, request.previewId, body)) as RestorePreviewOutput;
+        case 'kept':
+          return unwrapBody(await previewProjectBackupRestore(projectId, request.backupId, body)) as RestorePreviewOutput;
+      }
     },
   });
   const start = useMutation({

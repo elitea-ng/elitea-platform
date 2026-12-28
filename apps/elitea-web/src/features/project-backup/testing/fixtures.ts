@@ -126,8 +126,7 @@ export const PREVIEW: RestorePreviewOutput = {
   reconnect: {
     toolkit_fields: [{ toolkit: 'GitHub', field: 'token' }],
     configurations: [{ title: 'Company OpenAI', type: 'open_ai' }],
-    webhooks: [{ name: 'On push', note: 'new secret needed' }],
-    switched_off: { schedules: 2 },
+    switched_off: { schedules: 2, webhooks: 1 },
   },
   warnings: [],
   targets: { new_project_allowed: true, this_project_allowed: true },

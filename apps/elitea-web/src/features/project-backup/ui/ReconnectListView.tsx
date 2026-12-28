@@ -114,16 +114,9 @@ function laterGroups(reconnect: ReconnectListOutput): Group[] {
       linkText: t('projectBackup.reconnect.openModels', 'Open the AI providers'),
     },
     {
-      id: 'webhooks',
-      title: t('projectBackup.reconnect.webhooks', 'Webhooks that need a new secret'),
-      hint: t('projectBackup.reconnect.webhooksHint', 'Use Regenerate on the webhook to see its new secret once.'),
-      lines: (reconnect.webhooks ?? []).map((entry) => (entry.note === undefined ? entry.name : `${entry.name}: ${entry.note}`)),
-      path: '/settings/inbound-webhooks',
-      linkText: t('projectBackup.reconnect.openWebhooks', 'Open the inbound webhooks'),
-    },
-    {
       id: 'switched-off',
       title: t('projectBackup.reconnect.switchedOff', 'Switched off until you switch them on'),
+      hint: t('projectBackup.reconnect.webhooksHint', 'Use Regenerate on the webhook to see its new secret once.'),
       lines: switchedOffLine(reconnect),
       path: '/pipelines',
       linkText: t('projectBackup.reconnect.openPipelines', 'Open the pipelines'),

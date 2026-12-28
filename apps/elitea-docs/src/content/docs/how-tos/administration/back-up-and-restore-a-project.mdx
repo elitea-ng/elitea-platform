@@ -107,6 +107,12 @@ The server keeps the file for 7 days, and at most 10 files for each project. A f
 5. Choose **Start restore**. The dialog shows the progress. You can choose **Cancel restore** until the definitions are written. You can also close the dialog and open it again from the same button: the restore keeps running.
 6. When it is done, the result shows what was made, and the list of what to connect again. Each group links to the page of the project that you restore to. Choose **Done**.
 
+If the server is busy, the preview says so and offers **Try again**. If you type a wrong passphrase for a file you uploaded, the page asks for the passphrase again about the file that the server kept; it does not upload the file again. A file that holds passwords and keys but is not encrypted is refused at the preview: make a new backup with a passphrase.
+
+### When a part of a restore fails
+
+A restore can end as **Done, with failures**. The objects are in the project, but a later part (passwords and keys, or members) did not finish, for example because the platform setting was turned off in between. The result names each part with its reason and keeps the link to the project. There is no way to start that restore again: a retry would not write the objects a second time. Add the missing parts by hand, or restore the same file into this project with only those categories chosen.
+
 In the preview, a text such as "In the backup, with a caveat" lists what is in the file but could not be checked for passwords and keys, for example the images and PDF files of chats. It is never part of the list of what is left out. For chats the preview also says how many can be restored and why the others cannot (for example an attachment that is not valid or too large). Personal memory comes back switched off, and the result lists how many entries to turn on.
 
 In the result, **Approve all** approves the memory that this restore wrote, only in the agents the server names for you; the others stay for the owner of the agent. A restored chat shows a small mark, **Restored from a backup**. A writer who has no account here is shown by name with "(restored)", without a picture and without a link to a profile.

@@ -2,7 +2,7 @@
 import type { StatusTone } from '@/shared/ui/status-chip';
 import { t } from '@/shared/i18n';
 
-export type JobState = 'queued' | 'running' | 'ready' | 'succeeded' | 'failed' | 'canceled' | 'expired';
+export type JobState = 'queued' | 'running' | 'ready' | 'succeeded' | 'partial' | 'failed' | 'canceled' | 'expired';
 
 export function stateLabel(state: JobState): string {
   switch (state) {
@@ -14,6 +14,8 @@ export function stateLabel(state: JobState): string {
       return t('projectBackup.state.ready', 'Ready');
     case 'succeeded':
       return t('projectBackup.state.succeeded', 'Done');
+    case 'partial':
+      return t('projectBackup.state.partial', 'Done, with failures');
     case 'failed':
       return t('projectBackup.state.failed', 'Failed');
     case 'canceled':
@@ -28,6 +30,8 @@ export function stateTone(state: JobState): StatusTone {
     case 'ready':
     case 'succeeded':
       return 'success';
+    case 'partial':
+      return 'warning';
     case 'failed':
       return 'danger';
     case 'queued':

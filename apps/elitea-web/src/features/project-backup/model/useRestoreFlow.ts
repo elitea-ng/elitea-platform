@@ -17,6 +17,7 @@ import {
 
 import { useRestoreActions, useRestoreJob, type PreviewRequest } from '../api/backupApi';
 import { isActive } from './backupState';
+import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { faultCodeOf } from './faults';
 
 type RestoreStep = 'source' | 'preview' | 'job';
@@ -76,12 +77,23 @@ function defaultSelection(preview: RestorePreviewOutput): ReadonlySet<BackupCate
 }
 
 /** Asked for only when the file is known to be encrypted: a kept backup says so, an upload is told by the server. */
-function passphraseNeeded(source: RestoreSource | undefined, previewError: unknown): boolean {
+function passphraseNeeded(source: RestoreSource | undefined, previewError: unknown, uploadId: string | undefined): boolean {
   if (source === undefined) return false;
+  if (uploadId !== undefined) return true;
   if (source.kind === 'kept') return source.backup.encrypted;
   const code = previewError === undefined || previewError === null ? undefined : faultCodeOf(previewError);
   return code === 'backup.passphrase_required' || code === 'backup.passphrase_wrong';
 }
+
+/** The upload the server kept: only a refusal about the passphrase keeps it, and then it names the upload in a header. */
+function keptUploadOf(error: unknown): string | undefined {
+  const code = faultCodeOf(error);
+  if (code !== 'backup.passphrase_wrong' && code !== 'backup.passphrase_required') return undefined;
+  return error instanceof EliteaApiError && error.failure.kind === 'http' ? error.failure.previewId : undefined;
+}
+
+/** The server was busy: nothing changed, so what the screen holds stays as it is. */
+const isBusy = (error: unknown): boolean => faultCodeOf(error) === 'backup.busy';
 
 function previewRequest(source: RestoreSource, passphrase: string): PreviewRequest {
   return source.kind === 'file'
@@ -94,6 +106,8 @@ export function useRestoreFlow(projectId: string, projectName: string): RestoreF
   const [step, setStep] = useState<RestoreStep>('source');
   const [source, setSource] = useState<RestoreSource | undefined>(undefined);
   const [passphrase, setPassphrase] = useState('');
+  // The upload the server kept after a wrong or missing passphrase: the next preview asks about it, no new upload.
+  const [uploadId, setUploadId] = useState<string | undefined>(undefined);
   const [preview, setPreview] = useState<RestorePreviewOutput | undefined>(undefined);
   const [selected, setSelected] = useState<ReadonlySet<BackupCategoryId>>(new Set());
   const [mode, setMode] = useState<RestoreMode>('new_project');
@@ -104,8 +118,15 @@ export function useRestoreFlow(projectId: string, projectName: string): RestoreF
 
   const runPreview = (): void => {
     if (source === undefined) return;
-    actions.preview.mutate(previewRequest(source, passphrase), {
+    const request: PreviewRequest = source.kind === 'file' && uploadId !== undefined ? { kind: 'upload', previewId: uploadId, passphrase } : previewRequest(source, passphrase);
+    actions.preview.mutate(request, {
+      onError: (error) => {
+        const kept = keptUploadOf(error);
+        if (kept !== undefined) setUploadId(kept);
+        else if (!isBusy(error)) setUploadId(undefined);
+      },
       onSuccess: (result) => {
+        setUploadId(undefined);
         setPreview(result);
         setSelected(defaultSelection(result));
         setMode(defaultMode(result));
@@ -144,6 +165,7 @@ export function useRestoreFlow(projectId: string, projectName: string): RestoreF
     actions.cancel.reset();
     setStep('source');
     setSource(undefined);
+    setUploadId(undefined);
     setPassphrase('');
     setPreview(undefined);
     setSelected(new Set());
@@ -152,6 +174,7 @@ export function useRestoreFlow(projectId: string, projectName: string): RestoreF
 
   const choose = (next: RestoreSource | undefined): void => {
     actions.preview.reset();
+    setUploadId(undefined);
     setSource(next);
   };
 
@@ -160,7 +183,7 @@ export function useRestoreFlow(projectId: string, projectName: string): RestoreF
     source,
     chooseFile: (file) => choose(file === undefined ? undefined : { kind: 'file', file }),
     chooseKept: (backup) => choose({ kind: 'kept', backup }),
-    needsPassphrase: passphraseNeeded(source, actions.preview.error),
+    needsPassphrase: passphraseNeeded(source, actions.preview.error, uploadId),
     passphrase,
     setPassphrase,
     previewing: actions.preview.isPending,

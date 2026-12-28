@@ -59,6 +59,10 @@ function jobFaultText(code: string): string | undefined {
       return t('projectBackup.fault.scanFailed', 'A text could not be checked for passwords and keys, so the backup was stopped.');
     case 'backup.storage_unavailable':
       return t('projectBackup.fault.storageUnavailable', 'The storage of the platform was not available. Try again later.');
+    case 'backup.restore_incomplete':
+      return t('projectBackup.fault.restoreIncomplete', 'The objects were restored, but some later parts failed.');
+    case 'backup.no_longer_allowed':
+      return t('projectBackup.fault.noLongerAllowed', 'You lost the right to do this, or your account was suspended, before the restore started.');
     case 'backup.restore_too_late':
       return t('projectBackup.fault.restoreTooLate', 'The restore has already written the definitions and cannot be canceled now.');
     default:
@@ -68,6 +72,8 @@ function jobFaultText(code: string): string | undefined {
 
 function stateFaultText(code: string): string | undefined {
   switch (code) {
+    case 'backup.busy':
+      return t('projectBackup.fault.busy', 'The server is busy. Try again in a moment.');
     case 'backup.in_progress':
       return t('projectBackup.fault.inProgress', 'A backup or a restore is already running in this project. Wait until it ends.');
     case 'backup.limit_reached':
@@ -95,6 +101,8 @@ function rightsFaultText(code: string): string | undefined {
       return t('projectBackup.fault.membersNotAllowed', 'Members need the rights to see, add and change the users of this project. Ask a project administrator.');
     case 'backup.secrets_not_allowed':
       return t('projectBackup.fault.secretsNotAllowed', 'Passwords and keys are not allowed in a backup by the platform settings, or you lack the rights to the secrets of this project.');
+    case 'backup.secrets_need_encryption':
+      return t('projectBackup.fault.secretsNeedEncryption', 'This file holds passwords and keys but is not encrypted, so it is refused. Make a new backup with a passphrase.');
     case 'backup.private_content_not_allowed':
       return t('projectBackup.fault.privateContentNotAllowed', 'The platform settings do not allow the chats of other members in a backup.');
     case 'backup.project_suspended':
@@ -106,7 +114,9 @@ function rightsFaultText(code: string): string | undefined {
 
 /** The sentence of a code the platform names (also the `error_reason` of a failed job), or undefined. */
 export function codedFaultText(code: string): string | undefined {
-  return passphraseFaultText(code) ?? archiveFaultText(code) ?? jobFaultText(code) ?? stateFaultText(code) ?? rightsFaultText(code);
+  // The reason of a job is the bare word (`restore_incomplete`), the fault of a call has the prefix.
+  const named = code.startsWith('backup.') ? code : `backup.${code}`;
+  return passphraseFaultText(named) ?? archiveFaultText(named) ?? jobFaultText(named) ?? stateFaultText(named) ?? rightsFaultText(named);
 }
 
 /** The sentence for a failed call: the code's own text, else the server's sentence, else `fallback`. */

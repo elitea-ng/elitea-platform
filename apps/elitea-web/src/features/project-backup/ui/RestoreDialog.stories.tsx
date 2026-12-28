@@ -123,12 +123,29 @@ export const Running: Story = {
   },
 };
 
+/** The objects are in, a later part failed: the parts are named, there is no way to start again. */
+export const Partial: Story = {
+  args: {
+    flow: flowStub({
+      step: 'job',
+      job: { ...RESTORE_DONE, state: 'partial', error_reason: 'restore_incomplete', failed_parts: [{ part: 'secrets', reason: 'secrets_not_allowed' }] } as typeof RESTORE_DONE,
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const dialog = within(canvasElement.ownerDocument.body);
+    await expect(dialog.getByTestId('restore-partial')).toHaveTextContent('Restored, but these parts failed');
+    await expect(dialog.getByTestId('restore-partial-parts')).toHaveTextContent('Passwords and keys');
+    await expect(dialog.getByTestId('restore-result')).toBeInTheDocument();
+    await expect(dialog.queryByTestId('restore-start')).toBeNull();
+  },
+};
+
 export const Done: Story = {
   args: { flow: flowStub({ step: 'job', job: RESTORE_DONE }) },
   play: async ({ canvasElement }) => {
     const dialog = within(canvasElement.ownerDocument.body);
     await expect(dialog.getByTestId('restore-result')).toBeInTheDocument();
-    await expect(dialog.getByTestId('backup-reconnect-webhooks')).toBeInTheDocument();
+    await expect(dialog.getByTestId('backup-reconnect-switched-off')).toHaveTextContent('1 webhook');
     await expect(dialog.getByTestId('restore-approve-all')).toBeEnabled();
     await expect(dialog.getByTestId('restore-done')).toHaveTextContent('Done');
   },

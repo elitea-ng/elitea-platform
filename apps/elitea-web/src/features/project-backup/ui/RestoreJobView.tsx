@@ -21,6 +21,7 @@ import { categoryLabel, cannotRestoreText } from '../model/categories';
 import { codedFaultText } from '../model/faults';
 import type { RestoreFlow } from '../model/useRestoreFlow';
 import { ApproveRestoredMemory } from './ApproveRestoredMemory';
+import { FailedPartsNotice } from './FailedPartsNotice';
 import { FaultNotice } from './FaultNotice';
 import { RestoredHistoryButton } from './RestoredHistory';
 import { ReconnectListView } from './ReconnectListView';
@@ -74,17 +75,24 @@ function PendingMemory({
   return <ApproveRestoredMemory projectId={projectId} readProjectId={readProjectId} restoreId={job.id} pending={pending} />;
 }
 
+function ResultHeader({ job }: { readonly job: ProjectRestoreOutput }): ReactNode {
+  if (job.state === 'partial') return <FailedPartsNotice job={job} />;
+  return (
+    <Alert severity="success">
+      {job.target.mode === 'new_project'
+        ? t('projectBackup.job.doneNew', 'The restore is done. The objects are in the new project.')
+        : t('projectBackup.job.doneThis', 'The restore is done. The objects were added to this project.')}
+    </Alert>
+  );
+}
+
 /** The result of a finished restore: what it made, what it left, and what to connect again. */
 function RestoreResult({ job, readProjectId }: { readonly job: ProjectRestoreOutput; readonly readProjectId: string }): ReactNode {
   const projectId = job.target.project_id ?? undefined;
   const skipped = job.skipped ?? [];
   return (
     <Box sx={columnSx} data-testid="restore-result">
-      <Alert severity="success">
-        {job.target.mode === 'new_project'
-          ? t('projectBackup.job.doneNew', 'The restore is done. The objects are in the new project.')
-          : t('projectBackup.job.doneThis', 'The restore is done. The objects were added to this project.')}
-      </Alert>
+      <ResultHeader job={job} />
       <NewProjectLink job={job} />
       <ObjectCounts objects={job.objects ?? []} label={t('projectBackup.job.objectsLabel', 'Objects the restore made, by type')} />
       {skipped.length === 0 ? null : (
@@ -122,7 +130,7 @@ export function RestoreJobBody({
     <Box sx={columnSx} data-testid="restore-job" data-state={job.state}>
       <StatusChip tone={stateTone(job.state)} label={stateLabel(job.state)} data-testid="restore-job-state" />
       {isActive(job.state) ? <Progress job={job} cancelError={cancelError} /> : null}
-      {job.state === 'succeeded' ? <RestoreResult job={job} readProjectId={readProjectId} /> : null}
+      {job.state === 'succeeded' || job.state === 'partial' ? <RestoreResult job={job} readProjectId={readProjectId} /> : null}
       {job.state === 'failed' ? (
         <Alert severity="error" role="alert" data-testid="restore-failed">
           {reason ?? t('projectBackup.job.failed', 'The restore failed.')}

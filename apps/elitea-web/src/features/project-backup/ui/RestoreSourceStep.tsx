@@ -10,6 +10,7 @@ import { formatDateTime } from '@/shared/ui/grid-table';
 
 import type { RestoreFlow } from '../model/useRestoreFlow';
 import { formatBytes } from '../model/size';
+import { faultCodeOf } from '../model/faults';
 import { FaultNotice } from './FaultNotice';
 import { PassphraseFields } from './PassphraseFields';
 
@@ -68,9 +69,15 @@ export function RestoreSourceStep({ flow }: RestoreSourceStepProps): ReactNode {
       {flow.previewError === undefined || flow.previewError === null ? null : (
         <FaultNotice error={flow.previewError} fallback={t('projectBackup.restore.previewFailed', 'The file could not be read. Nothing was written.')} />
       )}
+      {faultCodeOf(flow.previewError) === BUSY ? (
+        <BaseBtn variant="secondary" onClick={flow.runPreview} disabled={flow.previewing} data-testid="restore-busy-retry">
+          {t('projectBackup.restore.busyRetry', 'Try again')}
+        </BaseBtn>
+      ) : null}
     </Box>
   );
 }
 
+const BUSY = 'backup.busy';
 const columnSx = { display: 'flex', flexDirection: 'column', gap: 2 } as const;
 const rowSx = { display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' } as const;
