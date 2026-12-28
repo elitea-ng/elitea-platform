@@ -145,7 +145,7 @@ var TenantTables = map[string]TableRule{
 		"updated_by": "the person who restores", "created_at": "set on restore", "updated_at": "set on restore",
 	}),
 	"eval_runs": rule("application_id status trigger_type started_at finished_at headline_score progress_done progress_total error", map[string]string{
-		"id": "a new id is made on restore", "uuid": "a new id is made on restore", "dataset_id": "only the name of the dataset is carried",
+		"id": "a new id is made on restore", "seq": "an internal order number", "resume_count": "a run is never resumed; run history only", "dataset_id": "only the name of the dataset is carried",
 		"application_version_id": "a link, not carried", "created_by": "the person who restores", "execution_mode": "run history only",
 		"snapshot": "a copy of the settings of the run, not carried", "created_at": "set on restore", "heartbeat_at": "a running run is never carried",
 		"limit_reached": "run history only", "limit_unchecked": "run history only",
