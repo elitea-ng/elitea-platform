@@ -7,7 +7,6 @@
  */
 import { test, expect } from '@playwright/test';
 
-import { readCallerPersonalProjectId } from '../../fixtures/api';
 import { checkA11y } from '../../fixtures/axe';
 import { BASE_URL } from '../../../playwright.config';
 
@@ -34,8 +33,11 @@ test('AIP1: search narrows the list, says when nothing matches, and clears', asy
 test('AIP2: Add asks what to add and goes to the create page for the choice', async ({ page }) => {
   // The dialog offers a model only where a provider exists to hold it, and the stack seeds a model without one:
   // this journey makes its own provider, through the same API the create page writes to, and removes it again.
-  const projectId = await readCallerPersonalProjectId(page.request);
-  expect(projectId, 'this persona must work inside its own project').not.toBe('');
+  // The project the page shows is the selected one (the stack's Default Project), not the caller's personal one.
+  const listing = await page.request.get(`${BASE_URL}/api/v2/console/projects/console?search=Default Project&limit=20&offset=0`);
+  expect(listing.status(), await listing.text()).toBe(200);
+  const projectId = ((await listing.json()) as { rows: { id: string; name: string }[] }).rows.find((row) => row.name === 'Default Project')?.id ?? '';
+  expect(projectId, 'the stack seeds a Default Project').not.toBe('');
   const title = `autotest-aip2-${Date.now()}`;
   const created = await page.request.post(`${BASE_URL}/api/v2/configurations/configurations/${projectId}`, {
     data: {

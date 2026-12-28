@@ -29,10 +29,9 @@ test('the menu has its groups as headings and Log out is one click from Profile 
   await checkA11y(page);
 });
 
-for (const [slug, first, second] of [
-  ['webhooks', 'Outgoing', 'Incoming'],
-  ['action-rules', 'HTTP', 'Database'],
-] as const) {
+// Action rules offers a part only to a person who may read it (unit test `ActionRulesPage.test.tsx`), so its strip
+// depends on the persona's rights; Webhooks offers both parts to every member.
+for (const [slug, first, second] of [['webhooks', 'Outgoing', 'Incoming']] as const) {
   test(`${slug} keeps its tab in the address: reload and Back land on it`, async ({ page }) => {
     await page.goto(`${SETTINGS}/${slug}`);
     await expect(page.getByRole('tab', { name: first })).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
@@ -46,6 +45,12 @@ for (const [slug, first, second] of [
     await checkA11y(page);
   });
 }
+
+test('action-rules opens the part its address names and keeps it in the address', async ({ page }) => {
+  await page.goto(`${SETTINGS}/action-rules?tab=database`);
+  await expect(page.getByTestId('shell-title')).toHaveText('Action rules', { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/action-rules\?tab=database/);
+});
 
 for (const [old, path, tab] of [
   ['inbound-webhooks', 'webhooks', 'incoming'],
