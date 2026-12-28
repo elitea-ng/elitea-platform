@@ -1,5 +1,6 @@
 /** A `RestoreFlow` that stands still, for the stories of the restore dialog (issue 3920). */
 import type { RestoreFlow } from '../model/useRestoreFlow';
+import { PROJECT_ID } from './fixtures';
 
 const nothing = (): void => undefined;
 
@@ -26,6 +27,7 @@ export function flowStub(overrides: Partial<RestoreFlow> = {}): RestoreFlow {
     starting: false,
     startError: undefined,
     start: nothing,
+    projectId: PROJECT_ID,
     job: undefined,
     jobError: undefined,
     canceling: false,

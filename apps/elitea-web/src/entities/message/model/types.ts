@@ -66,6 +66,8 @@ interface MessageBase {
   /** `message_group.message_items[]` — attachments, canvas blocks, etc. */
   readonly messageItems?: readonly unknown[];
   readonly createdAt?: string;
+  /** The message was written by a project restore (issue 3920): closed history that cannot run again. */
+  readonly restoredFromBackup?: boolean;
 }
 
 /**
@@ -80,6 +82,8 @@ export interface UserMessage extends MessageBase {
   readonly sentTo?: unknown;
   readonly likes?: number;
   readonly interactionUuid?: string;
+  /** The writer has no account here: a name a restore took from the file, shown with a "restored" label and no profile. */
+  readonly writerRestored?: boolean;
 }
 
 /**

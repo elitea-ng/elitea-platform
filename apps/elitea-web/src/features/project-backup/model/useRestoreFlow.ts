@@ -48,6 +48,8 @@ export interface RestoreFlow {
   readonly starting: boolean;
   readonly startError: unknown;
   readonly start: () => void;
+  /** The project the restore is read from (the one the page is about). */
+  readonly projectId: string;
   readonly job: ProjectRestoreOutput | undefined;
   readonly jobError: unknown;
   readonly canceling: boolean;
@@ -181,6 +183,7 @@ export function useRestoreFlow(projectId: string, projectName: string): RestoreF
     starting: actions.start.isPending,
     startError: actions.start.error,
     start,
+    projectId,
     job,
     jobError: jobQuery.error,
     canceling: actions.cancel.isPending,

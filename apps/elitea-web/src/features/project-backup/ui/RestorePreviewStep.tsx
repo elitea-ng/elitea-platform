@@ -8,12 +8,12 @@ import type { ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 
-import type { RestorePreviewOutput } from '@/shared/api/generated/model';
+import type { BackupCategoryId, RestorePreviewOutput } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { formatDateTime } from '@/shared/ui/grid-table';
 
-import { CATEGORY_ORDER, cannotRestoreText, unavailableText } from '../model/categories';
+import { CATEGORY_ORDER, cannotRestoreText, chatsRestoreText, unavailableText } from '../model/categories';
 import type { RestoreFlow } from '../model/useRestoreFlow';
 import { CategoryChoice, type CategoryRow } from './CategoryChoice';
 import { FaultNotice } from './FaultNotice';
@@ -38,7 +38,10 @@ function rowsOf(preview: RestorePreviewOutput, flow: RestoreFlow): CategoryRow[]
         checked: choosable && flow.selected.has(category),
         disabled: !choosable,
         note: choosable ? count : unavailableText(plan.in_archive ? plan.unavailable_reason : 'not_in_archive'),
-        details: (plan.cannot_restore ?? []).map((entry) => cannotRestoreText(entry.reason, entry.count)),
+        details: [
+          ...(category === CHATS && choosable ? [chatsRestoreText()] : []),
+          ...(plan.cannot_restore ?? []).map((entry) => cannotRestoreText(entry.reason, entry.count)),
+        ],
       },
     ];
   });
@@ -96,3 +99,4 @@ const columnSx = { display: 'flex', flexDirection: 'column', gap: 2 } as const;
 const sectionSx = { display: 'flex', flexDirection: 'column', gap: 1 } as const;
 const uploadSx = { display: 'flex', flexDirection: 'column', gap: 1, alignItems: 'flex-start' } as const;
 const mutedSx = { color: 'role.textMuted' } as const;
+const CHATS: BackupCategoryId = 'chats';

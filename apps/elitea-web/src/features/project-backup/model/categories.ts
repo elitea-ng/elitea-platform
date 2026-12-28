@@ -50,7 +50,7 @@ export function categoryHelp(category: BackupCategoryId): string {
     case 'chats':
       return t(
         'projectBackup.categoryHelp.chats',
-        'Chats of the project with their attachments, and your own personal memory.',
+        'Your own chats of the project and the shared chats you can read, with their attachments, and your personal memory. A restored chat is closed history: its messages cannot run again.',
       );
     case 'members':
       return t(
@@ -93,6 +93,28 @@ export function unavailableText(reason: BackupCategoryUnavailableReason | null |
   }
 }
 
+/** What a restore does with chats: closed history, and writers who are not matched are shown by name. */
+export function chatsRestoreText(): string {
+  return t(
+    'projectBackup.chats.restoreNote',
+    'A restored chat is closed history: its messages cannot run again. A writer who has no account here shows as a name marked as restored.',
+  );
+}
+
+/** A caveat on something that is in the file: the count and what it means. */
+export function noteText(type: string, count: number): string {
+  switch (type) {
+    case 'chat_attachments_not_scanned':
+      return t(
+        'projectBackup.notes.attachmentsNotScanned',
+        '{{count}} chat attachments that are not text (images, PDF files) are in the file. They are not checked for passwords and keys.',
+        { count },
+      );
+    default:
+      return t('projectBackup.notes.other', '{{count}} objects are in the file with a caveat.', { count });
+  }
+}
+
 /** What a backup or a restore could not take of a category, as a sentence with the count. */
 export function leftOutText(reason: string | null | undefined, count: number): string {
   if (reason === null || reason === undefined) return t('projectBackup.leftOut.other', '{{count}} objects were left out.', { count });
@@ -112,8 +134,22 @@ export function leftOutText(reason: string | null | undefined, count: number): s
   }
 }
 
+/** Why attachments of chats cannot be restored. */
+function attachmentRestoreText(reason: string, count: number): string | undefined {
+  switch (reason) {
+    case 'attachment_not_valid':
+      return t('projectBackup.cannotRestore.attachmentNotValid', '{{count}} attachments cannot be restored: the file is not valid.', { count });
+    case 'attachment_too_large':
+      return t('projectBackup.cannotRestore.attachmentTooLarge', '{{count}} attachments cannot be restored: the file is larger than this platform accepts.', { count });
+    default:
+      return undefined;
+  }
+}
+
 /** Why some objects of a category cannot be restored. */
 export function cannotRestoreText(reason: string, count: number): string {
+  const attachment = attachmentRestoreText(reason, count);
+  if (attachment !== undefined) return attachment;
   switch (reason) {
     case 'person_not_found':
       return t('projectBackup.cannotRestore.personNotFound', '{{count}} cannot be restored: the people are not members of the project you restore into.', { count });
@@ -178,8 +214,6 @@ function contentTypeLabel(type: string): string | undefined {
       return t('projectBackup.objectType.secret', 'Secrets');
     case 'memory':
       return t('projectBackup.objectType.memory', 'Memory entries');
-    case 'chat':
-      return t('projectBackup.objectType.chat', 'Chats');
     case 'member':
       return t('projectBackup.objectType.member', 'Members');
     case 'run':
@@ -189,9 +223,25 @@ function contentTypeLabel(type: string): string | undefined {
   }
 }
 
+/** The types of the chats category: chats, their attachments, personal memory, and the chats that are never held. */
+function chatTypeLabel(type: string): string | undefined {
+  switch (type) {
+    case 'chat':
+      return t('projectBackup.objectType.chat', 'Chats');
+    case 'attachment':
+      return t('projectBackup.objectType.attachment', 'Chat attachments');
+    case 'personal_memory':
+      return t('projectBackup.objectType.personalMemory', 'Personal memory entries');
+    case 'chats_other_sources':
+      return t('projectBackup.objectType.chatsOtherSources', 'Chats of support, evaluation, heartbeat and local work');
+    default:
+      return undefined;
+  }
+}
+
 /** The name of an object type (`agent`, `pipeline`, ...); a type this build does not know is printed as the server wrote it. */
 export function objectTypeLabel(type: string): string {
-  return definitionTypeLabel(type) ?? contentTypeLabel(type) ?? type.replaceAll('_', ' ');
+  return definitionTypeLabel(type) ?? contentTypeLabel(type) ?? chatTypeLabel(type) ?? type.replaceAll('_', ' ');
 }
 
 /** What a restore does with one person of the file: added, or why not. */

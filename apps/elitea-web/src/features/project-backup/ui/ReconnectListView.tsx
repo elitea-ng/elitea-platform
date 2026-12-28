@@ -47,6 +47,9 @@ const schedulesText = (count: number): string => (count > 0 ? t('projectBackup.r
 const webhooksText = (count: number): string => (count > 0 ? t('projectBackup.reconnect.webhooksOff', '{{count}} webhooks', { count }) : '');
 const heartbeatsText = (count: number): string => (count > 0 ? t('projectBackup.reconnect.heartbeats', '{{count}} heartbeats', { count }) : '');
 
+const disabledMemoryLine = (count: number | undefined): string[] =>
+  count === undefined || count === 0 ? [] : [t('projectBackup.reconnect.disabledMemoryCount', '{{count}} entries', { count })];
+
 const pendingLine = (count: number | undefined): string[] =>
   count === undefined || count === 0 ? [] : [t('projectBackup.reconnect.pendingMemoryCount', '{{count}} entries', { count })];
 
@@ -139,6 +142,12 @@ function laterGroups(reconnect: ReconnectListOutput): Group[] {
       lines: pendingLine(reconnect.pending_memory),
       path: '/agents',
       linkText: t('projectBackup.reconnect.openAgents', 'Open the agents'),
+    },
+    {
+      id: 'disabled-memory',
+      title: t('projectBackup.reconnect.disabledMemory', 'Personal memory that came back switched off'),
+      hint: t('projectBackup.reconnect.disabledMemoryHint', 'A switched-off entry is not read into a chat. Turn on the entries you want.'),
+      lines: disabledMemoryLine(reconnect.disabled_memory),
     },
     {
       id: 'members-not-found',

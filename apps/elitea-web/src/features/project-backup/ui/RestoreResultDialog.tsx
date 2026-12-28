@@ -15,16 +15,18 @@ import { RestoreJobBody } from './RestoreJobView';
 export interface RestoreResultDialogProps {
   /** The restore to show; undefined keeps the dialog closed. */
   readonly restore: ProjectRestoreOutput | undefined;
+  /** The project the restore is listed under. */
+  readonly projectId: string;
   readonly onClose: () => void;
 }
 
-export function RestoreResultDialog({ restore, onClose }: RestoreResultDialogProps): ReactNode {
+export function RestoreResultDialog({ restore, projectId, onClose }: RestoreResultDialogProps): ReactNode {
   return (
     <BaseModal
       open={restore !== undefined}
       onClose={onClose}
       title={t('projectBackup.history.dialogTitle', 'Restore of {{date}}', { date: restore === undefined ? '' : formatDateTime(restore.created_at) })}
-      content={restore === undefined ? null : <RestoreJobBody job={restore} />}
+      content={restore === undefined ? null : <RestoreJobBody job={restore} readProjectId={projectId} />}
       data-testid="restore-result-dialog"
     />
   );

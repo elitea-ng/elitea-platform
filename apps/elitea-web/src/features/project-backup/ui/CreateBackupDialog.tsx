@@ -9,7 +9,7 @@ import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
 import Typography from '@mui/material/Typography';
 
-import type { ProjectBackupOptionsOutput } from '@/shared/api/generated/model';
+import type { BackupCategoryId, ProjectBackupOptionsOutput } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { BaseModal } from '@/shared/ui/BaseModal';
 
@@ -29,9 +29,24 @@ export interface CreateBackupDialogProps {
   readonly submitting: boolean;
   /** The refusal of the last start, shown inside the dialog. */
   readonly submitError: unknown;
+  /** Where an administrator of the platform changes what backups may hold; absent for everyone else. */
+  readonly configurationHref?: string | undefined;
 }
 
-function rowsOf(options: ProjectBackupOptionsOutput, form: CreateBackupForm): CategoryRow[] {
+function chatsRow(options: ProjectBackupOptionsOutput, configurationHref: string | undefined): Pick<CategoryRow, 'note' | 'link'> {
+  if (options.private_chats_of_all_members_allowed === true) {
+    return { note: t('projectBackup.chats.allowedOthers', 'The platform also allows the chats of other members and their private chats. They are held in the file.') };
+  }
+  const note = t(
+    'projectBackup.chats.onlyOwn',
+    'Your own chats and the shared chats you can read. The chats of other members and their private chats are held only when an administrator of the platform allows it.',
+  );
+  return configurationHref === undefined
+    ? { note }
+    : { note, link: { href: configurationHref, text: t('projectBackup.chats.openConfiguration', 'Open the platform configuration') } };
+}
+
+function rowsOf(options: ProjectBackupOptionsOutput, form: CreateBackupForm, configurationHref: string | undefined): CategoryRow[] {
   return CATEGORY_ORDER.flatMap((category) => {
     const option = options.categories.find((entry) => entry.category === category);
     if (option === undefined) return [];
@@ -43,6 +58,7 @@ function rowsOf(options: ProjectBackupOptionsOutput, form: CreateBackupForm): Ca
         checked: always || (choosable && form.selected.has(category)),
         disabled: always || !choosable,
         note: choosable ? undefined : unavailableText(option.unavailable_reason),
+        ...(choosable && category === CHATS ? chatsRow(options, configurationHref) : {}),
       },
     ];
   });
@@ -53,10 +69,12 @@ function CreateBackupBody({
   options,
   form,
   submitError,
+  configurationHref,
 }: {
   readonly options: ProjectBackupOptionsOutput;
   readonly form: CreateBackupForm;
   readonly submitError: unknown;
+  readonly configurationHref: string | undefined;
 }): ReactNode {
   return (
     <Box sx={columnSx}>
@@ -68,7 +86,7 @@ function CreateBackupBody({
         )}
       </Typography>
       <CategoryChoice
-        rows={rowsOf(options, form)}
+        rows={rowsOf(options, form, configurationHref)}
         onToggle={form.toggle}
         label={t('projectBackup.create.categories', 'What the backup holds')}
       />
@@ -90,14 +108,14 @@ function CreateBackupBody({
 }
 
 function LoadedCreateBackup(props: CreateBackupDialogProps & { readonly options: ProjectBackupOptionsOutput }): ReactNode {
-  const { open, onClose, options, onSubmit, submitting, submitError } = props;
+  const { open, onClose, options, onSubmit, submitting, submitError, configurationHref } = props;
   const form = useCreateBackupForm(options);
   return (
     <BaseModal
       open={open}
       onClose={onClose}
       title={t('projectBackup.create.title', 'Back up this project')}
-      content={<CreateBackupBody options={options} form={form} submitError={submitError} />}
+      content={<CreateBackupBody options={options} form={form} submitError={submitError} configurationHref={configurationHref} />}
       onConfirm={() => onSubmit(form.request())}
       actions={{
         confirmText: t('projectBackup.create.start', 'Start backup'),
@@ -131,5 +149,6 @@ export function CreateBackupDialog(props: CreateBackupDialogProps): ReactNode {
   );
 }
 
+const CHATS: BackupCategoryId = 'chats';
 const columnSx = { display: 'flex', flexDirection: 'column', gap: 2 } as const;
 const centerSx = { display: 'flex', justifyContent: 'center', padding: 3 } as const;

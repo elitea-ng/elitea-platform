@@ -6,6 +6,7 @@
 import { useId, type ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
+import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
 
 import type { BackupCategoryId } from '@/shared/api/generated/model';
@@ -21,6 +22,8 @@ export interface CategoryRow {
   readonly note?: string | undefined;
   /** Further lines under the note: what a restore cannot take of the category. */
   readonly details?: readonly string[] | undefined;
+  /** A link under the note, for the person who can change what the note names. */
+  readonly link?: { readonly href: string; readonly text: string } | undefined;
 }
 
 export interface CategoryChoiceProps {
@@ -54,6 +57,11 @@ function CategoryItem({ row, onToggle }: { readonly row: CategoryRow; readonly o
             <Typography variant="bodySmall" component="div" data-testid={`backup-category-${row.category}-note`}>
               {row.note}
             </Typography>
+          )}
+          {row.link === undefined ? null : (
+            <Link href={row.link.href} variant="bodySmall" data-testid={`backup-category-${row.category}-link`}>
+              {row.link.text}
+            </Link>
           )}
           {row.details?.map((line) => (
             <Typography key={line} variant="bodySmall" component="div" sx={mutedSx}>

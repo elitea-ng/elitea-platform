@@ -22,18 +22,29 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The server of today: chats, members, history and passwords are shown, closed, each with its reason. */
+/** The server of today: members, history and passwords are shown, closed, each with its reason. */
 export const Today: Story = {
   play: async ({ canvasElement, args }) => {
     const dialog = within(canvasElement.ownerDocument.body);
     await expect(dialog.getByRole('checkbox', { name: 'Definitions and skill files' })).toBeDisabled();
     await expect(dialog.getByRole('checkbox', { name: 'Agent memory' })).toBeChecked();
-    await expect(dialog.getByRole('checkbox', { name: 'Chats' })).toBeDisabled();
-    await expect(dialog.getByTestId('backup-category-chats-note')).toHaveTextContent('Not available yet on this server.');
+    await expect(dialog.getByRole('checkbox', { name: 'Members and roles' })).toBeDisabled();
+    await expect(dialog.getByTestId('backup-category-members-note')).toHaveTextContent('Not available yet on this server.');
     await expect(dialog.getByTestId('backup-category-secrets-note')).toBeInTheDocument();
     await expect(dialog.getByTestId('backup-passphrase-warning')).toHaveTextContent('cannot be recovered');
     await userEvent.click(dialog.getByRole('button', { name: 'Start backup' }));
     await expect(args.onSubmit).toHaveBeenCalledWith({ categories: ['definitions', 'agent_memory'] });
+  },
+};
+
+/** Chats: the note says what is held, and an administrator of the platform gets the link to its configuration. */
+export const ChatsForAnAdministrator: Story = {
+  args: { configurationHref: '/console/configuration' },
+  play: async ({ canvasElement }) => {
+    const dialog = within(canvasElement.ownerDocument.body);
+    await expect(dialog.getByRole('checkbox', { name: 'Chats' })).not.toBeChecked();
+    await expect(dialog.getByTestId('backup-category-chats-note')).toHaveTextContent('Your own chats and the shared chats you can read.');
+    await expect(dialog.getByTestId('backup-category-chats-link')).toHaveAttribute('href', '/console/configuration');
   },
 };
 

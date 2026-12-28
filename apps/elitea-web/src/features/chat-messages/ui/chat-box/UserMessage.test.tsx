@@ -465,3 +465,19 @@ describe('UserMessage on a turn the platform started', () => {
   });
 });
 
+describe('UserMessage restored writer', () => {
+  it('shows the name a restore took from the file with the translated label, and no avatar of a person', () => {
+    stubCurrentAuthor();
+    renderMessage({ name: 'Ada', avatar: '', writerRestored: true });
+    expect(screen.getByTestId('chat-message-author')).toHaveTextContent('Ada (restored)');
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('shows the plain name of a writer who has an account', () => {
+    stubCurrentAuthor();
+    renderMessage({ name: 'Ada' });
+    expect(screen.getByTestId('chat-message-author')).toHaveTextContent(/^Ada$/);
+  });
+});
+

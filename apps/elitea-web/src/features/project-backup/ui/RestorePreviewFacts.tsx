@@ -10,6 +10,7 @@ import { t } from '@/shared/i18n';
 import { DataTable, type GridTableColumn } from '@/shared/ui/grid-table';
 
 import { objectTypeLabel } from '../model/categories';
+import { BackupNotes } from './BackupNotes';
 
 type ObjectCount = RestorePreviewOutput['objects'][number];
 
@@ -72,6 +73,7 @@ export function RestorePreviewFacts({ preview }: { readonly preview: RestorePrev
       <Block title={t('projectBackup.preview.objects', 'What the restore makes')} testId="restore-block-objects">
         <ObjectCounts objects={preview.objects} label={t('projectBackup.preview.objectsLabel', 'Objects the restore would make, by type')} />
       </Block>
+      <BackupNotes notes={preview.notes} />
       {clashes.length === 0 ? null : (
         <Block title={t('projectBackup.preview.clashes', 'Names that are taken and get a new name')} testId="restore-block-clashes">
           <Box component="ul" sx={linesSx}>

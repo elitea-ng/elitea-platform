@@ -16,6 +16,7 @@ import { formatDateTime } from '@/shared/ui/grid-table';
 
 import { categoryLabel, leftOutText, objectTypeLabel } from '../model/categories';
 import { formatBytes } from '../model/size';
+import { BackupNotes } from './BackupNotes';
 import { ReconnectListView } from './ReconnectListView';
 
 export interface BackupDetailsDialogProps {
@@ -55,6 +56,7 @@ function DetailsBody({ backup }: { readonly backup: ProjectBackupOutput }): Reac
           ))}
         </Box>
       </Section>
+      <BackupNotes notes={backup.notes} />
       {excluded.length === 0 ? null : (
         <Section title={t('projectBackup.details.excluded', 'Never held by a backup')} testId="backup-details-excluded">
           <Box component="ul" sx={linesSx}>

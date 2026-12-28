@@ -12,10 +12,12 @@ import {
   BACKUP_FAILED,
   BACKUP_READY,
   BACKUP_RUNNING,
+  BACKUP_WITH_CHATS,
   NEW_PROJECT_ID,
   OPTIONS_ALL,
   OPTIONS_TODAY,
   PREVIEW,
+  PREVIEW_WITH_CHATS,
   PROJECT_ID,
   RESTORE_DONE,
   RESTORE_RUNNING,
@@ -40,11 +42,14 @@ interface Wire {
   backups?: unknown[];
   restores?: unknown[];
   permissions?: string[];
+  /** Whether the caller holds a permission of the console (the link to its configuration). */
+  admin?: boolean;
 }
 
 /** The routes of the page. A test that sends a write adds its own handler before it acts. */
-function serve({ options = OPTIONS_TODAY, backups = [BACKUP_READY, BACKUP_RUNNING, BACKUP_FAILED], restores = [], permissions = ADMIN }: Wire = {}): void {
+function serve({ options = OPTIONS_TODAY, backups = [BACKUP_READY, BACKUP_RUNNING, BACKUP_FAILED], restores = [], permissions = ADMIN, admin = false }: Wire = {}): void {
   server.use(
+    http.get('*/auth/permissions/console', () => HttpResponse.json(admin ? [{ name: 'platform.configuration.manage', enabled: true }] : [])),
     http.get('*/auth/permissions/prompt_lib/:projectId', () => HttpResponse.json(permissions.map((name) => ({ name, enabled: true })))),
     http.get(`${PROJECT_PATH}/backup_options`, () => HttpResponse.json(options)),
     http.get(`${PROJECT_PATH}/backups`, () => HttpResponse.json({ items: backups })),
@@ -147,9 +152,9 @@ describe('Settings › Backup and restore — the "Back up" dialog', () => {
     expect(box('Definitions and skill files')).toBeChecked();
     expect(box('Definitions and skill files')).toBeDisabled();
     expect(box('Agent memory')).toBeChecked();
-    expect(box('Chats')).not.toBeChecked();
-    expect(box('Chats')).toBeDisabled();
-    expect(within(dialog).getByTestId('backup-category-chats-note')).toHaveTextContent('Not available yet on this server.');
+    expect(box('Members and roles')).not.toBeChecked();
+    expect(box('Members and roles')).toBeDisabled();
+    expect(within(dialog).getByTestId('backup-category-members-note')).toHaveTextContent('Not available yet on this server.');
     expect(box('Passwords and keys')).toBeDisabled();
     expect(within(dialog).getByTestId('backup-category-secrets-note')).toHaveTextContent('An administrator of the platform has not allowed backups');
     expect(within(dialog).getByTestId('backup-passphrase-warning')).toHaveTextContent('A lost passphrase cannot be recovered');
@@ -428,13 +433,16 @@ describe('Settings › Backup and restore — restore', () => {
     server.use(
       http.post(`${PROJECT_PATH}/restore_previews`, () => HttpResponse.json(PREVIEW)),
       http.post(`${PROJECT_PATH}/restores`, () => HttpResponse.json(RESTORE_DONE, { status: 202 })),
-      http.get(`${PROJECT_PATH}/restores/${RESTORE_DONE.id}`, () => HttpResponse.json(RESTORE_DONE)),
-      http.get('*/elitea_core/applications/prompt_lib/:projectId', () =>
-        HttpResponse.json({ rows: [{ id: 11, name: 'A' }, { id: 12, name: 'B' }], total: 2, page: 0, page_size: 1000, total_pages: 1 }),
+      http.get(`${PROJECT_PATH}/restores/${RESTORE_DONE.id}`, () =>
+        HttpResponse.json(
+          asked.length === 0
+            ? { ...RESTORE_DONE, pending_memory_agents: [{ id: '11', name: 'Support agent', count: 3 }] }
+            : { ...RESTORE_DONE, reconnect: { ...RESTORE_DONE.reconnect, pending_memory: 0 }, pending_memory_agents: [] },
+        ),
       ),
       http.post('*/elitea_core/agent_memory_approvals/prompt_lib/:projectId/:applicationId', async ({ params, request }) => {
         asked.push({ agent: params['applicationId'], body: await request.json() });
-        return params['applicationId'] === '11' ? HttpResponse.json({ approved: 3, more: false }) : HttpResponse.json({ code: 'memory_change_forbidden' }, { status: 403 });
+        return HttpResponse.json({ approved: 3, more: false });
       }),
     );
     const user = userEvent.setup();
@@ -443,13 +451,13 @@ describe('Settings › Backup and restore — restore', () => {
     await user.click(within(dialog).getByTestId('restore-preview-button'));
     await within(dialog).findByTestId('restore-preview');
     await user.click(within(dialog).getByTestId('restore-start'));
-    const approve = await within(dialog).findByTestId('restore-approve-all', undefined, { timeout: testTimeout(15_000) });
-    await user.click(approve);
+    const agents = await within(dialog).findByTestId('restore-approve-agents', undefined, { timeout: testTimeout(15_000) });
+    expect(agents).toHaveTextContent('Support agent: 3 waiting');
+    await user.click(within(dialog).getByTestId('restore-approve-all'));
     expect(await within(dialog).findByTestId('restore-approve-done')).toHaveTextContent('3 memory entries approved.');
-    expect(asked).toEqual([
-      { agent: '11', body: { restore_id: RESTORE_DONE.id } },
-      { agent: '12', body: { restore_id: RESTORE_DONE.id } },
-    ]);
+    // Only the agent the server named is asked, and the restore is read again afterwards.
+    expect(asked).toEqual([{ agent: '11', body: { restore_id: RESTORE_DONE.id } }]);
+    await waitFor(() => expect(within(dialog).getByTestId('restore-approve-all')).toBeDisabled());
   }, testTimeout(30_000));
 
   it('restores into this project when the person chooses it, and not into a new one when the console does not allow it', async () => {
@@ -634,5 +642,63 @@ describe('Settings › Backup and restore — people of a members backup', () =>
     expect(within(table).getByText('Will be added')).toBeInTheDocument();
     expect(within(table).getByText('Already a member: keeps the roles they have')).toBeInTheDocument();
     expect(within(table).getByText('Left out: nobody confirmed the address of the account')).toBeInTheDocument();
+  }, testTimeout(30_000));
+
+  it('says what the chats option holds, and gives only an administrator the link to the platform setting', async () => {
+    serve({ admin: false });
+    const user = userEvent.setup();
+    mount();
+    await user.click(await screen.findByTestId('backup-create-button'));
+    const dialog = await screen.findByTestId('backup-create-dialog');
+    expect(within(dialog).getByRole('checkbox', { name: 'Chats' })).not.toBeChecked();
+    expect(within(dialog).getByTestId('backup-category-chats-note')).toHaveTextContent('Your own chats and the shared chats you can read.');
+    expect(within(dialog).queryByTestId('backup-category-chats-link')).toBeNull();
+  });
+
+  it('links an administrator to the configuration, and says so when the platform allows the chats of others', async () => {
+    serve({ admin: true });
+    const user = userEvent.setup();
+    mount();
+    await user.click(await screen.findByTestId('backup-create-button'));
+    const dialog = await screen.findByTestId('backup-create-dialog');
+    expect((await within(dialog).findByTestId('backup-category-chats-link')).getAttribute('href')).toBe('/console/configuration');
+  });
+
+  it('shows the chats the platform allows to hold, from the answer of the server', async () => {
+    serve({ options: { ...OPTIONS_TODAY, private_chats_of_all_members_allowed: true } });
+    const user = userEvent.setup();
+    mount();
+    await user.click(await screen.findByTestId('backup-create-button'));
+    const dialog = await screen.findByTestId('backup-create-dialog');
+    expect(within(dialog).getByTestId('backup-category-chats-note')).toHaveTextContent('also allows the chats of other members');
+  });
+
+  it('shows what is in a backup with a caveat apart from what was left out', async () => {
+    serve({ backups: [BACKUP_WITH_CHATS] });
+    const user = userEvent.setup();
+    mount();
+    const row = await screen.findByTestId(`backup-row-${BACKUP_WITH_CHATS.id}`);
+    await user.click(within(row).getByTestId('backup-action-details'));
+    const dialog = await screen.findByTestId('backup-details-dialog');
+    expect(within(dialog).getByTestId('backup-notes')).toHaveTextContent('3 chat attachments that are not text');
+    expect(within(within(dialog).getByTestId('backup-details-categories')).getByText(/2 private chats of other members were left out/)).toBeInTheDocument();
+    expect(within(within(dialog).getByTestId('backup-details-excluded')).getByText(/Chats of support, evaluation/)).toBeInTheDocument();
+    expect(within(within(dialog).getByTestId('backup-details-categories')).queryByText(/not checked for passwords/)).toBeNull();
+  });
+
+  it('shows the chats in the preview: what cannot be restored, the caveat, and the memory that comes back off', async () => {
+    serve();
+    server.use(http.post(`${PROJECT_PATH}/restore_previews`, () => HttpResponse.json(PREVIEW_WITH_CHATS)));
+    const user = userEvent.setup();
+    mount();
+    const dialog = await chooseFile(user);
+    await user.click(within(dialog).getByTestId('restore-preview-button'));
+    const preview = await within(dialog).findByTestId('restore-preview');
+    expect(within(preview).getByTestId('backup-notes')).toHaveTextContent('3 chat attachments');
+    expect(within(preview).getByTestId('backup-category-chats')).toHaveTextContent('3 of 6 can be restored.');
+    expect(within(preview).getByTestId('backup-category-chats')).toHaveTextContent('1 attachment cannot be restored: the file is not valid.');
+    expect(within(preview).getByTestId('backup-category-chats')).toHaveTextContent('2 attachments cannot be restored: the file is larger');
+    expect(within(preview).getByTestId('backup-category-chats')).toHaveTextContent('A restored chat is closed history');
+    expect(within(preview).getByTestId('backup-reconnect-disabled-memory')).toHaveTextContent('4 entries');
   }, testTimeout(30_000));
 });

@@ -37,6 +37,7 @@ import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { ResultToast, type ResultToastValue } from '@/shared/ui/ResultToast';
 import { useSelectedProjectStore } from '@/widgets/app-shell';
+import { adminPortalUrl, useAdminAccess } from '@/widgets/account-menu';
 import { usePermissionSet, usePermissionSetSettled } from '@/widgets/sidebar';
 import { SettingsPageTemplate } from '@/widgets/page-templates';
 
@@ -161,6 +162,7 @@ export const ProjectBackupContent = memo(function ProjectBackupContent(): ReactN
   const canCreate = permissions.has(PERMISSIONS.projectBackup.create);
   const canRestore = permissions.has(PERMISSIONS.projectBackup.restore);
 
+  const isPlatformAdmin = useAdminAccess();
   const options = useBackupOptions(projectId, canCreate);
   const backups = useBackups(projectId, canCreate);
   const restores = useRestores(projectId, canCreate && canRestore);
@@ -210,6 +212,7 @@ export const ProjectBackupContent = memo(function ProjectBackupContent(): ReactN
             open={createOpen}
             onClose={() => setCreateOpen(false)}
             options={options.data}
+            configurationHref={isPlatformAdmin ? `${adminPortalUrl()}configuration` : undefined}
             optionsError={options.error}
             submitting={actions.create.isPending}
             submitError={actions.create.error}
@@ -224,7 +227,7 @@ export const ProjectBackupContent = memo(function ProjectBackupContent(): ReactN
           />
           <RestoreDialog open={restoreOpen} onClose={() => setRestoreOpen(false)} flow={flow} />
           <BackupDetailsDialog backup={details} onClose={() => setDetails(undefined)} />
-          <RestoreResultDialog restore={openedRestore} onClose={() => setOpenedRestore(undefined)} />
+          <RestoreResultDialog restore={openedRestore} projectId={projectId ?? ''} onClose={() => setOpenedRestore(undefined)} />
           <DeleteBackupDialog
             backup={deleting}
             confirming={actions.remove.isPending}

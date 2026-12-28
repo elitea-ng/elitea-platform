@@ -3,7 +3,7 @@
  * with the list of what to connect again, each group with a link to the page of
  * the project the restore wrote to.
  */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -57,14 +57,25 @@ function Progress({ job, cancelError }: { readonly job: ProjectRestoreOutput; re
   );
 }
 
-function PendingMemory({ job, projectId }: { readonly job: ProjectRestoreOutput; readonly projectId: string | undefined }): ReactNode {
+function PendingMemory({
+  job,
+  projectId,
+  readProjectId,
+}: {
+  readonly job: ProjectRestoreOutput;
+  readonly projectId: string | undefined;
+  readonly readProjectId: string;
+}): ReactNode {
   const pending = job.reconnect?.pending_memory ?? 0;
-  if (projectId === undefined || pending === 0) return null;
-  return <ApproveRestoredMemory projectId={projectId} restoreId={job.id} pending={pending} />;
+  // Once there was memory to approve the block stays, so the answer of the approval is not lost when the count drops to zero.
+  const [shown, setShown] = useState(false);
+  if (pending > 0 && !shown) setShown(true);
+  if (projectId === undefined || (pending === 0 && !shown)) return null;
+  return <ApproveRestoredMemory projectId={projectId} readProjectId={readProjectId} restoreId={job.id} pending={pending} />;
 }
 
 /** The result of a finished restore: what it made, what it left, and what to connect again. */
-function RestoreResult({ job }: { readonly job: ProjectRestoreOutput }): ReactNode {
+function RestoreResult({ job, readProjectId }: { readonly job: ProjectRestoreOutput; readonly readProjectId: string }): ReactNode {
   const projectId = job.target.project_id ?? undefined;
   const skipped = job.skipped ?? [];
   return (
@@ -89,20 +100,29 @@ function RestoreResult({ job }: { readonly job: ProjectRestoreOutput }): ReactNo
         {t('projectBackup.job.reconnect', 'Connect these again, and switch on what you want to run')}
       </Typography>
       <ReconnectListView reconnect={job.reconnect ?? {}} projectId={projectId} />
-      <PendingMemory job={job} projectId={projectId} />
+      <PendingMemory job={job} projectId={projectId} readProjectId={readProjectId} />
       {projectId !== undefined && job.categories.includes(RUN_HISTORY) ? <RestoredHistoryButton projectId={projectId} /> : null}
     </Box>
   );
 }
 
 /** The state of one restore job: its chip, the progress while it works, its result, or why it ended. */
-export function RestoreJobBody({ job, cancelError }: { readonly job: ProjectRestoreOutput; readonly cancelError?: unknown }): ReactNode {
+export function RestoreJobBody({
+  job,
+  readProjectId,
+  cancelError,
+}: {
+  readonly job: ProjectRestoreOutput;
+  /** The project the restore is listed under: where it is read again. */
+  readonly readProjectId: string;
+  readonly cancelError?: unknown;
+}): ReactNode {
   const reason = job.error_reason === null || job.error_reason === undefined ? undefined : codedFaultText(job.error_reason);
   return (
     <Box sx={columnSx} data-testid="restore-job" data-state={job.state}>
       <StatusChip tone={stateTone(job.state)} label={stateLabel(job.state)} data-testid="restore-job-state" />
       {isActive(job.state) ? <Progress job={job} cancelError={cancelError} /> : null}
-      {job.state === 'succeeded' ? <RestoreResult job={job} /> : null}
+      {job.state === 'succeeded' ? <RestoreResult job={job} readProjectId={readProjectId} /> : null}
       {job.state === 'failed' ? (
         <Alert severity="error" role="alert" data-testid="restore-failed">
           {reason ?? t('projectBackup.job.failed', 'The restore failed.')}
@@ -128,7 +148,7 @@ export function RestoreJobView({ flow }: { readonly flow: RestoreFlow }): ReactN
       <FaultNotice error={flow.jobError} fallback={t('projectBackup.job.readFailed', 'The state of the restore could not be read.')} />
     );
   }
-  return <RestoreJobBody job={job} cancelError={flow.cancelError} />;
+  return <RestoreJobBody job={job} readProjectId={flow.projectId} cancelError={flow.cancelError} />;
 }
 
 const RUN_HISTORY: BackupCategoryId = 'run_history';

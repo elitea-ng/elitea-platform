@@ -25,7 +25,7 @@ export const OPTIONS_TODAY: ProjectBackupOptionsOutput = {
   categories: [
     option('definitions', { selected_by_default: true }),
     option('agent_memory', { selected_by_default: true }),
-    option('chats', { available: false, unavailable_reason: 'not_yet_available', recommend_passphrase: true }),
+    option('chats', { recommend_passphrase: true }),
     option('members', { available: false, unavailable_reason: 'not_yet_available', recommend_passphrase: true }),
     option('run_history', { available: false, unavailable_reason: 'not_yet_available', recommend_passphrase: true }),
     option('secrets', { available: false, unavailable_reason: 'setting_off', requires_passphrase: true }),
@@ -66,6 +66,18 @@ export const BACKUP_READY: ProjectBackupOutput = {
   withheld_text: [{ object_type: 'agent', object_name: 'Support agent', field: 'instructions' }],
   credential_slots: 3,
   reconnect: { toolkit_fields: [{ toolkit: 'GitHub', field: 'token' }], secret_names: ['GITHUB_TOKEN'] },
+};
+
+/** A backup with chats: the note that the attachments are not checked, and what was left out. */
+export const BACKUP_WITH_CHATS: ProjectBackupOutput = {
+  ...BACKUP_READY,
+  id: guid(103),
+  categories: [
+    { category: 'definitions', included: true, count: 42 },
+    { category: 'chats', included: true, count: 6, left_out_count: 2, left_out_reason: 'private_chats_of_others' },
+  ],
+  excluded: [{ type: 'chats_other_sources', count: 4 }],
+  notes: [{ type: 'chat_attachments_not_scanned', count: 3 }],
 };
 
 export const BACKUP_RUNNING: ProjectBackupOutput = {
@@ -121,6 +133,30 @@ export const PREVIEW: RestorePreviewOutput = {
   targets: { new_project_allowed: true, this_project_allowed: true },
 };
 
+/** A preview of a file with chats: some cannot be restored, the attachments are not checked, personal memory comes back switched off. */
+export const PREVIEW_WITH_CHATS: RestorePreviewOutput = {
+  ...PREVIEW,
+  id: guid(202),
+  categories: [
+    PREVIEW.categories[0] as RestorePreviewOutput['categories'][number],
+    {
+      category: 'chats',
+      in_archive: true,
+      selectable: true,
+      selected_by_default: true,
+      count: 6,
+      restorable_count: 3,
+      cannot_restore: [
+        { reason: 'attachment_not_valid', count: 1 },
+        { reason: 'attachment_too_large', count: 2 },
+      ],
+    },
+  ],
+  objects: [...PREVIEW.objects, { type: 'chat', create: 3, rename: 0, skip: 3 }, { type: 'personal_memory', create: 4, rename: 0, skip: 0 }],
+  notes: [{ type: 'chat_attachments_not_scanned', count: 3 }],
+  reconnect: { ...PREVIEW.reconnect, disabled_memory: 4 },
+};
+
 export const RESTORE_RUNNING: ProjectRestoreOutput = {
   id: guid(301),
   state: 'running',
@@ -138,5 +174,6 @@ export const RESTORE_DONE: ProjectRestoreOutput = {
   finished_at: '2026-12-27T11:01:00Z',
   objects: PREVIEW.objects,
   reconnect: { ...PREVIEW.reconnect, pending_memory: 3 },
+  pending_memory_agents: [{ id: '11', name: 'Support agent', count: 3 }],
   progress: { done: 4, total: 4 },
 };

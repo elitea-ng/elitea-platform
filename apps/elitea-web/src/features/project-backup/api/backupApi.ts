@@ -13,7 +13,6 @@
 import { useMutation, useQuery, useQueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query';
 
 import type {
-  Application,
   CreateProjectBackupRequest,
   ProjectBackupListOutput,
   ProjectBackupOptionsOutput,
@@ -25,7 +24,6 @@ import type {
   RestoredRunOutput,
   StartProjectRestoreRequest,
 } from '@/shared/api/generated/model';
-import { listApplications } from '@/shared/api/generated/applications/applications';
 import { approveAllAgentMemory } from '@/features/agent-memory';
 import {
   cancelProjectBackup,
@@ -48,7 +46,7 @@ import {
   previewProjectRestore,
   startProjectRestore,
 } from '@/shared/api/generated/projects/projects';
-import { unwrapBody, unwrapList } from '@/shared/api/unwrap';
+import { unwrapBody } from '@/shared/api/unwrap';
 import { getConfig } from '@/shared/config';
 import { downloadFromApi, type ApiDownloadResult } from '@/shared/lib/download';
 
@@ -198,25 +196,29 @@ export function useRestoreActions(projectId: string): RestoreActions {
   return { preview, start, cancel, discardPreview };
 }
 
+/** One restored agent whose memory still waits for approval, as the read of a restore lists it. */
+export type PendingMemoryAgent = NonNullable<ProjectRestoreOutput['pending_memory_agents']>[number];
+
 /**
- * Approves the memory entries that one restore wrote, in every agent of the
- * project that the caller may approve for. The server approves per agent, so
- * the agents are listed and each is asked with the restore's id; an agent the
- * caller may not approve for (403) or that is gone (404) is skipped.
+ * "Approve all" for the memory one restore wrote: only the agents the server
+ * names in `pending_memory_agents` of the restore are asked, each with the
+ * restore's id. The restore is read again afterwards, so the counts and the
+ * list of agents are the live ones.
  */
-export function useApproveRestoredMemory(projectId: string, restoreId: string): UseMutationResult<number, Error, void> {
+export function useApproveRestoredMemory(
+  projectId: string,
+  readProjectId: string,
+  restoreId: string,
+): UseMutationResult<number, Error, readonly PendingMemoryAgent[]> {
+  const client = useQueryClient();
   return useMutation({
-    mutationFn: async () => {
-      const agents = unwrapList<Application>(await listApplications(projectId, { limit: 1000, offset: 0 }), 'listApplications(restored memory)');
+    mutationFn: async (agents) => {
       let approved = 0;
       for (const agent of agents) {
-        try {
-          approved += await approveAllAgentMemory(projectId, String(agent.id), restoreId);
-        } catch {
-          // Not this caller's to approve, or gone: the next agent.
-        }
+        approved += await approveAllAgentMemory(projectId, agent.id, restoreId);
       }
       return approved;
     },
+    onSettled: () => client.invalidateQueries({ queryKey: getGetProjectRestoreQueryKey(readProjectId, restoreId) }),
   });
 }
