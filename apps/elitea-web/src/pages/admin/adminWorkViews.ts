@@ -75,6 +75,7 @@ const WORK_VIEWS: readonly WorkViewEntry[] = [
       'configuration',
       'branding',
       'email',
+      'platform-texts',
       'schedules-tasks',
       'service-descriptors',
       'secrets',

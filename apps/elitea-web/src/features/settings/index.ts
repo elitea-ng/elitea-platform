@@ -13,8 +13,6 @@
 import { useUsersActions } from './lib/users/useUsersActions';
 import { UsersPageContent } from './ui/users/UsersPageContent';
 
-import { ServicePromptsBody } from './ui/system-prompts/ServicePromptsBody';
-export type { PromptConfig } from './ui/system-prompts/ServicePrompts.types';
 
 import { SecretsTable } from './ui/secrets/SecretsTable';
 import { SecretsLoadError } from './ui/secrets/SecretsLoadError';
@@ -51,7 +49,7 @@ import { readMarkdownImport } from './lib/project-context/readMarkdownImport';
 import { ProjectContextEmptyState } from './ui/project-context/ProjectContextEmptyState';
 import { ProjectParamsHeader } from './ui/project-context/ProjectParamsHeader';
 import { projectContextStyles } from './ui/project-context/ProjectContext.styles';
-// Type-only, so it costs no export slot (same as `PromptConfig` above). The
+// Type-only, so it costs no export slot (the icon dialog's own shape). The
 // page that persists an icon needs the shape the dialog emits.
 export type { SelectedProjectIcon } from './ui/project-context/ProjectIconDialog';
 
@@ -85,8 +83,6 @@ import { useModelsQuery } from './api/ai-configuration/api';
 /** Users tab (`pages/settings/Users.tsx`). */
 export const usersFeature = { useUsersActions, UsersPageContent };
 
-/** System-prompts tab (`pages/settings/ServicePrompts.tsx`). */
-export const servicePromptsFeature = { ServicePromptsBody };
 
 /**
  * Secrets tab (`pages/settings/Secrets.tsx`).
@@ -148,7 +144,7 @@ export const aiPersonalityFeature = { AIPersonalityFormContent, SettingsFormProv
 /** Memory tab (`pages/settings/Memory.tsx`) — hosted by `aiPersonalityFeature.SettingsFormProvider`. */
 export const memoryFeature = { MemoryFormContent };
 
-/** Environment tab (`pages/settings/Environment.tsx`). */
+/** The field rows of the console's Display settings (`pages/admin/DisplaySettings.tsx`). */
 export const environmentFeature = { ENVIRONMENT_FIELD_DEFAULTS, ENVIRONMENT_FIELD_ORDER, ENVIRONMENT_SECTION, buildFieldDefinition, parseFieldValue, validateFieldValue, EnvironmentFieldRow };
 
 /**

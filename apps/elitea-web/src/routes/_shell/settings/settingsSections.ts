@@ -73,11 +73,8 @@ export const MONITORING_READ_PERMISSION = 'models.applications.evaluation.monito
 /** The tabs whose gate is a permission of the selected project: they wait for the permission list. */
 export const PERMISSION_GATED_TABS: readonly string[] = ['agent-workforce', 'security', 'monitoring'];
 
-/** Tabs that exist only in the public project (`publicOnly` in the reference). */
-const PUBLIC_ONLY_TABS = ['prompts', 'environment'] as const;
-
 /** Tabs whose visibility is decided by the public-project answer. */
-const PUBLIC_DEPENDENT_TABS: readonly string[] = ['prompts', 'environment', 'project-params'];
+const PUBLIC_DEPENDENT_TABS: readonly string[] = ['project-params'];
 
 /** The tab's gate is still unknown (the public-project answer has not arrived). */
 export function isTabPending(tab: string | undefined, gates: SettingsSectionGates): boolean {
@@ -93,9 +90,6 @@ export function isTabPending(tab: string | undefined, gates: SettingsSectionGate
 export function isTabHidden(tab: string | undefined, gates: SettingsSectionGates): boolean {
   if (tab === undefined) return false;
   if (isTabPending(tab, gates)) return false;
-  if (PUBLIC_ONLY_TABS.includes(tab as (typeof PUBLIC_ONLY_TABS)[number])) {
-    return !gates.isPublicProject;
-  }
   if (tab === 'users') return gates.isPersonalProject;
   if (tab === 'project-params') return gates.isPublicProject;
   if (tab === 'agent-workforce') return !gates.workforceManager;
@@ -113,12 +107,6 @@ export function buildSettingsSections(gates: SettingsSectionGates): SettingsSect
     { id: 'project-general', label: 'General' },
     { id: 'model-configuration', label: 'AI Providers' },
     ...(isPublicProject || !publicKnown ? [] : [{ id: 'project-params', label: 'Project Context' }]),
-    ...(isPublicProject && publicKnown
-      ? [
-          { id: 'prompts', label: 'Service Prompts' },
-          { id: 'environment', label: 'Environment' },
-        ]
-      : []),
     { id: 'secrets', label: 'Secrets' },
     { id: 'webhooks', label: 'Webhooks' },
     // ADR-0069: the webhooks others call to start a run. Every member sees their own; the server lists every member's for a manager.

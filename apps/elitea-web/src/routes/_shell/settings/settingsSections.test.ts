@@ -57,18 +57,12 @@ describe('buildSettingsSections — PROJECT', () => {
     ]);
   });
 
-  it('shows Service Prompts and Environment ONLY in the public project', () => {
-    // Both screens gate every query on `useIsPublicProject`, so anywhere else
-    // they render an empty body: no rows, no error, no request. Measured on a
-    // fresh install — server `public_project_id: '00000001-0000-4000-8001-000000000000'`, image
-    // `VITE_PUBLIC_PROJECT_ID=99`, user in personal project 2 — both drew a
-    // blank page.
-    expect(projectTabIds(ALL_OPEN)).not.toContain('prompts');
-    expect(projectTabIds(ALL_OPEN)).not.toContain('environment');
-
-    const publicTabs = projectTabIds({ ...ALL_OPEN, isPublicProject: true });
-    expect(publicTabs).toContain('prompts');
-    expect(publicTabs).toContain('environment');
+  it('has no Service Prompts or Environment row in any project: they moved to the console', () => {
+    for (const isPublicProject of [false, true]) {
+      const ids = projectTabIds({ ...ALL_OPEN, isPublicProject });
+      expect(ids).not.toContain('prompts');
+      expect(ids).not.toContain('environment');
+    }
   });
 
   it('hides Project Context in the public project, the mirror of that rule', () => {
@@ -135,11 +129,9 @@ describe('buildSettingsSections — PERSONAL', () => {
 });
 
 describe('isTabHidden', () => {
-  it('reports the same three tabs the drawer drops, so a URL cannot reach them', () => {
+  it('reports the tabs the drawer drops, so a URL cannot reach them', () => {
     // Dropping a drawer row stops it being clickable; it does not stop
-    // `/settings/prompts` being typed or bookmarked.
-    expect(isTabHidden('prompts', ALL_OPEN)).toBe(true);
-    expect(isTabHidden('environment', ALL_OPEN)).toBe(true);
+    // the address being typed or bookmarked.
     expect(isTabHidden('users', { ...ALL_OPEN, isPersonalProject: true })).toBe(true);
     expect(isTabHidden('project-params', { ...ALL_OPEN, isPublicProject: true })).toBe(true);
   });
@@ -148,7 +140,6 @@ describe('isTabHidden', () => {
     for (const tab of ['project-general', 'model-configuration', 'secrets', 'analytics', 'profile']) {
       expect(isTabHidden(tab, ALL_OPEN), tab).toBe(false);
     }
-    expect(isTabHidden('prompts', { ...ALL_OPEN, isPublicProject: true })).toBe(false);
     expect(isTabHidden('users', ALL_OPEN)).toBe(false);
   });
 
@@ -184,8 +175,8 @@ describe('public-project answer still loading (#3962)', () => {
 
   it('draws none of the rows the answer decides, and redirects away from none', () => {
     const ids = projectTabIds({ ...PENDING, isPublicProject: true });
-    for (const id of ['prompts', 'environment', 'project-params']) expect(ids).not.toContain(id);
-    for (const tab of ['prompts', 'environment', 'project-params']) {
+    for (const id of ['project-params']) expect(ids).not.toContain(id);
+    for (const tab of ['project-params']) {
       expect(isTabHidden(tab, PENDING)).toBe(false);
       expect(isTabPending(tab, PENDING)).toBe(true);
     }
@@ -198,7 +189,7 @@ describe('public-project answer still loading (#3962)', () => {
   });
 
   it('decides again as soon as it settles', () => {
-    expect(isTabHidden('environment', { ...ALL_OPEN, publicProjectSettled: true })).toBe(true);
-    expect(isTabHidden('environment', { ...ALL_OPEN, isPublicProject: true, publicProjectSettled: true })).toBe(false);
+    expect(isTabHidden('project-params', { ...ALL_OPEN, isPublicProject: true, publicProjectSettled: true })).toBe(true);
+    expect(isTabHidden('project-params', { ...ALL_OPEN, publicProjectSettled: true })).toBe(false);
   });
 });
