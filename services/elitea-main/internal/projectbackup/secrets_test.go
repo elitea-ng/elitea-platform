@@ -109,3 +109,22 @@ func TestAFailedSecretsWriteAndReadNameNothing(t *testing.T) {
 		t.Fatalf("write error: %v", err)
 	}
 }
+
+// A manifest that was edited by hand cannot put a bad name or a bad list into the
+// reconnect list: only valid names and normalised lists come through.
+func TestTheReconnectListOfAFileKeepsOnlyValidNamesAndLists(t *testing.T) {
+	var m Manifest
+	m.Reconnect.EnterAgain = []string{"good_name", "../bad name"}
+	m.Reconnect.SecretHosts = []SecretHostsLine{
+		{Name: "good_name", Hosts: []string{"API.Example.com."}},
+		{Name: "other", Hosts: []string{"https://x.example.com/path"}},
+		{Name: "../bad name", Hosts: []string{"a.example.com"}},
+	}
+	again, hosts := reconnectFromManifest(m)
+	if len(again) != 1 || again[0] != "good_name" {
+		t.Errorf("enter again = %v", again)
+	}
+	if len(hosts) != 1 || hosts[0].Name != "good_name" || hosts[0].Hosts[0] != "api.example.com" {
+		t.Errorf("secret hosts = %+v", hosts)
+	}
+}

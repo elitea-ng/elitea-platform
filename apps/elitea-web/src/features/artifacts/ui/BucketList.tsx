@@ -208,7 +208,7 @@ const selectSx: SxProps<Theme> = (theme) => ({
 // `sx.fontSize` literal, which R-T11 bans.
 const nameSx: SxProps<Theme> = (theme) => ({
   ...theme.typography.bodySmall,
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   lineHeight: '1.5rem',
   whiteSpace: 'nowrap',
   overflow: 'hidden',

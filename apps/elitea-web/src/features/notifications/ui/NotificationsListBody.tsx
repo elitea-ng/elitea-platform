@@ -51,14 +51,14 @@ export function NotificationsListBody(props: NotificationsListBodyProps): ReactE
   }
   if (isFetching && total === 0) {
     return (
-      <Typography variant="bodyMedium" color="text.secondary">
+      <Typography variant="bodyMedium">
         {t('routes.settings.notifications.loading', 'Loading notifications…')}
       </Typography>
     );
   }
   if (rows.length === 0) {
     return (
-      <Typography variant="bodyMedium" color="text.secondary">
+      <Typography variant="bodyMedium">
         {t('routes.settings.notifications.empty', 'No notifications yet')}
       </Typography>
     );

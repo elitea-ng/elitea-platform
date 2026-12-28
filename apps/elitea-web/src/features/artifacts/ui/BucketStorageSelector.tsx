@@ -148,7 +148,7 @@ const rowSx: SxProps<Theme> = (theme) => ({
   appearance: 'none',
   cursor: 'pointer',
   textAlign: 'start',
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   backgroundColor: theme.vars.palette.background.tabPanel,
   transition: 'background-color 0.2s ease',
   '&:hover': { backgroundColor: theme.vars.palette.background.button.secondary.hover },
@@ -156,7 +156,7 @@ const rowSx: SxProps<Theme> = (theme) => ({
 const labelBoxSx: SxProps<Theme> = { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' };
 const captionSx: SxProps<Theme> = (theme) => ({ color: theme.vars.palette.text.metrics });
 const titleSx: SxProps<Theme> = (theme) => ({
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',

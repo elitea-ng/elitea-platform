@@ -60,7 +60,7 @@ const selectSx = { minWidth: '9rem' };
 export function MemoryFiltersBar({ filters, people, onChange }: MemoryFiltersBarProps): ReactNode {
   const set = (patch: Partial<MemoryFilters>): void => onChange({ ...filters, ...patch });
   return (
-    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'center' }} data-testid="agent-memory-filters">
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, alignItems: 'center' }} data-testid="agent-memory-filters">
       <SimpleSearchBar
         value={filters.query}
         onChange={(query) => set({ query })}

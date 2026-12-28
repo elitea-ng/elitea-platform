@@ -34092,6 +34092,7 @@ components:
       properties:
         type: { type: string, description: 'A type the backup never holds, for example `audit_events` or `legal_holds`.' }
         count: { type: integer }
+        reason: { type: string, description: 'Why the backup leaves it out, in plain words. Shown next to the count.' }
     BackupNote:
       type: object
       description: >
@@ -34134,6 +34135,15 @@ components:
         secret_names: { type: array, items: { type: string } }
         enter_again: { type: array, items: { type: string }, description: Names of values that are hidden from people and so were not in the archive. }
         secrets_kept: { type: array, items: { type: string }, description: Names of secrets that the target already held. They were not changed. }
+        secret_hosts:
+          type: array
+          description: The lists of allowed hosts of secrets that are named above for reconnecting (hidden values, or names that toolkits use). The value is not in the file, the list is. Set it on the secret again.
+          items:
+            type: object
+            required: [name, hosts]
+            properties:
+              name: { type: string }
+              hosts: { type: array, items: { type: string } }
         hosts_missing: { type: array, items: { type: string }, description: Names of restored secrets that came without a list of allowed hosts. They have none until a person sets one. }
         models_missing: { type: array, items: { type: string }, description: 'Models that agents of the archive name and this installation does not hold. Those agents got the default model of the project.' }
         switched_off:
@@ -34157,6 +34167,7 @@ components:
         id: { type: string, format: uuid }
         state: { $ref: '#/components/schemas/ProjectBackupState' }
         created_by: { type: string, format: uuid, description: The person who asked for the backup. }
+        created_by_name: { type: string, nullable: true, description: 'The display name of that person (the e-mail address when there is no name). Empty when the account is gone.' }
         created_at: { type: string, format: date-time }
         finished_at: { type: string, format: date-time, nullable: true }
         expires_at: { type: string, format: date-time, nullable: true }
@@ -34280,6 +34291,10 @@ components:
           type: array
           maxItems: 200
           items: { $ref: '#/components/schemas/RestoreClash' }
+        left_out:
+          type: array
+          description: What the backup does not hold, with the count in the project that made it and the reason. Nothing is left out without being listed here.
+          items: { $ref: '#/components/schemas/BackupExcludedType' }
         notes:
           type: array
           description: What is in the archive with a caveat. Not a list of what is left out.
@@ -34335,6 +34350,7 @@ components:
         id: { type: string, format: uuid }
         state: { $ref: '#/components/schemas/ProjectRestoreState' }
         created_by: { type: string, format: uuid }
+        created_by_name: { type: string, nullable: true, description: 'The display name of that person (the e-mail address when there is no name). Empty when the account is gone.' }
         created_at: { type: string, format: date-time }
         finished_at: { type: string, format: date-time, nullable: true }
         target: { $ref: '#/components/schemas/RestoreTarget' }

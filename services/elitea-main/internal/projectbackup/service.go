@@ -455,6 +455,14 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 	excluded = append(excluded, chatExcluded...)
 	reconnect := ComputeReconnect(defs)
 	reconnect.EnterAgain = append(reconnect.EnterAgain, enterAgain...)
+	if owner, ok := objectids.Param[objectids.UserID](job.CreatedBy); ok {
+		// The lists of allowed hosts of the secrets that are named for
+		// reconnecting: the values are not in the file, the list must not be lost.
+		named := slices.Clone(reconnect.SecretNames)
+		named = append(named, enterAgain...)
+		sort.Strings(named)
+		reconnect.SecretHosts = s.secretHostsFor(ctx, project, owner, slices.Compact(named))
+	}
 	manifest := Manifest{
 		CreatedAt: s.now(), PlatformVersion: s.Version, SourceProject: project.String(), Installation: s.installationMark(ctx),
 		Categories: records, Counts: counts, Excluded: excluded, Notes: chatNotes, NotIncluded: notIncluded,

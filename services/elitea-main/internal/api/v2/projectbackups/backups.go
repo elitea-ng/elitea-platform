@@ -1,6 +1,7 @@
 package projectbackups
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -42,12 +43,13 @@ func trimPrefix(s, prefix string) string {
 	return s
 }
 
-func (h *Handler) backupView(job projectbackup.Job, archive *projectbackup.Archive) generated.ProjectBackup {
+func (h *Handler) backupView(ctx context.Context, job projectbackup.Job, archive *projectbackup.Archive) generated.ProjectBackup {
 	view := generated.ProjectBackup{
 		Id: uuidOf(job.ID), State: backupState(job.State), CreatedBy: userOf(job.CreatedBy),
 		CreatedAt: job.CreatedAt, FinishedAt: job.FinishedAt, Encrypted: job.Encrypted,
 		ErrorReason: errorReason(job.ErrorReason), Categories: []generated.BackupCategorySummary{},
 	}
+	view.CreatedByName = h.personNamePtr(ctx, job.CreatedBy)
 	cancel := job.CancelRequested
 	view.CancelRequested = &cancel
 	done, total := job.ProgressDone, job.ProgressTotal
@@ -80,7 +82,7 @@ func (h *Handler) backupView(job projectbackup.Job, archive *projectbackup.Archi
 		}
 		excluded := make([]generated.BackupExcludedType, 0, len(summary.Excluded))
 		for _, record := range summary.Excluded {
-			excluded = append(excluded, generated.BackupExcludedType{Type: record.Type, Count: record.Count})
+			excluded = append(excluded, excludedView(record))
 		}
 		view.Excluded = &excluded
 		if len(summary.Notes) > 0 {
@@ -176,7 +178,7 @@ func (h *Handler) CreateBackup(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = h.Service.Audit.Event(r.Context(), job.Project, job.CreatedBy, "project.backup.requested",
 		map[string]any{"job": job.ID, "categories": len(categories), "encrypted": job.Encrypted})
-	writeJSON(w, http.StatusAccepted, h.backupView(job, nil))
+	writeJSON(w, http.StatusAccepted, h.backupView(r.Context(), job, nil))
 }
 
 // ListBackups answers the backups of the project, newest first.
@@ -195,7 +197,7 @@ func (h *Handler) ListBackups(w http.ResponseWriter, r *http.Request) {
 	}
 	out := generated.ProjectBackupList{Items: []generated.ProjectBackup{}}
 	for _, job := range jobs {
-		out.Items = append(out.Items, h.backupView(job, h.archiveOf(r, project.String(), job)))
+		out.Items = append(out.Items, h.backupView(r.Context(), job, h.archiveOf(r, project.String(), job)))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -230,7 +232,7 @@ func (h *Handler) GetBackup(w http.ResponseWriter, r *http.Request) {
 		notFound(w, r, h.logger())
 		return
 	}
-	writeJSON(w, http.StatusOK, h.backupView(job, h.archiveOf(r, project.String(), job)))
+	writeJSON(w, http.StatusOK, h.backupView(r.Context(), job, h.archiveOf(r, project.String(), job)))
 }
 
 // CancelBackup asks a running backup to stop.
@@ -256,7 +258,7 @@ func (h *Handler) CancelBackup(w http.ResponseWriter, r *http.Request) {
 		notFound(w, r, h.logger())
 		return
 	}
-	writeJSON(w, http.StatusAccepted, h.backupView(job, h.archiveOf(r, project.String(), job)))
+	writeJSON(w, http.StatusAccepted, h.backupView(r.Context(), job, h.archiveOf(r, project.String(), job)))
 }
 
 // DeleteBackup removes a finished backup and its bytes.
@@ -426,4 +428,14 @@ func contentDisposition(project string, at time.Time) string {
 	ascii := safeFileName(project, true) + "-" + day + DownloadExtension
 	full := safeFileName(project, false) + "-" + day + DownloadExtension
 	return `attachment; filename="` + ascii + `"; filename*=UTF-8''` + strings.ReplaceAll(url.QueryEscape(full), "+", "%20")
+}
+
+// excludedView is one line of what a backup leaves out, with its reason.
+func excludedView(record projectbackup.CountRecord) generated.BackupExcludedType {
+	out := generated.BackupExcludedType{Type: record.Type, Count: record.Count}
+	if record.Reason != "" {
+		reason := record.Reason
+		out.Reason = &reason
+	}
+	return out
 }

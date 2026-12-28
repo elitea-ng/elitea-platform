@@ -253,3 +253,23 @@ func TestAReadyBackupNeverShowsNothingInIt(t *testing.T) {
 		t.Errorf("a backup whose file is gone reads %q, want expired", state)
 	}
 }
+
+// "Made by" is the name of the person, not the id.
+func TestAListShowsTheNameOfThePersonWhoMadeTheBackup(t *testing.T) {
+	f := newFixture(t)
+	id := readyBackup(t, f)
+	var want string
+	if err := f.pool.QueryRow(context.Background(), `SELECT COALESCE(NULLIF(name, ''), email, '') FROM public.auth_core__user WHERE id = $1`, f.person.String()).Scan(&want); err != nil || want == "" {
+		t.Fatalf("the test user has no name or e-mail: %v %q", err, want)
+	}
+	recorder := f.do(t, http.MethodGet, "/backups/"+id, nil, true)
+	var view struct {
+		CreatedByName *string `json:"created_by_name"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &view); err != nil {
+		t.Fatal(err)
+	}
+	if view.CreatedByName == nil || *view.CreatedByName != want {
+		t.Errorf("created_by_name = %v, want %q", view.CreatedByName, want)
+	}
+}

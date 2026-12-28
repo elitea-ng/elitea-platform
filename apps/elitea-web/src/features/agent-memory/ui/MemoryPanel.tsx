@@ -44,7 +44,7 @@ export interface MemoryPanelProps {
 export function MemoryPanel({ projectId, applicationId }: MemoryPanelProps): ReactNode {
   if (projectId === undefined || projectId === '' || !hasId(applicationId)) {
     return (
-      <Typography variant="bodyMedium" color="text.secondary" data-testid="agent-memory-unsaved">
+      <Typography variant="bodyMedium" data-testid="agent-memory-unsaved">
         {t('features.agentMemory.unsaved', 'Save the agent first: its memory starts with its first conversation.')}
       </Typography>
     );
@@ -56,8 +56,8 @@ function MemoryPanelBody({ projectId, applicationId }: { readonly projectId: str
   const panel = useMemoryPanel(projectId, applicationId);
   const { list, rows, dialogs, page } = panel;
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '1rem' }} data-testid="agent-memory-panel">
-      <Typography variant="bodyMedium" color="text.secondary">
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }} data-testid="agent-memory-panel">
+      <Typography variant="bodyMedium">
         {t(
           'features.agentMemory.description',
           'Notes this agent keeps across conversations in this project. A note about a person is shown only to that person and to the agent’s managers.',
@@ -77,7 +77,7 @@ function MemoryPanelBody({ projectId, applicationId }: { readonly projectId: str
         </Alert>
       )}
       {list.isSuccess && rows.length === 0 && (
-        <Typography variant="bodyMedium" color="text.secondary" data-testid="agent-memory-empty">
+        <Typography variant="bodyMedium" data-testid="agent-memory-empty">
           {t('features.agentMemory.empty', 'Nothing remembered yet, or nothing matches these filters.')}
         </Typography>
       )}
@@ -120,7 +120,7 @@ function MemoryPanelBody({ projectId, applicationId }: { readonly projectId: str
 function MemoryToolbar({ panel }: { readonly panel: MemoryPanelModel }): ReactNode {
   const { list, dialogs } = panel;
   return (
-    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'center', justifyContent: 'space-between' }}>
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, alignItems: 'center', justifyContent: 'space-between' }}>
       <FormControlLabel
         control={
           <Switch
@@ -133,7 +133,7 @@ function MemoryToolbar({ panel }: { readonly panel: MemoryPanelModel }): ReactNo
         }
         label={t('features.agentMemory.rememberMe', 'Remember things about me')}
       />
-      <Box sx={{ display: 'flex', gap: '0.5rem' }}>
+      <Box sx={{ display: 'flex', gap: 1 }}>
         {panel.abilities.canApprove && panel.hasPending && (
           <Button variant="contained" size="small" onClick={panel.approveAll} disabled={panel.approvingAll} data-testid="agent-memory-approve-all">
             {t('features.agentMemory.approveAll', 'Approve all')}
@@ -155,11 +155,11 @@ function MemoryToolbar({ panel }: { readonly panel: MemoryPanelModel }): ReactNo
 function MemoryPager({ page, total }: { readonly page: MemoryPanelModel['page']; readonly total: number }): ReactNode {
   if (!page.hasPrevious && !page.hasNext) return null;
   return (
-      <Box sx={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+      <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
         <Button size="small" disabled={!page.hasPrevious} onClick={page.previous}>
           {t('features.agentMemory.previous', 'Previous')}
         </Button>
-        <Typography variant="bodySmall" color="text.secondary">
+        <Typography variant="bodySmall">
           {t('features.agentMemory.range', '{{first}}–{{last}} of {{total}}', {
             first: page.offset + 1,
             last: Math.min(page.offset + MEMORY_PAGE_SIZE, total),

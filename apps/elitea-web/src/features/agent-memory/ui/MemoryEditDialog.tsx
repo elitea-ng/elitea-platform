@@ -111,7 +111,7 @@ function MemoryEditForm({
         confirming: update.isPending || trimmed === '' || tooLong || !changed,
       }}
       content={
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '1rem', minWidth: '28rem' }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: '28rem' }}>
           <TextField
             label={t('features.agentMemory.edit.content', 'What the agent remembers')}
             value={content}

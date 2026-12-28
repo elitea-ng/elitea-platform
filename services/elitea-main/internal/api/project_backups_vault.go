@@ -46,6 +46,26 @@ func (b backupVault) ReadSecrets(ctx context.Context, project objectids.ProjectI
 	return hidden, nil
 }
 
+// HostsOf reads the lists of allowed hosts of the named secrets, hidden or not.
+// The values are in memory for the call only and are not returned.
+func (b backupVault) HostsOf(ctx context.Context, project objectids.ProjectID, names []string) (map[string][]string, error) {
+	all, err := b.vault.ExportProjectSecrets(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	want := make(map[string]bool, len(names))
+	for _, name := range names {
+		want[name] = true
+	}
+	out := map[string][]string{}
+	for _, secret := range all {
+		if want[secret.Name] && len(secret.AllowedHosts) > 0 {
+			out[secret.Name] = append([]string(nil), secret.AllowedHosts...)
+		}
+	}
+	return out, nil
+}
+
 func (b backupVault) ExistingNames(ctx context.Context, project objectids.ProjectID) (map[string]bool, error) {
 	return b.vault.ProjectSecretNames(ctx, project)
 }

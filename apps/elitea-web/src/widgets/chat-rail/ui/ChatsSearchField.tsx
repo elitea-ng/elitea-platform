@@ -41,7 +41,7 @@ export function ChatsSearchField({ filter }: { readonly filter: ChatRailFilter }
           paddingX: 0.5,
           borderRadius: theme.vars.shape.radiusSm,
           border: `1px solid ${theme.vars.palette.divider}`,
-          background: theme.vars.palette.background.default,
+          background: theme.vars.palette.role.bg,
           typography: 'labelSmall',
         })}
       />

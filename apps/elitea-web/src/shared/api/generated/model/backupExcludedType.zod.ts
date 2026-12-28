@@ -49,6 +49,12 @@ export const BackupExcludedType = zod.object({
       "A type the backup never holds, for example `audit_events` or `legal_holds`.",
     ),
   count: zod.int(),
+  reason: zod
+    .string()
+    .optional()
+    .describe(
+      "Why the backup leaves it out, in plain words. Shown next to the count.",
+    ),
 });
 
 export type BackupExcludedType = zod.input<typeof BackupExcludedType>;

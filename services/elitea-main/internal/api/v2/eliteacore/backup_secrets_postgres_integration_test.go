@@ -31,8 +31,10 @@ const (
 )
 
 type fakeVault struct {
-	items     []projectbackup.SecretItem
-	hidden    []string
+	items  []projectbackup.SecretItem
+	hidden []string
+	// hostsOf are the lists of allowed hosts of secrets whose value is not carried.
+	hostsOf   map[string][]string
 	existing  map[string]bool
 	written   []projectbackup.SecretItem
 	readError error
@@ -49,6 +51,16 @@ func (f *fakeVault) ReadSecrets(_ context.Context, _ objectids.ProjectID, yield 
 		}
 	}
 	return f.hidden, nil
+}
+
+func (f *fakeVault) HostsOf(_ context.Context, _ objectids.ProjectID, names []string) (map[string][]string, error) {
+	out := map[string][]string{}
+	for _, name := range names {
+		if list, ok := f.hostsOf[name]; ok {
+			out[name] = list
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeVault) ExistingNames(context.Context, objectids.ProjectID) (map[string]bool, error) {
@@ -91,6 +103,7 @@ func secretsHarness(t *testing.T) (*hostileHarness, *fakeVault, *fakePolicy, *by
 			{Name: "already_there", Value: canaryExists, AllowedHosts: hosts()},
 		},
 		hidden:   []string{"hidden_one"},
+		hostsOf:  map[string][]string{"hidden_one": {"hidden.example.invalid"}},
 		existing: map[string]bool{"already_there": true},
 	}
 	policy := &fakePolicy{allow: true, may: true}
@@ -226,6 +239,12 @@ func TestSecretsGoOnlyIntoTheEncryptedArchiveAndComeBackWithTheirHosts(t *testin
 		t.Errorf("the hidden name is not listed as enter again: %s", reconnect)
 	}
 
+	// A secret that is listed for reconnecting shows its list of allowed hosts:
+	// the value is not in the file, the list must not be lost.
+	if !strings.Contains(reconnect, "hidden.example.invalid") {
+		t.Errorf("the list of allowed hosts of the hidden secret is not in the reconnect list: %s", reconnect)
+	}
+
 	// Restore into project 2 (a project that the restore made): an existing name
 	// is kept, a missing list is named, the lists travel with the values.
 	vault.existing = map[string]bool{"already_there": true}
@@ -250,6 +269,9 @@ func TestSecretsGoOnlyIntoTheEncryptedArchiveAndComeBackWithTheirHosts(t *testin
 		t.Error("a missing list was turned into a list")
 	}
 	report := string(done.Report)
+	if !strings.Contains(report, "hidden.example.invalid") || !strings.Contains(report, "secret_hosts") {
+		t.Errorf("the restore report does not show the list of allowed hosts of the hidden secret: %s", report)
+	}
 	if !strings.Contains(report, "no_hosts") || !strings.Contains(report, "hosts_missing") || !strings.Contains(report, "secrets_kept") {
 		t.Errorf("the restore does not name the missing list and the kept secret: %s", report)
 	}
@@ -537,5 +559,44 @@ func TestARetryOfAPersonWhoLostTheRightWritesNoSecret(t *testing.T) {
 	}
 	if n := h.count(t, `SELECT count(*) FROM %s.applications`); n == 0 {
 		t.Error("the objects of the first step were removed")
+	}
+}
+
+// The preview counts the secrets of the archive (a number, never a name or a
+// value), so the table says "Secrets" next to the agents. Without the row the
+// person is not told that secrets are in the file.
+func TestThePreviewCountsTheSecretsOfTheArchive(t *testing.T) {
+	h, _, _, _ := secretsHarness(t)
+	ctx := context.Background()
+	cats := []projectbackup.Category{projectbackup.CategoryDefinitions, projectbackup.CategorySecrets}
+	job, err := queueSecretsBackup(t, h, cats, secretPass)
+	if err != nil || job.ArchiveID == nil {
+		t.Fatalf("backup: %v", err)
+	}
+	archive, err := h.service.Store.Archive(ctx, h.source, *job.ArchiveID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := h.service.KeyFor(ctx, h.source, archive, secretPass)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened, err := h.service.OpenArchive(ctx, h.source, archive, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer opened.Close()
+	plan, err := h.service.Preview(ctx, h.sink, opened, projectOf(2), importLinkPrincipal)
+	if err != nil {
+		t.Fatalf("preview: %v", err)
+	}
+	var secrets int
+	for _, object := range plan.Objects {
+		if object.Type == "secret" {
+			secrets = object.Create
+		}
+	}
+	if secrets == 0 {
+		t.Errorf("the preview has no secrets row: %+v", plan.Objects)
 	}
 }

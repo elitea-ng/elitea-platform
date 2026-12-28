@@ -52,6 +52,12 @@ export const ProjectBackup = zod.object({
   id: zod.uuid(),
   state: ProjectBackupState,
   created_by: zod.uuid().describe("The person who asked for the backup."),
+  created_by_name: zod
+    .string()
+    .nullish()
+    .describe(
+      "The display name of that person (the e-mail address when there is no name). Empty when the account is gone.",
+    ),
   created_at: zod.iso.datetime({ offset: true }),
   finished_at: zod.iso.datetime({ offset: true }).nullish(),
   expires_at: zod.iso.datetime({ offset: true }).nullish(),

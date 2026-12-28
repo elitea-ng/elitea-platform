@@ -193,19 +193,19 @@ const leftSx: SxProps<Theme> = (theme) => ({
   overflow: 'hidden',
 });
 const bucketNameSx: SxProps<Theme> = (theme) => ({
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   whiteSpace: 'nowrap',
   margin: 0,
 });
 const bucketLinkSx: SxProps<Theme> = (theme) => ({
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   whiteSpace: 'nowrap',
   margin: 0,
   padding: 0,
   border: 0,
   background: 'transparent',
   cursor: 'pointer',
-  '&:hover': { color: theme.vars.palette.primary.main, textDecoration: 'underline' },
+  '&:hover': { color: theme.vars.palette.role.primaryText, textDecoration: 'underline' },
 });
 const crumbSx: SxProps<Theme> = (theme) => ({
   display: 'flex',
@@ -214,7 +214,7 @@ const crumbSx: SxProps<Theme> = (theme) => ({
   gap: theme.spacing(0.5),
 });
 const separatorSx: SxProps<Theme> = (theme) => ({
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   flexShrink: 0,
 });
 const rightSx: SxProps<Theme> = (theme) => ({
