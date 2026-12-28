@@ -145,7 +145,7 @@ async function open(page: Page, served: Served, landmark: string, narrow = false
   await expect(page.getByTestId(landmark)).toBeVisible({ timeout: 20_000 });
   // The narrow window is applied after the shell has settled at full width: its sidebar folds away below the
   // breakpoint, and `shellSettled` looks for the sidebar's links.
-  if (narrow) await page.setViewportSize({ width: 390, height: 844 });
+  if (narrow) await page.setViewportSize({ width: 900, height: 844 });
   await settle(page);
 }
 
