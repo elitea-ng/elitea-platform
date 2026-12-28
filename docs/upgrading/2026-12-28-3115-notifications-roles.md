@@ -1,6 +1,6 @@
 # The notification list and table read colour roles (#3115, ADR-0062)
 
-**What changed.** The table of **Settings → Notifications Center** and the list under the bell read the colour roles in place of the previous ids.
+**What changed.** The table of **Settings → Notifications Center** and the rows of the list under the bell read the colour roles in place of the previous ids.
 The default pack colours stay the same in both schemes.
 
 **Which ids read what.**
