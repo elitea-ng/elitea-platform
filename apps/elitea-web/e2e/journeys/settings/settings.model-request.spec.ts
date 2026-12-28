@@ -94,11 +94,10 @@ test('J20g: a member files a model-connection request from AI Configuration, and
 
   await page.goto(BASE_URL + '/app/settings/model-configuration');
 
-  // A genuine round-trip landmark on the way in: "Create configuration" renders
-  // only inside `ConfigurationsPanel`, which mounts only once all seven
-  // per-section configuration queries have settled. Waiting on it means the
+  // A genuine round-trip landmark on the way in: the defaults (or the first-run state) draw
+  // only once all per-section configuration queries have settled. Waiting on it means the
   // page under test is the real one and not a heading-only shell.
-  await expect(page.getByRole('button', { name: 'Create configuration', exact: true })).toBeEnabled({
+  await expect(page.getByTestId('ai-providers-defaults').or(page.getByTestId('ai-providers-empty'))).toBeVisible({
     timeout: 30_000,
   });
 

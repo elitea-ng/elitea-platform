@@ -142,9 +142,11 @@ test('J19c: testing a SAVED credential sends no secret, and leaves the sealed ro
 
   /* ── create it through the UI, WITH a secret ───────────────────────────── */
   await page.goto(BASE_URL + '/app/settings/model-configuration');
-  const createButton = page.getByRole('button', { name: 'Create configuration', exact: true });
-  await expect(createButton).toBeEnabled({ timeout: 30_000 });
+  const createButton = page.getByTestId('add-open');
+  await expect(page.getByTestId('ai-providers-defaults').or(page.getByTestId('ai-providers-empty'))).toBeVisible({ timeout: 30_000 });
+  await expect(createButton).toBeEnabled();
   await createButton.click();
+  await page.getByTestId('add-choice-provider').click();
 
   // open_ai, because the type has to declare `has_test_connection` for the
   // control under test to render at all — the seeded `vllm`/`llm_model` types

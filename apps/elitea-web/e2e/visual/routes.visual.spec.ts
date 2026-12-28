@@ -448,7 +448,7 @@ const ROUTES: readonly VisualRoute[] = [
     //
     // THE BASELINE PNG MUST BE REGENERATED with this change: the page is the
     // rebuilt one (page header, pill-wrapped labelled selects, accordions).
-    landmark: (page) => page.getByTestId('ai-providers-section-llms'),
+    landmark: (page) => page.getByTestId('ai-providers-defaults'),
   },
   {
     // @covers /toolkits/create
