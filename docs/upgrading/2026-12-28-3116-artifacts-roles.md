@@ -7,7 +7,7 @@ The default pack colours stay the same in both schemes.
 
 | Role | Previous id | Where |
 | --- | --- | --- |
-| `role.text` | `text.secondary` | in the bucket panel: the names of the buckets, folders and files, the name of the storage, the count and the size at the bottom; in the file table: the path above it, the labels of the header, the names and values of the rows, the page size and the range of rows |
+| `role.text` | `text.secondary` | in the bucket panel: the names of the buckets, folders and files, the icon and the name of the storage, the names in the storage menu, the count and the size at the bottom; in the file table: the path above it, the labels of the header, the names and values of the rows, the page size and the range of rows |
 | `role.border` | `border.lines` | the frame of the table header |
 | `role.primary` | `primary.main` | a link of the path under the pointer |
 
