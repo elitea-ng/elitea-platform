@@ -56,7 +56,10 @@ test('Settings/backup makes a backup, shows what it holds, downloads it and prev
     await dialog.getByRole('button', { name: 'Start backup' }).click();
     await expect(dialog).toBeHidden({ timeout: 20_000 });
 
-    const ready = page.locator('[data-testid^="backup-row-"][data-state="ready"]').first();
+    // The row of the backup this run made, not any ready row of the shared project.
+    await expect.poll(async () => (await idsOf()).filter((id) => !before.has(id)).length, { timeout: 20_000 }).toBe(1);
+    const madeId = (await idsOf()).find((id) => !before.has(id));
+    const ready = page.locator(`[data-testid="backup-row-${String(madeId)}"][data-state="ready"]`);
     await expect(ready).toBeVisible({ timeout: 120_000 });
     await checkA11y(page);
 

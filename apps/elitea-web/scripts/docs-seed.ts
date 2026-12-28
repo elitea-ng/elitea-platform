@@ -746,7 +746,7 @@ async function ensureSecret(
 
 /**
  * One finished backup of the seeded project, so the backup list and the restore
- * shots have data (issue 3920). Reused when a ready backup already exists.
+ * shots have data (issue 3920). Made by the admin persona (the member is only an editor). Reused when a ready backup already exists.
  * Definitions only: no passphrase, so the restore preview needs no extra step.
  */
 async function ensureBackup(
@@ -1481,7 +1481,15 @@ async function main(): Promise<void> {
     ];
     const tokenUuid = await ensureToken(req, baseUrl, `${PREFIX}token`);
     console.log("docs-seed: one finished project backup …");
-    await ensureBackup(req, baseUrl);
+    // The admin persona holds project.backup.* here; the member (an editor) does
+    // not. A failed backup seed costs only the backup shots, never the others.
+    try {
+      await ensureBackup(adminReq, baseUrl);
+    } catch (error) {
+      notes.push(
+        `no backup was seeded (${error instanceof Error ? error.message : String(error)}) — the settings-backup-* shots show the empty list and cannot open a restore.`,
+      );
+    }
 
     console.log("docs-seed: agent …");
     const agent = await getOrCreateApplication(req, baseUrl, `${PREFIX}agent`, {

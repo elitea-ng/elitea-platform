@@ -14,8 +14,8 @@
  *  - with the right one the preview shows the objects, and the restore ends
  *    with the agent in the second project and the reconnect list naming the
  *    secret that came without a list of allowed hosts;
- *  - an ordinary member (the viewer persona) sees no backup page, only the
- *    sentence that says why.
+ *  - an ordinary member (the viewer persona) has no Backup and restore tab, and
+ *    the address of the page leads back to General.
  *
  * Only the long journey holds the platform setting and the two projects, in a
  * describe of its own; the member test makes its own project and stands alone,
@@ -181,13 +181,18 @@ test.describe('the long journey, with the platform setting on', () => {
   });
 });
 
-test('an ordinary member does not see the backup page', async ({ browser }) => {
+test('an ordinary member has no backup page: the tab is gone and the address leads back to General', async ({ browser }) => {
+  test.setTimeout(120_000);
   const own = await createScratchProject('backup_member_view');
   const context = await browser.newContext({ storageState: STORAGE_STATE.viewer });
   try {
     const page = await context.newPage();
-    await openBackupPage(page, own);
-    await expect(page.getByTestId('backup-no-rights')).toBeVisible({ timeout: 30_000 });
+    await page.goto(PAGE);
+    await ensureProjectSelected(page, own.name);
+    // The drawer hides the tab for someone without project.backup.create, and the layout moves the address away from it.
+    await expect(page).not.toHaveURL(/\/settings\/backup/, { timeout: 30_000 });
+    await expect(page.getByText('Users', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Backup and restore', { exact: true })).toHaveCount(0);
     await expect(page.getByTestId('backup-create-button')).toHaveCount(0);
   } finally {
     await context.close();
