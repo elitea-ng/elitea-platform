@@ -746,7 +746,7 @@ export const shots: readonly Shot[] = [
   },
   {
     id: "settings-usage",
-    route: "/app/settings/usage",
+    route: "/app/settings/analytics?tab=spend",
     viewport: DEFAULT_VIEWPORT,
     persona: "admin",
     notes:
@@ -756,7 +756,7 @@ export const shots: readonly Shot[] = [
   },
   {
     id: "settings-profile",
-    route: "/app/settings/profile",
+    route: "/app/settings/preferences#account",
     viewport: DEFAULT_VIEWPORT,
     persona: "member",
   },

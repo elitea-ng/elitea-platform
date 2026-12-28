@@ -358,7 +358,7 @@ After the switch to GUIDs, an address of the form `/api/v2/pipeline_trigger/{pro
 Separately from pipeline triggers, each project also has a generic outbound webhook registry — you can register a URL, a list of events, and a secret, and Elitea calls that URL when those events occur. This is a different, newer capability than pipeline triggers, keyed on the project rather than a specific pipeline, and it has no equivalent in the legacy platform.
 
 <Steps>
-1. Open **Settings › Webhooks** for the project.
+1. Open **Settings › Webhooks** for the project (the **Outgoing** tab).
 2. Select **Register a new webhook**, give it a destination URL, and pick one or more events from the picker below — leave it empty to fire on every event. You can also type a custom event type if you're watching for something outside the built-in catalog.
 3. Save. The new webhook's secret is shown once, in a dialog with a copy button — save it now, since your receiver verifies every request's `X-Webhook-Signature` header against it. Elitea stores the secret in the project's secret vault and never shows it again: not on this page, and not through the API. If you lose it, rotate it.
 4. Verify the signature on your receiving end: it's an HMAC-SHA256 of the raw request body, keyed with the secret, the same scheme the pipeline trigger's bearer token protects against.

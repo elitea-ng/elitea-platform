@@ -7,7 +7,7 @@ Analytics and Usage give you two views of the same underlying activity: Analytic
 
 ## Analytics
 
-Settings › Analytics is available to any project member and requires the `analytics_enabled` admin flag. Data is scoped to the currently selected project and refreshed from the API, cached for a few minutes.
+Settings › Analytics has two tabs, **Activity** and **Spend**; the **Activity** tab, described here first, is available to any project member and requires the `analytics_enabled` admin flag. The tab is in the address (`?tab=activity` or `?tab=spend`), so a reload, Back and a shared link open the same one. Data is scoped to the currently selected project and refreshed from the API, cached for a few minutes.
 
 <Screenshot id="settings-analytics" alt="Analytics overview tab with KPI cards and a daily activity chart" />
 
@@ -48,7 +48,9 @@ When a dimension is not recorded for the range, the card says so (**Tool calls a
 
 ## Usage
 
-Settings › Usage requires the `cost_budgets_enabled` admin flag and shows spend against the current monthly billing period for platform-shared models only — models configured with your own provider credentials are billed by that provider and are not included.
+The **Analytics** row is in the menu when either `analytics_enabled` or `cost_budgets_enabled` is on. A tab whose switch is off is not shown; with only one switch on, the page has that one tab and no tab strip.
+
+Settings › Analytics › **Spend** (it was the page Settings › Usage; `/settings/usage` still opens it, and `?scope=user` still shows your own budget) requires the `cost_budgets_enabled` admin flag and shows spend against the current monthly billing period for platform-shared models only — models configured with your own provider credentials are billed by that provider and are not included.
 
 <Screenshot id="settings-usage" alt="Project usage summary with spend, limit, remaining and a usage meter" />
 
@@ -66,7 +68,7 @@ A warning banner appears as usage approaches its limit; once the limit is reache
 
 <AccordionGroup>
   <Accordion title="Analytics or Usage section is missing">The relevant admin flag (`analytics_enabled` or `cost_budgets_enabled`) is off for this deployment — ask your administrator.</Accordion>
-  <Accordion title="Numbers look stale">API results are cached briefly; wait a moment, or select **Refresh data** on Settings › Usage.</Accordion>
+  <Accordion title="Numbers look stale">API results are cached briefly; wait a moment, or select **Refresh data** on Settings › Analytics › Spend.</Accordion>
   <Accordion title="Requests are refused with a budget error">Your project or personal budget for shared models has been reached for the current period — wait for the reset or ask an administrator to raise the limit.</Accordion>
 </AccordionGroup>
 
