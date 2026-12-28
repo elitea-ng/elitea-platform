@@ -347,3 +347,15 @@ func userOf(s string) objectids.UserID {
 }
 
 func intPtr(v int) *int { return &v }
+
+// personNamePtr is the display name of the person who made a job, for a list. A
+// person whose account is gone has none.
+func (h *Handler) personNamePtr(ctx context.Context, person string) *string {
+	if h.Service == nil || h.Service.Store == nil {
+		return nil
+	}
+	if name := h.Service.Store.PersonName(ctx, person); name != "" {
+		return &name
+	}
+	return nil
+}

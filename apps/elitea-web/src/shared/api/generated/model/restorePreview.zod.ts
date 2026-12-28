@@ -41,6 +41,7 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { BackupExcludedType } from "./backupExcludedType.zod";
 import { BackupNote } from "./backupNote.zod";
 import { BackupWithheldField } from "./backupWithheldField.zod";
 import { ReconnectList } from "./reconnectList.zod";
@@ -62,6 +63,12 @@ export const RestorePreview = zod.object({
   categories: zod.array(RestoreCategoryPlan),
   objects: zod.array(RestoreObjectCount),
   clashes: zod.array(RestoreClash).max(restorePreviewClashesMax).optional(),
+  left_out: zod
+    .array(BackupExcludedType)
+    .optional()
+    .describe(
+      "What the backup does not hold, with the count in the project that made it and the reason. Nothing is left out without being listed here.",
+    ),
   notes: zod
     .array(BackupNote)
     .optional()

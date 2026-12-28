@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/projectbackup"
 )
 
@@ -198,6 +199,51 @@ func TestRoundTripKeepsBindingsAndPinsObjectByObject(t *testing.T) {
 		}
 		if source != target {
 			t.Errorf("%s differ after the round trip.\nsource:\n%s\ntarget:\n%s", name, source, target)
+		}
+	}
+}
+
+// A project with every kind of object, attached and standalone: after a backup
+// and a restore each table holds as many rows as before. A toolkit that no
+// agent uses, and a skill that no agent pins, are the ones that a backup built
+// from the agents alone loses without a word.
+func TestRoundTripKeepsTheCountOfEveryKindOfObjectAttachedOrNot(t *testing.T) {
+	h := newHostileHarness(t)
+	ctx := context.Background()
+	seedFrozenRoundTripAgent(t, h.pool, true)
+	seedRoundTripSkill(t, ctx, h.pool, "standalone skill no agent pins", map[string]string{"base": "stands alone"}, objectids.ObjectID{})
+	for _, name := range []string{"standalone toolkit one", "standalone toolkit two"} {
+		roundTripExec(t, h.pool, `INSERT INTO `+schemaOf(1)+`.elitea_tools (name, type, settings, owner_id, author_id, description, meta, created_at)
+			VALUES ($1, 'github', '{"url": "https://example.invalid"}'::jsonb, '00000000-0000-0000-0000-000000000001', $2, 'standalone', '{}'::jsonb, now() AT TIME ZONE 'UTC')`,
+			name, importLinkPrincipal)
+	}
+	defs := h.backupDefinitions(t)
+	standalone := 0
+	for _, toolkit := range defs.Toolkits {
+		if name, _ := toolkit["name"].(string); strings.HasPrefix(name, "standalone toolkit") {
+			standalone++
+		}
+	}
+	if standalone != 2 {
+		t.Fatalf("the backup holds %d of the 2 standalone toolkits", standalone)
+	}
+	if state, err := h.restore(t, defs); err != nil || state != "succeeded" {
+		t.Fatalf("restore: %s %v", state, err)
+	}
+	for _, table := range []string{
+		"applications", "application_versions", "elitea_tools", "entity_tool_mapping", "application_variables",
+		"tags", "application_version_tag_association", "skills",
+	} {
+		query := `SELECT count(*) FROM %s.` + table
+		var before int
+		if err := h.pool.QueryRow(ctx, fmt.Sprintf(query, schemaOf(1))).Scan(&before); err != nil {
+			t.Fatal(err)
+		}
+		if before == 0 {
+			t.Errorf("%s: the seed holds none, so the test checks nothing", table)
+		}
+		if after := h.count(t, query); after != before {
+			t.Errorf("%s: %d rows before the round trip, %d after", table, before, after)
 		}
 	}
 }

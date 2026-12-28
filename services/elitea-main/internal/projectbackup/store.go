@@ -580,6 +580,16 @@ const UploadKeepFor = 24 * time.Hour
 // MaxUploads is how many uploaded archives a project holds at once.
 const MaxUploads = 5
 
+// PersonName reads the display name of a person for a list, or the e-mail address
+// when there is no name. It answers an empty text when the account is gone.
+func (s *Store) PersonName(ctx context.Context, person string) string {
+	var name string
+	if err := s.db.QueryRow(ctx, `SELECT COALESCE(NULLIF(name, ''), email, '') FROM public.auth_core__user WHERE id = $1::uuid`, person).Scan(&name); err != nil {
+		return ""
+	}
+	return name
+}
+
 // ProjectName reads the name of a project, for the name of a download. It answers
 // an empty text when the project has none or cannot be read.
 func (s *Store) ProjectName(ctx context.Context, project string) string {

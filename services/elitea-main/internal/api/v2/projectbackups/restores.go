@@ -226,6 +226,16 @@ func (h *Handler) previewView(ctx context.Context, project objectids.ProjectID, 
 	}
 	out.Clashes = &clashes
 	out.Reconnect = reconnectView(plan.Reconnect)
+	// What the backup left out is listed, whatever the file says it holds. The
+	// text is a text of the file, so it is cut short and shown as text.
+	leftOut := make([]generated.BackupExcludedType, 0, len(manifest.Excluded))
+	for _, record := range manifest.Excluded {
+		if len(record.Reason) > 300 {
+			record.Reason = record.Reason[:300]
+		}
+		leftOut = append(leftOut, excludedView(record))
+	}
+	out.LeftOut = &leftOut
 	withheld := withheldView(manifest.Withheld)
 	out.WithheldText = &withheld
 	if len(plan.Warnings) > 0 {
@@ -501,7 +511,7 @@ func restoreSourceView(job projectbackup.Job, sources map[string]projectbackup.R
 	return &out
 }
 
-func restoreView(job projectbackup.Job) generated.ProjectRestore {
+func (h *Handler) restoreView(ctx context.Context, job projectbackup.Job) generated.ProjectRestore {
 	view := generated.ProjectRestore{
 		Id: uuidOf(job.ID), State: generated.ProjectRestoreState(job.State), CreatedBy: userOf(job.CreatedBy),
 		CreatedAt: job.CreatedAt, FinishedAt: job.FinishedAt, ErrorReason: errorReason(job.ErrorReason),
@@ -520,6 +530,7 @@ func restoreView(job projectbackup.Job) generated.ProjectRestore {
 			view.Target.ProjectId = &id
 		}
 	}
+	view.CreatedByName = h.personNamePtr(ctx, job.CreatedBy)
 	cancel := job.CancelRequested
 	view.CancelRequested = &cancel
 	done, total := job.ProgressDone, job.ProgressTotal
@@ -601,7 +612,7 @@ func (h *Handler) ListRestores(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, job := range jobs {
-		view := restoreView(job)
+		view := h.restoreView(r.Context(), job)
 		view.Source = restoreSourceView(job, sources)
 		out.Items = append(out.Items, view)
 	}
@@ -665,7 +676,7 @@ func (h *Handler) GetRestore(w http.ResponseWriter, r *http.Request) {
 		notFound(w, r, h.logger())
 		return
 	}
-	view := restoreView(job)
+	view := h.restoreView(r.Context(), job)
 	if h.Waiting != nil && job.State == projectbackup.StateSucceeded && job.TargetProject != nil {
 		if target, ok := objectids.Param[objectids.ProjectID](*job.TargetProject); ok {
 			waiting, err := h.Waiting.Waiting(r.Context(), target, job.ID, person)
@@ -715,7 +726,7 @@ func (h *Handler) CancelRestore(w http.ResponseWriter, r *http.Request) {
 		notFound(w, r, h.logger())
 		return
 	}
-	writeJSON(w, http.StatusAccepted, restoreView(job))
+	writeJSON(w, http.StatusAccepted, h.restoreView(r.Context(), job))
 }
 
 // StartRestore queues a restore of a previewed archive.
@@ -844,7 +855,7 @@ func (h *Handler) StartRestore(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = h.Service.Audit.Event(ctx, job.Project, job.CreatedBy, "project.restore.requested",
 		map[string]any{"job": job.ID, "archive": archive.ID, "mode": in.TargetMode, "categories": len(categories)})
-	writeJSON(w, http.StatusAccepted, restoreView(job))
+	writeJSON(w, http.StatusAccepted, h.restoreView(r.Context(), job))
 }
 
 func derefNotes(in *[]generated.BackupNote) []generated.BackupNote {

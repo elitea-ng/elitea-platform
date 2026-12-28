@@ -44,6 +44,9 @@ func TestEveryTableOfAProjectIsDecidedForBackup(t *testing.T) {
 		}
 		mark("tenant."+table, "technical")
 	}
+	for table := range projectbackup.SharedBackedUp {
+		mark("shared."+table, "backed up (shared)")
+	}
 	for table, left := range projectbackup.SharedLeftOut {
 		if strings.TrimSpace(left.Reason) == "" {
 			t.Errorf("shared %s is left out with no reason", table)

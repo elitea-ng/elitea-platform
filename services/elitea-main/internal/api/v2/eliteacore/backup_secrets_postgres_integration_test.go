@@ -539,3 +539,42 @@ func TestARetryOfAPersonWhoLostTheRightWritesNoSecret(t *testing.T) {
 		t.Error("the objects of the first step were removed")
 	}
 }
+
+// The preview counts the secrets of the archive (a number, never a name or a
+// value), so the table says "Secrets" next to the agents. Without the row the
+// person is not told that secrets are in the file.
+func TestThePreviewCountsTheSecretsOfTheArchive(t *testing.T) {
+	h, _, _, _ := secretsHarness(t)
+	ctx := context.Background()
+	cats := []projectbackup.Category{projectbackup.CategoryDefinitions, projectbackup.CategorySecrets}
+	job, err := queueSecretsBackup(t, h, cats, secretPass)
+	if err != nil || job.ArchiveID == nil {
+		t.Fatalf("backup: %v", err)
+	}
+	archive, err := h.service.Store.Archive(ctx, h.source, *job.ArchiveID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := h.service.KeyFor(ctx, h.source, archive, secretPass)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened, err := h.service.OpenArchive(ctx, h.source, archive, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer opened.Close()
+	plan, err := h.service.Preview(ctx, h.sink, opened, projectOf(2), importLinkPrincipal)
+	if err != nil {
+		t.Fatalf("preview: %v", err)
+	}
+	var secrets int
+	for _, object := range plan.Objects {
+		if object.Type == "secret" {
+			secrets = object.Create
+		}
+	}
+	if secrets == 0 {
+		t.Errorf("the preview has no secrets row: %+v", plan.Objects)
+	}
+}

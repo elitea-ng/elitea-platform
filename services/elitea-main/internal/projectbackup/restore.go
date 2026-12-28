@@ -175,6 +175,16 @@ func (s *Service) Preview(ctx context.Context, sink Sink, o *Opened, target obje
 		plan.Reconnect.MembersNotFound = outcome.NotFound
 		plan.People = outcome.People
 	}
+	// The numbers of the other categories, so the table says what each one holds
+	// (names and counts only; a value of a secret is never read here).
+	for _, held := range []struct {
+		category Category
+		kind     string
+	}{{CategorySecrets, "secret"}, {CategoryAgentMemory, "memory"}, {CategoryRunHistory, "run"}} {
+		if o.Manifest.Included(held.category) {
+			plan.Objects = append(plan.Objects, ObjectPlan{Type: held.kind, Create: o.Manifest.Count(held.category)})
+		}
+	}
 	for _, category := range AllCategories {
 		if category != CategoryDefinitions && o.Manifest.Included(category) && !s.Builds(category) {
 			if !slices.Contains(plan.Warnings, "category_not_restorable") {

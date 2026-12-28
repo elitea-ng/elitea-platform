@@ -52,6 +52,9 @@ type CategoryRecord struct {
 type CountRecord struct {
 	Type  string `json:"type"`
 	Count int    `json:"count"`
+	// Reason is why the backup leaves the type out, in simple English. The
+	// person reads it next to the count.
+	Reason string `json:"reason,omitempty"`
 }
 
 // WithheldField names a free text that looked like a secret and was cut out.

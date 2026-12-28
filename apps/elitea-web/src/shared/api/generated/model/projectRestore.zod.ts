@@ -52,6 +52,12 @@ export const ProjectRestore = zod.object({
   id: zod.uuid(),
   state: ProjectRestoreState,
   created_by: zod.uuid(),
+  created_by_name: zod
+    .string()
+    .nullish()
+    .describe(
+      "The display name of that person (the e-mail address when there is no name). Empty when the account is gone.",
+    ),
   created_at: zod.iso.datetime({ offset: true }),
   finished_at: zod.iso.datetime({ offset: true }).nullish(),
   target: RestoreTarget,
