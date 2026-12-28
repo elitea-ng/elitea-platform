@@ -45,7 +45,6 @@ export function BucketPanelHeader(props: BucketPanelHeaderProps): ReactNode {
             <>
               <Typography
                 variant="subtitle"
-                color="text.primary"
               >
                 {t('artifacts.buckets.title', 'Buckets')}
               </Typography>

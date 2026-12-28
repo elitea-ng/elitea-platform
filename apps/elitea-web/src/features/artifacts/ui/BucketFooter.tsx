@@ -26,7 +26,6 @@ export function BucketFooter(props: BucketFooterProps): ReactNode {
         <Typography
           component="span"
           variant="bodySmall"
-          color="text.primary"
         >
           {t('artifacts.buckets.countLabel', 'Buckets:')}
         </Typography>
@@ -42,7 +41,6 @@ export function BucketFooter(props: BucketFooterProps): ReactNode {
         <Typography
           component="span"
           variant="bodySmall"
-          color="text.primary"
         >
           {t('artifacts.buckets.sizeLabel', 'Size:')}
         </Typography>
@@ -70,7 +68,7 @@ const footerSx: SxProps<Theme> = (theme) => ({
   backgroundColor: theme.vars.palette.background.tabPanel,
 });
 // See `ArtifactGridRow.tsx`'s `cellTextSx`.
-const valueSx: SxProps<Theme> = (theme) => ({ color: theme.vars.palette.text.secondary });
+const valueSx: SxProps<Theme> = (theme) => ({ color: theme.vars.palette.role.text });
 const statSx: SxProps<Theme> = (theme) => ({
   display: 'flex',
   alignItems: 'center',

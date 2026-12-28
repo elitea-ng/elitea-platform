@@ -232,7 +232,7 @@ const folderIconSx: SxProps<Theme> = (theme) => ({
 // all), so the text silently inherited `text.primary` — a greyer table than
 // the baseline's white. Colours are set through `sx`, which does emit.
 const cellTextSx: SxProps<Theme> = (theme) => ({
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   flex: 1,
   minWidth: 0,
   overflow: 'hidden',

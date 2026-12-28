@@ -47,7 +47,6 @@ export function ArtifactPagination(props: ArtifactPaginationProps): ReactNode {
           <Typography
             id={labelId}
             variant="bodyMedium"
-            color="text.primary"
           >
             {t('artifacts.table.rowsPerPage', 'Rows per page:')}
           </Typography>
@@ -139,7 +138,7 @@ const leftSx: SxProps<Theme> = (theme) => ({
   gap: theme.spacing(1),
 });
 const rangeSx: SxProps<Theme> = (theme) => ({
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   minWidth: '4.5rem',
   flexShrink: 0,
   whiteSpace: 'nowrap',
@@ -164,6 +163,6 @@ const sizeButtonSx: SxProps<Theme> = (theme) => ({
   border: 0,
   appearance: 'none',
   background: 'transparent',
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   cursor: 'pointer',
 });
