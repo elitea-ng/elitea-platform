@@ -41,8 +41,9 @@ export const rawSize = {
     schema: [],
   },
   create(context) {
-    /** Local names of the parts imported from MUI. */
-    const muiParts = new Set();
+    /** Local names imported from MUI: a part, or the package as `M`. */
+    const muiNames = new Set();
+    const isMuiPart = ({ name }) => muiNames.has(name.type === 'JSXMemberExpression' ? name.object.name : name.name);
 
     const check = (node, key, value, numberContext, purpose = null) => {
       const kind = kindOf(key);
@@ -55,7 +56,7 @@ export const rawSize = {
     return withStyleContext((styleContext) => ({
       ImportDeclaration(node) {
         if (!node.source.value.startsWith('@mui/material')) return;
-        for (const specifier of node.specifiers) muiParts.add(specifier.local.name);
+        for (const specifier of node.specifiers) muiNames.add(specifier.local.name);
       },
       Property(node) {
         const key = keyText(node);
@@ -66,7 +67,7 @@ export const rawSize = {
       },
       JSXAttribute(node) {
         const name = node.name.name;
-        if (typeof name !== 'string' || !kindOf(name) || !muiParts.has(node.parent.name.name)) return;
+        if (typeof name !== 'string' || !kindOf(name) || !isMuiPart(node.parent)) return;
         for (const [at, value] of writtenValues(node.value)) check(at, name, value, 'px');
       },
       TemplateLiteral(node) {

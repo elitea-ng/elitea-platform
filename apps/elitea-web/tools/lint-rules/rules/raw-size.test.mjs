@@ -71,6 +71,8 @@ const CASES = [
   // raw-size: a JSX prop
   ['a size prop of a MUI part', "import { Skeleton } from '@mui/material';\nexport const A = () => <Skeleton width={200} height=\"1rem\" />;", [near('width', 200, 200, 192, 256), step('height', '"1rem"', 16)]],
   ['a size prop of a MUI part from its own path', "import Skeleton from '@mui/material/Skeleton';\nexport const A = () => <Skeleton height={28} />;", [step('height', 28, 28)]],
+  ['a size prop of a MUI part from a namespace import', "import * as M from '@mui/material';\nexport const A = () => <M.Skeleton height={28} />;", [step('height', 28, 28)]],
+  ['a size prop with no value', "import { Skeleton } from '@mui/material';\nexport const A = () => <Skeleton width={undefined} height={null} />;", []],
   ['a size prop of another part and of a tag', "import { Drawer } from '@/shared/ui/drawer';\nexport const A = () => <Drawer width={480}><svg width={16} height={16} /></Drawer>;", []],
   // border-width
   ['a border in rem', object("border: '0.0625rem solid'"), [border('border', '"0.0625rem solid"', 'thin')]],
@@ -89,8 +91,8 @@ const CASES = [
     'export const A = styled.div`height: 28px; min-width: ${(p) => p.w}; border-bottom: 1px solid ${(p) => p.c}; &::-webkit-scrollbar { width: 0.5rem; }`;',
     [step('height', '"28px"', 28), border('border-bottom', '"1px solid …"', 'thin'), step('width', '"0.5rem"', 8)],
   ],
-  ['what a CSS template may have', 'export const A = styled.div`/* height: 28px; */ --row-height: 28px; line-height: 20px; width: calc(100% - 16px); @media (max-width: 900px) { width: 100%; }`;', []],
-  ['a line comment in a CSS template', 'export const A = styled.div`\n  // height: 28px;\n  width: 1rem;\n`;', [step('width', '"1rem"', 16)]],
+  ['what a CSS template may have', 'export const A = styled.div`/* color: red; height: 28px; */ --row-height: 28px; line-height: 20px; width: calc(100% - 16px); @media (max-width: 900px) { width: 100%; }`;', []],
+  ['a line comment in a CSS template', 'export const A = styled.div`\n  // color: red; height: 28px;\n  width: 1rem;\n`;', [step('width', '"1rem"', 16)]],
   ['a template that is not CSS', 'export const a = (n) => `the height took ${n} 16px`;', []],
   // where it counts
   ['shared/ui is counted', object("height: '1rem'"), [step('height', '"1rem"', 16)], 'src/shared/ui/foo'],
