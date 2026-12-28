@@ -110,3 +110,19 @@ func TestRenamesAreAdditive(t *testing.T) {
 		t.Fatalf("%v %v", clashes, plans)
 	}
 }
+
+func TestScrubValueWithholdsTheValueOfASecretNamedVariable(t *testing.T) {
+	s := NewScrubber(hold, name)
+	in := map[string]any{"variables": []any{
+		map[string]any{"name": "db_password", "value": "hunter2hunter2"},
+		map[string]any{"name": "greeting", "value": "hello"},
+	}}
+	out, err := s.Value("agent", "A", "", in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(out)
+	if strings.Contains(string(b), "hunter2") || !strings.Contains(string(b), "hello") {
+		t.Fatalf("got %s", b)
+	}
+}

@@ -160,7 +160,28 @@ func (s *Scrubber) walk(objectType, objectName, path string, value any, depth in
 		}
 		sort.Strings(keys)
 		out := make(map[string]any, len(typed))
+		// A pair of name and value (a variable, a header, a setting row): the
+		// name decides for the value.
+		pairName, pairValue := "", ""
+		if n, ok := typed["name"].(string); ok {
+			if v, ok := typed["value"].(string); ok && v != "" {
+				pairName, pairValue = n, v
+			}
+		}
+		pairWithheld := false
+		if pairName != "" && !strings.HasPrefix(pairValue, "{{secret.") {
+			hit, err := s.judgeName(pairName)
+			if err != nil {
+				return nil, err
+			}
+			pairWithheld = hit
+		}
 		for _, key := range keys {
+			if pairWithheld && key == "value" {
+				s.record[WithheldField{ObjectType: objectType, ObjectName: objectName, Field: path + ".value of " + pairName}] = true
+				out[key] = WithheldText
+				continue
+			}
 			child := key
 			if path != "" {
 				child = path + "." + key

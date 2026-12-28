@@ -168,8 +168,9 @@ func TestBackupArchiveHoldsNoPlantedSecretAndRestores(t *testing.T) {
 			t.Fatalf("read %s: %v", name, err)
 		}
 		for _, canary := range []string{canaryToken, canaryPassword} {
-			if bytes.Contains(data, []byte(canary)) {
-				t.Errorf("entry %s holds a planted secret", name)
+			if at := bytes.Index(data, []byte(canary)); at >= 0 {
+				from := max(0, at-80)
+				t.Errorf("entry %s holds the planted secret %q near: %s", name, canary, data[from:min(len(data), at+len(canary)+20)])
 			}
 		}
 	}
