@@ -1,0 +1,7 @@
+# Audit chain: the check reads elevation entries written before 9.0
+
+What changed: the scheduled check of the security audit chain (the routine `main.security_chain_verifier`, and `elitea-main security-audit verify`) did not read the elevation entries (`ai.elitea.security.v1.admin.elevation`) written before 9.0. Those entries name the person by number, and from 9.0 the check expected a GUID there. On an installation upgraded from 8.x the check reported the chain as broken at the first such entry (`reason: verify_failed`), on every pass, with a critical `platform.chain_broken` signal. The check now reads an entry in the form it was written: a number in an entry written before 9.0, a GUID in an entry written since. No stored entry or hash is changed.
+
+Who is affected: installations upgraded from 8.x that recorded break-glass elevation steps before the upgrade.
+
+What to do: nothing. The next pass of the routine finds the chain good and raises no more signals for it. The signals already recorded stay in the signal ledger as history; the alert `EliteaSecurityChainBroken` resolves one window after the last pass that raised one. If you acknowledged that break with a re-anchor, the re-anchor stays recorded and is not needed any more; the check now walks the chain through the entry without it. A break at another entry or another reason is not caused by this and still needs the [Chain break](/deployment/operations#chain-break) runbook.
