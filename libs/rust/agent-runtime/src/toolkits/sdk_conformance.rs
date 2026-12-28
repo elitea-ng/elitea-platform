@@ -314,7 +314,7 @@ fn assert_definition_sizes(sdk_type: &str, tools: &[Arc<dyn Tool>]) {
     let document: Value = serde_json::from_str(DEFINITION_SIZES).expect("definition sizes JSON");
     let stored = document
         .get("types")
-        .and_then(|types| types.get(sdk_type))
+        .and_then(|types| types.get(stored_type(sdk_type)))
         .and_then(Value::as_object);
     let measured = measured_sizes(tools);
     let matches = stored.is_some_and(|stored| {
@@ -324,8 +324,9 @@ fn assert_definition_sizes(sdk_type: &str, tools: &[Arc<dyn Tool>]) {
     });
     assert!(
         matches,
-        "{sdk_type}: toolkit_definitions.json is stale for this type; set types.{sdk_type} to (every tool the family serves):\nTOOLKIT_SIZES {}",
-        serde_json::json!({ "type": sdk_type, "bytes": measured })
+        "{sdk_type}: toolkit_definitions.json is stale for this type; set types.{} to (every tool the family serves):\nTOOLKIT_SIZES {}",
+        stored_type(sdk_type),
+        serde_json::json!({ "type": stored_type(sdk_type), "bytes": measured })
     );
 }
 
