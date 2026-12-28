@@ -1,24 +1,15 @@
 /**
  * The parts of a restore that failed after the objects were written (state
- * `partial`, issue 3920). The report of the restore names each with a reason;
- * the contract does not type that list yet, so it is read defensively here.
+ * `partial`, issue 3920). The report of the restore names each with a reason.
  */
+import type { ProjectRestoreOutput } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
-export interface FailedPart {
-  readonly part: string;
-  readonly reason: string;
-}
+export type FailedPart = NonNullable<ProjectRestoreOutput['failed_parts']>[number];
 
-/** The failed parts of a restore, as the report lists them; anything that is not a part is ignored. */
-export function failedPartsOf(job: object): FailedPart[] {
-  const raw = (job as { failed_parts?: unknown }).failed_parts;
-  if (!Array.isArray(raw)) return [];
-  return raw.flatMap((entry: unknown) => {
-    if (typeof entry !== 'object' || entry === null) return [];
-    const { part, reason } = entry as { part?: unknown; reason?: unknown };
-    return typeof part === 'string' ? [{ part, reason: typeof reason === 'string' ? reason : '' }] : [];
-  });
+/** The failed parts of a restore, as the report lists them. */
+export function failedPartsOf(job: ProjectRestoreOutput): readonly FailedPart[] {
+  return job.failed_parts ?? [];
 }
 
 export function partLabel(part: string): string {
@@ -32,15 +23,15 @@ export function partLabel(part: string): string {
   }
 }
 
-export function partReasonText(reason: string): string {
+export function partReasonText(reason: FailedPart['reason']): string {
   switch (reason) {
-    case 'secrets_not_allowed':
+    case 'backup.secrets_not_allowed':
       return t('projectBackup.partReason.secretsNotAllowed', 'The platform setting that allows passwords and keys was turned off before they were read.');
-    case 'members_not_allowed':
+    case 'backup.members_not_allowed':
       return t('projectBackup.partReason.membersNotAllowed', 'You lack the rights to see, add and change the users of this project.');
-    case 'archive_unreadable':
+    case 'backup.archive_unreadable':
       return t('projectBackup.partReason.archiveUnreadable', 'The file could not be read for this part.');
-    default:
+    case 'backup.restore_failed':
       return t('projectBackup.partReason.other', 'The part could not be written.');
   }
 }

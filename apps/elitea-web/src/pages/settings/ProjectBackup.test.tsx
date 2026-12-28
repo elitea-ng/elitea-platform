@@ -786,7 +786,7 @@ describe('Settings › Backup and restore — people of a members backup', () =>
 
   it('shows a partial restore with the failed parts, the link to the project and no way to start again', async () => {
     serve();
-    const partial = { ...RESTORE_DONE, state: 'partial', error_reason: 'restore_incomplete', failed_parts: [{ part: 'secrets', reason: 'secrets_not_allowed' }] };
+    const partial = { ...RESTORE_DONE, state: 'partial', error_reason: 'restore_incomplete', failed_parts: [{ part: 'secrets', reason: 'backup.secrets_not_allowed' }] };
     server.use(
       http.post(`${PROJECT_PATH}/restore_previews`, () => HttpResponse.json(PREVIEW)),
       http.post(`${PROJECT_PATH}/restores`, () => HttpResponse.json(partial, { status: 202 })),

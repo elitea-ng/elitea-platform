@@ -128,7 +128,7 @@ export const Partial: Story = {
   args: {
     flow: flowStub({
       step: 'job',
-      job: { ...RESTORE_DONE, state: 'partial', error_reason: 'restore_incomplete', failed_parts: [{ part: 'secrets', reason: 'secrets_not_allowed' }] } as typeof RESTORE_DONE,
+      job: { ...RESTORE_DONE, state: 'partial', error_reason: 'restore_incomplete', failed_parts: [{ part: 'secrets', reason: 'backup.secrets_not_allowed' }] },
     }),
   },
   play: async ({ canvasElement }) => {
