@@ -7,7 +7,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 
 import { BRAND_TOKENS } from '@elitea/client-core/brand';
 
-import { COLOR_SCHEME_ATTRIBUTE, DEFAULT_BRAND_PACK } from '@/shared/brand';
+import { COLOR_SCHEME_ATTRIBUTE, resolveBrandPack } from '@/shared/brand';
 import { BrandPage, Code, Example, Ink, Muted, roleVariable, Schemes, VariableValue } from '@/test/foundation/Page';
 
 /**
@@ -81,14 +81,16 @@ const GROUPS: readonly RoleGroup[] = [
 ];
 
 const ROLE_KEY = 'role.';
-const PACK_ROLES = Object.keys(DEFAULT_BRAND_PACK.schemes.light)
-  .filter((key) => key.startsWith(ROLE_KEY))
-  .map((key) => key.slice(ROLE_KEY.length));
+/** The colour roles of the pack on the page: a served or another brand pack included. */
+const packRoles = (): string[] =>
+  Object.keys(resolveBrandPack().schemes.light)
+    .filter((key) => key.startsWith(ROLE_KEY))
+    .map((key) => key.slice(ROLE_KEY.length));
 
 /** The groups, and a last one for the roles of the pack that have no words here yet. */
 function allGroups(): readonly RoleGroup[] {
   const described = new Set(GROUPS.flatMap(({ roles }) => Object.keys(roles)));
-  const others = PACK_ROLES.filter((role) => !described.has(role));
+  const others = packRoles().filter((role) => !described.has(role));
   if (others.length === 0) return GROUPS;
   return [...GROUPS, { label: 'Other', roles: Object.fromEntries(others.map((role) => [role, role])) }];
 }
@@ -166,11 +168,12 @@ export const ColoursPage: Story = {
   ),
   // Each role of the pack has a swatch with a value in both schemes, and the two halves are in different schemes.
   play: async ({ canvasElement }) => {
+    const roles = packRoles();
     const halves = Array.from(canvasElement.querySelectorAll(`[${COLOR_SCHEME_ATTRIBUTE}]`));
     const values = (scheme: string) => {
       // The document has a scheme of its own, so the search starts in the half.
       const inScheme = halves.filter((half) => half.getAttribute(COLOR_SCHEME_ATTRIBUTE) === scheme);
-      return PACK_ROLES.map((role) => {
+      return roles.map((role) => {
         const [swatch] = inScheme.flatMap((half) => half.querySelector(`[data-role="${role}"] [data-variable]`) ?? []);
         return swatch?.textContent ?? 'no swatch';
       });
@@ -180,7 +183,7 @@ export const ColoursPage: Story = {
       await expect(values(scheme)).not.toContain('no swatch');
       await expect(values(scheme)).not.toContain('not in the theme');
     }
-    const background = PACK_ROLES.indexOf('bg');
+    const background = roles.indexOf('bg');
     await expect(values('light')[background]).not.toBe(values('dark')[background]);
   },
 };

@@ -143,7 +143,8 @@ export const TypographyPage: Story = {
       const named = sample.previousElementSibling?.querySelector('[data-size]')?.textContent;
       const [text] = Array.from(sample.children);
       if (text === undefined) throw new Error('a text style has no sample');
-      await expect(getComputedStyle(text).fontSize).toBe(`${named}px`);
+      // A size of the theme is rounded to four places of rem, so a fractional px size is compared as a number.
+      await expect(Number.parseFloat(getComputedStyle(text).fontSize)).toBeCloseTo(Number(named), 2);
     }
   },
 };

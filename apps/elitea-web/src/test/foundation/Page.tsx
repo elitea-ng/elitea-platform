@@ -1,12 +1,4 @@
-import {
-  Children,
-  cloneElement,
-  isValidElement,
-  useCallback,
-  useState,
-  type ReactElement,
-  type ReactNode,
-} from 'react';
+import { Children, isValidElement, useCallback, useState, type ReactElement, type ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
 import Link from '@mui/material/Link';
@@ -152,17 +144,11 @@ function isExample(node: ReactNode): node is ReactElement<ExampleProps> {
   return isValidElement(node) && node.type === Example;
 }
 
-/** The blocks of a page. A wrapper with several blocks (a provider) is repeated around each of them. */
+/** The blocks of a page: each `Example` with its label, any other child as it is. */
 function blocksOf(children: ReactNode): Block[] {
-  const all = Children.toArray(children);
-  const [only] = all;
-  if (all.length === 1 && isValidElement<{ children?: ReactNode }>(only) && !isExample(only)) {
-    const inner = blocksOf(only.props.children);
-    if (inner.length > 1) {
-      return inner.map(({ label, node }, index) => ({ label, node: cloneElement(only, { key: index }, node) }));
-    }
-  }
-  return all.map((node) => (isExample(node) ? { label: node.props.label, node: node.props.children } : { node }));
+  return Children.toArray(children).map((node) =>
+    isExample(node) ? { label: node.props.label, node: node.props.children } : { node },
+  );
 }
 
 /** From this number of named blocks a page is several screens long, and starts with links to them. */
@@ -173,7 +159,13 @@ const CONTENTS_FROM = 4;
  * or dark below light when the two do not fit. Each block has its own pair, so
  * the two copies stay next to each other on a long page.
  */
-export function Schemes({ children }: { readonly children: ReactNode }): ReactNode {
+interface SchemesProps {
+  readonly children: ReactNode;
+  /** Put around each copy of each block, for a part that needs a provider inside the scheme. */
+  readonly wrap?: ((block: ReactNode) => ReactNode) | undefined;
+}
+
+export function Schemes({ children, wrap }: SchemesProps): ReactNode {
   const blocks = blocksOf(children);
   const labels = blocks.flatMap(({ label }, index) => (label === undefined ? [] : [{ label, index }]));
   return (
@@ -190,7 +182,7 @@ export function Schemes({ children }: { readonly children: ReactNode }): ReactNo
                     <Muted>{scheme === 'light' ? 'Light theme' : 'Dark theme'}</Muted>
                   </Box>
                 )}
-                {node}
+                {wrap ? wrap(node) : node}
               </Box>
             ))}
           </Box>

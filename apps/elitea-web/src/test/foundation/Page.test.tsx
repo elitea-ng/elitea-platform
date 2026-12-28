@@ -54,16 +54,26 @@ describe('foundation page frame', () => {
     }
   });
 
-  it('repeats a wrapper around each of its blocks', () => {
+  it('puts the wrapper it is given around each copy of each block, and nothing else', () => {
     const { container } = renderWithTheme(
-      <Schemes>
-        <section data-wrapper>
-          <Example label="First">a</Example>
-          <Example label="Second">b</Example>
-        </section>
+      <Schemes wrap={(block) => <section data-wrapper>{block}</section>}>
+        <Example label="First">a</Example>
+        <Example label="Second">b</Example>
       </Schemes>,
     );
     expect(container.querySelectorAll('[data-wrapper]')).toHaveLength(4);
+  });
+
+  it('keeps a layout child whole when no wrapper is given', () => {
+    const { container } = renderWithTheme(
+      <Schemes>
+        <div data-layout>
+          <Example label="First">a</Example>
+          <Example label="Second">b</Example>
+        </div>
+      </Schemes>,
+    );
+    expect(container.querySelectorAll('[data-layout]')).toHaveLength(2);
   });
 
   it('starts with links to the blocks from four named blocks', () => {

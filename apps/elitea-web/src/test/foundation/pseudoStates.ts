@@ -35,6 +35,13 @@ const FOCUS_ATTRIBUTE: Readonly<Record<string, string>> = {
   [`.${buttonBaseClasses.focusVisible}`]: FOCUS_VISIBLE,
 };
 
+/** Each state with the attribute that stands for it. */
+const STATES: readonly (readonly [RegExp, (match: string) => string])[] = [
+  [FOCUS_SELECTOR, (match) => FOCUS_ATTRIBUTE[match] ?? FOCUS],
+  [/:hover/g, () => HOVER],
+  [/:active/g, () => ACTIVE],
+];
+
 const BUTTON_BASE = `.${buttonBaseClasses.root}`;
 const INPUT_BASE = `.${inputBaseClasses.root}`;
 const CONTROL = `${BUTTON_BASE}, a[href], button, input:not([type=hidden]), textarea, [role=tab], [role=slider], [role=combobox], [role=button]`;
@@ -43,7 +50,7 @@ const TEXT_INPUT =
 const DISABLED = `.${buttonBaseClasses.disabled}, :disabled, [aria-disabled=true]`;
 
 /** Splits a selector list at its top-level commas: `a:hover:not(.x, .y)` is one selector. */
-function splitSelectors(list: string): string[] {
+export function splitSelectors(list: string): string[] {
   const parts: string[] = [];
   let depth = 0;
   let start = 0;
@@ -61,8 +68,8 @@ function splitSelectors(list: string): string[] {
 }
 
 /** The selectors of the rule with a state in them, the state replaced by its attribute. */
-function drawnSelector(rule: CSSStyleRule, state: RegExp, attributeOf: (match: string) => string): string {
-  return splitSelectors(rule.selectorText)
+export function drawnSelector(selectorText: string, state: RegExp, attributeOf: (match: string) => string): string {
+  return splitSelectors(selectorText)
     .filter((selector) => selector.search(state) >= 0)
     .map((selector) => selector.replace(state, (match) => `[${attributeOf(match)}]`))
     .join(', ');
@@ -72,10 +79,10 @@ function drawnSelector(rule: CSSStyleRule, state: RegExp, attributeOf: (match: s
  * Puts the copy directly after its original. An attribute weighs as much as a
  * pseudo-class or a class, so the cascade is the one a real state meets.
  */
-function insertCopy(sheet: CSSStyleSheet, rule: CSSStyleRule, selector: string): void {
+function insertCopy(sheet: CSSStyleSheet, index: number, rule: CSSStyleRule, selector: string): void {
   if (selector === '') return;
   try {
-    sheet.insertRule(`${selector} { ${rule.style.cssText} }`, Array.from(sheet.cssRules).indexOf(rule) + 1);
+    sheet.insertRule(`${selector} { ${rule.style.cssText} }`, index + 1);
   } catch {
     // The browser refuses a selector that has no meaning with an attribute, for example on a pseudo-element.
   }
@@ -83,26 +90,17 @@ function insertCopy(sheet: CSSStyleSheet, rule: CSSStyleRule, selector: string):
 
 const copied = new WeakSet<CSSRule>();
 
+/** Each sheet is read from its last rule up, so a copy put after a rule never moves a rule still to be read. */
 function copyStateRules(): void {
   for (const sheet of Array.from(document.styleSheets)) {
-    for (const rule of readRules(sheet)) {
-      if (copied.has(rule) || !(rule instanceof CSSStyleRule)) continue;
+    const rules = readRules(sheet);
+    for (let index = rules.length - 1; index >= 0; index--) {
+      const rule = rules[index];
+      if (!(rule instanceof CSSStyleRule) || copied.has(rule)) continue;
       copied.add(rule);
-      insertCopy(
-        sheet,
-        rule,
-        drawnSelector(rule, FOCUS_SELECTOR, (match) => FOCUS_ATTRIBUTE[match] ?? FOCUS),
-      );
-      insertCopy(
-        sheet,
-        rule,
-        drawnSelector(rule, /:hover/g, () => HOVER),
-      );
-      insertCopy(
-        sheet,
-        rule,
-        drawnSelector(rule, /:active/g, () => ACTIVE),
-      );
+      for (const [state, attributeOf] of STATES) {
+        insertCopy(sheet, index, rule, drawnSelector(rule.selectorText, state, attributeOf));
+      }
     }
   }
 }
