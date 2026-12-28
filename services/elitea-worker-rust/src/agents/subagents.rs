@@ -636,6 +636,7 @@ impl WorkerSubAgents {
         run_input: DirectHitlRunInput,
         replay_toolsets: Vec<Arc<dyn Toolset>>,
         generation_config: GenerateContentConfig,
+        surface: &Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>,
     ) -> Result<ResumedSubagentOutcome, HostError> {
         use adk_rust::futures::StreamExt as _;
 
@@ -653,6 +654,7 @@ impl WorkerSubAgents {
                 run_input,
                 replay_toolsets,
                 generation_config,
+                surface,
             )
             .await?;
 
@@ -714,6 +716,7 @@ impl WorkerSubAgents {
         replay_model: Arc<dyn Llm>,
         replay_toolsets: &[Arc<dyn Toolset>],
         generation_config: GenerateContentConfig,
+        surface: &Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>,
     ) -> Result<(Arc<dyn Agent>, Arc<Counters>), HostError> {
         let requested = retained
             .requested_tools
@@ -742,6 +745,7 @@ impl WorkerSubAgents {
             .model(budgeted_model)
             .generate_content_config(generation_config)
             .max_iterations(retained.remaining_steps.max(1))
+            .free_iteration(surface.free_iteration())
             .disallow_transfer_to_parent(true)
             .disallow_transfer_to_peers(true)
             .tool_execution_strategy(adk_rust::ToolExecutionStrategy::Auto);
@@ -788,6 +792,7 @@ impl WorkerSubAgents {
         run_input: DirectHitlRunInput,
         replay_toolsets: Vec<Arc<dyn Toolset>>,
         generation_config: GenerateContentConfig,
+        surface: &Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>,
     ) -> Result<
         (
             Arc<adk_rust::session::InMemorySessionService>,
@@ -808,6 +813,7 @@ impl WorkerSubAgents {
             replay_model,
             &replay_toolsets,
             generation_config,
+            surface,
         )?;
         let sessions = Arc::new(InMemorySessionService::new());
         sessions

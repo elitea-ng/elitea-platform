@@ -321,7 +321,7 @@ impl Llm for EliteaAnthropicModel {
         let turn = self
             .calls
             .try_update(Ordering::AcqRel, Ordering::Acquire, |current| {
-                (current < self.invocation.max_model_turns).then_some(current + 1)
+                (current < self.invocation.turn_limit()).then_some(current + 1)
             })
             .map(|current| current + 1)
             .map_err(|_| {

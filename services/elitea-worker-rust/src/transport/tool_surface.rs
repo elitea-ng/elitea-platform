@@ -223,6 +223,7 @@ impl Prepared<'_> {
     pub(crate) fn record(&self, invocation: &ModelFacadeInvocation) {
         if let Some(control) = &invocation.tool_surface {
             control.record(self.admitted.plan.clone());
+            control.note_history(self.request.contents.len());
         }
     }
 }

@@ -170,6 +170,16 @@ pub(crate) struct ModelFacadeInvocation {
 }
 
 impl ModelFacadeInvocation {
+    /// The turns the binding may send: the approved ones, and the free reads
+    /// of definitions the loop gave back (ADR-0073 decision 5).
+    pub(crate) fn turn_limit(&self) -> u32 {
+        let granted = self
+            .tool_surface
+            .as_ref()
+            .map_or(0, |control| control.granted_reads());
+        self.max_model_turns.saturating_add(granted)
+    }
+
     /// Charges one model turn to the run's caps (ADR-0041 decision 3). A turn
     /// past the run's cap, or any turn after the run reached a cap, is never
     /// sent.
@@ -688,7 +698,7 @@ impl Llm for EliteaOpenAiCompatibleModel {
         let turn = self
             .calls
             .try_update(Ordering::AcqRel, Ordering::Acquire, |current| {
-                (current < self.invocation.max_model_turns).then_some(current + 1)
+                (current < self.invocation.turn_limit()).then_some(current + 1)
             })
             .map(|current| current + 1)
             .map_err(|_| {

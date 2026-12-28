@@ -909,3 +909,29 @@ fn the_limits_hold_for_many_generated_surfaces() {
         }
     }
 }
+
+#[test]
+fn only_read_tools_answers_are_free_five_in_a_row_and_twenty_in_a_run() {
+    use crate::tool_deferral_tools::{
+        FREE_READS_PER_RUN, FREE_READS_PER_SEGMENT, ToolSurfaceControl,
+    };
+    let control = ToolSurfaceControl::pending(DeferralSettings::default());
+    let read = vec![READ_TOOLS.to_owned()];
+    // A step that also called another tool is a step.
+    assert!(!control.free_read(&[READ_TOOLS.to_owned(), "tool_01".to_owned()]));
+    assert!(!control.free_read(&[]));
+    let mut total = 0;
+    for _ in 0..4 {
+        control.note_history(10);
+        for _ in 0..FREE_READS_PER_SEGMENT {
+            assert!(control.free_read(&read));
+            total += 1;
+        }
+        assert!(!control.free_read(&read), "the sixth in a row is a step");
+        // A summary shortens the history: five more are free.
+        control.note_history(3);
+    }
+    assert_eq!(total, FREE_READS_PER_RUN);
+    assert!(!control.free_read(&read), "twenty in a run");
+    assert_eq!(control.granted_reads(), FREE_READS_PER_RUN);
+}

@@ -14,7 +14,7 @@
 //! is a call that was refused, and it answers with the reason. Nothing runs.
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use adk_core::{Tool, ToolContext, Toolset};
@@ -53,6 +53,22 @@ pub struct ToolSurfaceControl {
     groups: OnceLock<BTreeMap<String, String>>,
     settings: DeferralSettings,
     plan: Mutex<Option<Arc<ToolPlan>>>,
+    reads: FreeReads,
+}
+
+/// Free reads in a row, before and after a summary of the history (decision
+/// 5 of the ADR).
+pub const FREE_READS_PER_SEGMENT: u32 = 5;
+/// Free reads in one run.
+pub const FREE_READS_PER_RUN: u32 = 20;
+
+/// The answers of a run that only read definitions, and so did not use up a
+/// step.
+#[derive(Debug, Default)]
+struct FreeReads {
+    segment: AtomicU32,
+    total: AtomicU32,
+    history_len: AtomicUsize,
 }
 
 impl ToolSurfaceControl {
@@ -74,7 +90,51 @@ impl ToolSurfaceControl {
             groups: OnceLock::new(),
             settings,
             plan: Mutex::new(None),
+            reads: FreeReads::default(),
         })
+    }
+
+    /// Whether a step whose calls had these names is free: it only called
+    /// `read_tools`, and the free reads of this stretch of history and of the
+    /// run are not used up. A free step counts against nothing but the time it
+    /// takes: not the step limit, not the turn limit of the model binding.
+    #[must_use]
+    pub fn free_read(&self, names: &[String]) -> bool {
+        if names.is_empty() || names.iter().any(|name| name != READ_TOOLS) {
+            return false;
+        }
+        let reads = &self.reads;
+        if reads.segment.load(Ordering::Acquire) >= FREE_READS_PER_SEGMENT
+            || reads.total.load(Ordering::Acquire) >= FREE_READS_PER_RUN
+        {
+            return false;
+        }
+        reads.segment.fetch_add(1, Ordering::AcqRel);
+        reads.total.fetch_add(1, Ordering::AcqRel);
+        true
+    }
+
+    /// The loop's check for a free step (`LlmAgentBuilder::free_iteration`).
+    #[must_use]
+    pub fn free_iteration(self: &Arc<Self>) -> adk_agent::FreeIteration {
+        let control = Arc::clone(self);
+        Arc::new(move |names| control.free_read(names))
+    }
+
+    /// How many steps were given back so far: what the model binding adds to
+    /// its turn limit.
+    #[must_use]
+    pub fn granted_reads(&self) -> u32 {
+        self.reads.total.load(Ordering::Acquire)
+    }
+
+    /// The history of a request is shorter than the last one's: it was
+    /// summarized, and 5 more reads are free.
+    pub fn note_history(&self, len: usize) {
+        let before = self.reads.history_len.swap(len, Ordering::AcqRel);
+        if len < before {
+            self.reads.segment.store(0, Ordering::Release);
+        }
     }
 
     /// Name the toolkit or module of each bound tool. Only the first call

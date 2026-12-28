@@ -2756,6 +2756,7 @@ impl PipelineLlmAgentFactory for NativePipelineLlmAgentFactory {
                 ..GenerateContentConfig::default()
             })
             .max_iterations(self.profile.step_limit())
+            .free_iteration(tool_surface.free_iteration())
             .tool_timeout(Duration::from_secs(definition.tool_execution_timeout()))
             .disallow_transfer_to_parent(true)
             .disallow_transfer_to_peers(true);

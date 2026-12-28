@@ -5718,6 +5718,7 @@ impl LazyNestedAgent {
                 ..GenerateContentConfig::default()
             })
             .max_iterations(self.profile.step_limit())
+            .free_iteration(self.tool_surface.free_iteration())
             .disallow_transfer_to_parent(true)
             .disallow_transfer_to_peers(true);
         builder = self.profile.instruction_plan().bind_builder(builder);

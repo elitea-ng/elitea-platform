@@ -739,6 +739,7 @@ pub(super) async fn start(start: Start) -> Result<Child, &'static str> {
             budget,
         }))
         .max_iterations(steps)
+        .free_iteration(surface.free_iteration())
         .disallow_transfer_to_parent(true)
         .disallow_transfer_to_peers(true)
         // Its reads run together, as the parent's do.

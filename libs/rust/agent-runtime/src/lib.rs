@@ -132,3 +132,5 @@ const _: fn(
     adk_agent::LlmAgentBuilder,
     std::sync::Arc<dyn adk_agent::SteeringSource>,
 ) -> adk_agent::LlmAgentBuilder = adk_agent::LlmAgentBuilder::steering_source;
+const _: fn(adk_agent::LlmAgentBuilder, adk_agent::FreeIteration) -> adk_agent::LlmAgentBuilder =
+    adk_agent::LlmAgentBuilder::free_iteration;

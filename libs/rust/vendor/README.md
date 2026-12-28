@@ -136,6 +136,14 @@ runs every safe call first (2.3.0 still does), so a read listed after a write
 ran before it and read the old file. The desktop runs local tools under `Auto`; the regression is
 `d0::tests::a_read_after_a_write_in_one_step_runs_after_it`.
 
+`free_iteration` (ADR-0073, tools on demand) gives the loop a check that is asked,
+with the names of a step's calls, once the step's tool results are in the history
+and before the steering safe point. When it answers `true` the step is given back
+to `max_iterations`. Elitea answers `true` for a step that only called
+`read_tools`, within the limits of the tool surface control (5 in a row of history,
+20 in a run). Unset, nothing changes. The compile-time guard in
+`elitea-agent-runtime` names it.
+
 `with_session_event_refresh` reloads the session view after each persisted event.
 Its default is false. Elitea enables it to use its durable active-history projection.
 All stream fragments still reach the caller. Partial fragments do not accumulate in the refreshed session.

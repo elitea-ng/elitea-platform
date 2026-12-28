@@ -5260,8 +5260,9 @@ fn build_runtime_agent(
         subagent_host: _,
         subagent_pause_rx,
         external_waits,
-        // The model facade holds it (ordinary.rs).
-        tool_surface: _,
+        // The model facade holds it too (ordinary.rs); the loop gives back
+        // the steps that only read definitions.
+        tool_surface,
     } = runtime;
     let mut delegated_authorization = delegated_authorization;
     let (model, toolsets) = crate::toolkits::bind_authorization_model_tools(
@@ -5278,6 +5279,9 @@ fn build_runtime_agent(
         .map_or_else(|| model.clone(), |c| c.delegation_model(model.clone()));
     let mut builder =
         instruction_plan.bind_builder(root_agent_builder(model, generation_config, max_iterations));
+    if let Some(surface) = &tool_surface {
+        builder = builder.free_iteration(surface.free_iteration());
+    }
     let context_events = if let Some(checkpoint) = checkpoint {
         // Persist the prepared request, including authoritative instructions.
         // Recovery substitutes that exact request after fresh tool binding.
@@ -5639,6 +5643,7 @@ async fn prepare_direct_resume(
                     child_run_input,
                     child_replay_toolsets,
                     child_config,
+                    &child_surface,
                 )
                 .await
                 .map_err(|_| invalid_configuration())?
