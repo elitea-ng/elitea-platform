@@ -281,7 +281,7 @@ fn delivery_failure_counters(registry: &mut Registry) -> (Counter, Counter) {
 fn tool_definition_bytes_histogram(registry: &mut Registry) -> Histogram {
     registry.histogram(
         "elitea_worker_model_request_tool_definition_bytes",
-        "Bytes of the tool definitions each model request carries (name, description and argument schema of every tool sent).",
+        "Bytes of the tool definitions each model request carries (name, description and argument schema of every tool sent), plus the bytes of the tool index in its instructions.",
         TOOL_DEFINITION_BYTES_BUCKETS,
         &[],
         &[],

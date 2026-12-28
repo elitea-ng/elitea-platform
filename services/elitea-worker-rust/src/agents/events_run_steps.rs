@@ -193,7 +193,13 @@ impl AgentEventProjector {
             return;
         };
         let recorder = &sink.recorder;
-        let shown = active.display_name.as_deref().unwrap_or(&active.name);
+        // A refused `call_tool` is a step of the carrier: the tool it named
+        // did not run and does not count as failed.
+        let shown = if active.carrier {
+            active.name.as_str()
+        } else {
+            active.display_name.as_deref().unwrap_or(&active.name)
+        };
         let error = response
             .as_object()
             .and_then(|value| value.get("error"))

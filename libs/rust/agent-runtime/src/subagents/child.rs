@@ -763,7 +763,7 @@ pub(super) async fn start(start: Start) -> Result<Child, &'static str> {
     )
     .await?
     {
-        builder = builder.toolset(Arc::new(toolset));
+        builder = builder.toolset(surface.record_groups(Arc::new(toolset)));
     }
     if let Some(nested) = &nested {
         builder = builder.toolset(nested.toolset());

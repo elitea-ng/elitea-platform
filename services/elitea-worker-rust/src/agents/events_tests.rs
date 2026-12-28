@@ -4721,27 +4721,137 @@ fn a_nested_run_reports_the_recorded_run_step_frame() {
     );
 }
 
-/// ADR-0073: a refused `call_tool` shows the tool that was asked for, its own
-/// arguments, and never the word of the carrier.
+/// ADR-0073: a refused `call_tool` shows the tool that was asked for when it is
+/// a tool of the request, with its own arguments and a "Not run" error. It has
+/// no toolkit and is no failure of that tool. A name that is no tool of the
+/// request gets plain words. Driven through the projector.
 #[test]
-fn a_refused_call_tool_card_shows_the_tool_asked_for() {
+fn a_refused_call_tool_is_shown_as_not_run_and_belongs_to_no_toolkit() {
+    use elitea_agent_runtime::tool_deferral::{
+        CALL_TOOL, DeferralSettings, READ_TOOLS, call_tool_parameters, defer_request,
+        read_tools_parameters,
+    };
+    use elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl;
+    let mut request = adk_rust::LlmRequest::new("m", vec![Content::new("user").with_text("hi")]);
+    for n in 0..30 {
+        let name = format!("tool_{n:02}");
+        request.tools.insert(
+            name.clone(),
+            json!({"name": name, "description": format!("{name} {}", "word ".repeat(120)),
+                   "parameters": {"type": "object", "properties": {"path": {"type": "string"}}}}),
+        );
+    }
+    request.tools.insert(
+        READ_TOOLS.to_owned(),
+        json!({"name": READ_TOOLS, "description": "d", "parameters": read_tools_parameters()}),
+    );
+    request.tools.insert(
+        CALL_TOOL.to_owned(),
+        json!({"name": CALL_TOOL, "description": "d", "parameters": call_tool_parameters()}),
+    );
+    let control = ToolSurfaceControl::pending(DeferralSettings::default());
+    let deferred = defer_request(
+        request,
+        &control.groups(),
+        Some(128_000),
+        &control.settings(),
+    );
+    assert!(deferred.plan.is_some(), "the request defers");
+    control.record(deferred.plan);
+
+    let catalog = ToolkitAttributionCatalog::from_bindings(
+        [("my_github", Some(ToolkitId::from_test_number(17)), "github")],
+        [("my_github", "tool_04", "tool_04")],
+    )
+    .with_surface(control);
+    let mut projector = AgentEventProjector::new(AgentEventProjectionContext::fixture(json!({})))
+        .expect("projector")
+        .with_toolkit_attribution(catalog);
+    projector.start(timestamp(0)).expect("start");
+    let calls = event(
+        "llm-tool",
+        1,
+        false,
+        true,
+        vec![
+            Part::FunctionCall {
+                name: CALL_TOOL.to_owned(),
+                args: json!({"name": "tool_04", "arguments": {"path": "a", "count": true}}),
+                id: Some("call-1".to_owned()),
+                thought_signature: None,
+            },
+            Part::FunctionCall {
+                name: CALL_TOOL.to_owned(),
+                args: json!({"name": "ghost_tool", "arguments": {}}),
+                id: Some("call-2".to_owned()),
+                thought_signature: None,
+            },
+        ],
+    );
+    let starts: Vec<Value> = projector
+        .project(&calls)
+        .expect("start")
+        .into_iter()
+        .map(|event| current(&event))
+        .filter(|event| event["type"] == "agent_tool_start")
+        .collect();
+    assert_eq!(starts.len(), 2);
+    let known = &starts[0]["response_metadata"];
+    assert_eq!(known["tool_name"], "tool_04");
+    assert_eq!(known["tool_inputs"], json!({"path": "a", "count": true}));
+    assert!(known["tool_meta"]["metadata"].get("toolkit_name").is_none());
+    assert!(known["metadata"].get("toolkit_name").is_none());
+    let unknown = &starts[1]["response_metadata"];
+    assert_eq!(unknown["tool_name"], "A tool that does not exist");
+    assert!(unknown["metadata"].get("toolkit_name").is_none());
+
+    let mut result = Event::with_id("tool-result", "invocation-1");
+    result.timestamp = timestamp(2);
+    result.author = "root-agent".to_owned();
+    result.llm_response.content = Some(Content {
+        role: "function".to_owned(),
+        parts: vec![Part::FunctionResponse {
+            function_response: adk_rust::FunctionResponseData::new(
+                CALL_TOOL,
+                json!({"error": "the arguments do not fit tool_04: count must be of type integer"}),
+            ),
+            id: Some("call-1".to_owned()),
+            annotations: None,
+        }],
+    });
+    let ended: Vec<Value> = projector
+        .project(&result)
+        .expect("result")
+        .into_iter()
+        .map(|event| current(&event))
+        .collect();
+    assert_eq!(ended[0]["type"], "agent_tool_error");
+    assert_eq!(ended[0]["response_metadata"]["tool_name"], "tool_04");
+    assert!(
+        ended[0]["response_metadata"]["error"]
+            .as_str()
+            .is_some_and(|text| text.starts_with("Not run.")),
+        "{}",
+        ended[0]
+    );
+    assert!(
+        ended[0]["response_metadata"]["metadata"]
+            .get("toolkit_name")
+            .is_none()
+    );
+
+    // The names of the two tools and their cards stay as they were.
     use super::events::{deferral_card_arguments, deferral_card_name};
-    let asked = json!({"name": "create_issue", "arguments": {"title": "t"}});
     assert_eq!(
-        deferral_card_name("call_tool", &asked).as_deref(),
-        Some("create_issue")
-    );
-    assert_eq!(
-        deferral_card_arguments("call_tool", asked),
-        json!({"title": "t"})
-    );
-    assert_eq!(
-        deferral_card_name("call_tool", &json!({})).as_deref(),
-        Some("A tool that does not exist")
-    );
-    assert_eq!(
-        deferral_card_name("read_tools", &json!({"names": ["a"]})).as_deref(),
+        deferral_card_name("read_tools", &json!({"names": ["a"]}), &|_| true).as_deref(),
         Some("Read tool definitions")
     );
-    assert_eq!(deferral_card_name("create_issue", &json!({})), None);
+    assert_eq!(
+        deferral_card_name("create_issue", &json!({}), &|_| true),
+        None
+    );
+    assert_eq!(
+        deferral_card_arguments("call_tool", json!({"name": "x", "arguments": {"a": 1}})),
+        json!({"a": 1})
+    );
 }

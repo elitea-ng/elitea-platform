@@ -103,6 +103,42 @@ pub enum IndexLevel {
     Groups,
 }
 
+/// How the model produced a call of an answer this run read.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Original {
+    /// A `call_tool` call, replaced by the call of the tool it named: these
+    /// are its arguments as the model produced them.
+    Replaced(Value),
+    /// Any other call, passed on as it was.
+    Direct,
+}
+
+/// The calls the answers of one run made, by call id. It lets the history be
+/// sent back exactly as produced, because a signed thinking block is bound to
+/// everything before it (the provider's prefix check).
+#[derive(Debug, Default)]
+pub struct CallRecord(std::sync::Mutex<std::collections::HashMap<String, Original>>);
+
+impl CallRecord {
+    /// Note how the call `id` was produced.
+    pub fn note(&self, id: &str, original: Original) {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(id.to_owned(), original);
+    }
+
+    /// How the call `id` was produced, when this run read it.
+    #[must_use]
+    pub fn get(&self, id: &str) -> Option<Original> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(id)
+            .cloned()
+    }
+}
+
 /// One request's split of its tools into direct and deferred.
 #[derive(Debug)]
 pub struct ToolPlan {
@@ -235,10 +271,23 @@ fn is_always_direct(name: &str) -> bool {
 /// two extra tools are taken out of the request.
 #[must_use]
 pub fn defer_request(
+    request: LlmRequest,
+    groups: &BTreeMap<String, String>,
+    input_limit: Option<u64>,
+    settings: &DeferralSettings,
+) -> Deferred {
+    defer_request_with(request, groups, input_limit, settings, None)
+}
+
+/// [`defer_request`] with the record of the calls this run's answers made, so
+/// that the history is written back as the model produced it.
+#[must_use]
+pub fn defer_request_with(
     mut request: LlmRequest,
     groups: &BTreeMap<String, String>,
     input_limit: Option<u64>,
     settings: &DeferralSettings,
+    record: Option<&CallRecord>,
 ) -> Deferred {
     let Some(plan) = plan_for(&request, groups, input_limit, settings) else {
         request.tools.remove(READ_TOOLS);
@@ -251,7 +300,7 @@ pub fn defer_request(
     request
         .tools
         .retain(|name, _| !plan.deferred.contains(name));
-    plan.rewrite_history(&mut request.contents);
+    plan.rewrite_history(&mut request.contents, record);
     Deferred {
         request,
         plan: Some(Arc::new(plan)),
@@ -513,12 +562,25 @@ impl ToolPlan {
     /// Write each call of a deferred tool as `call_tool` (decision 1). An old
     /// `invoke_tool` call of Smart tools selection is written the same way
     /// when its target is deferred. Results, text and signed thinking stay.
-    pub fn rewrite_history(&self, contents: &mut [Content]) {
+    pub fn rewrite_history(&self, contents: &mut [Content], record: Option<&CallRecord>) {
         for content in contents {
             for part in &mut content.parts {
-                let Part::FunctionCall { name, args, .. } = part else {
+                let Part::FunctionCall { name, args, id, .. } = part else {
                     continue;
                 };
+                // A call this run read is written back exactly as the model
+                // produced it: `call_tool` with its own arguments, or the
+                // direct call untouched. Only a call the run did not read (a
+                // history from before a restart) is rebuilt from the plan.
+                match id.as_deref().and_then(|id| record.and_then(|r| r.get(id))) {
+                    Some(Original::Replaced(original)) => {
+                        CALL_TOOL.clone_into(name);
+                        *args = original;
+                        continue;
+                    }
+                    Some(Original::Direct) => continue,
+                    None => {}
+                }
                 if let Some(wrapped) = self.wrapped(name, args) {
                     CALL_TOOL.clone_into(name);
                     *args = wrapped;
@@ -781,7 +843,14 @@ fn fits_type(kind: &str, value: &Value) -> bool {
         | ("array", Value::Array(_))
         | ("boolean", Value::Bool(_))
         | ("number", Value::Number(_)) => true,
-        ("integer", Value::Number(number)) => number.is_i64() || number.is_u64(),
+        // A number without a fraction is an integer, as in a direct call.
+        ("integer", Value::Number(number)) => {
+            number.is_i64()
+                || number.is_u64()
+                || number
+                    .as_f64()
+                    .is_some_and(|value| value.is_finite() && value.fract() == 0.0)
+        }
         ("string" | "object" | "array" | "boolean" | "number" | "integer", _) => false,
         _ => true,
     }

@@ -260,27 +260,79 @@ impl RequestContextBudget {
 
 fn estimate_provider_request(encoded: &[u8]) -> adk_core::Result<u64> {
     std::str::from_utf8(encoded).map_err(|_| budget_error())?;
-    let (images, payload) = inline_image_payload(encoded);
-    // The tool definitions count as the deferral counts them (ADR-0073): one
-    // function, so the admission and the context management agree.
-    let tools = tool_definition_bytes(encoded);
-    Ok(estimate_tokens(encoded.len() - payload - tools)
-        + crate::tool_deferral::definition_tokens(tools)
-        + images * crate::image_result::TOKEN_ESTIMATE)
+    let (before, tools, after) = split_tools(encoded);
+    // The images of the body, never of the tool definitions: a description may
+    // hold the marker and a long base64 text, and it is no image.
+    let (images_before, payload_before) = inline_image_payload(before);
+    let (images_after, payload_after) = inline_image_payload(after);
+    let images = images_before + images_after;
+    let payload = payload_before + payload_after;
+    let rest = before.len() + after.len() - payload;
+    // ADR-0073: a request that defers tools counts their definitions at the
+    // rate of the deferral (one function, so the admission and the context
+    // management agree). Any other request counts as before, bytes over four.
+    let tokens = if tools_defer(tools) {
+        estimate_tokens(rest) + crate::tool_deferral::definition_tokens(tools.len())
+    } else {
+        estimate_tokens(rest + tools.len())
+    };
+    Ok(tokens + images * crate::image_result::TOKEN_ESTIMATE)
 }
 
-/// The bytes of the `tools` member of a provider body, `0` when the body is
-/// no JSON object or has none.
-fn tool_definition_bytes(encoded: &[u8]) -> usize {
+/// A provider body as the bytes before its `tools` member, the member, and the
+/// bytes after it. A body that is no JSON object or has no `tools` is all
+/// "before".
+fn split_tools(encoded: &[u8]) -> (&[u8], &[u8], &[u8]) {
     #[derive(serde::Deserialize)]
     struct Body<'a> {
         #[serde(borrow, default)]
         tools: Option<&'a serde_json::value::RawValue>,
     }
-    serde_json::from_slice::<Body<'_>>(encoded)
+    let Some(tools) = serde_json::from_slice::<Body<'_>>(encoded)
         .ok()
         .and_then(|body| body.tools)
-        .map_or(0, |tools| tools.get().len())
+    else {
+        return (encoded, &[], &[]);
+    };
+    // `RawValue` borrows from the input, so its offset is a plain subtraction.
+    let start = tools.get().as_ptr() as usize - encoded.as_ptr() as usize;
+    let end = start + tools.get().len();
+    (&encoded[..start], &encoded[start..end], &encoded[end..])
+}
+
+/// Whether the tool list of a body carries `read_tools` or `call_tool`: the
+/// request defers tools (ADR-0073).
+fn tools_defer(tools: &[u8]) -> bool {
+    fn names(value: &serde_json::Value, found: &mut bool, depth: usize) {
+        match value {
+            serde_json::Value::Object(object) if depth < 4 => {
+                if object
+                    .get("name")
+                    .and_then(serde_json::Value::as_str)
+                    .is_some_and(|name| {
+                        name == crate::tool_deferral::CALL_TOOL
+                            || name == crate::tool_deferral::READ_TOOLS
+                    })
+                {
+                    *found = true;
+                }
+                object
+                    .values()
+                    .for_each(|inner| names(inner, found, depth + 1));
+            }
+            serde_json::Value::Array(items) if depth < 4 => {
+                items
+                    .iter()
+                    .for_each(|inner| names(inner, found, depth + 1));
+            }
+            _ => {}
+        }
+    }
+    let mut found = false;
+    if let Ok(value) = serde_json::from_slice::<serde_json::Value>(tools) {
+        names(&value, &mut found, 0);
+    }
+    found
 }
 
 /// The shortest base64 run counted as an inline image: far longer than any
@@ -395,11 +447,14 @@ mod tests {
         );
     }
 
-    /// The tool definitions of a body count at the rate of the deferral
-    /// (3/8 token a byte), the rest at a quarter.
+    /// A body that defers tools counts their definitions at the rate of the
+    /// deferral (3/8 token a byte), the rest at a quarter.
     #[test]
-    fn the_tools_of_a_body_count_like_the_deferral_counts_them() {
-        let tools = json!([{"type": "function", "function": {"name": "t", "description": "d".repeat(900)}}]);
+    fn the_tools_of_a_deferring_body_count_like_the_deferral_counts_them() {
+        let tools = json!([
+            {"type": "function", "function": {"name": "call_tool", "description": "d".repeat(900)}},
+            {"type": "function", "function": {"name": "other", "description": "d".repeat(900)}}
+        ]);
         let tools_text = tools.to_string();
         let body = format!(r#"{{"messages":[],"tools":{tools_text}}}"#);
         let rest = body.len() - tools_text.len();
@@ -407,6 +462,35 @@ mod tests {
             estimate_provider_request(body.as_bytes()).ok(),
             Some(estimate_tokens(rest) + crate::tool_deferral::definition_tokens(tools_text.len()))
         );
+    }
+
+    /// Every definition sent (no `read_tools`, no `call_tool`): the numbers
+    /// of before the change, the whole body over four.
+    #[test]
+    fn a_body_that_defers_nothing_counts_as_before() {
+        let tools = json!([{"type": "function", "function": {"name": "t", "description": "d".repeat(900)}}]);
+        let body = format!(r#"{{"messages":[],"tools":{}}}"#, tools);
+        assert_eq!(
+            estimate_provider_request(body.as_bytes()).ok(),
+            Some(estimate_tokens(body.len()))
+        );
+    }
+
+    /// A description with the image marker and a long base64 text is no image,
+    /// and it must not make the estimate underflow.
+    #[test]
+    fn a_tool_description_with_base64_is_no_image_and_cannot_underflow() {
+        let long = "A".repeat(5_000);
+        let tools = json!([{"type": "function", "function": {"name": "t", "description": format!("see data:x;base64,{long}")}}]);
+        let body = format!(r#"{{"messages":[],"tools":{tools}}}"#);
+        assert_eq!(
+            estimate_provider_request(body.as_bytes()).ok(),
+            Some(estimate_tokens(body.len()))
+        );
+        // A real image in the messages is still counted once.
+        let image = format!(r#"{{"messages":[{{"data":"{long}"}}],"tools":{tools}}}"#);
+        let counted = estimate_provider_request(image.as_bytes()).expect("estimate");
+        assert!(counted < estimate_tokens(image.len()));
     }
 
     pub fn limits(window: u32, output: u32) -> ModelContextLimits {
