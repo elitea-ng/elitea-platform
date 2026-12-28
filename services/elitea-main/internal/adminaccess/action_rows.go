@@ -552,7 +552,10 @@ func actionRows() []Action {
 	// whatever the outcome (seeded_only names are never a token scope).
 	agentic := section("agentic_administration", AdminAuthUsersSuperAdmin).elevation(deny).tokenNever()
 	coding := section("coding_clients", AdminAuthUsersSuperAdmin).elevation(deny).tokenNever()
+	backups := section("project_backups", PlatformConfigManage)
 	rows = append(rows,
+		backups.outcome(ClassifyProjectBackups, OutcomeWiden).dangerous(),
+		backups.outcome(ClassifyProjectBackups, OutcomeNarrow),
 		coding.outcome(ClassifyCodingClients, OutcomeWiden).dangerous(),
 		coding.outcome(ClassifyCodingClients, OutcomeNarrow),
 		section("agent_lifecycle", AgentsGovernanceManage),

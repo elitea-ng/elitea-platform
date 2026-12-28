@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
@@ -131,7 +132,9 @@ func (s *Service) Preview(ctx context.Context, sink Sink, o *Opened, target obje
 	}
 	for _, category := range AllCategories {
 		if category != CategoryDefinitions && o.Manifest.Included(category) && !s.Builds(category) {
-			plan.Warnings = append(plan.Warnings, "category_not_restorable:"+string(category))
+			if !slices.Contains(plan.Warnings, "category_not_restorable") {
+				plan.Warnings = append(plan.Warnings, "category_not_restorable")
+			}
 		}
 	}
 	return plan, nil

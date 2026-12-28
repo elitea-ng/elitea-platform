@@ -63,7 +63,7 @@ func (h *Handler) backupView(job projectbackup.Job, archive *projectbackup.Archi
 		for _, record := range summary.Categories {
 			item := generated.BackupCategorySummary{Category: generated.BackupCategoryId(record.Category), Included: record.Included, Count: record.Count}
 			if record.LeftOutReason != "" {
-				reason := record.LeftOutReason
+				reason := generated.BackupCategorySummaryLeftOutReason(record.LeftOutReason)
 				item.LeftOutReason = &reason
 			}
 			view.Categories = append(view.Categories, item)
@@ -325,4 +325,41 @@ func backupState(state string) generated.ProjectBackupState {
 		return generated.ProjectBackupStateReady
 	}
 	return generated.ProjectBackupState(state)
+}
+
+// DeletePreview drops an uploaded archive that a person no longer needs. A kept
+// backup is deleted with DeleteBackup, and an archive that a running job reads
+// is not dropped.
+func (h *Handler) DeletePreview(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	project, person, _, ok := h.who(w, r)
+	id, idOK := idParam(r, "previewID")
+	if !ok {
+		return
+	}
+	if !idOK {
+		notFound(w, r, h.logger())
+		return
+	}
+	archive, err := h.Service.Store.Archive(r.Context(), project.String(), id)
+	if err != nil || archive.Origin != "upload" || archive.State == "deleted" {
+		notFound(w, r, h.logger())
+		return
+	}
+	if inUse, err := h.Service.Store.ArchiveInUse(r.Context(), id); err != nil || inUse {
+		httperr.Write(w, r, h.logger(), http.StatusConflict, faults.New(faults.BackupRunning, errors.New("in use")))
+		return
+	}
+	key, err := h.Service.Store.DeleteArchive(r.Context(), project.String(), id)
+	if err != nil {
+		notFound(w, r, h.logger())
+		return
+	}
+	if key != "" {
+		_ = h.Service.Blobs.Delete(r.Context(), project.String(), key)
+	}
+	_ = h.Service.Audit.Event(r.Context(), project.String(), person.String(), "project.restore_preview.deleted", map[string]any{"preview": id})
+	w.WriteHeader(http.StatusNoContent)
 }

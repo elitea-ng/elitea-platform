@@ -186,6 +186,8 @@ PUT	/api/v2/console/plugin_config_values/console/{plugin}	native_clients	none	fa
 PUT	/api/v2/console/plugin_config_values/console/{plugin}	notifications	none	false	allow	allowed	false
 PUT	/api/v2/console/plugin_config_values/console/{plugin}	platform_preamble	none	false	allow	allowed	false
 PUT	/api/v2/console/plugin_config_values/console/{plugin}	proactivity	none	false	allow	allowed	false
+PUT	/api/v2/console/plugin_config_values/console/{plugin}	project_backups:narrow	none	false	allow	allowed	false
+PUT	/api/v2/console/plugin_config_values/console/{plugin}	project_backups:widen	dangerous	true	allow	allowed	false
 PUT	/api/v2/console/plugin_config_values/console/{plugin}	remote_agents	none	false	allow	allowed	false
 PUT	/api/v2/console/plugin_config_values/console/{plugin}	resources	none	false	allow	allowed	false
 PUT	/api/v2/console/plugin_config_values/console/{plugin}	run_caps	none	false	allow	allowed	false

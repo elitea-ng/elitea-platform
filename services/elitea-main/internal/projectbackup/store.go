@@ -299,14 +299,20 @@ func scanArchive(row pgx.Row) (Archive, error) {
 // CreateArchive adds a pending archive row. At most MaxKept rows of a project
 // are live; the check and the insert are one statement under an advisory lock.
 func (s *Store) CreateArchive(ctx context.Context, project, origin, person string, encrypted bool, categories []Category) (Archive, error) {
+	// An upload is a preview for a restore: it does not use one of the kept
+	// backups, it lives a day, and a project holds a few at once.
+	keep, limit := KeepFor, MaxKept
+	if origin == "upload" {
+		keep, limit = UploadKeepFor, MaxUploads
+	}
 	row := s.db.QueryRow(ctx, `
 		WITH locked AS (SELECT pg_advisory_xact_lock(hashtextextended('project_backup_archives:' || $1::uuid::text, 0))),
 		live AS (SELECT count(*) AS n FROM centry.project_backup_archives, locked
-			WHERE project_guid = $1::uuid AND state IN ('pending', 'ready') AND expires_at > clock_timestamp())
+			WHERE project_guid = $1::uuid AND origin = $2 AND state IN ('pending', 'ready') AND expires_at > clock_timestamp())
 		INSERT INTO centry.project_backup_archives (project_guid, origin, state, created_by, expires_at, encrypted, categories)
 		SELECT $1::uuid, $2, 'pending', $3::uuid, clock_timestamp() + $4::interval, $5, $6 FROM live WHERE live.n < $7
 		RETURNING `+archiveColumns,
-		project, origin, person, fmt.Sprintf("%d hours", int(KeepFor.Hours())), encrypted, Names(categories), MaxKept)
+		project, origin, person, fmt.Sprintf("%d hours", int(keep.Hours())), encrypted, Names(categories), limit)
 	archive, err := scanArchive(row)
 	if errors.Is(err, ErrNotFound) {
 		return Archive{}, ErrLimitReached
@@ -450,4 +456,17 @@ func (s *Store) EndStuck(ctx context.Context) (int64, error) {
 			OR created_at < clock_timestamp() - $1::interval
 			OR attempts >= $2)`, fmt.Sprintf("%d hours", int(MaxJobAge.Hours())), MaxAttempts)
 	return tag.RowsAffected(), err
+}
+
+// UploadKeepFor is how long an uploaded archive (a restore preview) is kept.
+const UploadKeepFor = 24 * time.Hour
+
+// MaxUploads is how many uploaded archives a project holds at once.
+const MaxUploads = 5
+
+// ArchiveInUse says whether a queued or running job reads the archive.
+func (s *Store) ArchiveInUse(ctx context.Context, id string) (bool, error) {
+	var n int
+	err := s.db.QueryRow(ctx, `SELECT count(*) FROM centry.project_backup_jobs WHERE archive_id = $1::uuid AND state IN ('queued', 'running')`, id).Scan(&n)
+	return n > 0, err
 }

@@ -41,6 +41,7 @@ const (
 	BackupDownloadPath  = "/projects/{projectID}/backups/{backupID}/download"
 	BackupPreviewPath   = "/projects/{projectID}/backups/{backupID}:preview"
 	RestorePreviewsPath = "/projects/{projectID}/restore_previews"
+	RestorePreviewPath  = "/projects/{projectID}/restore_previews/{previewID}"
 	RestoresPath        = "/projects/{projectID}/restores"
 	RestorePath         = "/projects/{projectID}/restores/{restoreID}"
 	RestoreCancelPath   = "/projects/{projectID}/restores/{restoreID}:cancel"
@@ -82,6 +83,7 @@ func (h *Handler) Mount(r chi.Router, gate func(permission string) func(http.Han
 	r.With(gate(PermissionDownload)).Get(BackupDownloadPath, h.Download)
 	r.With(gate(PermissionRestore)).Post(BackupPreviewPath, h.PreviewBackup)
 	r.With(gate(PermissionRestore)).Post(RestorePreviewsPath, h.PreviewUpload)
+	r.With(gate(PermissionRestore)).Delete(RestorePreviewPath, h.DeletePreview)
 	r.With(gate(PermissionRestore)).Get(RestoresPath, h.ListRestores)
 	r.With(gate(PermissionRestore)).Post(RestoresPath, h.StartRestore)
 	r.With(gate(PermissionRestore)).Get(RestorePath, h.GetRestore)

@@ -111,7 +111,7 @@ func (h *Handler) previewView(ctx context.Context, project objectids.ProjectID, 
 	}
 	for _, object := range plan.Objects {
 		skip := object.Skip
-		out.Objects = append(out.Objects, generated.RestoreObjectCount{Type: object.Type, Create: object.Create, Rename: object.Rename, Skip: &skip})
+		out.Objects = append(out.Objects, generated.RestoreObjectCount{Type: generated.RestoreObjectCountType(object.Type), Create: object.Create, Rename: object.Rename, Skip: &skip})
 	}
 	if out.Objects == nil {
 		out.Objects = []generated.RestoreObjectCount{}
@@ -125,7 +125,10 @@ func (h *Handler) previewView(ctx context.Context, project objectids.ProjectID, 
 	withheld := withheldView(manifest.Withheld)
 	out.WithheldText = &withheld
 	if len(plan.Warnings) > 0 {
-		warnings := plan.Warnings
+		warnings := make([]generated.RestorePreviewWarnings, 0, len(plan.Warnings))
+		for _, code := range plan.Warnings {
+			warnings = append(warnings, generated.RestorePreviewWarnings(code))
+		}
 		out.Warnings = &warnings
 	}
 	out.Targets.NewProjectAllowed = newAllowed
@@ -364,7 +367,7 @@ func restoreView(job projectbackup.Job) generated.ProjectRestore {
 		objects := make([]generated.RestoreObjectCount, 0, len(report.Objects))
 		for _, o := range report.Objects {
 			skip := o.Skip
-			objects = append(objects, generated.RestoreObjectCount{Type: o.Type, Create: o.Create, Rename: o.Rename, Skip: &skip})
+			objects = append(objects, generated.RestoreObjectCount{Type: generated.RestoreObjectCountType(o.Type), Create: o.Create, Rename: o.Rename, Skip: &skip})
 		}
 		view.Objects = &objects
 		if report.Reconnect != nil {
