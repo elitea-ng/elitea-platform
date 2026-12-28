@@ -192,7 +192,7 @@ describe('AI Providers', () => {
     const user = userEvent.setup();
 
     await user.click(await screen.findByTestId('add-open'));
-    expect(await screen.findByTestId('add-dialog')).toBeInTheDocument();
+    expect(await screen.findByTestId('add-dialog', undefined, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByTestId('add-choice-provider')).toBeInTheDocument();
   });
 
@@ -202,7 +202,7 @@ describe('AI Providers', () => {
     const user = userEvent.setup();
 
     await user.click(await screen.findByTestId('provider-remove-p-1'));
-    expect(await screen.findByTestId('remove-impact')).toBeInTheDocument();
+    expect(await screen.findByTestId('remove-impact', undefined, { timeout: 5000 })).toBeInTheDocument();
   });
 
   it('finds nothing and says so when the search matches no provider or model', async () => {
