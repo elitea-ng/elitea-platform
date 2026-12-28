@@ -2271,7 +2271,7 @@ async fn execute_materialized_runtime(
     }
     if let Some(catalog) = deps.presentations.as_ref() {
         entry
-            .register_dynamic_presentation(catalog, tool_ctx.function_call_id().to_owned())
+            .register_dynamic_presentation(catalog, tool_ctx.function_call_id())
             .map_err(|_| "register dynamic capability presentation failed".to_owned())?;
     }
 
@@ -2600,7 +2600,7 @@ impl RuntimeLaunchResumePreparer {
             return Err(resume_invalid());
         };
         entry
-            .register_dynamic_presentation(presentations, call_id.to_owned())
+            .register_dynamic_presentation(presentations, call_id)
             .map_err(|_| resume_invalid())
     }
 }

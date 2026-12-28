@@ -590,6 +590,9 @@ impl ToolkitAttribution {
 #[derive(Clone)]
 struct ApplicationToolPresentation {
     display_name: String,
+    /// The name the child ADK agent stamps on its events as `author`, when it
+    /// differs from the tool name the parent called (a launched capability).
+    agent_name: Option<String>,
     agent_type: String,
     model_name: String,
     child_tools: ApplicationToolPresentationCatalog,
@@ -840,6 +843,7 @@ impl ApplicationToolPresentationCatalog {
         }
         Ok(ApplicationToolPresentation {
             display_name,
+            agent_name: None,
             agent_type,
             model_name,
             child_tools,
@@ -895,6 +899,26 @@ impl ApplicationToolPresentationCatalog {
     pub(crate) fn dynamic_delegation_depth_for_tests(&self, call_id: &str) -> Option<u32> {
         self.get_dynamic_call(call_id)
             .and_then(|entry| entry.guards.delegation().map(|ev| ev.depth))
+    }
+
+    /// Name the child agent of a registered launch: the author its events
+    /// carry, which differs from the `launch_capability` tool name.
+    pub(crate) fn name_dynamic_call_agent(
+        &self,
+        call_id: &str,
+        agent_name: String,
+    ) -> Result<(), AgentEventProjectionError> {
+        let Some(store) = self.dynamic_by_call_id.as_ref() else {
+            return Err(AgentEventProjectionError::invalid_state());
+        };
+        let mut guard = store
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let entry = guard
+            .get_mut(call_id)
+            .ok_or_else(AgentEventProjectionError::invalid_state)?;
+        entry.agent_name = Some(agent_name);
+        Ok(())
     }
 
     #[must_use]
@@ -998,9 +1022,21 @@ impl ApplicationToolPresentationCatalog {
             .and_then(|presentation| presentation.guards.delegation.as_ref())
     }
 
-    /// The guards of one nested tool, for the resume's leaf admission.
-    pub(crate) fn nested_guards(&self, tool_name: &str) -> Option<&ApplicationToolGuardCatalogs> {
-        self.get(tool_name).map(|presentation| &presentation.guards)
+    /// The guards of one nested tool call, for the resume's leaf admission.
+    ///
+    /// A launched capability has no entry by its tool name; its guards are the
+    /// ones registered for this call.
+    pub(crate) fn nested_guards_for_call(
+        &self,
+        tool_name: &str,
+        call_id: &str,
+    ) -> Option<ApplicationToolGuardCatalogs> {
+        if let Some(entry) = self.get(tool_name) {
+            return Some(entry.guards.clone());
+        }
+        (tool_name == super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME)
+            .then(|| self.get_dynamic_call(call_id).map(|entry| entry.guards))
+            .flatten()
     }
 
     /// Whether any of these tools, or a tool below them, can pause the run
@@ -2234,8 +2270,14 @@ impl AgentEventProjector {
             None => return Err(AgentEventProjectionError::invalid_state()),
         };
         if !self.descendants.contains_key(parent_call_id) {
+            // A launched capability runs under the tool name `launch_capability`,
+            // but its child agent stamps events with its own name.
+            let root_name = application
+                .agent_name
+                .clone()
+                .unwrap_or_else(|| active.name.clone());
             let nested_context = self.context.nested(
-                active.name.clone(),
+                root_name,
                 application.model_name.clone(),
                 checkpoint_thread_id.clone(),
             )?;
@@ -4044,6 +4086,7 @@ impl AgentEventProjector {
             .map_or_else(|| self.context.model_name.clone(), str::to_owned);
         Ok(ApplicationToolPresentation {
             display_name,
+            agent_name: None,
             agent_type: "agent".to_owned(),
             model_name,
             child_tools: ApplicationToolPresentationCatalog::default(),
@@ -9402,6 +9445,7 @@ mod descendant_thread_tests {
     fn pipeline_tool() -> ApplicationToolPresentation {
         ApplicationToolPresentation {
             display_name: "helper-flow".to_owned(),
+            agent_name: None,
             agent_type: "pipeline".to_owned(),
             model_name: "model-1".to_owned(),
             child_tools: ApplicationToolPresentationCatalog::default(),

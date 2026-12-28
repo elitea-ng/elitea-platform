@@ -1901,13 +1901,12 @@ fn insert_resume_decision(
         if index + 1 == chain_length {
             // ADR-0045 A1.6 (C0): the one pause-kind match of the resume
             // (`NestedPauseKind`); C1 adds the external condition there.
-            let leaf_is_admitted =
-                current_catalog
-                    .nested_guards(&hop.tool_name)
-                    .is_some_and(|guards| {
-                        super::events::NestedPauseKind::of_decision(&decision)
-                            .admitted_by(guards, decision.tool_name())
-                    });
+            let leaf_is_admitted = current_catalog
+                .nested_guards_for_call(&hop.tool_name, &hop.call_id)
+                .is_some_and(|guards| {
+                    super::events::NestedPauseKind::of_decision(&decision)
+                        .admitted_by(&guards, decision.tool_name())
+                });
             if !leaf_is_admitted
                 || builder.pipeline.is_some()
                 || builder.pipeline_descendants.is_some()
@@ -3975,16 +3974,21 @@ impl MaterializedApplicationTool {
     pub(crate) fn register_dynamic_presentation(
         &self,
         catalog: &ApplicationToolPresentationCatalog,
-        call_id: String,
+        call_id: &str,
     ) -> Result<(), super::events::AgentEventProjectionError> {
         catalog.register_dynamic_call(
-            call_id,
+            call_id.to_owned(),
             self.alias.clone(),
             self.agent_type.clone(),
             self.model_name.clone(),
             self.child_tools.clone(),
             self.guards(),
-        )
+        )?;
+        // The launched child agent stamps its events with its own name.
+        if let Some(ScopedAgentMember(_, identity)) = self.member.as_ref() {
+            catalog.name_dynamic_call_agent(call_id, application_tool_name(*identity))?;
+        }
+        Ok(())
     }
 
     /// The enforced refusal this tool answers, when its delegation was
