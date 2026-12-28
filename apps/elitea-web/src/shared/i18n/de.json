@@ -11633,8 +11633,9 @@
   "ai-providers.status.fixAskOwner": "Es ist in einem anderen Projekt definiert. Bitten Sie die Verantwortlichen, die Verbindung zu reparieren.",
   "ai-providers.status.fixHere": "Öffnen Sie es, prüfen Sie Schlüssel und Adresse und prüfen Sie dann erneut.",
   "ai-providers.status.ready": "Bereit",
-  "ai-providers.status.unchecked": "Nicht geprüft",
   "ai-providers.status.unusable": "Nicht nutzbar",
   "ai-providers.subtitle": "Verbinden Sie die Dienste, auf denen Ihre KI läuft, fügen Sie ihre Modelle hinzu und wählen Sie die Standards.",
-  "ai-providers.table.label": "Modelle von {{provider}}"
+  "ai-providers.table.label": "Modelle von {{provider}}",
+  "ai-providers.defaults.missing": "Noch nicht eingerichtet: {{kinds}}",
+  "ai-providers.status.notChecked": "Noch nicht geprüft"
 }

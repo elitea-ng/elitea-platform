@@ -11633,8 +11633,9 @@
   "ai-providers.status.fixAskOwner": "הוא מוגדר בפרויקט אחר. בקשו ממי שמנהלים אותו לתקן את החיבור.",
   "ai-providers.status.fixHere": "פתחו אותו, בדקו את המפתח והכתובת ובדקו שוב.",
   "ai-providers.status.ready": "מוכן",
-  "ai-providers.status.unchecked": "לא נבדק",
   "ai-providers.status.unusable": "לא שמיש",
   "ai-providers.subtitle": "חברו את השירותים שעליהם רץ ה-AI שלכם, הוסיפו את המודלים שלהם ובחרו ברירות מחדל.",
-  "ai-providers.table.label": "המודלים של {{provider}}"
+  "ai-providers.table.label": "המודלים של {{provider}}",
+  "ai-providers.defaults.missing": "עדיין לא הוגדר: {{kinds}}",
+  "ai-providers.status.notChecked": "עדיין לא נבדק"
 }

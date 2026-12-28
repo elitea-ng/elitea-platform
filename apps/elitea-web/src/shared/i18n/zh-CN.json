@@ -11633,8 +11633,9 @@
   "ai-providers.status.fixAskOwner": "它定义在其他项目中。请联系管理它的人修复连接。",
   "ai-providers.status.fixHere": "打开它,检查密钥和地址,然后再次检查。",
   "ai-providers.status.ready": "就绪",
-  "ai-providers.status.unchecked": "未检查",
   "ai-providers.status.unusable": "不可用",
   "ai-providers.subtitle": "连接你的 AI 所运行的服务,添加它们的模型,并选择默认设置。",
-  "ai-providers.table.label": "{{provider}}的模型"
+  "ai-providers.table.label": "{{provider}}的模型",
+  "ai-providers.defaults.missing": "尚未设置:{{kinds}}",
+  "ai-providers.status.notChecked": "尚未检查"
 }

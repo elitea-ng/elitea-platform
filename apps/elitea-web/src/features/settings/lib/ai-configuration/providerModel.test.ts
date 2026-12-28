@@ -78,7 +78,8 @@ describe('what a status says', () => {
 
   it('does not claim a row works when nothing says so', () => {
     expect(statusOf({}, undefined)).toEqual({ status: 'unchecked' });
-    expect(statusOf({ status_ok: true }, undefined)).toEqual({ status: 'ready' });
+    expect(statusOf({ status_ok: true }, undefined)).toEqual({ status: 'unchecked' });
+    expect(statusOf({ status_ok: true }, { status: 'ok' })).toEqual({ status: 'ready' });
     expect(statusOf({ status_ok: true }, { status: 'checking' })).toEqual({ status: 'checking' });
     expect(statusOf({ status_ok: true }, { status: 'unsupported' })).toEqual({ status: 'unchecked' });
   });

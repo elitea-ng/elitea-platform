@@ -11633,8 +11633,9 @@
   "ai-providers.status.fixAskOwner": "別のプロジェクトで定義されています。管理している人に接続の修正を依頼してください。",
   "ai-providers.status.fixHere": "開いて、キーとアドレスを確認し、もう一度確認してください。",
   "ai-providers.status.ready": "準備完了",
-  "ai-providers.status.unchecked": "未確認",
   "ai-providers.status.unusable": "使用不可",
   "ai-providers.subtitle": "AI が動くサービスを接続し、そのモデルを追加して、既定を選びます。",
-  "ai-providers.table.label": "{{provider}}のモデル"
+  "ai-providers.table.label": "{{provider}}のモデル",
+  "ai-providers.defaults.missing": "未設定: {{kinds}}",
+  "ai-providers.status.notChecked": "まだ確認されていません"
 }

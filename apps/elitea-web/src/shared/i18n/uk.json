@@ -11633,8 +11633,9 @@
   "ai-providers.status.fixAskOwner": "Його задано в іншому проєкті. Попросіть тих, хто ним керує, виправити підключення.",
   "ai-providers.status.fixHere": "Відкрийте його, перевірте ключ і адресу, а потім перевірте знову.",
   "ai-providers.status.ready": "Готово",
-  "ai-providers.status.unchecked": "Не перевірено",
   "ai-providers.status.unusable": "Непридатно",
   "ai-providers.subtitle": "Підключіть сервіси, на яких працює ваш ШІ, додайте їхні моделі й виберіть основні.",
-  "ai-providers.table.label": "Моделі провайдера {{provider}}"
+  "ai-providers.table.label": "Моделі провайдера {{provider}}",
+  "ai-providers.defaults.missing": "Ще не налаштовано: {{kinds}}",
+  "ai-providers.status.notChecked": "Ще не перевірено"
 }

@@ -92,6 +92,16 @@ test('J20g: a member files a model-connection request from AI Configuration, and
   const entity = `provider:${providerType}`;
   const description = `Journey 20g needs ${providerType} for the review pipeline.`;
 
+  // The request is offered to a person who cannot add a model themselves. The member can, so the right to edit
+  // configurations is taken away from the permission answer; the POST that follows is the real one.
+  await page.route(
+    (url) => /\/api\/v2\/auth\/permissions\/prompt_lib\/[^/]+$/.test(url.pathname),
+    async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as { name: string }[];
+      await route.fulfill({ response, json: body.filter((item) => !item.name.endsWith('configuration.update')) });
+    },
+  );
   await page.goto(BASE_URL + '/app/settings/model-configuration');
 
   // A genuine round-trip landmark on the way in: the defaults (or the first-run state) draw
@@ -104,7 +114,7 @@ test('J20g: a member files a model-connection request from AI Configuration, and
   const requestButton = page.getByRole('button', { name: 'Request a model connection' });
   await expect(
     requestButton,
-    'the affordance is ungated on purpose — a member who cannot create a configuration asks for one here',
+    'a person who cannot create a configuration asks for one here',
   ).toBeVisible();
   await requestButton.click();
 

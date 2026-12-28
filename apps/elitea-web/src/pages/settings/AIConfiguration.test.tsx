@@ -61,7 +61,9 @@ const MODEL = {
 function mockBackend(options: { canEdit?: boolean; rows?: Record<string, unknown[]>; failList?: number } = {}): void {
   const rows = options.rows ?? { ai_credentials: [PROVIDER], llm: [MODEL] };
   server.use(
-    http.get(`${BASE}/configurations/models/${PROJECT_ID}`, () => HttpResponse.json(MODEL_CATALOGUE)),
+    http.get(`${BASE}/configurations/models/${PROJECT_ID}`, ({ request }) =>
+      HttpResponse.json(new URL(request.url).searchParams.get('section') === 'llm' ? MODEL_CATALOGUE : { total: 0, items: [] }),
+    ),
     http.get(`${BASE}/configurations/configurations/${PROJECT_ID}`, ({ request }) => {
       if (options.failList !== undefined) return HttpResponse.json({ message: 'down' }, { status: options.failList });
       const section = new URL(request.url).searchParams.get('section') ?? '';
@@ -112,6 +114,27 @@ describe('AI Providers', () => {
     expect(await screen.findByTestId('ai-providers-defaults')).toBeInTheDocument();
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
     expect(screen.queryByTestId('ai-providers-read-only')).not.toBeInTheDocument();
+    // A person who can add does not see the request: the primary button is the way.
+    expect(screen.queryByRole('button', { name: 'Request a model connection' })).not.toBeInTheDocument();
+  });
+
+  it('names the kinds with no model in one line instead of drawing empty fields', async () => {
+    mockBackend();
+    renderPage();
+
+    expect(await screen.findByTestId('default-llm')).toBeInTheDocument();
+    expect(screen.queryByTestId('default-embedding')).not.toBeInTheDocument();
+    expect(screen.getByTestId('defaults-missing')).toHaveTextContent(/Not set up yet:.*Embeddings.*Image generation/);
+    expect(screen.getByTestId('defaults-add-model')).toBeInTheDocument();
+  });
+
+  it('does not call a provider ready that nobody has checked', async () => {
+    mockBackend();
+    renderPage();
+
+    const provider = await screen.findByTestId('provider-p-1');
+    expect(within(screen.getByTestId('model-status-p-1')).getByText('Not checked yet')).toBeInTheDocument();
+    expect(within(provider).queryByText('Ready')).not.toBeInTheDocument();
   });
 
   it('links to General for how to call the project, instead of hosting the samples', async () => {
@@ -128,7 +151,12 @@ describe('AI Providers', () => {
     renderPage();
 
     expect(await screen.findByTestId('ai-providers-read-only')).toHaveTextContent(/right to edit/i);
-    expect(screen.getByTestId('add-open')).toBeDisabled();
+    expect(screen.queryByTestId('add-open')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('check-connections')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Request a model connection' })).toBeInTheDocument();
+    for (const prefix of ['model-edit-', 'model-remove-', 'model-default-', 'provider-edit-', 'provider-remove-', 'provider-add-model-', 'configuration-revalidate-']) {
+      expect(document.querySelector(`[data-testid^="${prefix}"]`), prefix).toBeNull();
+    }
   });
 
   it('shows a first-run state with a way to connect a provider when the project has none', async () => {

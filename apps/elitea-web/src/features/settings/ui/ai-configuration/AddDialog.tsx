@@ -61,7 +61,7 @@ function Choice({ title, hint, disabled, onClick, testId }: {
       onClick={onClick}
       disabled={disabled}
       data-testid={testId}
-      sx={[{ display: 'block', width: '100%', textAlign: 'start', padding: 1.5, border: 1, borderColor: 'role.border', '&:hover': { backgroundColor: 'role.hover' } }, cardRadiusSx]}
+      sx={[{ display: 'block', width: '100%', textAlign: 'start', fontFamily: 'inherit', padding: 1.5, border: 1, borderColor: 'role.border', '&:hover': { backgroundColor: 'role.hover' } }, cardRadiusSx]}
     >
       <Typography variant="labelMedium" sx={{ color: 'role.text', display: 'block' }}>
         {title}
@@ -89,9 +89,11 @@ export function AddDialog({ open, kind, disabledReason, hasProviders, onChoose, 
       <Typography variant="labelMedium" sx={{ color: 'role.textMuted' }}>
         {t('ai-providers.add.modelHeading', 'Add a model to a provider')}
       </Typography>
-      {PURPOSES.map((purpose) => (
-        <Choice key={purpose} title={purposeLabel(purpose)} hint={purposeHint(purpose)} disabled={disabled} onClick={() => onChoose(purpose)} testId={`add-choice-${purpose}`} />
-      ))}
+      <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+        {PURPOSES.map((purpose) => (
+          <Choice key={purpose} title={purposeLabel(purpose)} hint={purposeHint(purpose)} disabled={disabled} onClick={() => onChoose(purpose)} testId={`add-choice-${purpose}`} />
+        ))}
+      </Box>
     </Box>
   );
   return (

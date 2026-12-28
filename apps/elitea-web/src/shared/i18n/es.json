@@ -11633,8 +11633,9 @@
   "ai-providers.status.fixAskOwner": "Está definido en otro proyecto. Pida a quienes lo gestionan que arreglen la conexión.",
   "ai-providers.status.fixHere": "Ábralo, revise la clave y la dirección y vuelva a comprobar.",
   "ai-providers.status.ready": "Listo",
-  "ai-providers.status.unchecked": "Sin comprobar",
   "ai-providers.status.unusable": "No utilizable",
   "ai-providers.subtitle": "Conecte los servicios en los que se ejecuta su IA, añada sus modelos y elija los predeterminados.",
-  "ai-providers.table.label": "Modelos de {{provider}}"
+  "ai-providers.table.label": "Modelos de {{provider}}",
+  "ai-providers.defaults.missing": "Aún sin configurar: {{kinds}}",
+  "ai-providers.status.notChecked": "Aún sin comprobar"
 }

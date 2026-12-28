@@ -11633,8 +11633,9 @@
   "ai-providers.status.fixAskOwner": "هو معرّف في مشروع آخر. اطلب ممن يديرونه إصلاح الاتصال.",
   "ai-providers.status.fixHere": "افتحه وتحقق من المفتاح والعنوان ثم افحص مرة أخرى.",
   "ai-providers.status.ready": "جاهز",
-  "ai-providers.status.unchecked": "لم يُفحص",
   "ai-providers.status.unusable": "غير صالح للاستخدام",
   "ai-providers.subtitle": "اربط الخدمات التي يعمل عليها الذكاء الاصطناعي لديك، وأضف نماذجها، واختر الإعدادات الافتراضية.",
-  "ai-providers.table.label": "نماذج {{provider}}"
+  "ai-providers.table.label": "نماذج {{provider}}",
+  "ai-providers.defaults.missing": "لم يُعدّ بعد: {{kinds}}",
+  "ai-providers.status.notChecked": "لم يُفحص بعد"
 }

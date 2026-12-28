@@ -11633,8 +11633,9 @@
   "ai-providers.status.fixAskOwner": "Het is in een ander project gedefinieerd. Vraag de beheerders ervan de verbinding te herstellen.",
   "ai-providers.status.fixHere": "Open het, controleer de sleutel en het adres en controleer opnieuw.",
   "ai-providers.status.ready": "Klaar",
-  "ai-providers.status.unchecked": "Niet gecontroleerd",
   "ai-providers.status.unusable": "Niet bruikbaar",
   "ai-providers.subtitle": "Verbind de diensten waarop je AI draait, voeg hun modellen toe en kies de standaarden.",
-  "ai-providers.table.label": "Modellen van {{provider}}"
+  "ai-providers.table.label": "Modellen van {{provider}}",
+  "ai-providers.defaults.missing": "Nog niet ingesteld: {{kinds}}",
+  "ai-providers.status.notChecked": "Nog niet gecontroleerd"
 }

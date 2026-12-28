@@ -11633,8 +11633,9 @@
   "ai-providers.status.fixAskOwner": "در پروژه‌ای دیگر تعریف شده است. از کسانی که آن را مدیریت می‌کنند بخواهید اتصال را درست کنند.",
   "ai-providers.status.fixHere": "آن را باز کنید، کلید و نشانی را بررسی کنید و دوباره بررسی کنید.",
   "ai-providers.status.ready": "آماده",
-  "ai-providers.status.unchecked": "بررسی نشده",
   "ai-providers.status.unusable": "غیرقابل استفاده",
   "ai-providers.subtitle": "سرویس‌هایی را که هوش مصنوعی شما روی آن‌ها اجرا می‌شود متصل کنید، مدل‌هایشان را اضافه کنید و پیش‌فرض‌ها را انتخاب کنید.",
-  "ai-providers.table.label": "مدل‌های {{provider}}"
+  "ai-providers.table.label": "مدل‌های {{provider}}",
+  "ai-providers.defaults.missing": "هنوز تنظیم نشده: {{kinds}}",
+  "ai-providers.status.notChecked": "هنوز بررسی نشده"
 }

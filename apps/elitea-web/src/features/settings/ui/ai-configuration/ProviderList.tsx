@@ -45,10 +45,14 @@ function groupHint(group: ProviderGroup): string | undefined {
 function headerActions(group: ProviderGroup, actions: PageActions): RowAction[] {
   const { provider } = group;
   if (provider === undefined) return [];
-  const list: RowAction[] = [
-    provider.editable
-      ? { kind: 'edit', onClick: () => actions.editProvider(provider), 'data-testid': `provider-edit-${provider.id}` }
-      : { kind: 'edit', onClick: () => undefined, disabled: true, disabledReason: originHint(provider.origin), 'data-testid': `provider-edit-${provider.id}` },
+  if (!provider.editable) {
+    // Without the right nothing is offered; a provider of another project says why it stays as it is.
+    return provider.readOnlyReason === 'origin'
+      ? [{ kind: 'edit', onClick: () => undefined, disabled: true, disabledReason: originHint(provider.origin), 'data-testid': `provider-edit-${provider.id}` }]
+      : [];
+  }
+  return [
+    { kind: 'edit', onClick: () => actions.editProvider(provider), 'data-testid': `provider-edit-${provider.id}` },
     {
       kind: 'custom',
       label: t('ai-providers.action.check', 'Check connection'),
@@ -63,10 +67,11 @@ function headerActions(group: ProviderGroup, actions: PageActions): RowAction[] 
       onClick: () => actions.openAdd('model'),
       'data-testid': `provider-add-model-${provider.id}`,
     },
+    { kind: 'delete', onClick: () => actions.removeProvider(group), 'data-testid': `provider-remove-${provider.id}` },
   ];
-  if (provider.editable) list.push({ kind: 'delete', onClick: () => actions.removeProvider(group), 'data-testid': `provider-remove-${provider.id}` });
-  return list;
 }
+
+const isBroken = (group: ProviderGroup): boolean => group.provider?.status === 'failed' || group.provider?.status === 'unusable';
 
 function Summary({ group }: { readonly group: ProviderGroup }): ReactNode {
   return (
@@ -74,7 +79,7 @@ function Summary({ group }: { readonly group: ProviderGroup }): ReactNode {
       <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }}>
         {t('ai-providers.provider.models', 'Models: {{count}}', { count: group.models.length })}
       </Typography>
-      {group.needAttention > 0 ? (
+      {group.needAttention > 0 && !isBroken(group) ? (
         <StatusChip variant="text" tone="danger" label={t('ai-providers.provider.attention', 'Needs attention: {{count}}', { count: group.needAttention })} />
       ) : null}
       {group.provider === undefined ? null : <OriginTag origin={group.provider.origin} />}
@@ -98,7 +103,7 @@ function ProviderBlock({ group, open, onToggle, actions, children }: {
           onClick={onToggle}
           aria-expanded={open}
           aria-controls={panelId}
-          sx={{ display: 'flex', flex: 1, minWidth: 0, justifyContent: 'flex-start', alignItems: 'center', gap: 2, padding: 2, textAlign: 'start' }}
+          sx={{ display: 'flex', flex: 1, minWidth: 0, justifyContent: 'flex-start', alignItems: 'center', gap: 2, padding: 2, textAlign: 'start', fontFamily: 'inherit' }}
         >
           <GradientIconWrapper size="2.5rem">
             <ProviderIcon iconType={group.provider?.iconKey ?? 'DEFAULT'} />
@@ -172,6 +177,7 @@ export function ProviderList(props: ProviderListProps): ReactNode {
                 actions={actions}
                 canSetDefault={canSetDefault}
                 checkingId={checkingId}
+                quiet={isBroken(group)}
               />
             )}
           </ProviderBlock>

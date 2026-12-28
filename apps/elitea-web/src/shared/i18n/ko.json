@@ -11633,8 +11633,9 @@
   "ai-providers.status.fixAskOwner": "다른 프로젝트에서 정의되었습니다. 관리하는 사람에게 연결을 고쳐 달라고 요청하세요.",
   "ai-providers.status.fixHere": "열어서 키와 주소를 확인한 다음 다시 확인하세요.",
   "ai-providers.status.ready": "준비됨",
-  "ai-providers.status.unchecked": "확인 안 됨",
   "ai-providers.status.unusable": "사용할 수 없음",
   "ai-providers.subtitle": "AI가 실행되는 서비스를 연결하고, 그 모델을 추가하고, 기본값을 고르세요.",
-  "ai-providers.table.label": "{{provider}}의 모델"
+  "ai-providers.table.label": "{{provider}}의 모델",
+  "ai-providers.defaults.missing": "아직 설정되지 않음: {{kinds}}",
+  "ai-providers.status.notChecked": "아직 확인되지 않음"
 }

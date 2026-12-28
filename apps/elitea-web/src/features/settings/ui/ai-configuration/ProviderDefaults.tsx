@@ -6,6 +6,7 @@
 import type { ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
@@ -94,6 +95,8 @@ export interface ProviderDefaultsProps {
   readonly canEdit: boolean;
   readonly errors: Readonly<Record<string, string>>;
   readonly onChange: (saveKey: string) => (value: string) => void;
+  /** Opens the add dialog on its model part; absent when the caller may not add. */
+  readonly onAddModel?: (() => void) | undefined;
 }
 
 function helperOf(spec: DefaultSpec, canEdit: boolean): string | undefined {
@@ -103,7 +106,12 @@ function helperOf(spec: DefaultSpec, canEdit: boolean): string | undefined {
   return t('ai-providers.defaults.notSet', 'No default chosen.');
 }
 
-export function ProviderDefaults({ models, canEdit, errors, onChange }: ProviderDefaultsProps): ReactNode {
+/** A kind with no model and no default has nothing to choose: it is named in one line instead of drawn as an empty field. */
+const isSetUp = (spec: DefaultSpec): boolean => spec.options.length > 0 || spec.value.split('<<>>')[0] !== '';
+
+export function ProviderDefaults({ models, canEdit, errors, onChange, onAddModel }: ProviderDefaultsProps): ReactNode {
+  const specs = defaultSpecs(models);
+  const missing = specs.filter((spec) => !isSetUp(spec));
   return (
     <Box
       component="section"
@@ -122,7 +130,7 @@ export function ProviderDefaults({ models, canEdit, errors, onChange }: Provider
         </Typography>
       </Box>
       <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fill, minmax(15rem, 1fr))' }}>
-        {defaultSpecs(models).map((spec) => {
+        {specs.filter(isSetUp).map((spec) => {
           const helper = helperOf(spec, canEdit);
           return (
             <Box key={spec.saveKey} data-testid={`default-${spec.saveKey}`} sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, minWidth: 0 }}>
@@ -144,6 +152,18 @@ export function ProviderDefaults({ models, canEdit, errors, onChange }: Provider
           );
         })}
       </Box>
+      {missing.length === 0 ? null : (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }} data-testid="defaults-missing">
+          <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }}>
+            {t('ai-providers.defaults.missing', 'Not set up yet: {{kinds}}', { kinds: missing.map((spec) => spec.label).join(', ') })}
+          </Typography>
+          {onAddModel === undefined ? null : (
+            <Button size="small" variant="text" onClick={onAddModel} data-testid="defaults-add-model">
+              {t('ai-providers.action.addModel', 'Add a model')}
+            </Button>
+          )}
+        </Box>
+      )}
     </Box>
   );
 }

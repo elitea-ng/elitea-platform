@@ -144,7 +144,8 @@ export function statusOf(
   }
   const usable = health?.statusOk ?? configuration['status_ok'] !== false;
   if (!usable) return { status: 'unusable' };
-  return { status: liveStatusOf(health) ?? (configuration['status_ok'] === true ? 'ready' : 'unchecked') };
+  /* The stored flag says the server did not refuse the row, not that the provider answered: only a live check says "ready". */
+  return { status: liveStatusOf(health) ?? 'unchecked' };
 }
 
 function readOnlyReasonOf(origin: Origin, canEdit: boolean): ReadOnlyReason | undefined {

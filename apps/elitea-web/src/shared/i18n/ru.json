@@ -11633,8 +11633,9 @@
   "ai-providers.status.fixAskOwner": "Оно задано в другом проекте. Попросите тех, кто им управляет, исправить подключение.",
   "ai-providers.status.fixHere": "Откройте его, проверьте ключ и адрес, затем проверьте снова.",
   "ai-providers.status.ready": "Готово",
-  "ai-providers.status.unchecked": "Не проверено",
   "ai-providers.status.unusable": "Непригодно",
   "ai-providers.subtitle": "Подключите сервисы, на которых работает ваш ИИ, добавьте их модели и выберите основные.",
-  "ai-providers.table.label": "Модели провайдера {{provider}}"
+  "ai-providers.table.label": "Модели провайдера {{provider}}",
+  "ai-providers.defaults.missing": "Пока не настроено: {{kinds}}",
+  "ai-providers.status.notChecked": "Ещё не проверено"
 }

@@ -10,6 +10,7 @@
 import { expect, type Page, type Route } from '@playwright/test';
 
 import { test } from './lib/test';
+import { keepThemeOffTheServer } from '../fixtures/serverTheme';
 
 import { BASE_URL } from '../../playwright.config';
 import { SNAPSHOT_TOLERANCE, selectProject, settle, shellSettled, volatileRegions } from './lib/settle';
@@ -137,6 +138,19 @@ async function serve(page: Page, served: Served): Promise<void> {
   }
 }
 
+/** Switches to the light scheme through the app's own control (as routes.visual.spec.ts does), before the page is opened. */
+async function useLightScheme(page: Page): Promise<void> {
+  await keepThemeOffTheServer(page);
+  await page.goto(BASE_URL + '/app/settings/personalization', { waitUntil: 'domcontentloaded' });
+  const light = page.getByRole('button', { name: 'Light', exact: true });
+  await expect(light).toBeVisible({ timeout: 20_000 });
+  await light.click();
+  await expect(light).toHaveAttribute('aria-pressed', 'true');
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.getAttribute('data-el-scheme')), { timeout: 10_000 })
+    .toBe('light');
+}
+
 async function open(page: Page, served: Served, landmark: string, narrow = false): Promise<void> {
   const projectName = await selectProject(page, undefined);
   await serve(page, served);
@@ -195,5 +209,19 @@ test.describe('AI Providers states', () => {
     // @covers /settings/model-configuration
     await open(page, { rows: rowsFor }, 'provider-prov-openai', true);
     await shoot(page, 'ai-providers-narrow');
+  });
+
+  test('@visual ai-providers-full-light', async ({ page }) => {
+    // @covers /settings/model-configuration
+    await useLightScheme(page);
+    await open(page, { rows: rowsFor }, 'provider-prov-openai');
+    await shoot(page, 'ai-providers-full-light');
+  });
+
+  test('@visual ai-providers-read-only-light', async ({ page }) => {
+    // @covers /settings/model-configuration
+    await useLightScheme(page);
+    await open(page, { rows: rowsFor, readOnly: true }, 'ai-providers-read-only');
+    await shoot(page, 'ai-providers-read-only-light');
   });
 });

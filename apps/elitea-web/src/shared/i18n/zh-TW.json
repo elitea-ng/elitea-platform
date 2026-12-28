@@ -11633,8 +11633,9 @@
   "ai-providers.status.fixAskOwner": "它定義在其他專案中。請聯絡管理它的人修復連線。",
   "ai-providers.status.fixHere": "開啟它,檢查金鑰和位址,然後再次檢查。",
   "ai-providers.status.ready": "就緒",
-  "ai-providers.status.unchecked": "未檢查",
   "ai-providers.status.unusable": "無法使用",
   "ai-providers.subtitle": "連線您的 AI 所執行的服務,新增它們的模型,並選擇預設值。",
-  "ai-providers.table.label": "{{provider}}的模型"
+  "ai-providers.table.label": "{{provider}}的模型",
+  "ai-providers.defaults.missing": "尚未設定:{{kinds}}",
+  "ai-providers.status.notChecked": "尚未檢查"
 }

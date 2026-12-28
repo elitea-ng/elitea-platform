@@ -11633,8 +11633,9 @@
   "ai-providers.status.fixAskOwner": "Jest zdefiniowany w innym projekcie. Poproś osoby, które nim zarządzają, o naprawę połączenia.",
   "ai-providers.status.fixHere": "Otwórz go, sprawdź klucz i adres, a potem sprawdź ponownie.",
   "ai-providers.status.ready": "Gotowy",
-  "ai-providers.status.unchecked": "Niesprawdzony",
   "ai-providers.status.unusable": "Nieużyteczny",
   "ai-providers.subtitle": "Połącz usługi, na których działa Twoja AI, dodaj ich modele i wybierz domyślne.",
-  "ai-providers.table.label": "Modele dostawcy {{provider}}"
+  "ai-providers.table.label": "Modele dostawcy {{provider}}",
+  "ai-providers.defaults.missing": "Jeszcze nie skonfigurowano: {{kinds}}",
+  "ai-providers.status.notChecked": "Jeszcze nie sprawdzono"
 }

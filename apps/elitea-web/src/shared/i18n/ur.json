@@ -11633,8 +11633,9 @@
   "ai-providers.status.fixAskOwner": "یہ کسی دوسرے پروجیکٹ میں طے کیا گیا ہے۔ اسے سنبھالنے والوں سے کنکشن ٹھیک کرنے کو کہیں۔",
   "ai-providers.status.fixHere": "اسے کھولیں، کلید اور پتہ چیک کریں، پھر دوبارہ چیک کریں۔",
   "ai-providers.status.ready": "تیار",
-  "ai-providers.status.unchecked": "چیک نہیں ہوا",
   "ai-providers.status.unusable": "قابلِ استعمال نہیں",
   "ai-providers.subtitle": "وہ سروسز جوڑیں جن پر آپ کا AI چلتا ہے، ان کے ماڈلز شامل کریں اور ڈیفالٹس چنیں۔",
-  "ai-providers.table.label": "{{provider}} کے ماڈلز"
+  "ai-providers.table.label": "{{provider}} کے ماڈلز",
+  "ai-providers.defaults.missing": "ابھی سیٹ اپ نہیں ہوا: {{kinds}}",
+  "ai-providers.status.notChecked": "ابھی چیک نہیں ہوا"
 }

@@ -43,6 +43,8 @@ export interface ModelsTableProps {
   /** The caller may change defaults (the project right to edit configurations). */
   readonly canSetDefault: boolean;
   readonly checkingId: string | undefined;
+  /** The provider above is broken and says so: its models keep the word and drop the sentence. */
+  readonly quiet?: boolean;
 }
 
 function readOnlyReason(row: ModelRow): string {
@@ -57,26 +59,27 @@ const TIER_LOW = 'low';
 const DEFAULTABLE: readonly Purpose[] = ['llm', 'embedding', 'image_generation', 'asr', 'tts'];
 
 function actionsOf(row: ModelRow, handlers: PageActions, canSetDefault: boolean, checking: boolean): RowAction[] {
-  const list: RowAction[] = [
-    row.editable
-      ? { kind: 'edit', onClick: () => handlers.editModel(row), 'data-testid': `model-edit-${row.id}` }
-      : { kind: 'edit', onClick: () => undefined, disabled: true, disabledReason: readOnlyReason(row), 'data-testid': `model-edit-${row.id}` },
-    {
+  const list: RowAction[] = [];
+  if (row.editable) {
+    list.push({ kind: 'edit', onClick: () => handlers.editModel(row), 'data-testid': `model-edit-${row.id}` });
+    list.push({
       kind: 'custom',
       label: t('ai-providers.action.check', 'Check connection'),
       icon: <RefreshIcon fontSize="small" />,
       disabled: checking,
       onClick: () => handlers.check(row.id),
       'data-testid': `configuration-revalidate-${row.id}`,
-    },
-  ];
-  if (DEFAULTABLE.includes(row.purpose) && !row.isDefault) {
+    });
+  } else if (row.readOnlyReason === 'origin') {
+    // Someone with the right who meets a row of another project is told why it stays as it is.
+    list.push({ kind: 'edit', onClick: () => undefined, disabled: true, disabledReason: readOnlyReason(row), 'data-testid': `model-edit-${row.id}` });
+  }
+  if (canSetDefault && DEFAULTABLE.includes(row.purpose) && !row.isDefault) {
     list.push({
       kind: 'custom',
       label: t('ai-providers.action.setDefault', 'Set as default'),
       icon: <StarBorderIcon fontSize="small" />,
-      disabled: !canSetDefault || row.modelName === '' || row.status === 'unusable',
-      ...(canSetDefault ? {} : { disabledReason: t('ai-providers.readOnly.permission', 'You need the right to edit configurations in this project.') }),
+      disabled: row.modelName === '' || row.status === 'unusable',
       onClick: () => handlers.setDefault(row),
       'data-testid': `model-default-${row.id}`,
     });
@@ -115,7 +118,8 @@ function NameCell({ row }: { readonly row: ModelRow }): ReactNode {
   );
 }
 
-export function ModelsTable({ providerKey, providerName, rows, actions, canSetDefault, checkingId }: ModelsTableProps): ReactNode {
+export function ModelsTable({ providerKey, providerName, rows, actions, canSetDefault, checkingId, quiet = false }: ModelsTableProps): ReactNode {
+  const withActions = rows.some((row) => actionsOf(row, actions, canSetDefault, false).length > 0);
   const columns = useMemo<GridTableColumn<ModelRow>[]>(
     () => [
       { field: 'name', label: t('ai-providers.column.model', 'Model'), width: '2.2fr', render: (row) => <NameCell row={row} /> },
@@ -128,7 +132,7 @@ export function ModelsTable({ providerKey, providerName, rows, actions, canSetDe
         render: (row) => <CapabilityChips keys={row.capabilities} />,
       },
       { field: 'origin', label: t('ai-providers.column.origin', 'Comes from'), width: '1fr', hideBelow: 900, render: (row) => <OriginTag origin={row.origin} /> },
-      { field: 'status', label: t('ai-providers.column.status', 'Status'), width: '1.8fr', render: (row) => <ModelStatus row={row} /> },
+      { field: 'status', label: t('ai-providers.column.status', 'Status'), width: '1.8fr', render: (row) => <ModelStatus row={row} compact={quiet} /> },
       {
         field: 'actions',
         label: t('ai-providers.column.actions', 'Actions'),
@@ -139,13 +143,14 @@ export function ModelsTable({ providerKey, providerName, rows, actions, canSetDe
         ),
       },
     ],
-    [actions, canSetDefault, checkingId],
+    [actions, canSetDefault, checkingId, quiet],
   );
+  const visible = withActions ? columns : columns.filter((column) => column.field !== 'actions');
 
   return (
     <DataTable
       label={t('ai-providers.table.label', 'Models of {{provider}}', { provider: providerName })}
-      columns={columns}
+      columns={visible}
       rows={rows}
       getRowKey={(row) => row.id}
       getRowData={(row) => ({ 'data-configuration-id': row.id })}

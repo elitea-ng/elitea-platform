@@ -241,7 +241,7 @@ test('SB04: the Settings drawer loads every sub-section fully in dark mode', asy
   await page.goto(BASE_URL + '/app/settings/model-configuration', { waitUntil: 'domcontentloaded' });
 
   // AI Providers (this test's own landing tab): a real, data-bearing control.
-  await expect(page.getByText('Request a model connection', { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('how-to-call')).toBeVisible({ timeout: 15_000 });
 
   // Personal Tokens.
   await page.getByRole('button', { name: 'Personal Tokens', exact: true }).click();

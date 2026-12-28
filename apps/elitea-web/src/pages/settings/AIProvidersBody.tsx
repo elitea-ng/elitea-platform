@@ -19,6 +19,8 @@ export interface AIProvidersBodyProps {
   readonly actions: PageActions;
   /** The id of the row that was just saved: its provider opens and the row scrolls into view. */
   readonly revealId: string | undefined;
+  /** Opens the add dialog on its model part; absent when the caller may not add. */
+  readonly onAddModel?: (() => void) | undefined;
 }
 
 /** Scrolls the row that was just saved into view once the list is drawn. */
@@ -33,7 +35,7 @@ function useRevealRow(revealId: string | undefined): React.RefObject<HTMLDivElem
 }
 
 /** The defaults and, under them, the searchable list of providers with their models. */
-export function AIProvidersBody({ data, actions, revealId }: AIProvidersBodyProps): ReactNode {
+export function AIProvidersBody({ data, actions, revealId, onAddModel }: AIProvidersBodyProps): ReactNode {
   const { page, connections } = data;
   const [query, setQuery] = useState('');
   const [purpose, setPurpose] = useState<Purpose>('all');
@@ -42,7 +44,7 @@ export function AIProvidersBody({ data, actions, revealId }: AIProvidersBodyProp
   const listRef = useRevealRow(revealId);
   return (
     <>
-      <ProviderDefaults models={data.models} canEdit={data.canEdit} errors={data.defaults.saveErrors} onChange={data.defaults.handleDefaultChange} />
+      <ProviderDefaults models={data.models} canEdit={data.canEdit} errors={data.defaults.saveErrors} onChange={data.defaults.handleDefaultChange} onAddModel={onAddModel} />
       <Box component="section" aria-labelledby="ai-providers-list-title" sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }} ref={listRef}>
         <Typography variant="headingSmall" component="h2" id="ai-providers-list-title" sx={{ color: 'role.text' }}>
           {t('ai-providers.list.title', 'Providers and models')}

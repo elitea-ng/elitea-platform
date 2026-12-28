@@ -33,7 +33,7 @@ function statusLabel(status: RowStatus): string {
     case 'unusable':
       return t('ai-providers.status.unusable', 'Not usable');
     case 'unchecked':
-      return t('ai-providers.status.unchecked', 'Not checked');
+      return t('ai-providers.status.notChecked', 'Not checked yet');
   }
 }
 
@@ -47,8 +47,9 @@ function nextStepOf(row: StatusRow): string | undefined {
   return t('ai-providers.status.fixAskOwner', 'It is defined in another project. Ask the people who manage it to fix the connection.');
 }
 
-export function ModelStatus({ row }: { readonly row: StatusRow }): ReactNode {
-  const step = nextStepOf(row);
+/** `compact` keeps the word and drops the sentence: the provider above already says it. */
+export function ModelStatus({ row, compact = false }: { readonly row: StatusRow; readonly compact?: boolean }): ReactNode {
+  const step = compact ? undefined : nextStepOf(row);
   return (
     <Box sx={{ minWidth: 0 }} data-testid={`model-status-${row.id}`} data-status={row.status}>
       <StatusChip variant="text" tone={STATUS_TONE[row.status]} label={statusLabel(row.status)} />

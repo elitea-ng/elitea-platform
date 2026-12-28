@@ -72,7 +72,7 @@ export const AIConfiguration = memo(function AIConfiguration({ projectId, reveal
       <AIProvidersHeader
         projectId={projectId}
         checking={connections.isChecking}
-        canCheck={data.configurationIds.length > 0}
+        canCheck={data.canEdit && data.configurationIds.length > 0}
         addReason={addReason}
         onCheck={connections.checkAll}
         onAdd={() => add.open('provider')}
@@ -84,7 +84,7 @@ export const AIConfiguration = memo(function AIConfiguration({ projectId, reveal
         </Typography>
       ) : null}
       {empty ? <NewProjectEmpty addReason={addReason} onConnect={() => add.choose('ai_credentials')} /> : null}
-      {ready && !empty ? <AIProvidersBody data={data} actions={actions} revealId={revealConfigurationId} /> : null}
+      {ready && !empty ? <AIProvidersBody data={data} actions={actions} revealId={revealConfigurationId} onAddModel={addReason === undefined ? () => add.open('model') : undefined} /> : null}
       <AddDialog
         open={add.kind !== undefined}
         kind={add.kind ?? 'provider'}

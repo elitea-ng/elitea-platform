@@ -56,7 +56,16 @@ describe('ModelsTable', () => {
     );
     expect(screen.getByTestId('model-edit-m1')).toBeDisabled();
     expect(screen.queryByTestId('model-remove-m1')).not.toBeInTheDocument();
-    expect(screen.getByTestId('model-default-m1')).toBeDisabled();
+    expect(screen.queryByTestId('model-default-m1')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('configuration-revalidate-m1')).not.toBeInTheDocument();
+  });
+
+  it('offers no action at all to a caller without the right to edit', () => {
+    renderWithQueryAndTheme(
+      <ModelsTable providerKey="k" providerName="X" rows={[row({ editable: false, readOnlyReason: 'permission' })]} actions={actions()} canSetDefault={false} checkingId={undefined} />,
+    );
+    expect(screen.queryByTestId('model-actions-m1')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /edit|delete|check|default/i })).not.toBeInTheDocument();
   });
 
   it('keeps the only embedding model from being deleted', () => {

@@ -11633,8 +11633,9 @@
   "ai-providers.status.fixAskOwner": "It is defined in another project. Ask the people who manage it to fix the connection.",
   "ai-providers.status.fixHere": "Open it and check the key and the address, then check again.",
   "ai-providers.status.ready": "Ready",
-  "ai-providers.status.unchecked": "Not checked",
   "ai-providers.status.unusable": "Not usable",
   "ai-providers.subtitle": "Connect the services your AI runs on, add their models and choose the defaults.",
-  "ai-providers.table.label": "Models of {{provider}}"
+  "ai-providers.table.label": "Models of {{provider}}",
+  "ai-providers.defaults.missing": "Not set up yet: {{kinds}}",
+  "ai-providers.status.notChecked": "Not checked yet"
 }
