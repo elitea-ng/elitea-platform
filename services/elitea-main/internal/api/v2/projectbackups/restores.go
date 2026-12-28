@@ -121,6 +121,15 @@ func (h *Handler) previewView(ctx context.Context, project objectids.ProjectID, 
 	out.Source.Encrypted = archive.Encrypted
 	created, platform := manifest.CreatedAt, manifest.PlatformVersion
 	out.Source.CreatedAt, out.Source.PlatformVersion = &created, &platform
+	// A note of the file is shown only for a type that this server knows: the
+	// file may have been edited by hand.
+	for _, note := range manifest.Notes {
+		if note.Type == string(generated.ChatAttachmentsNotScanned) && note.Count > 0 {
+			notes := append([]generated.BackupNote{}, derefNotes(out.Notes)...)
+			notes = append(notes, generated.BackupNote{Type: generated.BackupNoteType(note.Type), Count: note.Count})
+			out.Notes = &notes
+		}
+	}
 	for _, category := range projectbackup.AllCategories {
 		inArchive := manifest.Included(category)
 		item := generated.RestoreCategoryPlan{
@@ -755,4 +764,11 @@ func (h *Handler) StartRestore(w http.ResponseWriter, r *http.Request) {
 	_ = h.Service.Audit.Event(ctx, job.Project, job.CreatedBy, "project.restore.requested",
 		map[string]any{"job": job.ID, "archive": archive.ID, "mode": in.TargetMode, "categories": len(categories)})
 	writeJSON(w, http.StatusAccepted, restoreView(job))
+}
+
+func derefNotes(in *[]generated.BackupNote) []generated.BackupNote {
+	if in == nil {
+		return nil
+	}
+	return *in
 }

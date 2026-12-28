@@ -772,6 +772,18 @@ func TestAHandEditedChatFileCannotPlantAnything(t *testing.T) {
 // restoreRaw restores a hand-made archive of chats into the target.
 func (h *chatHarness) restoreRaw(files map[string][]byte, installation string) projectbackup.Job {
 	h.t.Helper()
+	return h.restoreRawFrom(files, installation, false)
+}
+
+// restoreKept restores the same hand-made archive as a backup that the server
+// keeps itself (origin backup), not as an uploaded file.
+func (h *chatHarness) restoreKept(files map[string][]byte, installation string) projectbackup.Job {
+	h.t.Helper()
+	return h.restoreRawFrom(files, installation, true)
+}
+
+func (h *chatHarness) restoreRawFrom(files map[string][]byte, installation string, kept bool) projectbackup.Job {
+	h.t.Helper()
 	ctx := context.Background()
 	var buf bytes.Buffer
 	w := projectbackup.NewWriter(&buf)
@@ -807,6 +819,9 @@ func (h *chatHarness) restoreRaw(files map[string][]byte, installation string) p
 	}
 	if err := h.service.Store.ReadyUploaded(ctx, archive.ID, key, int64(buf.Len()), fmt.Sprintf("%x", sha256Of(buf.Bytes())), false); err != nil {
 		h.t.Fatal(err)
+	}
+	if kept {
+		h.exec(`UPDATE centry.project_backup_archives SET origin = 'backup' WHERE id = $1`, archive.ID)
 	}
 	archive, err = h.service.Store.Archive(ctx, target, archive.ID)
 	if err != nil {
@@ -898,7 +913,7 @@ func TestWritersOfASharedChatAreToldApart(t *testing.T) {
 		fmt.Sprintf(`{"ref":"p2","kind":"user","user":%q,"name":"Ghost Two"}`, ghostTwo),
 		fmt.Sprintf(`{"ref":"p3","kind":"user","user":%q,"name":"Bob   Shown\u0007"}`, h.bob.String()),
 	}
-	job := h.restoreRaw(map[string][]byte{projectbackup.ChatsName: rawChat(people...)}, testInstallation)
+	job := h.restoreKept(map[string][]byte{projectbackup.ChatsName: rawChat(people...)}, testInstallation)
 	if job.State != projectbackup.StateSucceeded {
 		t.Fatalf("state %s", job.State)
 	}
@@ -943,8 +958,64 @@ func TestAnArchiveOfAnotherInstallationLinksNoMember(t *testing.T) {
 		t.Fatalf("the name of the file should show, marked as restored (%d)", n)
 	}
 	// The same archive from this installation links the member under the setting.
-	h.restoreRaw(map[string][]byte{projectbackup.ChatsName: rawChat(people...)}, testInstallation)
+	h.restoreKept(map[string][]byte{projectbackup.ChatsName: rawChat(people...)}, testInstallation)
 	if n := h.count(2, `SELECT count(*) FROM %s.chat_participants WHERE entity_meta->>'id' = '`+h.bob.String()+`'`); n != 1 {
 		t.Fatalf("a member of this installation should be linked (%d)", n)
+	}
+}
+
+// The mark of the installation stands in every archive, so in an UPLOADED file
+// it proves nothing: a file with a copied mark links no member, and an account
+// that is gone here shows the name of the file, marked as restored. Checked by
+// removing `o.Kept &&` in chatRestore.
+func TestAnUploadedFileWithACopiedMarkLinksNoMemberAndShowsNamesAsText(t *testing.T) {
+	h := newChatHarness(t)
+	h.user(h.bob, "bob@chat.test", true)
+	h.setting.set(true)
+	ghost := uuid.NewString()
+	people := []string{
+		fmt.Sprintf(`{"ref":"p1","kind":"user","user":%q,"name":"Bob Copied"}`, h.bob.String()),
+		fmt.Sprintf(`{"ref":"p2","kind":"user","user":%q,"name":"Ghost Copied"}`, ghost),
+	}
+	job := h.restoreRaw(map[string][]byte{projectbackup.ChatsName: rawChat(people...)}, testInstallation)
+	if job.State != projectbackup.StateSucceeded {
+		t.Fatalf("state %s", job.State)
+	}
+	if n := h.count(2, `SELECT count(*) FROM %s.chat_participants WHERE entity_meta->>'id' = '`+h.bob.String()+`'`); n != 0 {
+		t.Fatalf("an uploaded file with a copied mark linked a member (%d)", n)
+	}
+	for _, name := range []string{"Bob Copied", "Ghost Copied"} {
+		if n := h.count(2, `SELECT count(*) FROM %s.chat_participants WHERE meta->>'user_name' = '`+name+`' AND meta->>'restored_from_backup' = 'true' AND entity_meta->>'id' IS NULL`); n != 1 {
+			t.Errorf("%s: shown by the name of the file, marked as restored: %d", name, n)
+		}
+	}
+	if n := h.count(2, `SELECT count(*) FROM %s.chat_participants WHERE meta->>'user_name' ~ '^Former member'`); n != 0 {
+		t.Errorf("an uploaded file told a gone account from a living one (%d)", n)
+	}
+}
+
+// A chat whose owner cannot be matched is owned by the person who restores (that
+// is how they get access), but no message of it shows as written by them.
+// Checked by giving the owner's participant the person's id.
+func TestAChatWhoseOwnerIsNotMatchedIsOwnedByTheRestorerButNotWrittenByThem(t *testing.T) {
+	h := newChatHarness(t)
+	ghost := uuid.NewString()
+	lines := []string{
+		`{"chat":{"ref":"c1","name":"Owned by a stranger","private":false,"created_at":"2026-01-01T00:00:00Z","owner":"` + ghost + `","participants":[{"ref":"p1","kind":"user","user":"` + ghost + `","name":"Stranger"}]}}`,
+		`{"message":{"ref":"m1","chat":"c1","author":"p1","created_at":"2026-01-01T00:01:00Z","items":[{"type":"text","text":"written by the stranger"}]}}`,
+	}
+	job := h.restoreKept(map[string][]byte{projectbackup.ChatsName: []byte(strings.Join(lines, "\n") + "\n")}, testInstallation)
+	if job.State != projectbackup.StateSucceeded {
+		t.Fatalf("state %s", job.State)
+	}
+	if n := h.count(2, `SELECT count(*) FROM %s.chat_conversations WHERE name = 'Owned by a stranger' AND author_id = '`+h.person.String()+`'`); n != 1 {
+		t.Fatalf("the restorer does not own the chat (%d)", n)
+	}
+	if n := h.count(2, `SELECT count(*) FROM %[1]s.chat_message_group g JOIN %[1]s.chat_participants p ON p.id = g.author_participant_id
+		WHERE p.entity_meta->>'id' = '`+h.person.String()+`'`); n != 0 {
+		t.Fatalf("%d messages show as written by the restorer", n)
+	}
+	if n := h.count(2, `SELECT count(*) FROM %[1]s.chat_participants p WHERE p.meta->>'user_name' = 'Former member 1' AND p.meta->>'restored_from_backup' = 'true'`); n != 1 {
+		t.Fatalf("the writer of the message is not shown as a former member, marked as restored (%d)", n)
 	}
 }

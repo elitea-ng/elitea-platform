@@ -48,7 +48,7 @@ The chats of **other members**, and their personal memory, are held only when th
 
 Only chats that a person made on the chat page are held. The conversations of other sources (support, evaluation, heartbeat, local work and similar) are not. The result of the backup counts them as `chats_other_sources`.
 
-A backup of chats never holds a running turn, a pending approval or question, a token count, a trace of tool calls, a share by link, a pin, a folder or a legal hold. Texts and attachments pass the same secret check as the rest. A text that looks like a secret is cut out, and an attachment of text that looks like one is left out. The backup lists each of them by number, never by content. Files that are not text, such as images and PDF files, are **not read** by that check. The result of the backup counts them as `chat_attachments_not_scanned`. A restore stores each file with its bare media type, and a download serves it with the same safe headers as any upload.
+A backup of chats never holds a running turn, a pending approval or question, a token count, a trace of tool calls, a share by link, a pin, a folder or a legal hold. Texts and attachments pass the same secret check as the rest. A text that looks like a secret is cut out, and an attachment of text that looks like one is left out. The backup lists each of them by number, never by content. Files that are not text, such as images and PDF files, are **not read** by that check. The files are in the backup, so the result of the backup lists them in its **notes** as `chat_attachments_not_scanned`, not among what is left out. A restore stores each file with its bare media type, and a download serves it with the same safe headers as any upload.
 
 A restore of chats follows these rules:
 
@@ -129,3 +129,5 @@ The result lists, by name only:
 - One file of a skill can be 32 MiB at most.
 - A file that is over a limit is refused with a clear message.
 - A file from a newer major version of the format is refused.
+
+A restored message is linked to the account of another member only when you restore a backup that this server keeps itself, the platform setting for the chats of other members is on, and the mark of the installation matches. For a file that you uploaded, every other writer is shown by the name in the file and marked as restored, also with the setting on, because a mark in a file proves nothing. A chat whose owner cannot be matched is owned by you, so that you can open it, but no message of it is shown as written by you.

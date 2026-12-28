@@ -133,6 +133,9 @@ type Manifest struct {
 	// Excluded are the types that a backup never holds, with the count in the
 	// source, so the omission is visible.
 	Excluded []CountRecord `json:"excluded"`
+	// Notes are things that are in the archive with a caveat. Not a list of
+	// what is left out.
+	Notes []CountRecord `json:"notes,omitempty"`
 	// NotIncluded are the parts that a later format can add without a new
 	// major: the bucket files of the project, with their count.
 	NotIncluded []CountRecord   `json:"not_included"`

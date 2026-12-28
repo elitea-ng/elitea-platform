@@ -20,7 +20,9 @@ func (s *Service) chatRestore(ctx context.Context, o *Opened, withChats, withMem
 		}
 	}
 	now := s.now()
-	in.SameInstallation = o.Manifest.Installation != "" && o.Manifest.Installation == s.installationMark(ctx)
+	// The mark stands in every archive, so it counts only for a backup that this
+	// server keeps itself. An uploaded file may carry a copied mark.
+	in.SameInstallation = o.Kept && o.Manifest.Installation != "" && o.Manifest.Installation == s.installationMark(ctx)
 	if _, present := o.Manifest.Entry(ChatsName); !present {
 		return nil, ErrUnreadable
 	}

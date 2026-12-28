@@ -22,6 +22,10 @@ type Opened struct {
 	Manifest Manifest
 	temp     *os.File
 	sealed   *SealedReader
+	// Kept is true when the archive is a backup that this server made and keeps
+	// itself, never an uploaded file. The mark of the installation is written into
+	// every archive, so in an uploaded file it proves nothing.
+	Kept bool
 }
 
 // Close removes the temp file.
@@ -45,7 +49,7 @@ func (s *Service) OpenArchive(ctx context.Context, project string, archive Archi
 	if err != nil {
 		return nil, err
 	}
-	opened := &Opened{temp: temp}
+	opened := &Opened{temp: temp, Kept: archive.Origin == "backup"}
 	ok := false
 	defer func() {
 		if !ok {

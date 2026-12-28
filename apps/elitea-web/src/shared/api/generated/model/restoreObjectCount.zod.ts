@@ -57,6 +57,8 @@ export const RestoreObjectCount = zod.object({
       "secret",
       "memory",
       "chat",
+      "attachment",
+      "personal_memory",
       "member",
       "run",
     ])

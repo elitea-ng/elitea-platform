@@ -33958,6 +33958,16 @@ components:
       properties:
         type: { type: string, description: 'A type the backup never holds, for example `audit_events` or `legal_holds`.' }
         count: { type: integer }
+    BackupNote:
+      type: object
+      description: >
+        Something that IS in the archive, with a caveat. It is not a list of what
+        was left out. `chat_attachments_not_scanned`: files of chats that are not
+        text (images, PDF files) were carried, and no secret check could read them.
+      required: [type, count]
+      properties:
+        type: { type: string, enum: [chat_attachments_not_scanned] }
+        count: { type: integer }
     BackupWithheldField:
       type: object
       required: [object_type, object_name, field]
@@ -34035,6 +34045,10 @@ components:
         excluded:
           type: array
           items: { $ref: '#/components/schemas/BackupExcludedType' }
+        notes:
+          type: array
+          description: What is in the backup with a caveat. Not a list of what is left out.
+          items: { $ref: '#/components/schemas/BackupNote' }
         withheld_text:
           type: array
           items: { $ref: '#/components/schemas/BackupWithheldField' }
@@ -34140,6 +34154,10 @@ components:
           type: array
           maxItems: 200
           items: { $ref: '#/components/schemas/RestoreClash' }
+        notes:
+          type: array
+          description: What is in the archive with a caveat. Not a list of what is left out.
+          items: { $ref: '#/components/schemas/BackupNote' }
         withheld_text:
           type: array
           items: { $ref: '#/components/schemas/BackupWithheldField' }

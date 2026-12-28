@@ -354,10 +354,10 @@
     },
     {
       "name": "id",
-      "pointer": "^#/components/schemas/(ProjectBackup|ProjectRestore|RestorePreview)/",
+      "pointer": "^#/components/schemas/(ProjectBackup|ProjectRestore|RestorePreview|RestoredRun)/",
       "decision": "guid",
       "kind": "object",
-      "why": "a backup, a restore or a preview of a restore (issue 3920)"
+      "why": "a backup, a restore, a restored run of the history or a preview of a restore (issue 3920)"
     },
     {
       "name": "owner_id",

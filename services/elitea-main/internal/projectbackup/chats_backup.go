@@ -25,6 +25,9 @@ type chatsWritten struct {
 	counts []CountRecord
 	// excluded lists what the chats category does not hold, for the summary.
 	excluded []CountRecord
+	// notes lists what IS in the archive with a caveat; it is not a list of what
+	// is left out.
+	notes []CountRecord
 }
 
 // streamEntry writes one entry of the archive from a producer that runs in its
@@ -279,8 +282,9 @@ func (s *Service) writeChats(ctx context.Context, project objectids.ProjectID, p
 		out.excluded = append(out.excluded, CountRecord{Type: "chats_other_sources", Count: plan.OtherSources})
 	}
 	if unscanned > 0 {
-		// Files that are not text cannot be checked for secrets.
-		out.excluded = append(out.excluded, CountRecord{Type: "chat_attachments_not_scanned", Count: unscanned})
+		// Files that are not text cannot be checked for secrets. They are IN the
+		// archive, so they are a note and never stand among the excluded.
+		out.notes = append(out.notes, CountRecord{Type: "chat_attachments_not_scanned", Count: unscanned})
 	}
 	if leftOutFiles > 0 {
 		out.counts = append(out.counts, CountRecord{Type: "chat_attachments_left_out", Count: leftOutFiles})

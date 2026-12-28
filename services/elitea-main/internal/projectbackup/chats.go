@@ -295,7 +295,8 @@ type ChatRestore struct {
 	Others bool
 	// WithChats and WithMemory say which of the parts the person chose.
 	WithChats, WithMemory bool
-	// SameInstallation is true when the archive says it was made by this
+	// SameInstallation is true when the archive is a backup that this server
+	// keeps itself (never an uploaded file) and its mark is the mark of this
 	// installation. Only then may a writer of a message be linked to a member of
 	// the target, and only then does an account that is gone mean an erased person.
 	SameInstallation bool

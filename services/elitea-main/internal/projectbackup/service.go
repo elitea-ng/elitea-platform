@@ -84,9 +84,12 @@ type Summary struct {
 	Categories []CategoryRecord `json:"categories"`
 	Counts     []CountRecord    `json:"counts"`
 	Excluded   []CountRecord    `json:"excluded,omitempty"`
-	Withheld   []WithheldField  `json:"withheld,omitempty"`
-	Reconnect  Reconnect        `json:"reconnect"`
-	Platform   string           `json:"platform_version,omitempty"`
+	// Notes are things that ARE in the archive with a caveat, for example files
+	// that no secret check could read. Never part of Excluded.
+	Notes     []CountRecord   `json:"notes,omitempty"`
+	Withheld  []WithheldField `json:"withheld,omitempty"`
+	Reconnect Reconnect       `json:"reconnect"`
+	Platform  string          `json:"platform_version,omitempty"`
 }
 
 // RunBackup makes one archive for a claimed job and ends the job. It checks the
@@ -347,7 +350,7 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 		}
 		records = append(records, CategoryRecord{Category: CategoryAgentMemory, Included: true, Count: memoryCount})
 	}
-	var chatCounts, chatExcluded []CountRecord
+	var chatCounts, chatExcluded, chatNotes []CountRecord
 	if wantChats {
 		person, ok := objectids.Param[objectids.UserID](job.CreatedBy)
 		if !ok {
@@ -358,7 +361,7 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 			return Summary{}, err
 		}
 		records = append(records, written.record)
-		chatCounts, chatExcluded = written.counts, written.excluded
+		chatCounts, chatExcluded, chatNotes = written.counts, written.excluded, written.notes
 	}
 	for _, category := range AllCategories {
 		if category == CategoryDefinitions || (category == CategoryAgentMemory && wantMemory) || (category == CategoryChats && wantChats) {
@@ -431,13 +434,13 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 	reconnect.EnterAgain = append(reconnect.EnterAgain, enterAgain...)
 	manifest := Manifest{
 		CreatedAt: s.now(), PlatformVersion: s.Version, SourceProject: project.String(), Installation: s.installationMark(ctx),
-		Categories: records, Counts: counts, Excluded: excluded, NotIncluded: notIncluded,
+		Categories: records, Counts: counts, Excluded: excluded, Notes: chatNotes, NotIncluded: notIncluded,
 		Withheld: scrub.Withheld(), Reconnect: reconnect,
 	}
 	if err := archive.Close(manifest); err != nil {
 		return Summary{}, err
 	}
-	return Summary{Categories: records, Counts: counts, Excluded: excluded, Withheld: manifest.Withheld, Reconnect: reconnect, Platform: s.Version}, nil
+	return Summary{Categories: records, Counts: counts, Excluded: excluded, Notes: chatNotes, Withheld: manifest.Withheld, Reconnect: reconnect, Platform: s.Version}, nil
 }
 
 // installationMark is the mark of this installation, "" when it is not known.

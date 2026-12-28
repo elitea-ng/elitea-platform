@@ -395,9 +395,17 @@ func TestTheRecordSaysWhatWasLeftOut(t *testing.T) {
 	for _, count := range written.result.excluded {
 		excluded[count.Type] = count.Count
 	}
+	notes := map[string]int{}
+	for _, count := range written.result.notes {
+		notes[count.Type] = count.Count
+	}
+	// Files that are IN the archive are a note, never an excluded type.
+	if _, wrong := excluded["chat_attachments_not_scanned"]; wrong || notes["chat_attachments_not_scanned"] != 1 {
+		t.Fatalf("the unscanned files are in excluded %v or missing from notes %v", excluded, notes)
+	}
 	// Checked by removing the counts: the summary then says nothing of the chats
 	// of other sources and of the files that no check could read.
-	if excluded["chats_other_sources"] != 4 || excluded["chat_attachments_not_scanned"] != 1 {
+	if excluded["chats_other_sources"] != 4 {
 		t.Fatalf("excluded %v", excluded)
 	}
 	data, err := written.reader.ReadAll(PersonalMemoryName, 1<<20)
@@ -446,5 +454,33 @@ func TestTheAttachmentEntryNameIsAllowedAndNothingNearIt(t *testing.T) {
 		if got := ValidEntryName(name); got != want {
 			t.Errorf("%q: got %v, want %v", name, got, want)
 		}
+	}
+}
+
+// An unreadable setting reads as off at the restore too: the private chats of
+// others stay out. Checked by reading `Others` as true on an error.
+func TestAnUnreadableSettingIsOffAtTheRestore(t *testing.T) {
+	data := buildArchive(t, map[string][]byte{ChatsName: []byte("")})
+	reader, err := Open(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened := &Opened{Reader: reader, Manifest: reader.Manifest(), Kept: true}
+	for name, policy := range map[string]fakePolicy{
+		"unreadable": {allow: true, err: errors.New("database down")},
+		"off":        {allow: false},
+	} {
+		service := &Service{ChatPolicy: policy}
+		in, err := service.chatRestore(context.Background(), opened, true, true)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if in.Others {
+			t.Errorf("%s: the chats of others are allowed", name)
+		}
+	}
+	on, err := (&Service{ChatPolicy: fakePolicy{allow: true}}).chatRestore(context.Background(), opened, true, true)
+	if err != nil || !on.Others {
+		t.Fatalf("with the setting on the chats of others are not allowed: %v", err)
 	}
 }

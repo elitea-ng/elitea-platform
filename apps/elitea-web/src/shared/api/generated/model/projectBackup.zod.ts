@@ -43,6 +43,7 @@
 import * as zod from "zod";
 import { BackupCategorySummary } from "./backupCategorySummary.zod";
 import { BackupExcludedType } from "./backupExcludedType.zod";
+import { BackupNote } from "./backupNote.zod";
 import { BackupWithheldField } from "./backupWithheldField.zod";
 import { ProjectBackupState } from "./projectBackupState.zod";
 import { ReconnectList } from "./reconnectList.zod";
@@ -66,6 +67,12 @@ export const ProjectBackup = zod.object({
     ),
   categories: zod.array(BackupCategorySummary),
   excluded: zod.array(BackupExcludedType).optional(),
+  notes: zod
+    .array(BackupNote)
+    .optional()
+    .describe(
+      "What is in the backup with a caveat. Not a list of what is left out.",
+    ),
   withheld_text: zod
     .array(BackupWithheldField)
     .optional()
