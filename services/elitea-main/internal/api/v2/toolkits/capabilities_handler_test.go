@@ -406,7 +406,9 @@ func TestRuntimeCapabilitiesServesTheTokensOfEachModuleFromTheOneFormula(t *test
 		if tokens <= 0 || tokens != keepready.TokensOfBytes(keepready.ModuleBytes()[name]) {
 			t.Errorf("%s: %d tokens", name, tokens)
 		}
-		if _, known := body.InternalTools[name]; !known {
+		// ask_user is a switch of the agent page that the capabilities do not
+		// list as a tool the worker may skip (see platformInternalTools).
+		if _, known := body.InternalTools[name]; !known && name != "ask_user" {
 			t.Errorf("%s has a size and is not an internal tool", name)
 		}
 	}
