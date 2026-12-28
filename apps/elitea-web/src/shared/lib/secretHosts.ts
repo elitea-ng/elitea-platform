@@ -56,25 +56,29 @@ function splitPort(rest: string): { host: string; port: string } | null {
   return { host: rest, port: '' };
 }
 
+function validPort(port: string): boolean {
+  if (port === '') return true;
+  const number = Number(port);
+  return /^\d+$/.test(port) && number >= 1 && number <= 65535;
+}
+
+/** The host part of an entry in its ASCII form, or `null` when it is no host name. */
+function asciiOf(host: string, wildcard: boolean): string | null {
+  const lower = host.toLowerCase().replace(/\.$/, '');
+  if (lower.includes(':')) return wildcard || !IPV6.test(lower) ? null : lower;
+  const ascii = asciiHost(lower);
+  return ascii !== null && validName(ascii, wildcard) ? ascii : null;
+}
+
 function parseEntry(raw: string): ParsedEntry | null {
   const entry = raw.trim();
   if (entry === '' || entry.length > MAX_ENTRY_LENGTH || FORBIDDEN.test(entry)) return null;
   const wildcard = entry.startsWith('*.');
   const split = splitPort(wildcard ? entry.slice(2) : entry);
-  if (!split || split.host === '' || split.host.includes('*')) return null;
-  if (split.port !== '') {
-    const port = Number(split.port);
-    if (!/^\d+$/.test(split.port) || port < 1 || port > 65535) return null;
-  }
+  if (!split || split.host === '' || split.host.includes('*') || !validPort(split.port)) return null;
+  const host = asciiOf(split.host, wildcard);
+  if (host === null) return null;
   const port = split.port === '' ? '' : String(Number(split.port));
-  let host = split.host.toLowerCase().replace(/\.$/, '');
-  if (host.includes(':')) {
-    if (wildcard || !IPV6.test(host)) return null;
-  } else {
-    const ascii = asciiHost(host);
-    if (ascii === null || !validName(ascii, wildcard)) return null;
-    host = ascii;
-  }
   const bracket = host.includes(':') && port !== '' ? `[${host}]` : host;
   const text = `${wildcard ? '*.' : ''}${bracket}${port === '' ? '' : `:${port}`}`;
   return { wildcard, host, port, text };
@@ -114,22 +118,27 @@ interface Destination {
   readonly port: string;
 }
 
-function destinationOf(url: string): Destination | null {
+function readableUrl(url: string): { scheme: string; readable: string } | null {
   const trimmed = url.trim();
   const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(trimmed)?.[1]?.toLowerCase();
   if (scheme === undefined || !['http', 'https', 'ws', 'wss', 'tcp'].includes(scheme)) return null;
   // A scheme the URL class treats as opaque keeps its host as typed; read it as http.
-  const readable = scheme === 'tcp' ? `http://${trimmed.slice('tcp://'.length)}` : trimmed;
+  return { scheme, readable: scheme === 'tcp' ? `http://${trimmed.slice('tcp://'.length)}` : trimmed };
+}
+
+function destinationOf(url: string): Destination | null {
+  const read = readableUrl(url);
+  if (read === null) return null;
   let parsed: URL;
   try {
-    parsed = new URL(readable);
+    parsed = new URL(read.readable);
   } catch {
     return null;
   }
   if (parsed.username !== '' || parsed.password !== '') return null;
   const host = parsed.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase();
   if (host === '') return null;
-  const port = scheme === 'tcp' ? parsed.port : parsed.port || DEFAULT_PORTS[`${scheme}:`] || '';
+  const port = read.scheme === 'tcp' ? parsed.port : parsed.port || DEFAULT_PORTS[`${read.scheme}:`] || '';
   return { host, port };
 }
 
