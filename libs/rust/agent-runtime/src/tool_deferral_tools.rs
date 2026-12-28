@@ -14,7 +14,8 @@
 //! is a call that was refused, and it answers with the reason. Nothing runs.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use adk_core::{Tool, ToolContext, Toolset};
 use adk_tool::BasicToolset;
@@ -25,13 +26,31 @@ use crate::tool_deferral::{
     CALL_TOOL, CALL_TOOL_DESCRIPTION, DeferralSettings, READ_TOOLS, READ_TOOLS_DESCRIPTION,
     TOOLSET_NAME, ToolPlan, call_tool_parameters, read_tools_parameters,
 };
+use crate::toolkits::tool_binding::FrozenToolset;
+
+/// The operator's emergency switch (`worker.runtime.toolSurface=full`): every
+/// definition is sent in the whole installation. It is set once, at start.
+static OPERATOR_SEND_ALL: AtomicBool = AtomicBool::new(false);
+
+/// Set the operator's switch.
+pub fn set_operator_send_all(send_all: bool) {
+    OPERATOR_SEND_ALL.store(send_all, Ordering::Relaxed);
+}
+
+/// Whether the operator sends every definition.
+#[must_use]
+pub fn operator_send_all() -> bool {
+    OPERATOR_SEND_ALL.load(Ordering::Relaxed)
+}
+
+static NO_GROUPS: BTreeMap<String, String> = BTreeMap::new();
 
 /// What one agent's model facade and its two tools share: the group (toolkit
 /// or module) of each bound tool, the settings of the decision, and the plan
 /// of the latest model request.
 #[derive(Debug)]
 pub struct ToolSurfaceControl {
-    groups: BTreeMap<String, String>,
+    groups: OnceLock<BTreeMap<String, String>>,
     settings: DeferralSettings,
     plan: Mutex<Option<Arc<ToolPlan>>>,
 }
@@ -41,23 +60,41 @@ impl ToolSurfaceControl {
     /// to its toolkit or module.
     #[must_use]
     pub fn new(groups: BTreeMap<String, String>, settings: DeferralSettings) -> Arc<Self> {
+        let control = Self::pending(settings);
+        control.bind_groups(groups);
+        control
+    }
+
+    /// A control whose groups are known once the tools are bound
+    /// ([`Self::bind_groups`]): the toolset exists before the binding, which
+    /// reserves its two names.
+    #[must_use]
+    pub fn pending(settings: DeferralSettings) -> Arc<Self> {
         Arc::new(Self {
-            groups,
+            groups: OnceLock::new(),
             settings,
             plan: Mutex::new(None),
         })
     }
 
-    /// The toolkit or module of each bound tool.
-    #[must_use]
-    pub const fn groups(&self) -> &BTreeMap<String, String> {
-        &self.groups
+    /// Name the toolkit or module of each bound tool. Only the first call
+    /// counts.
+    pub fn bind_groups(&self, groups: BTreeMap<String, String>) {
+        let _ = self.groups.set(groups);
     }
 
-    /// The settings of the decision.
+    /// The toolkit or module of each bound tool.
     #[must_use]
-    pub const fn settings(&self) -> &DeferralSettings {
-        &self.settings
+    pub fn groups(&self) -> &BTreeMap<String, String> {
+        self.groups.get().unwrap_or(&NO_GROUPS)
+    }
+
+    /// The settings of the decision, with the operator's switch applied.
+    #[must_use]
+    pub fn settings(&self) -> DeferralSettings {
+        let mut settings = self.settings.clone();
+        settings.send_all |= operator_send_all();
+        settings
     }
 
     /// The plan of the model request just sent (`None`: nothing deferred).
@@ -74,18 +111,28 @@ impl ToolSurfaceControl {
             .clone()
     }
 
-    /// The two tools as one toolset.
-    #[must_use]
-    pub fn toolset(self: &Arc<Self>) -> Arc<dyn Toolset> {
-        let tools: Vec<Arc<dyn Tool>> = vec![
+    fn tools(self: &Arc<Self>) -> Vec<Arc<dyn Tool>> {
+        vec![
             Arc::new(ReadTools {
                 control: Arc::clone(self),
             }),
             Arc::new(CallTool {
                 control: Arc::clone(self),
             }),
-        ];
-        Arc::new(BasicToolset::new(TOOLSET_NAME, tools))
+        ]
+    }
+
+    /// The two tools as one toolset.
+    #[must_use]
+    pub fn toolset(self: &Arc<Self>) -> Arc<dyn Toolset> {
+        Arc::new(BasicToolset::new(TOOLSET_NAME, self.tools()))
+    }
+
+    /// The two tools as a frozen toolset, for the binder that reserves their
+    /// names against the tools of toolkits.
+    #[must_use]
+    pub fn frozen(self: &Arc<Self>) -> FrozenToolset {
+        FrozenToolset::new(TOOLSET_NAME, self.tools())
     }
 }
 

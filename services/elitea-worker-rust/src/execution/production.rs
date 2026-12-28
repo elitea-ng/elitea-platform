@@ -133,6 +133,10 @@ pub async fn serve_from_config(
             .and_then(RuntimeDeployConfig::with_db_egress_allowlist_from_env)
             .map_err(|error| map_config_error(&error))?,
     );
+    // ADR-0073: `full` sends every tool definition in every request.
+    elitea_agent_runtime::tool_deferral_tools::set_operator_send_all(
+        deployment.tool_surface.as_deref() == Some("full"),
+    );
     let tool_policy = load_tool_policy(toolkit_security_path)?;
     tracing::info!(
         event = "production_startup_admitted",

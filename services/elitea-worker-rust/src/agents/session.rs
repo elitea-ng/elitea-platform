@@ -452,6 +452,9 @@ pub(crate) struct OrdinaryRuntimeBindings {
     /// offer `wait_for_ci`. Only a cloud chat root has one; an admitted wait
     /// ends the run paused (`external_wait::ExternalWaitPauseAgent`).
     external_waits: Option<Arc<elitea_agent_runtime::toolkits::ExternalWaitState>>,
+    /// What the agent's `read_tools` and `call_tool` share with its model
+    /// (ADR-0073): the plan of its latest request.
+    tool_surface: Option<Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>>,
 }
 
 impl OrdinaryRuntimeBindings {
@@ -482,6 +485,7 @@ impl OrdinaryRuntimeBindings {
             subagent_host: None,
             subagent_pause_rx: None,
             external_waits: None,
+            tool_surface: None,
         }
     }
 
@@ -628,6 +632,23 @@ impl OrdinaryRuntimeBindings {
     ) -> Self {
         self.tool_call_confirmation = gate;
         self
+    }
+
+    #[must_use]
+    pub(crate) fn with_tool_surface(
+        mut self,
+        control: Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>,
+    ) -> Self {
+        self.tool_surface = Some(control);
+        self
+    }
+
+    /// What the agent's `read_tools` and `call_tool` share with its model.
+    #[must_use]
+    pub(crate) const fn tool_surface(
+        &self,
+    ) -> Option<&Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>> {
+        self.tool_surface.as_ref()
     }
 
     #[must_use]
@@ -5239,6 +5260,8 @@ fn build_runtime_agent(
         subagent_host: _,
         subagent_pause_rx,
         external_waits,
+        // The model facade holds it (ordinary.rs).
+        tool_surface: _,
     } = runtime;
     let mut delegated_authorization = delegated_authorization;
     let (model, toolsets) = crate::toolkits::bind_authorization_model_tools(
@@ -5445,6 +5468,8 @@ async fn prepare_direct_resume(
         subagent_host,
         subagent_pause_rx,
         external_waits,
+        // The model facade holds it (ordinary.rs).
+        tool_surface: _,
     } = runtime;
     let events = stored.events().all();
     let resolved = match start {

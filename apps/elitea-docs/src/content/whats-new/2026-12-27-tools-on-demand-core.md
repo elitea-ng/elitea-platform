@@ -1,0 +1,7 @@
+---
+date: 2026-12-27
+---
+
+## An agent with many tools sends a short list of them instead of every definition
+
+When the tools of an agent are large, the worker now puts a short index of their names and summaries in the instructions, and sends the full definition of a tool only when the model reads it with `read_tools`. A tool is called with `call_tool`, and it runs like the tool itself: the same approval, checks and journal apply. A request that is small keeps sending every definition. Set `worker.runtime.toolSurface` to `full` to send every definition always.

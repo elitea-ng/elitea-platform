@@ -168,9 +168,11 @@ pub(crate) fn subagent_pause_channel() -> (SubAgentPauseSignal, SubAgentPauseRec
 }
 
 /// Toolsets a child is never offered, by name.
-pub(crate) const WITHHELD_TOOLSETS: [&str; 5] = [
+pub(crate) const WITHHELD_TOOLSETS: [&str; 6] = [
     "elitea_nested_applications",
     elitea_agent_runtime::lazy_tools::TOOLSET_NAME,
+    // A child gets its own `read_tools` and `call_tool` (ADR-0073).
+    elitea_agent_runtime::tool_deferral::TOOLSET_NAME,
     super::orchestrator::ORCHESTRATOR_TOOLSET_NAME,
     elitea_agent_runtime::subagents::TOOLSET_NAME,
     elitea_agent_runtime::planner::TOOLSET_NAME,
@@ -399,16 +401,15 @@ fn lists_statically(offered: &[Arc<dyn Toolset>], name: &str) -> bool {
 #[path = "subagents_tests.rs"]
 mod tests;
 
-#[async_trait]
-impl SubAgentHost for WorkerSubAgents {
-    /// #1825: `model` is `None` for the agent's own model, or a name the
-    /// run's sub-agent policy admitted (Main froze it from the project
-    /// catalogue, with its limits); any other name is refused.
-    fn bind_model(
+impl WorkerSubAgents {
+    /// Bind a child's model. `tool_surface` is the child's own state of
+    /// `read_tools` and `call_tool` (ADR-0073), or none.
+    fn bind_child_model(
         &self,
         child: &ChildIdentity,
         system_instruction: &str,
         model: Option<&str>,
+        tool_surface: Option<Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>>,
     ) -> Result<Arc<dyn Llm>, HostError> {
         if let Ok(mut map) = self.child_models.lock() {
             map.insert(
@@ -432,6 +433,9 @@ impl SubAgentHost for WorkerSubAgents {
         let invocation = ModelInvocation {
             system_instruction: system_instruction.to_owned(),
             max_model_turns: MAX_CHILD_STEPS,
+            // The parent's state is never the child's (ADR-0073): the child
+            // has its own, or none.
+            tool_surface,
             ..invocation
         };
         let bound = self
@@ -451,7 +455,31 @@ impl SubAgentHost for WorkerSubAgents {
         }
         Ok(chat.model)
     }
+}
 
+#[async_trait]
+impl SubAgentHost for WorkerSubAgents {
+    /// #1825: `model` is `None` for the agent's own model, or a name the
+    /// run's sub-agent policy admitted (Main froze it from the project
+    /// catalogue, with its limits); any other name is refused.
+    fn bind_model(
+        &self,
+        child: &ChildIdentity,
+        system_instruction: &str,
+        model: Option<&str>,
+    ) -> Result<Arc<dyn Llm>, HostError> {
+        self.bind_child_model(child, system_instruction, model, None)
+    }
+
+    fn bind_model_with_surface(
+        &self,
+        child: &ChildIdentity,
+        system_instruction: &str,
+        model: Option<&str>,
+        surface: &Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>,
+    ) -> Result<Arc<dyn Llm>, HostError> {
+        self.bind_child_model(child, system_instruction, model, Some(Arc::clone(surface)))
+    }
     async fn toolsets(&self, _child: &ChildIdentity) -> Result<Vec<Arc<dyn Toolset>>, HostError> {
         Ok(self.toolsets.clone())
     }
@@ -974,6 +1002,8 @@ impl WorkerSubAgents {
         let invocation = ModelInvocation {
             system_instruction: system_instruction.to_owned(),
             max_model_turns: MAX_CHILD_STEPS,
+            // A resumed child binds no `read_tools` (ADR-0073).
+            tool_surface: None,
             ..invocation
         };
         let bound = self

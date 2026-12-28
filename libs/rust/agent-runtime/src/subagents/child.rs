@@ -23,6 +23,7 @@ use super::{
     ChildIdentity, ChildPause, ChildReport, ChildStatus, MAX_RESULT_BYTES, SubAgentHost, TOOL_NAMES,
 };
 use crate::text::clip_bytes;
+use crate::tool_deferral_tools::ToolSurfaceControl;
 use crate::tool_envelope::{RequestedTool, SUBAGENT_TOOL_NOT_GRANTED, SubAgentGrant};
 
 const APP_NAME: &str = "elitea_subagents";
@@ -714,8 +715,9 @@ pub(super) async fn start(start: Start) -> Result<Child, &'static str> {
     let counters = Arc::new(Counters::default());
     // #1825: a model the host does not admit for this run is refused by
     // name; any other failure is the model being unavailable.
+    let surface = ToolSurfaceControl::pending(crate::tool_deferral::DeferralSettings::default());
     let model = host
-        .bind_model(&identity, &instruction, model_name.as_deref())
+        .bind_model_with_surface(&identity, &instruction, model_name.as_deref(), &surface)
         .map_err(|error| {
             if error.code() == crate::host::HostErrorCode::AuthorizationFailed {
                 super::profile::SUBAGENT_MODEL_NOT_ALLOWED
@@ -765,6 +767,10 @@ pub(super) async fn start(start: Start) -> Result<Child, &'static str> {
     if let Some(nested) = &nested {
         builder = builder.toolset(nested.toolset());
     }
+    // ADR-0073: the child's own `read_tools` and `call_tool`. They are no
+    // tools of the grant, so they are not filtered by it: what they reach is
+    // only what the child's own request holds.
+    builder = builder.toolset(surface.toolset());
     let agent = host.wrap_agent(
         &identity,
         Arc::new(

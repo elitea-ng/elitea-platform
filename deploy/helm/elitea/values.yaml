@@ -9438,6 +9438,11 @@ worker:
     # runtime.json as `image_generation_model`. Filled from
     # global.imageGenerationModel when empty; see there.
     imageGenerationModel: ""
+    # How tool definitions reach a model (ADR-0073), written to runtime.json as
+    # `tool_surface`: `automatic` (empty) sends a short index and the two tools
+    # `read_tools` and `call_tool` when the definitions are large, `full` always
+    # sends every definition.
+    toolSurface: ""
     # Indexing only (main.runtime.indexIngestDispatch; ADR-0030 I1, ADR-0031): where
     # the worker finds elitea-vector, as `host:port`, reached with the
     # worker's own runtime mTLS identity (agent-worker-client.crt, issued by

@@ -149,10 +149,13 @@ pub(crate) fn prepare<'a>(
 ) -> Prepared<'a> {
     let bound = request.tools.len();
     let Some(control) = &invocation.tool_surface else {
+        // No control: nothing can be deferred, so the two tools of the
+        // decision are not sent either (direct mode).
+        let (request, names) = without_deferral_tools(request);
         return Prepared {
-            request: Cow::Borrowed(request),
+            request,
             invocation: Cow::Borrowed(invocation),
-            admitted: request.tools.keys().cloned().collect::<HashSet<_>>().into(),
+            admitted: names.into(),
             bound,
             index_bytes: 0,
         };
@@ -164,7 +167,7 @@ pub(crate) fn prepare<'a>(
         request.clone(),
         control.groups(),
         input_limit,
-        control.settings(),
+        &control.settings(),
     );
     let mut names: HashSet<String> = request.tools.keys().cloned().collect();
     if deferred.plan.is_none() {
@@ -192,6 +195,24 @@ pub(crate) fn prepare<'a>(
         bound,
         index_bytes,
     }
+}
+
+/// The request without `read_tools` and `call_tool`, and the names it admits.
+fn without_deferral_tools(request: &LlmRequest) -> (Cow<'_, LlmRequest>, HashSet<String>) {
+    let held = [tool_deferral::READ_TOOLS, tool_deferral::CALL_TOOL]
+        .iter()
+        .any(|name| request.tools.contains_key(*name));
+    if !held {
+        return (
+            Cow::Borrowed(request),
+            request.tools.keys().cloned().collect(),
+        );
+    }
+    let mut stripped = request.clone();
+    stripped.tools.remove(tool_deferral::READ_TOOLS);
+    stripped.tools.remove(tool_deferral::CALL_TOOL);
+    let names = stripped.tools.keys().cloned().collect();
+    (Cow::Owned(stripped), names)
 }
 
 impl Prepared<'_> {

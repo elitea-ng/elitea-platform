@@ -84,6 +84,8 @@ use elitea_agent_runtime::delegation::{
     Delegation, DelegationEvidence, DelegationNotice, DelegationRefusal, DelegationScope, GrantSet,
     NoticeContext, RefusedDelegation,
 };
+use elitea_agent_runtime::tool_deferral::DeferralSettings;
+use elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl;
 #[cfg(test)]
 pub(in crate::agents) use materialization::MAX_MATERIALIZATION_VERSION_BYTES;
 pub(super) use materialization::{ApplicationContinuation, ApplicationMaterializationPath};
@@ -4536,7 +4538,12 @@ impl ApplicationAssemblyState<'_> {
             ASK_USER_TOOLSET_NAME.to_owned(),
             super::attachment_tools::TOOLSET_NAME.to_owned(),
             super::agent_memory_tools::TOOLSET_NAME.to_owned(),
+            elitea_agent_runtime::tool_deferral::TOOLSET_NAME.to_owned(),
         ]);
+        // ADR-0073: the nested agent's own `read_tools` and `call_tool`, with
+        // their names reserved against the tools of its toolkits.
+        let tool_surface = ToolSurfaceControl::pending(DeferralSettings::default());
+        toolsets.push(tool_surface.toolset());
         let nested_toolset_name = nested_toolset
             .as_ref()
             .map(|toolset| toolset.name().to_owned());
@@ -4547,6 +4554,12 @@ impl ApplicationAssemblyState<'_> {
         let binding = bind_toolsets(toolsets, &reserved_toolsets, "elitea_nested_tool_binding")
             .await
             .map_err(tool_binding_error)?;
+        tool_surface.bind_groups(
+            binding
+                .bindings()
+                .map(|(toolset, _, exposed)| (exposed.to_owned(), toolset.to_owned()))
+                .collect(),
+        );
         // ADR-0045 Amendment 1: the child's GitHub toolkits offer
         // `wait_for_ci` when the run lends the wait host (C0 lets the wait of
         // a nested agent park the whole run).
@@ -4600,6 +4613,7 @@ impl ApplicationAssemblyState<'_> {
             description,
             profile,
             toolsets,
+            tool_surface,
             model_facade: self.model_facade.clone(),
             elitea_context: self.elitea_context.clone(),
             sub_agents: Vec::new(),
@@ -5517,6 +5531,9 @@ struct LazyNestedAgent {
     description: String,
     profile: OrdinaryNoToolProfile,
     toolsets: Vec<Arc<dyn Toolset>>,
+    /// What this agent's `read_tools` and `call_tool` share with its model
+    /// (ADR-0073).
+    tool_surface: Arc<ToolSurfaceControl>,
     model_facade: Arc<ModelFacade>,
     elitea_context: Arc<ClaimScopedEliteaContext>,
     sub_agents: Vec<Arc<dyn Agent>>,
@@ -5599,7 +5616,7 @@ impl LazyNestedAgent {
                 + crate::agents::request::MAX_OUTPUT_CONTINUATION_CALLS,
             run_caps: Some(Arc::clone(&self.run_caps)),
             preamble: Some(Arc::clone(&self.preamble)),
-            tool_surface: None,
+            tool_surface: Some(Arc::clone(&self.tool_surface)),
         };
         let adapter = match self.profile.model_provider() {
             OrdinaryModelProvider::OpenAiChat => ModelAdapterKind::OpenAiCompatible,
