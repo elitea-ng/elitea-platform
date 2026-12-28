@@ -61,6 +61,7 @@ Settings › Secrets is the project's vault for sensitive values — passwords, 
 <Screenshot id="settings-secrets" alt="The project Secrets table" />
 
 - **Create** a secret with a unique name (letters, digits, underscores only) and a value; the name cannot change afterward.
+- **Allowed hosts** limit the servers a secret may be sent to. Leave them empty for no limit. See [Limit a secret to hosts](/getting-started/create-secret#limit-a-secret-to-hosts).
 - **Hide** removes a secret from the UI and from future selection, while credentials already using it keep working.
 - **Delete** removes it permanently — any credential using it fails authentication immediately.
 - Every mutation is applied under a row lock, so two people editing the same secret at once no longer clobber each other's change.

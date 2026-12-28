@@ -26,6 +26,8 @@ const newRow: SecretRow = {
   isDefault: false,
   secretValue: '',
   isNew: true,
+  allowedHosts: [],
+  hostsText: '',
 };
 
 const existingRow: SecretRow = {
@@ -35,6 +37,8 @@ const existingRow: SecretRow = {
   isDefault: false,
   secretValue: '',
   isNew: false,
+  allowedHosts: [],
+  hostsText: '',
 };
 
 function makeProps(row: SecretRow, field: string, overrides: Partial<SecretRowProps> = {}): SecretRowProps {
@@ -95,5 +99,29 @@ describe('SecretRowComponent — value cell', () => {
     renderWithTheme(<SecretRowComponent {...props} />);
 
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+});
+
+describe('SecretRowComponent — allowed hosts cell', () => {
+  it('shows the list of a saved secret, and "Any host" when it has none', () => {
+    const bound: SecretRow = { ...existingRow, allowedHosts: ['api.example.com', '*.example.org'] };
+    const { unmount } = renderWithTheme(
+      <SecretRowComponent {...makeProps(bound, 'allowedHosts', { rowModesModel: {} })} />,
+    );
+    expect(screen.getByTestId('secret-allowed-hosts')).toHaveTextContent('api.example.com, *.example.org');
+    unmount();
+
+    renderWithTheme(<SecretRowComponent {...makeProps(existingRow, 'allowedHosts', { rowModesModel: {} })} />);
+    expect(screen.getByText('Any host')).toBeInTheDocument();
+  });
+
+  it('writes the typed hosts back onto the row so onSave can send them', () => {
+    const setRows = vi.fn();
+    renderWithTheme(<SecretRowComponent {...makeProps(newRow, 'allowedHosts', { setRows })} />);
+
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'api.example.com' } });
+
+    const updater = setRows.mock.calls[0]![0] as (prev: SecretRow[]) => SecretRow[];
+    expect(updater([newRow])).toEqual([{ ...newRow, hostsText: 'api.example.com' }]);
   });
 });

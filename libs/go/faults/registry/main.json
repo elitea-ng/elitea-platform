@@ -2776,6 +2776,38 @@
       "audience": "user",
       "retryable": "no",
       "owner": "elitea-main"
+    },
+    {
+      "code": "secret.host_not_allowed",
+      "sentence": "The secret is limited to other hosts, so it was not sent to this host.",
+      "action": "Add the host to the allowed hosts of the secret, or use another secret.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "secret.destination_unknown",
+      "sentence": "The secret is limited to listed hosts, and this place does not name a host.",
+      "action": "Use the secret in a toolkit field that names a host, or remove the allowed hosts of the secret.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "secret.hosts_required",
+      "sentence": "The secret has no list of allowed hosts, and this deployment requires one.",
+      "action": "Add the hosts the secret is meant for to the secret.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "secret.hosts_unreadable",
+      "sentence": "The list of allowed hosts could not be read, so the secret was not used.",
+      "action": "Try again. If it keeps failing, ask an administrator to check the service.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
     }
   ]
 }

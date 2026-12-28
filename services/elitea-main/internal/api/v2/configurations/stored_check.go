@@ -50,6 +50,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secrethosts"
 	"log/slog"
 	"net/http"
 	"sync"
@@ -89,6 +90,10 @@ type StoredConfigurationResolution struct {
 	AuthorID *objectids.UserID
 	// Data is the stored `data` object.
 	Data map[string]any
+	// ConfigType is the row's type. It tells the resolver where the row's
+	// secrets are sent (secrethosts.Declare); empty: it is not known, and a
+	// secret with a list of allowed hosts is refused.
+	ConfigType string
 }
 
 // StoredConfigurationResolver expands a stored row's declared references and
@@ -362,6 +367,10 @@ func (h *Handler) checkStoredRow(
 		// and the cause never reaches the browser.
 		slog.WarnContext(ctx, "check_stored_connection: the stored configuration did not resolve",
 			"type", row.configType, "project_id", projectID, "configuration_id", row.id, "err", err)
+		var refusal *secrethosts.Refusal
+		if errors.As(err, &refusal) {
+			return ConnectionCheckResult{Message: refusal.Error()}, http.StatusBadRequest
+		}
 		return ConnectionCheckResult{
 			Message: "This credential could not be resolved. Check that its secret and any referenced configuration still exist.",
 		}, http.StatusBadRequest
@@ -528,6 +537,10 @@ func (h *Handler) checkStoredToolkitRow(
 	if err != nil || resolved == nil {
 		slog.WarnContext(ctx, "check_stored_connection: the stored toolkit configuration did not resolve",
 			"type", row.configType, "project_id", projectID, "configuration_id", row.id, "err", err)
+		var refusal *secrethosts.Refusal
+		if errors.As(err, &refusal) {
+			return ConnectionCheckResult{Message: refusal.Error()}, http.StatusBadRequest
+		}
 		return ConnectionCheckResult{
 			Message: "This credential could not be resolved. Check that its secret and any referenced configuration still exist.",
 		}, http.StatusBadRequest

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { filterSecretsByName, isSecretHideable, maskSecretValue } from './selectors';
 import type { Secret } from './types';
 
-const secret = (name: string, isDefault = false): Secret => ({ name, secretName: `***${name}`, isDefault });
+const secret = (name: string, isDefault = false): Secret => ({ name, secretName: `***${name}`, isDefault, allowedHosts: [] });
 
 describe('isSecretHideable', () => {
   it('is true for a non-default secret', () => {

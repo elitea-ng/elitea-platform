@@ -149,6 +149,10 @@ func TestAStepIsMadeOnExactlyTheEntryOfItsSection(t *testing.T) {
 			if !ok || picked.Name != "maintenance:other" {
 				t.Errorf("maintenance with no change: %q", picked.Name)
 			}
+		case section == platformconfig.SectionDefaultSecrets:
+			if !ok || picked.Name != "default_secrets:other" {
+				t.Errorf("default_secrets with no change: %q", picked.Name)
+			}
 		default:
 			if ok {
 				t.Errorf("%s has %d entries and a classifier the tool does not know, and it picked %s", section, len(entries), picked.Key())
@@ -175,6 +179,65 @@ func TestAStepIsMadeOnExactlyTheEntryOfItsSection(t *testing.T) {
 		if !ok || picked.Name != c.want {
 			t.Errorf("%s: %q, want %q", name, picked.Name, c.want)
 		}
+	}
+}
+
+// The requirement of allowed hosts goes by the same function as the route and
+// the audit event: only a save that turns it from on to off is the dangerous
+// entry, and turning it on is the ordinary one.
+func TestTurningOffTheSecretHostRequirementIsTheDangerousEntry(t *testing.T) {
+	on := map[string]any{platformconfig.KeyRequireSecretHosts: true}
+	off := map[string]any{platformconfig.KeyRequireSecretHosts: false}
+	for name, c := range map[string]struct {
+		before, after map[string]any
+		want          string
+	}{
+		"turned off":     {on, off, "default_secrets:off"},
+		"turned on":      {off, on, "default_secrets:other"},
+		"kept on":        {on, on, "default_secrets:other"},
+		"kept off":       {off, off, "default_secrets:other"},
+		"off from empty": {nil, off, "default_secrets:other"},
+		"on from empty":  {nil, on, "default_secrets:other"},
+	} {
+		picked, ok := SectionEntry(platformconfig.SectionDefaultSecrets, c.before, c.after)
+		if !ok || picked.Name != c.want {
+			t.Errorf("%s: %q, want %q", name, picked.Name, c.want)
+		}
+	}
+}
+
+// A plan that turns the requirement off is dangerous and says so; one that
+// turns it on, or changes the other setting of the section, is as it was.
+func TestAPlanThatTurnsTheSecretHostRequirementOffIsDangerous(t *testing.T) {
+	r := newConfigRig(t)
+	r.facts.stored["default_secrets"] = map[string]any{platformconfig.KeyRequireSecretHosts: true}
+	off := r.planned(t, `{"section":"default_secrets","values":{"require_secret_hosts":false}}`)
+	if got := off.Steps[0].Entries[0].Name; got != "default_secrets:off" {
+		t.Fatalf("the entry is %q", got)
+	}
+	if level, console := LevelOfSpecs(off.Steps); level != plans.LevelDangerous || console {
+		t.Fatalf("%s %v", level, console)
+	}
+	if !strings.Contains(off.Summary, "turns off the requirement of allowed hosts") {
+		t.Fatalf("the summary does not say so: %q", off.Summary)
+	}
+	r.facts.stored["default_secrets"] = map[string]any{platformconfig.KeyRequireSecretHosts: false}
+	on := r.planned(t, `{"section":"default_secrets","values":{"require_secret_hosts":true}}`)
+	if got := on.Steps[0].Entries[0].Name; got != "default_secrets:other" {
+		t.Fatalf("turning it on is %q", got)
+	}
+	if level, _ := LevelOfSpecs(on.Steps); level != plans.LevelNone {
+		t.Fatalf("turning it on is %s", level)
+	}
+	// The step never runs as a milder entry than it was planned as.
+	r.facts.stored["default_secrets"] = map[string]any{platformconfig.KeyRequireSecretHosts: true}
+	made := r.planned(t, `{"section":"default_secrets","values":{"require_secret_hosts":false}}`)
+	r.facts.stored["default_secrets"] = map[string]any{platformconfig.KeyRequireSecretHosts: false}
+	if _, err := r.step(t, made).Run(context.Background(), steprunnerFacts(nil), made.Steps[0].Params); err == nil {
+		t.Fatal("a step planned as turning the requirement off ran as an ordinary save")
+	}
+	if len(r.caller.calls) != 0 {
+		t.Fatal("the route was called")
 	}
 }
 

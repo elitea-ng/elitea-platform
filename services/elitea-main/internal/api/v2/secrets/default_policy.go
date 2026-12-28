@@ -43,6 +43,9 @@ func parseDefaultSecretPolicy(values platformconfig.Values) (defaultSecretPolicy
 		}
 		policy.suppress = flag
 	}
+	if _, err := platformconfig.RequireSecretHostsFromValues(values); err != nil {
+		return policy, errors.New("invalid secret hosts requirement")
+	}
 	if value, present := values["default_secret_keys"]; present {
 		names, ok := value.([]any)
 		if !ok || len(names) > 100 {

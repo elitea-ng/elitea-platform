@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secrethosts"
 	"io"
 	"net/http"
 	"net/url"
@@ -173,8 +174,12 @@ func (c *HTTPActionCredentials) Resolve(ctx context.Context, admitted app.Admiss
 	if json.Unmarshal(configuration.data, &data) != nil || data == nil {
 		return app.Credential{}, httpPolicyDenied(nil)
 	}
-	resolved, err := c.unsecreter.Unsecret(ctx, admitted.ProjectID, data)
+	resolved, err := c.unsecreter.Unsecret(secrethosts.WithType(ctx, "openapi"), admitted.ProjectID, data)
 	if err != nil {
+		if secrethosts.LogRefusal(ctx, "http action", err) {
+			refusal, _ := secrethosts.AsRefusal(err)
+			return app.Credential{}, &app.Failure{Code: app.CodePolicyDenied, Detail: refusal.Error()}
+		}
 		return app.Credential{}, app.ErrUnavailable
 	}
 	fields := map[string]string{}

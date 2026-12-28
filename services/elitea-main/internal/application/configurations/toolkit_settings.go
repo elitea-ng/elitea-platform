@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secrethosts"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
@@ -698,7 +700,7 @@ func (w *currentToolkitSettingsWalker) resolveSecretFields(
 		return nil
 	}
 
-	unsecreted, err := w.resolver.unsecreter.Unsecret(ctx, w.request.ProjectID, values)
+	unsecreted, err := w.resolver.unsecreter.Unsecret(secrethosts.ForSettings(ctx, w.request.ToolkitType, settings), w.request.ProjectID, values)
 	if err != nil {
 		return currentToolkitSettingsDependencyError(ctx, err)
 	}
@@ -913,6 +915,10 @@ func (b *currentToolkitSettingsBudget) addNestedToolkit(toolkit CurrentNestedToo
 func currentToolkitSettingsDependencyError(ctx context.Context, err error) error {
 	if contextErr := currentToolkitSettingsContextError(ctx, err); contextErr != nil {
 		return contextErr
+	}
+	var refusal *secrethosts.Refusal
+	if errors.As(err, &refusal) {
+		return fmt.Errorf("%w: %w", ErrCurrentToolkitSettingsDependency, refusal)
 	}
 	return ErrCurrentToolkitSettingsDependency
 }

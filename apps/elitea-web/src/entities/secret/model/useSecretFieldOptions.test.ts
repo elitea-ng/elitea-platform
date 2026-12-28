@@ -18,7 +18,7 @@ describe('secretReference', () => {
 
 describe('toSecretOptions', () => {
   it('labels each option with the name and values it with the reference', () => {
-    expect(toSecretOptions([{ name: 'alpha', secretName: 'alpha', isDefault: false }])).toEqual([{ label: 'alpha', value: '{{secret.alpha}}' }]);
+    expect(toSecretOptions([{ name: 'alpha', secretName: 'alpha', isDefault: false, allowedHosts: [] }])).toEqual([{ label: 'alpha', value: '{{secret.alpha}}' }]);
   });
 
   it('gives an empty list for no secrets', () => {

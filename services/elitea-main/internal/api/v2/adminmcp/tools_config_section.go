@@ -120,7 +120,8 @@ var ConfigSectionDecl = WriteDecl{
 		neverByAgent("coding_clients:widen", plans.LevelDangerous),
 		configEntry("credential_review", plans.LevelNone),
 		configEntry("dedicated_banner", plans.LevelNone),
-		configEntry("default_secrets", plans.LevelNone),
+		configEntry("default_secrets:off", plans.LevelDangerous),
+		configEntry("default_secrets:other", plans.LevelNone),
 		configEntry("delegation", plans.LevelNone),
 		configEntry("email", plans.LevelNone),
 		configEntry("entitlement_export", plans.LevelNone),
@@ -191,6 +192,19 @@ func SectionEntry(section string, before, after map[string]any) (adminaccess.Act
 		outcome := adminaccess.MaintenanceAction(
 			platformconfig.Values(before).Bool(platformconfig.KeyMaintenanceEnabled, false),
 			platformconfig.Values(after).Bool(platformconfig.KeyMaintenanceEnabled, false))
+		return adminaccess.ActionTable().Lookup(http.MethodPut, configRoute, adminaccess.ActionName(section, outcome))
+	case section == platformconfig.SectionDefaultSecrets:
+		// The same function the route and the audit event use: a save that turns
+		// the requirement of allowed hosts off is the dangerous entry.
+		changed := map[string]any{}
+		if value, present := after[platformconfig.KeyRequireSecretHosts]; present {
+			changed[platformconfig.KeyRequireSecretHosts] = value
+		}
+		off, err := platformconfig.RequireSecretHostsTurnedOff(platformconfig.Values(before), changed)
+		if err != nil {
+			return adminaccess.Action{}, false
+		}
+		outcome := adminaccess.SecretHostsRequirementAction(off)
 		return adminaccess.ActionTable().Lookup(http.MethodPut, configRoute, adminaccess.ActionName(section, outcome))
 	}
 	return adminaccess.Action{}, false
@@ -482,6 +496,9 @@ func configSentence(section string, change configChange) string {
 		map[bool]string{true: "field", false: "fields"}[len(change.changed) == 1], section, strings.Join(change.changed, ", "))
 	if change.entry.Name == adminaccess.ActionName(platformconfig.SectionMaintenance, adminaccess.OutcomeOn) {
 		sentence += " This turns maintenance on: people without administration access are refused until it is turned off."
+	}
+	if change.entry.Name == adminaccess.ActionName(platformconfig.SectionDefaultSecrets, adminaccess.OutcomeOff) {
+		sentence += " This turns off the requirement of allowed hosts: a secret without a list is sent to any host again."
 	}
 	return sentence
 }

@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secrethosts"
 	"maps"
 	"strings"
 
@@ -51,11 +52,12 @@ func (m *CurrentConfigurationsMaterializer) materializeMCPSettings(
 		rest = maps.Clone(settings)
 		delete(rest, mcpHeadersSetting)
 	}
-	materialized, err := walker.materializeOwnedMap(ctx, projectID, rest, 0, true)
+	materialized, err := walker.materializeOwnedMap(secrethosts.ForSettings(ctx, "mcp", settings), projectID, rest, 0, true)
 	if err != nil || !present {
 		return materialized, err
 	}
-	resolved, err := m.projectOnlyHeaders(ctx, projectID, headers)
+	// The headers go to the address the expanded settings hold.
+	resolved, err := m.projectOnlyHeaders(secrethosts.ForSettings(ctx, "mcp", materialized), projectID, headers)
 	if err != nil {
 		return nil, err
 	}

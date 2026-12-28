@@ -5,7 +5,9 @@ import { normaliseSecrets } from './normalise';
 describe('normaliseSecrets', () => {
   it('normalises a complete secret entry', () => {
     const wire = [{ name: 'MY_KEY', secret_name: 'MY_***', is_default: true }];
-    expect(normaliseSecrets(wire)).toEqual([{ name: 'MY_KEY', secretName: 'MY_***', isDefault: true }]);
+    expect(normaliseSecrets(wire)).toEqual([
+      { name: 'MY_KEY', secretName: 'MY_***', isDefault: true, allowedHosts: [] },
+    ]);
   });
 
   it('falls back secretName to name when secret_name is missing', () => {
@@ -14,7 +16,14 @@ describe('normaliseSecrets', () => {
   });
 
   it('handles completely empty objects', () => {
-    expect(normaliseSecrets([{}])).toEqual([{ name: '', secretName: '', isDefault: false }]);
+    expect(normaliseSecrets([{}])).toEqual([
+      { name: '', secretName: '', isDefault: false, allowedHosts: [] },
+    ]);
+  });
+
+  it('reads the allowed hosts and drops what is not text', () => {
+    const wire = [{ name: 'K', allowed_hosts: ['api.example.com', 7, '*.example.org'] }];
+    expect(normaliseSecrets(wire)[0]!.allowedHosts).toEqual(['api.example.com', '*.example.org']);
   });
 
   it('handles empty array', () => {
