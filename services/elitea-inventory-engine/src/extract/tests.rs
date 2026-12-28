@@ -993,3 +993,51 @@ async fn facts_and_relations_of_the_wrong_form_are_asked_again_and_counted() {
         "{answer:?}"
     );
 }
+
+#[tokio::test]
+async fn entities_that_carry_only_a_name_stay_apart_and_their_relations_resolve() {
+    let (model, _, _) = answering(
+        &[
+            r#"[{"type": "feature", "name": "Alpha"}, {"type": "feature", "name": "Beta"}, {"type": "feature", "name": "Gamma"}, {"type": "feature", "name": "alpha"}]"#,
+        ],
+        &["[]"],
+    );
+    let Ok(extraction) =
+        extract_file(&model, &a_file("text\n"), quick(), &StopSignal::default()).await
+    else {
+        panic!("extracts");
+    };
+    let names: Vec<&str> = extraction
+        .entities
+        .iter()
+        .map(|e| e.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        ["Alpha", "Beta", "Gamma"],
+        "a repeat of one name still merges"
+    );
+    // Relations find them by id and by name.
+    let resolver = IdResolver::new(
+        extraction
+            .entities
+            .iter()
+            .map(|e| (e.id.as_str(), e.name.as_str(), e.entity_type.as_str())),
+    );
+    let answer = vec![json!({
+        "source_id": extraction.entities[0].id,
+        "target_id": "Gamma",
+        "relation_type": "uses",
+        "confidence": 0.9
+    })];
+    let relations = resolve_relations(&answer, "a.md", &resolver);
+    assert_eq!(relations.len(), 1);
+    assert_eq!(
+        relations[0].source_id.as_deref(),
+        Some(extraction.entities[0].id.as_str())
+    );
+    assert_eq!(
+        relations[0].target_id.as_deref(),
+        Some(extraction.entities[2].id.as_str())
+    );
+}

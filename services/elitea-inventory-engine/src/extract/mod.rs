@@ -521,11 +521,16 @@ fn dedupe_entities(entities: Vec<Map<String, Value>>) -> Vec<Map<String, Value>>
     let mut index: HashMap<(String, String), usize> = HashMap::new();
     for entity in entities {
         let kind = text_of(entity.get("type")).unwrap_or_else(|| "unknown".to_owned());
+        // `properties.name`, else `id`, as before (so entities that worked
+        // keep their key), else the accepted name of `entity_name`: an
+        // entity that carries only a top-level `name` is its own entity.
         let name = entity
             .get("properties")
             .and_then(|p| p.get("name"))
             .or_else(|| entity.get("id"))
             .and_then(Value::as_str)
+            .map(str::to_owned)
+            .or_else(|| entity_name(&entity))
             .unwrap_or_default();
         let normalized =
             elitea_engine_core::pystr::strip(&name.to_lowercase()).replace(['_', '-'], " ");
