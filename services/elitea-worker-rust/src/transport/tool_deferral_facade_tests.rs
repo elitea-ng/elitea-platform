@@ -1400,3 +1400,33 @@ async fn the_full_surface_sends_the_bound_definitions_byte_for_byte() {
     assert_eq!(with.as_array().map(Vec::len), Some(20));
     assert_eq!(with, without, "the same definitions, bytes and order");
 }
+
+/// A guessed argument name of a tool whose definition the run has not read
+/// is not forwarded: the call stays a `call_tool` call, which the bound tool
+/// refuses with the definition (and the first refusal brings the fallback).
+#[tokio::test(flavor = "current_thread")]
+async fn a_guessed_argument_name_of_an_unread_tool_is_not_forwarded() {
+    let control = control();
+    let mut sent = request("fixture-model", vec![user("hi")]);
+    sent.tools.insert(
+        "tool_03".to_owned(),
+        json!({
+            "name": "tool_03",
+            "description": format!("tool_03 does one thing. {}", "word ".repeat(230)),
+            "parameters": {
+                "type": "object",
+                "properties": {"path": {"type": "string"}},
+                "additionalProperties": false
+            }
+        }),
+    );
+    let guessed = chat_sse(&[(
+        "call_7",
+        CALL_TOOL,
+        "{\"name\":\"tool_03\",\"arguments\":{\"file_path\":\"a\"}}",
+    )]);
+    let run = run_chat(guessed, sent, &control).await;
+    let calls = calls_of(&run.responses.expect("an answer"));
+    assert_eq!(calls[0].0, CALL_TOOL, "not replaced: {calls:?}");
+    assert_eq!(calls[0].2, "call_7");
+}

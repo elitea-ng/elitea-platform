@@ -9,7 +9,8 @@
 //! is refused with the nearest names.
 
 use super::{
-    CALL_TOOL, Refusal, ToolPlan, check_arguments, decode_arguments, is_control_tool, tokens_of,
+    CALL_TOOL, Refusal, ToolPlan, check_arguments, decode_arguments, is_control_tool, noted_name,
+    tokens_of,
 };
 use serde_json::{Map, Number, Value, json};
 
@@ -232,6 +233,29 @@ fn quoted_form(text: &str) -> Option<&str> {
         .then(|| &text[first.len_utf8()..text.len() - last.len_utf8()])
 }
 
+/// The first key of `arguments` that the schema of the tool does not declare,
+/// when it declares properties and does not allow others: no
+/// `additionalProperties` of `true` or of a schema, and no
+/// `patternProperties`.
+fn undeclared_key(declaration: &Value, arguments: &Value) -> Option<String> {
+    let parameters = declaration.get("parameters")?;
+    let properties = parameters.get("properties")?.as_object()?;
+    if properties.is_empty()
+        || parameters.get("patternProperties").is_some()
+        || matches!(
+            parameters.get("additionalProperties"),
+            Some(Value::Bool(true) | Value::Object(_))
+        )
+    {
+        return None;
+    }
+    arguments
+        .as_object()?
+        .keys()
+        .find(|key| !properties.contains_key(*key))
+        .cloned()
+}
+
 /// The schema a `$ref` points at inside the tool's own parameters.
 fn resolved<'a>(root: &'a Value, schema: &'a Value) -> &'a Value {
     schema
@@ -447,13 +471,31 @@ fn accepts(root: &Value, schema: &Value, value: &Value) -> bool {
 impl ToolPlan {
     /// The whole reading of one `call_tool` call: the tool, and its
     /// arguments read by the definition and checked against it.
-    pub(super) fn read_call(&self, args: &Value) -> Result<(String, Value), Refusal> {
+    pub(super) fn read_call(
+        &self,
+        args: &Value,
+        is_read: &dyn Fn(&str) -> bool,
+    ) -> Result<(String, Value), Refusal> {
         let located = self.locate(args)?;
         let name = located.name.clone();
         let arguments = self.normalized(located);
         let declaration = self.declarations.get(&name).unwrap_or(&Value::Null);
         check_arguments(declaration, &arguments)
             .map_err(|reason| Refusal::BadArguments(name.clone(), reason))?;
+        // A deferred tool whose definition the run has not seen: guessed
+        // argument names are refused with the definition.
+        if self.is_deferred(&name)
+            && !is_read(&name)
+            && let Some(key) = undeclared_key(declaration, &arguments)
+        {
+            return Err(Refusal::BadArguments(
+                name,
+                format!(
+                    "{} is not an argument of it (its definition is below)",
+                    noted_name(&key)
+                ),
+            ));
+        }
         Ok((name, arguments))
     }
 }
