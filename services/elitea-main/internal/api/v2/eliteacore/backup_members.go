@@ -12,6 +12,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/projectbackup"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit/accessevent"
 )
 
 // BackupMembers is the members category of a backup and a restore (issue 3920).
@@ -140,26 +141,44 @@ func (b *BackupMembers) Restore(ctx context.Context, target objectids.ProjectID,
 		outcome.Skipped = append(outcome.Skipped, projectbackup.Skipped{Category: projectbackup.CategoryMembers, Reason: reason, Count: 1})
 	}
 	required := map[string][]string{}
+	// line puts one person on the preview list; the first lines only.
+	line := func(email string, roles []string, action string) {
+		if len(outcome.People) < projectbackup.MaxPreviewPeople {
+			outcome.People = append(outcome.People, projectbackup.MemberLine{Email: email, Roles: roles, Action: action})
+		}
+	}
+	// Who the audit event and the notification name as the actor.
+	actorCtx := auth.ContextWithUser(ctx, auth.User{ID: person.String(), UserID: person.String()})
+	var added []objectids.UserID
 	for _, record := range members {
+		email := strings.ToLower(strings.TrimSpace(record.Email))
 		if record.DirectoryManaged {
 			skip(projectbackup.ReasonDirectoryManaged)
+			line(email, record.Roles, projectbackup.ReasonDirectoryManaged)
 			continue
 		}
-		email := strings.ToLower(strings.TrimSpace(record.Email))
 		if email == "" {
 			skip(projectbackup.ReasonPersonErased)
+			line("", record.Roles, projectbackup.ReasonPersonErased)
 			continue
 		}
 		if adminaccess.IsReservedBreakGlassEmail(email) {
 			skip(projectbackup.ReasonPersonNotFound)
+			line(email, record.Roles, projectbackup.ReasonPersonNotFound)
 			continue
 		}
-		user, found, err := matchAccount(ctx, tx, record.User, email)
+		user, state, err := matchAccount(ctx, tx, record.User, email)
 		if err != nil {
 			return outcome, err
 		}
-		if !found {
+		if state == accountUnconfirmed {
+			skip(projectbackup.ReasonPersonNotConfirmed)
+			line(email, record.Roles, projectbackup.ReasonPersonNotConfirmed)
+			continue
+		}
+		if state == accountMissing {
 			skip(projectbackup.ReasonPersonNotFound)
+			line(email, record.Roles, projectbackup.ReasonPersonNotFound)
 			outcome.NotFound = append(outcome.NotFound, email)
 			continue
 		}
@@ -171,6 +190,7 @@ func (b *BackupMembers) Restore(ctx context.Context, target objectids.ProjectID,
 			}
 			if already > 0 {
 				skip(projectbackup.ReasonAlreadyMember)
+				line(email, record.Roles, projectbackup.ReasonAlreadyMember)
 				continue
 			}
 			missingRole := false
@@ -184,6 +204,7 @@ func (b *BackupMembers) Restore(ctx context.Context, target objectids.ProjectID,
 			}
 			if len(give) == 0 {
 				skip(projectbackup.ReasonRoleNotFound)
+				line(email, record.Roles, projectbackup.ReasonRoleNotFound)
 				continue
 			}
 			if missingRole {
@@ -199,10 +220,12 @@ func (b *BackupMembers) Restore(ctx context.Context, target objectids.ProjectID,
 			}
 			if len(adminaccess.Missing(held, perms)) > 0 {
 				skip(projectbackup.ReasonRoleAboveOwn)
+				line(email, record.Roles, projectbackup.ReasonRoleAboveOwn)
 				continue
 			}
 		}
 		outcome.Added++
+		line(email, record.Roles, "add")
 		if !write {
 			continue
 		}
@@ -212,6 +235,12 @@ func (b *BackupMembers) Restore(ctx context.Context, target objectids.ProjectID,
 				return outcome, err
 			}
 		}
+		// The same security audit event as adding a member by hand, in the same
+		// transaction: a member without its event is not written.
+		if err := accessevent.AppendMembershipChange(ctx, tx, b.h.accessAppender(), actorCtx, target, user, nil, true); err != nil {
+			return outcome, err
+		}
+		added = append(added, user)
 	}
 	sort.Strings(outcome.NotFound)
 	if len(outcome.NotFound) > projectbackup.MaxMembers {
@@ -223,28 +252,59 @@ func (b *BackupMembers) Restore(ctx context.Context, target objectids.ProjectID,
 	if err := tx.Commit(ctx); err != nil {
 		return outcome, err
 	}
+	// The same notification as adding a member by hand. Best effort, like there:
+	// the memberships are written.
+	b.h.notifyInvited(actorCtx, target, added)
 	return outcome, nil
 }
 
+type accountState int
+
+const (
+	accountMissing accountState = iota
+	accountConfirmed
+	accountUnconfirmed
+)
+
+// confirmedSQL is true for an account whose address came from a sign-in with an
+// identity provider (a link in auth_core__user_provider) or from the directory
+// (a SCIM record). An account that an invitation made has neither: its address
+// is only what somebody typed.
+const confirmedSQL = `(EXISTS (SELECT 1 FROM public.auth_core__user_provider link WHERE link.user_id = u.id)
+	OR EXISTS (SELECT 1 FROM elitea_auth.scim_users directory WHERE directory.user_id = u.id))`
+
 // matchAccount finds the account of an archived member: the same id with the
 // same address (this installation made the archive), else the same address. An
-// address belongs to one account, so it cannot match two.
-func matchAccount(ctx context.Context, tx pgx.Tx, archivedID, email string) (objectids.UserID, bool, error) {
+// address belongs to one account, so it cannot match two. Only an account whose
+// address is confirmed is matched; one that is not is reported as such.
+func matchAccount(ctx context.Context, tx pgx.Tx, archivedID, email string) (objectids.UserID, accountState, error) {
 	var id objectids.UserID
+	var confirmed bool
 	if archived, ok := objectids.Param[objectids.UserID](archivedID); ok {
-		err := tx.QueryRow(ctx, `SELECT id FROM auth_core__user WHERE id = $1 AND lower(email) = $2`, archived, email).Scan(&id)
+		err := tx.QueryRow(ctx, `SELECT u.id, `+confirmedSQL+` FROM auth_core__user u WHERE u.id = $1 AND lower(u.email) = $2`,
+			archived, email).Scan(&id, &confirmed)
 		if err == nil {
-			return id, true, nil
+			return id, stateOf(confirmed), nil
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
-			return id, false, err
+			return id, accountMissing, err
 		}
 	}
-	err := tx.QueryRow(ctx, `SELECT id FROM auth_core__user WHERE lower(email) = $1`, email).Scan(&id)
+	err := tx.QueryRow(ctx, `SELECT u.id, `+confirmedSQL+` FROM auth_core__user u WHERE lower(u.email) = $1`, email).Scan(&id, &confirmed)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return id, false, nil
+		return id, accountMissing, nil
 	}
-	return id, err == nil, err
+	if err != nil {
+		return id, accountMissing, err
+	}
+	return id, stateOf(confirmed), nil
+}
+
+func stateOf(confirmed bool) accountState {
+	if confirmed {
+		return accountConfirmed
+	}
+	return accountUnconfirmed
 }
 
 func projectRoleIDsByName(ctx context.Context, tx pgx.Tx, project objectids.ProjectID) (map[string]objectids.RoleID, error) {

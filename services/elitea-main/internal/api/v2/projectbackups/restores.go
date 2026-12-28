@@ -139,6 +139,30 @@ func (h *Handler) previewView(ctx context.Context, project objectids.ProjectID, 
 			}
 		}
 	}
+	if len(plan.People) > 0 {
+		for index := range out.Categories {
+			if out.Categories[index].Category != generated.BackupCategoryId(projectbackup.CategoryMembers) {
+				continue
+			}
+			people := make([]struct {
+				Action generated.RestoreCategoryPlanPeopleAction `json:"action"`
+				Email  string                                    `json:"email"`
+				Roles  []string                                  `json:"roles"`
+			}, 0, len(plan.People))
+			for _, person := range plan.People {
+				roles := person.Roles
+				if roles == nil {
+					roles = []string{}
+				}
+				people = append(people, struct {
+					Action generated.RestoreCategoryPlanPeopleAction `json:"action"`
+					Email  string                                    `json:"email"`
+					Roles  []string                                  `json:"roles"`
+				}{generated.RestoreCategoryPlanPeopleAction(person.Action), person.Email, roles})
+			}
+			out.Categories[index].People = &people
+		}
+	}
 	for _, object := range plan.Objects {
 		skip := object.Skip
 		out.Objects = append(out.Objects, generated.RestoreObjectCount{Type: generated.RestoreObjectCountType(object.Type), Create: object.Create, Rename: object.Rename, Skip: &skip})

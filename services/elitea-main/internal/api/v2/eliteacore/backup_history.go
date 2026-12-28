@@ -120,7 +120,7 @@ func (b *BackupSource) RestoredHistory(ctx context.Context, project objectids.Pr
 // restoreRunHistory writes the runs of the archive as history, in the restore
 // transaction. The agent of a run is the new agent that the same restore made,
 // or none when the archive does not hold it.
-func restoreRunHistory(ctx context.Context, tx pgx.Tx, target objectids.ProjectID, person objectids.UserID, outcome importOutcome, history func(func(projectbackup.HistoryRecord) error) error) (int, error) {
+func restoreRunHistory(ctx context.Context, tx pgx.Tx, target objectids.ProjectID, outcome importOutcome, history func(func(projectbackup.HistoryRecord) error) error) (int, error) {
 	s, err := tenantschema.Quote(target.String())
 	if err != nil {
 		return 0, err
@@ -138,10 +138,10 @@ func restoreRunHistory(ctx context.Context, tx pgx.Tx, target objectids.ProjectI
 		}
 		_, err := tx.Exec(ctx, fmt.Sprintf(`
 			INSERT INTO %s.restored_run_history
-				(kind, application_id, title, status, origin, started_at, finished_at, score, progress_done, progress_total, error_text, restored_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`, s),
+				(kind, application_id, title, status, origin, started_at, finished_at, score, progress_done, progress_total, error_text)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`, s),
 			record.Kind, agent, clip(record.Title, 512), word(record.Status), word(record.Origin), record.StartedAt, record.FinishedAt,
-			score, nonNegative(record.Done), nonNegative(record.Total), clip(record.Error, 4000), person)
+			score, nonNegative(record.Done), nonNegative(record.Total), clip(record.Error, 4000))
 		if err == nil {
 			written++
 		}

@@ -34097,9 +34097,24 @@ components:
             properties:
               reason:
                 type: string
-                enum: [person_not_found, person_erased, retention_would_remove, secret_exists, directory_managed, role_above_own, role_not_found, already_member, secret_not_valid]
+                enum: [person_not_found, person_not_confirmed, person_erased, retention_would_remove, secret_exists, directory_managed, role_above_own, role_not_found, already_member, secret_not_valid]
                 description: Why some objects of the category cannot be restored.
               count: { type: integer }
+        people:
+          type: array
+          description: >
+            Members category only. Each person of the archive with the roles and
+            what a restore does: `add`, or the reason it does not. At most 500.
+            Nothing is applied before the person starts the restore.
+          items:
+            type: object
+            required: [email, roles, action]
+            properties:
+              email: { type: string }
+              roles: { type: array, items: { type: string } }
+              action:
+                type: string
+                enum: [add, person_not_found, person_not_confirmed, person_erased, directory_managed, role_above_own, role_not_found, already_member]
     RestorePreview:
       type: object
       required: [id, expires_at, source, categories, objects, reconnect, targets]

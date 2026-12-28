@@ -5,7 +5,12 @@
 -- or count anything: it is not the execution kernel, the eval runtime, the
 -- schedule table, the usage ledger or the budget counters. A restored run is a
 -- line that says "this was run in the source project, with this result". The
--- only reader is the history list of the project (listRestoredRunHistory).
+-- only reader is the history list of the project (listRestoredRuns).
+--
+-- No person is named: the restore job says who restored, and erasing a person
+-- never has to touch this table. The table goes with the project (the tenant
+-- schema is dropped with it). The live run tables carry no retention class, so
+-- the restored lines follow the lifetime of the project too.
 --
 -- No id of the source is kept. `application_id` is the id of the restored agent
 -- (made by the same restore), without a foreign key, so deleting the agent does
@@ -29,7 +34,6 @@ CREATE TABLE IF NOT EXISTS restored_run_history (
     progress_done integer,
     progress_total integer,
     error_text text NOT NULL DEFAULT '',
-    restored_by uuid NOT NULL,
     restored_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     CONSTRAINT restored_run_history_kind_check CHECK (kind IN ('pipeline_run', 'eval_run'))
 );

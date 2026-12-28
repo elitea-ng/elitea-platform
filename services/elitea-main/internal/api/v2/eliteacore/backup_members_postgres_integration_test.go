@@ -11,13 +11,16 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/projectbackup"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
 type fixedPermissions struct{ list []string }
@@ -31,8 +34,25 @@ const (
 	memberSourceBob   = "00000000-0000-0000-0000-0000000a0002"
 	memberSourceCarol = "00000000-0000-0000-0000-0000000a0003"
 	memberSourceDave  = "00000000-0000-0000-0000-0000000a0004"
+	memberSourceErin  = "00000000-0000-0000-0000-0000000a0005"
 	memberSourceOther = "00000000-0000-0000-0000-0000000a0009"
 )
+
+type recordingAppender struct{ events []securityaudit.SecurityEvent }
+
+func (r *recordingAppender) Append(_ context.Context, _ pgx.Tx, e securityaudit.SecurityEvent) error {
+	r.events = append(r.events, e)
+	return nil
+}
+
+type recordingNotifier struct {
+	rows []notifications.UserAddedToProject
+}
+
+func (r *recordingNotifier) NotifyUsersAddedToProject(_ context.Context, rows []notifications.UserAddedToProject) error {
+	r.rows = append(r.rows, rows...)
+	return nil
+}
 
 func mustExec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 	t.Helper()
@@ -48,9 +68,16 @@ func seedMembersFixture(t *testing.T, pool *pgxpool.Pool) {
 	for _, row := range [][2]string{
 		{memberSourceAlice, "alice-members@autotest.local"}, {memberSourceBob, "bob-members@autotest.local"},
 		{memberSourceCarol, "carol-members@autotest.local"}, {memberSourceDave, "dave-members@autotest.local"},
+		{memberSourceErin, "erin-members@autotest.local"},
 	} {
 		mustExec(t, pool, `INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, '')`, row[0], row[1])
 	}
+	// Alice, Bob and Dave signed in with an identity provider; Carol came from the
+	// directory; Erin was only typed into an invitation, so her address is a claim.
+	for _, id := range []string{memberSourceAlice, memberSourceBob, memberSourceDave} {
+		mustExec(t, pool, `INSERT INTO public.auth_core__user_provider (user_id, provider_ref) VALUES ($1::uuid, 'oidc:members-test:' || $1)`, id)
+	}
+	mustExec(t, pool, `INSERT INTO elitea_auth.scim_users (user_id, external_id) VALUES ($1::uuid, 'carol-ext')`, memberSourceCarol)
 	for _, project := range []objectids.ProjectID{projectOf(1), projectOf(2)} {
 		for _, role := range []string{"mb_editor", "mb_admin", "mb_viewer", "system"} {
 			mustExec(t, pool, `INSERT INTO public.auth_core__project_role (project_id, name)
@@ -148,8 +175,10 @@ func TestMembersRestoreAddsOnlyWhatThePersonMayAdd(t *testing.T) {
 	ctx := context.Background()
 	person := objectids.UserIDFromTestNumber(1)
 	// The person who restores holds the editor grant only.
+	audit, notifier := &recordingAppender{}, &recordingNotifier{}
 	access := eliteacore.NewBackupMembers(eliteacore.NewHandler(pool,
-		eliteacore.WithPermissionResolver(fixedPermissions{list: []string{"models.applications.view"}})))
+		eliteacore.WithPermissionResolver(fixedPermissions{list: []string{"models.applications.view"}}),
+		eliteacore.WithAccessAuditAppender(audit), eliteacore.WithMembershipNotifier(notifier)))
 	var accountsBefore int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.auth_core__user`).Scan(&accountsBefore); err != nil {
 		t.Fatal(err)
@@ -164,6 +193,8 @@ func TestMembersRestoreAddsOnlyWhatThePersonMayAdd(t *testing.T) {
 		{User: memberSourceOther, Email: "DAVE-members@autotest.local", Roles: []string{"mb_editor", "no_such_role"}},
 		{User: memberSourceOther, Email: "", Roles: []string{"mb_editor"}},
 		{User: memberSourceOther, Email: adminaccess.ReservedBreakGlassEmail, Roles: []string{"mb_editor"}},
+		// An account that an invitation made: its address is not confirmed.
+		{User: memberSourceErin, Email: "erin-members@autotest.local", Roles: []string{"mb_editor"}},
 	}
 	target := projectOf(2)
 
@@ -177,6 +208,12 @@ func TestMembersRestoreAddsOnlyWhatThePersonMayAdd(t *testing.T) {
 	written, err := access.Restore(ctx, target, person, records, true)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(preview.People) != len(records) || preview.People[0].Action != "add" || preview.People[1].Action != projectbackup.ReasonRoleAboveOwn {
+		t.Fatalf("the preview does not show each person with what happens: %+v", preview.People)
+	}
+	if len(audit.events) != 0 || len(notifier.rows) != 0 {
+		t.Fatal("a preview wrote an audit event or a notification")
 	}
 	if preview.Added != written.Added || written.Added != 2 {
 		t.Fatalf("preview adds %d, restore adds %d, want 2 (alice, and dave by address)", preview.Added, written.Added)
@@ -194,11 +231,19 @@ func TestMembersRestoreAddsOnlyWhatThePersonMayAdd(t *testing.T) {
 	}
 	for reason, want := range map[string]int{
 		projectbackup.ReasonRoleAboveOwn: 1, projectbackup.ReasonDirectoryManaged: 1, projectbackup.ReasonPersonNotFound: 2,
-		projectbackup.ReasonPersonErased: 1, projectbackup.ReasonRoleNotFound: 1,
+		projectbackup.ReasonPersonErased: 1, projectbackup.ReasonRoleNotFound: 1, projectbackup.ReasonPersonNotConfirmed: 1,
 	} {
 		if got := skippedCount(written, reason); got != want {
 			t.Errorf("skipped for %s: %d, want %d (%+v)", reason, got, want, written.Skipped)
 		}
+	}
+	if got := rolesIn(t, pool, target, "erin-members@autotest.local"); len(got) != 0 {
+		t.Fatalf("an account with an unconfirmed address was added: %v", got)
+	}
+	// Adding a member by hand writes a membership audit event and a notification;
+	// a restore writes the same, one for each person added.
+	if len(audit.events) != 2 || len(notifier.rows) != 2 {
+		t.Fatalf("%d audit events and %d notifications for 2 members added", len(audit.events), len(notifier.rows))
 	}
 	var accountsAfter int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.auth_core__user`).Scan(&accountsAfter); err != nil {

@@ -27,11 +27,13 @@ A category that this installation cannot offer yet is shown in the dialog with t
 
 A backup lists each member by account id and e-mail address, with the project roles. The roles are listed by name. A member whose role comes from the identity provider is listed, and a restore leaves that member as it is. The internal system role and the emergency account are never listed.
 
-A restore adds only people who already have an account on this installation. It matches by account id when the e-mail address is the same, and by e-mail address when it is not. It never makes an account and never sends an invitation. A person with no account is listed in the report as "not found". A person who is already a member keeps the roles they have. You cannot give a role that holds a right you do not hold yourself.
+A restore adds only people who already have an account on this installation, and only when the e-mail address of the account is confirmed: the person signed in through an identity provider, or the account comes from the directory. An address that was only typed into an invitation is not trusted, and that person is listed as "not confirmed". The restore matches by account id when the e-mail address is the same, and by e-mail address when it is not. It never makes an account and never sends an invitation. A person with no account is listed in the report as "not found". A person who is already a member keeps the roles they have. You cannot give a role that holds a right you do not hold yourself.
+
+The preview lists each person with the roles and what the restore will do for that person (add, or the reason it will not). Nothing is applied before you start the restore. Each member that is added gets the same membership audit event and the same "you were added to the project" notification as a member that you add by hand.
 
 ### Run history
 
-A restore brings the past runs back as history only. A restored run cannot resume, run again, bill, or count for a budget, a schedule or a quota. The steps of a run are the evidence of the platform and are never carried. The restored runs are listed in the project; they do not appear among the live runs. A run that was still running when the backup was made is left out.
+A restore brings the past runs back as history only. A restored run cannot resume, run again, bill, or count for a budget, a schedule or a quota. The steps of a run are the evidence of the platform and are never carried. The restored runs are listed in the project, and they are deleted with the project. They name no person. The live run tables have no retention class, and the restored lines follow the life of the project in the same way; they do not appear among the live runs. A run that was still running when the backup was made is left out.
 
 ## What a backup never holds
 

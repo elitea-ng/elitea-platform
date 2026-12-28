@@ -139,6 +139,7 @@ func (s *Service) Preview(ctx context.Context, sink Sink, o *Opened, target obje
 		plan.Objects = append(plan.Objects, ObjectPlan{Type: "member", Create: outcome.Added})
 		plan.Skipped = append(plan.Skipped, outcome.Skipped...)
 		plan.Reconnect.MembersNotFound = outcome.NotFound
+		plan.People = outcome.People
 	}
 	for _, category := range AllCategories {
 		if category != CategoryDefinitions && o.Manifest.Included(category) && !s.Builds(category) {

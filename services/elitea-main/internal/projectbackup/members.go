@@ -49,6 +49,10 @@ const (
 	ReasonRoleAboveOwn   = "role_above_own"
 	ReasonRoleNotFound   = "role_not_found"
 	ReasonAlreadyMember  = "already_member"
+	// ReasonPersonNotConfirmed is an account whose e-mail address nobody has
+	// confirmed by a sign-in or through the directory: an address typed into an
+	// invitation is only a claim, and a restore never trusts it.
+	ReasonPersonNotConfirmed = "person_not_confirmed"
 )
 
 // MembersOutcome is what a restore of members did, or, for a preview, would do.
@@ -57,6 +61,19 @@ type MembersOutcome struct {
 	Skipped []Skipped
 	// NotFound are the addresses that matched no account here.
 	NotFound []string
+	// People is each person of the archive with the roles and what the restore
+	// does: "add", or the reason it does not. At most MaxPreviewPeople.
+	People []MemberLine
+}
+
+// MaxPreviewPeople is how many people the preview names one by one.
+const MaxPreviewPeople = 500
+
+// MemberLine is one person of the preview.
+type MemberLine struct {
+	Email  string
+	Roles  []string
+	Action string
 }
 
 // MembersAccess is the product side of the members category.
