@@ -26,6 +26,91 @@ export const ADMIN_OMITTED_PREFIXES = [
   'pipelines.graphExtensions',
 ] as const;
 
+/**
+ * The console's own texts. `pages.admin` is a third of the bytes of a
+ * language (measured 2026-12-28: 89 of 267 KiB gzip in `ru`), and no module
+ * of the main app or the desktop client names it, so their builds leave it
+ * out of `en.json` and of every language file. The console is the one entry
+ * that loads it. The same check as above fails a build that names it.
+ */
+export const APP_OMITTED_PREFIXES = [
+  'pages.admin.access',
+  'pages.admin.accessDenied',
+  'pages.admin.accessHistory',
+  'pages.admin.accessLink',
+  'pages.admin.adoptModels',
+  'pages.admin.agentGovernance',
+  'pages.admin.agentIdentities',
+  'pages.admin.agentMandates',
+  'pages.admin.agentPlan',
+  'pages.admin.agentPlanSlot',
+  'pages.admin.agentPolicies',
+  'pages.admin.agentRegistry',
+  'pages.admin.appRequests',
+  'pages.admin.assistant',
+  'pages.admin.branding',
+  'pages.admin.breakGlass',
+  'pages.admin.budgets',
+  'pages.admin.clientApplications',
+  'pages.admin.configuration',
+  'pages.admin.connectorRequests',
+  'pages.admin.console',
+  'pages.admin.credentialGovernance',
+  'pages.admin.credentialGrants',
+  'pages.admin.credentialInventory',
+  'pages.admin.criticalReplay',
+  'pages.admin.dangerous',
+  'pages.admin.delegationReview',
+  'pages.admin.email',
+  'pages.admin.features',
+  'pages.admin.governance',
+  'pages.admin.home',
+  'pages.admin.identityProviders',
+  'pages.admin.identityTrust',
+  'pages.admin.itemDenied',
+  'pages.admin.killSwitch',
+  'pages.admin.llmLogs',
+  'pages.admin.llmProviders',
+  'pages.admin.llmProxy',
+  'pages.admin.mcpServers',
+  'pages.admin.microsoftApps',
+  'pages.admin.nativeClients',
+  'pages.admin.nav',
+  'pages.admin.noAccess',
+  'pages.admin.pager',
+  'pages.admin.palette',
+  'pages.admin.permissionTrimming',
+  'pages.admin.platformDefault',
+  'pages.admin.platformModels',
+  'pages.admin.projectActivity',
+  'pages.admin.projects',
+  'pages.admin.providersModels',
+  'pages.admin.retention',
+  'pages.admin.roles',
+  'pages.admin.schedules',
+  'pages.admin.schedulesTasks',
+  'pages.admin.scimClients',
+  'pages.admin.scimGroups',
+  'pages.admin.secrets',
+  'pages.admin.securityRoutes',
+  'pages.admin.securityRules',
+  'pages.admin.serviceDescriptors',
+  'pages.admin.signIn',
+  'pages.admin.tasks',
+  'pages.admin.toolkitSettings',
+  'pages.admin.toolkitTargets',
+  'pages.admin.toolkitTypes',
+  'pages.admin.unavailable',
+  'pages.admin.users',
+  'pages.admin.webProviders',
+  'pages.admin.workerEgress',
+] as const;
+
+/** The groups a build leaves out of its catalogue: the console's, or the main app's. */
+export function omittedPrefixesFor(mode: string): readonly string[] {
+  return mode === 'admin' ? ADMIN_OMITTED_PREFIXES : APP_OMITTED_PREFIXES;
+}
+
 /** The catalogue without the keys under `prefixes`. */
 export function omitPrefixes(
   flat: Readonly<Record<string, string>>,
