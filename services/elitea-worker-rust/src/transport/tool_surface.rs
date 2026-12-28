@@ -168,9 +168,6 @@ impl AdmittedTools {
         match outcome {
             CallOutcome::Keep => (name, args),
             CallOutcome::Replace { name: real, args } => {
-                if let Some(control) = &self.control {
-                    control.note_accepted_call();
-                }
                 tracing::info!(
                     event = "model_tool_call_replaced",
                     tool_name = %tool_deferral::noted_name(&real),
@@ -246,15 +243,15 @@ pub(crate) fn prepare<'a>(
     settings.send_all |= invocation
         .context_budget
         .is_some_and(|budget| budget.limits.send_all_tools);
-    // A run whose calls of `call_tool` keep being refused sends every
+    // A run whose first call of `call_tool` was refused sends every
     // definition from then on, when they all fit half of the input.
-    if control.fallback_due()
+    if let Some(reason) = control.fallback_reason()
         && tool_deferral::full_surface_fits(request, input_limit)
         && control.fall_back()
     {
         tracing::warn!(
             event = "tool_surface_fallback",
-            reason = "call_tool_refused",
+            reason,
             refused_calls = control.refusals(),
             "the run sends every tool definition from now on"
         );

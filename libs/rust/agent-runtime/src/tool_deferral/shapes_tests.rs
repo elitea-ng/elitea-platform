@@ -514,7 +514,7 @@ async fn an_answer_written_as_a_call_gets_the_fixed_correction_and_counts_as_a_r
             .is_some_and(|hint| hint.contains("do not write it as text")),
         "{answer}"
     );
-    assert_eq!(control.refusals(), 1);
+    assert_eq!(control.refusals(), 0, "a correction is no refused call");
     // Two corrections a run, then none.
     assert_eq!(control.take_text_correction(), Some(1));
     assert_eq!(control.take_text_correction(), Some(2));
@@ -522,28 +522,50 @@ async fn an_answer_written_as_a_call_gets_the_fixed_correction_and_counts_as_a_r
     assert_eq!(MAX_TEXT_CORRECTIONS, 2);
 }
 
-/// The fallback counts refusals in a row: an accepted call starts it over,
-/// and answers that only wrote a call as text count toward it too.
-#[test]
-fn the_fallback_counts_refusals_in_a_row_and_written_as_text_answers() {
-    use crate::tool_deferral_tools::{REFUSALS_BEFORE_FALLBACK, ToolSurfaceControl};
+/// The first refused call of `call_tool` brings every definition; a written
+/// call counts only through its two corrections, and a wrong name in
+/// `read_tools` is no refusal of this kind.
+#[tokio::test]
+async fn the_first_refused_call_brings_the_fallback_and_written_calls_only_by_two() {
+    use crate::tool_deferral_tools::ToolSurfaceControl;
     let control = ToolSurfaceControl::pending(DeferralSettings::default());
-    for turn in 0..REFUSALS_BEFORE_FALLBACK - 1 {
-        control.note_refusal(&json!({"name": format!("ghost_{turn}")}));
-    }
+    control.record(Some(plan()));
     assert!(!control.fallback_due());
-    control.note_accepted_call();
-    control.note_refusal(&json!({"name": "ghost_x"}));
-    assert!(!control.fallback_due(), "an accepted call started it over");
-    assert_eq!(control.refusals(), REFUSALS_BEFORE_FALLBACK);
-    for turn in 0..REFUSALS_BEFORE_FALLBACK - 1 {
-        control.note_refusal(&json!({"name": format!("ghost_{turn}")}));
+    let ctx: Arc<dyn adk_core::ToolContext> = Arc::new(adk_tool::SimpleToolContext::new("test"));
+    let readonly: Arc<dyn adk_core::ReadonlyContext> =
+        Arc::new(adk_tool::SimpleToolContext::new("test"));
+    let tools = control.toolset().tools(readonly).await.expect("tools");
+    let by = |name: &str| tools.iter().find(|tool| tool.name() == name).expect("tool");
+    // A wrong name in read_tools is not a refusal of a call.
+    by(READ_TOOLS)
+        .execute(Arc::clone(&ctx), json!({"names": ["ghost"]}))
+        .await
+        .expect("answer");
+    assert!(!control.fallback_due());
+    // The four kinds of refused call, each alone.
+    for args in [
+        json!({"name": "ghost"}),
+        json!({}),
+        json!({"name": "shipment_create", "arguments": {}}),
+        json!({"name": READ_TOOLS}),
+    ] {
+        let fresh = ToolSurfaceControl::pending(DeferralSettings::default());
+        fresh.record(Some(plan()));
+        let readonly: Arc<dyn adk_core::ReadonlyContext> =
+            Arc::new(adk_tool::SimpleToolContext::new("test"));
+        let tools = fresh.toolset().tools(readonly).await.expect("tools");
+        let call = tools
+            .iter()
+            .find(|tool| tool.name() == CALL_TOOL)
+            .expect("call_tool");
+        call.execute(Arc::clone(&ctx), args.clone())
+            .await
+            .expect("answer");
+        assert_eq!(fresh.fallback_reason(), Some("call_tool_refused"), "{args}");
     }
-    assert!(control.fallback_due());
-
     let written = ToolSurfaceControl::pending(DeferralSettings::default());
     assert!(written.take_text_correction().is_some());
     assert!(!written.fallback_due());
     assert!(written.take_text_correction().is_some());
-    assert!(written.fallback_due(), "two written-as-text answers");
+    assert_eq!(written.fallback_reason(), Some("written_as_text"));
 }

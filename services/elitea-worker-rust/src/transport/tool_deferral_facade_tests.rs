@@ -1069,17 +1069,15 @@ fn the_operators_switch_applies_to_every_control_whatever_its_path_settings() {
     }
 }
 
-/// Three refused calls of `call_tool`.
-fn refuse_three_times(control: &Arc<ToolSurfaceControl>) {
-    for n in 0..3 {
-        control.note_refusal(&json!({"name": format!("ghost_{n}")}));
-    }
+/// One refused call of `call_tool`.
+fn refuse_once(control: &Arc<ToolSurfaceControl>) {
+    control.note_refusal(&json!({"name": "ghost_0"}));
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn after_three_refused_calls_every_definition_is_sent_and_call_tool_still_runs_a_tool() {
+async fn after_the_first_refused_call_every_definition_is_sent_and_call_tool_still_runs_a_tool() {
     let control = control();
-    refuse_three_times(&control);
+    refuse_once(&control);
     let sse = chat_sse(&[(
         "call_9",
         CALL_TOOL,
@@ -1103,11 +1101,42 @@ async fn after_three_refused_calls_every_definition_is_sent_and_call_tool_still_
     assert!(control.fell_back());
 }
 
+/// ADR-0073: after the fallback every definition goes out, whatever the author
+/// keeps ready: the kept group is not the only one sent, and no index is left.
 #[tokio::test(flavor = "current_thread")]
-async fn two_refused_calls_change_nothing() {
+async fn after_the_fallback_every_definition_is_sent_whatever_is_kept_ready() {
+    let groups: BTreeMap<String, String> = (0..20)
+        .map(|n| {
+            let group = if n < 4 { "files" } else { "web" };
+            (format!("tool_{n:02}"), group.to_owned())
+        })
+        .collect();
+    let control = ToolSurfaceControl::new(
+        groups,
+        DeferralSettings {
+            kept: vec!["files".to_owned()],
+            ..DeferralSettings::default()
+        },
+    );
+    refuse_once(&control);
+    let run = run_chat(
+        chat_sse(&[]),
+        request("fixture-model", vec![user("hi")]),
+        &control,
+    )
+    .await;
+    run.responses.expect("an answer");
+    let body = body_of(&run.captured, 0);
+    assert_eq!(names_of_sent_tools(&body).len(), 22);
+    let system = body["messages"][0]["content"].as_str().unwrap_or_default();
+    assert!(!system.contains("<tool_index>"));
+    assert!(control.fell_back());
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn one_correction_of_a_written_call_changes_nothing() {
     let control = control();
-    control.note_refusal(&json!({"a": 1}));
-    control.note_refusal(&json!({"a": 2}));
+    assert_eq!(control.take_text_correction(), Some(1));
     let run = run_chat(
         chat_sse(&[]),
         request("fixture-model", vec![user("hi")]),
@@ -1128,7 +1157,7 @@ async fn two_refused_calls_change_nothing() {
 #[tokio::test(flavor = "current_thread")]
 async fn the_change_to_every_definition_survives_a_thinking_block_that_no_longer_matches() {
     let control = control();
-    refuse_three_times(&control);
+    refuse_once(&control);
     let run =
         run_anthropic_outcomes_with(vec![rejection(400, MISMATCH), ok_answer()], &control).await;
     run.responses.as_ref().expect("the second send answers");
@@ -1455,4 +1484,53 @@ async fn the_responses_route_holds_a_written_call_and_shows_other_text_whole() {
             assert!(ends_the_turn(&responses));
         }
     }
+}
+
+/// With the surface `full`, the tool definitions on the wire are the bound
+/// ones, unchanged and in the same order as a run with no control at all (the
+/// request an earlier release sent): the only difference is the two tools.
+#[tokio::test(flavor = "current_thread")]
+async fn the_full_surface_sends_the_bound_definitions_byte_for_byte() {
+    async fn sent_tools(shared: Option<&Arc<ToolSurfaceControl>>) -> Value {
+        let (client, captured) = test_model_gateway_client(
+            vec![TestModelGatewayOutcome::Response(
+                test_model_gateway_response(Body::new(Full::new(Bytes::from(chat_sse(&[]))))),
+            )],
+            test_model_gateway_config(),
+        )
+        .expect("a client");
+        let plain = control();
+        let mut invocation = invocation("fixture-model", shared.unwrap_or(&plain));
+        if shared.is_none() {
+            invocation.tool_surface = None;
+        }
+        let bound = client
+            .bind_ordinary(
+                &ClaimScopedEliteaContext::fixture(17, TOKEN),
+                ProjectId::from_test_number(17),
+                invocation,
+            )
+            .expect("a bound model");
+        let mut sent = request("fixture-model", vec![user("hi")]);
+        sent.tools
+            .retain(|name, _| name != READ_TOOLS && name != CALL_TOOL);
+        drain(bound.generate_for_test(sent).await.expect("a stream"))
+            .await
+            .expect("an answer");
+        let body = body_of(&captured, 0);
+        body["tools"].clone()
+    }
+    let full = ToolSurfaceControl::new(
+        (0..20)
+            .map(|n| (format!("tool_{n:02}"), "files".to_owned()))
+            .collect(),
+        DeferralSettings {
+            send_all: true,
+            ..DeferralSettings::default()
+        },
+    );
+    let with = sent_tools(Some(&full)).await;
+    let without = sent_tools(None).await;
+    assert_eq!(with.as_array().map(Vec::len), Some(20));
+    assert_eq!(with, without, "the same definitions, bytes and order");
 }

@@ -703,9 +703,9 @@ impl Tool for SubAgentTool {
         match self.action {
             Action::Spawn => {
                 if self.registry.isolation_allowed() {
-                    "Start a sub-agent on a self-contained task and return at once with its agent_id. It has a fresh context (only the task) and runs alongside others. By default it can read and search but never change anything: use it for independent investigations that would fill your context. With isolation \"worktree\" it may change files in a git checkout of its own, never yours. `profile` gives it a role; `context` passes what you can see. Then wait_agent."
+                    "Start a sub-agent on a self-contained task and return at once with its agent_id. It has a fresh context (only the task) and runs alongside others. By default it can read and search but never change anything: use it for independent investigations that would fill your context. With isolation \"worktree\" it may change files in a git checkout of its own, never yours. `profile` names it and gives it a role; `context` passes it quotes, attachments, facts and memory entries you can see. Then wait_agent."
                 } else {
-                    "Start a read-only sub-agent on a self-contained task and return at once with its agent_id. It has a fresh context (only the task), can read and search but never change anything, and runs alongside others. Use it for independent investigations that would fill your context. `profile` gives it a role; `context` passes what you can see. Then wait_agent."
+                    "Start a read-only sub-agent on a self-contained task and return at once with its agent_id. It has a fresh context (only the task), can read and search but never change anything, and runs alongside others. Use it for independent investigations that would fill your context. `profile` names it and gives it a role; `context` passes it quotes, attachments, facts and memory entries you can see. Then wait_agent."
                 }
             }
             Action::Send => {

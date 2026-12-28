@@ -58,8 +58,6 @@ pub struct ToolSurfaceControl {
     refused: RefusedCalls,
 }
 
-/// Refused calls of `call_tool` before the run sends every definition.
-pub const REFUSALS_BEFORE_FALLBACK: u32 = 3;
 /// The same refusal in a row, after which the model is told to stop.
 pub const EQUAL_REFUSALS_BEFORE_STOP: u32 = 5;
 
@@ -74,8 +72,6 @@ pub const MAX_TEXT_CORRECTIONS: u32 = 2;
 #[derive(Debug, Default)]
 struct RefusedCalls {
     total: AtomicU32,
-    /// Refusals since the last call of `call_tool` that was accepted.
-    in_a_row: AtomicU32,
     /// A `read_tools` or `call_tool` call was made in this run.
     surface_used: AtomicBool,
     /// The arguments of the latest refusal and how many in a row had them.
@@ -170,11 +166,11 @@ impl ToolSurfaceControl {
         true
     }
 
-    /// A call of `call_tool` was refused. Returns how many refusals with the
+    /// A call of `call_tool` was refused (the first one brings every
+    /// definition, see `fallback_due`). Returns how many refusals with the
     /// same arguments came in a row, this one included.
     pub fn note_refusal(&self, args: &Value) -> u32 {
         self.refused.total.fetch_add(1, Ordering::AcqRel);
-        self.refused.in_a_row.fetch_add(1, Ordering::AcqRel);
         let key = args.to_string();
         let mut streak = self
             .refused
@@ -202,17 +198,6 @@ impl ToolSurfaceControl {
         self.refused.total.load(Ordering::Acquire)
     }
 
-    /// A call of `call_tool` was accepted: the refusals in a row start over.
-    pub fn note_accepted_call(&self) {
-        self.refused.in_a_row.store(0, Ordering::Release);
-    }
-
-    /// Refusals since the last accepted call of `call_tool`.
-    #[must_use]
-    pub fn refusals_in_a_row(&self) -> u32 {
-        self.refused.in_a_row.load(Ordering::Acquire)
-    }
-
     /// A `read_tools` or `call_tool` call was made.
     pub fn note_surface_used(&self) {
         self.refused.surface_used.store(true, Ordering::Release);
@@ -224,14 +209,27 @@ impl ToolSurfaceControl {
         self.refused.surface_used.load(Ordering::Acquire)
     }
 
-    /// Whether the refusals call for sending every definition, and it was not
-    /// done yet: three in a row, or two answers that only wrote a call as text
-    /// (every definition is then the better way).
+    /// Why the run should send every definition now, when it should and did
+    /// not yet: the first refused call of `call_tool`, or two answers that only
+    /// wrote a call as text. A closed set of two reasons.
+    #[must_use]
+    pub fn fallback_reason(&self) -> Option<&'static str> {
+        if self.fell_back() {
+            None
+        } else if self.refusals() >= 1 {
+            Some("call_tool_refused")
+        } else if self.refused.corrections.load(Ordering::Acquire) >= MAX_TEXT_CORRECTIONS {
+            Some("written_as_text")
+        } else {
+            None
+        }
+    }
+
+    /// Whether the run should send every definition now (see
+    /// `fallback_reason`).
     #[must_use]
     pub fn fallback_due(&self) -> bool {
-        (self.refusals_in_a_row() >= REFUSALS_BEFORE_FALLBACK
-            || self.refused.corrections.load(Ordering::Acquire) >= MAX_TEXT_CORRECTIONS)
-            && !self.fell_back()
+        self.fallback_reason().is_some()
     }
 
     /// Whether the run sends every definition from now on.
@@ -471,13 +469,14 @@ impl Tool for CallTool {
                 })
             },
             |plan| {
-                let streak = self.control.note_refusal(&args);
                 if args.get(WRITTEN_AS_TEXT).is_some() {
+                    // Counted as a correction, not as a refused call.
                     return json!({
                         "error": "that call was written as text, so it was not made",
                         "hint": "Nothing ran. Make the call with the tool call, do not write it as text.",
                     });
                 }
+                let streak = self.control.note_refusal(&args);
                 if streak >= EQUAL_REFUSALS_BEFORE_STOP {
                     return json!({
                         "error": format!("this call was refused {streak} times in a row with the same values"),
