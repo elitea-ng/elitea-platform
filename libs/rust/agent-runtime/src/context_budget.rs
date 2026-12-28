@@ -261,7 +261,26 @@ impl RequestContextBudget {
 fn estimate_provider_request(encoded: &[u8]) -> adk_core::Result<u64> {
     std::str::from_utf8(encoded).map_err(|_| budget_error())?;
     let (images, payload) = inline_image_payload(encoded);
-    Ok(estimate_tokens(encoded.len() - payload) + images * crate::image_result::TOKEN_ESTIMATE)
+    // The tool definitions count as the deferral counts them (ADR-0073): one
+    // function, so the admission and the context management agree.
+    let tools = tool_definition_bytes(encoded);
+    Ok(estimate_tokens(encoded.len() - payload - tools)
+        + crate::tool_deferral::definition_tokens(tools)
+        + images * crate::image_result::TOKEN_ESTIMATE)
+}
+
+/// The bytes of the `tools` member of a provider body, `0` when the body is
+/// no JSON object or has none.
+fn tool_definition_bytes(encoded: &[u8]) -> usize {
+    #[derive(serde::Deserialize)]
+    struct Body<'a> {
+        #[serde(borrow, default)]
+        tools: Option<&'a serde_json::value::RawValue>,
+    }
+    serde_json::from_slice::<Body<'_>>(encoded)
+        .ok()
+        .and_then(|body| body.tools)
+        .map_or(0, |tools| tools.get().len())
 }
 
 /// The shortest base64 run counted as an inline image: far longer than any
@@ -373,6 +392,20 @@ mod tests {
         assert_eq!(
             estimate_provider_request(short.as_bytes()).ok(),
             Some(estimate_tokens(short.len()))
+        );
+    }
+
+    /// The tool definitions of a body count at the rate of the deferral
+    /// (3/8 token a byte), the rest at a quarter.
+    #[test]
+    fn the_tools_of_a_body_count_like_the_deferral_counts_them() {
+        let tools = json!([{"type": "function", "function": {"name": "t", "description": "d".repeat(900)}}]);
+        let tools_text = tools.to_string();
+        let body = format!(r#"{{"messages":[],"tools":{tools_text}}}"#);
+        let rest = body.len() - tools_text.len();
+        assert_eq!(
+            estimate_provider_request(body.as_bytes()).ok(),
+            Some(estimate_tokens(rest) + crate::tool_deferral::definition_tokens(tools_text.len()))
         );
     }
 
