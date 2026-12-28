@@ -1384,6 +1384,7 @@ export * from "./restoreClash.zod";
 export * from "./restoreObjectCount.zod";
 export * from "./restorePreview.zod";
 export * from "./restorePreviewFromBackupRequest.zod";
+export * from "./restoreSource.zod";
 export * from "./restoreTarget.zod";
 export * from "./retentionOverrideUpdate.zod";
 export * from "./retentionPolicy.zod";

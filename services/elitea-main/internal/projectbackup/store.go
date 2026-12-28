@@ -470,3 +470,37 @@ func (s *Store) ArchiveInUse(ctx context.Context, id string) (bool, error) {
 	err := s.db.QueryRow(ctx, `SELECT count(*) FROM centry.project_backup_jobs WHERE archive_id = $1::uuid AND state IN ('queued', 'running')`, id).Scan(&n)
 	return n > 0, err
 }
+
+// RestoreSource says where the archive of a restore came from.
+type RestoreSource struct {
+	// Origin is "backup" (a kept backup of this project) or "upload".
+	Origin    string
+	CreatedAt time.Time
+	// BackupID is the backup job that made a kept archive; "" for an upload.
+	BackupID string
+}
+
+// RestoreSources answers the source of the archives of some restores, deleted
+// archives included: the row stays after the bytes are gone.
+func (s *Store) RestoreSources(ctx context.Context, project string, archiveIDs []string) (map[string]RestoreSource, error) {
+	out := map[string]RestoreSource{}
+	if len(archiveIDs) == 0 {
+		return out, nil
+	}
+	rows, err := s.db.Query(ctx, `SELECT a.id::text, a.origin, a.created_at,
+			COALESCE((SELECT j.id::text FROM centry.project_backup_jobs j WHERE j.archive_id = a.id AND j.kind = 'backup' LIMIT 1), '')
+		FROM centry.project_backup_archives a WHERE a.project_guid = $1::uuid AND a.id = ANY($2::uuid[])`, project, archiveIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var source RestoreSource
+		if err := rows.Scan(&id, &source.Origin, &source.CreatedAt, &source.BackupID); err != nil {
+			return nil, err
+		}
+		out[id] = source
+	}
+	return out, rows.Err()
+}

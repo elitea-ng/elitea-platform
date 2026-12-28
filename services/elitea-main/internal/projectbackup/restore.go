@@ -274,7 +274,8 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		}
 	}
 	made = objectids.ProjectID{} // the project is kept from here on
-	report := map[string]any{"objects": result.Objects, "skipped": result.Skipped, "reconnect": reconnect}
+	report := map[string]any{"objects": result.Objects, "skipped": result.Skipped, "reconnect": reconnect,
+		"source_project": opened.Manifest.SourceProject, "source_created_at": opened.Manifest.CreatedAt}
 	if err := s.Store.Finish(ctx, job.ID, s.Owner, StateSucceeded, "", "", report); err != nil {
 		return fail("failed", err)
 	}

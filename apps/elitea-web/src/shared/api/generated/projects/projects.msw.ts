@@ -1418,6 +1418,22 @@ export const getListProjectRestoresResponseMock = (
         undefined,
       ]),
     },
+    source: faker.helpers.arrayElement([
+      {
+        kind: faker.helpers.arrayElement(["backup", "upload"] as const),
+        backup_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+        created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+        archive_created_at: faker.helpers.arrayElement([
+          faker.date.past().toISOString().slice(0, 19) + "Z",
+          undefined,
+        ]),
+        source_project_id: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          undefined,
+        ]),
+      },
+      undefined,
+    ]),
     categories: faker.helpers.arrayElements(Object.values(BackupCategoryId)),
     objects: faker.helpers.arrayElement([
       Array.from(
@@ -1611,6 +1627,22 @@ export const getStartProjectRestoreResponseMock = (
       undefined,
     ]),
   },
+  source: faker.helpers.arrayElement([
+    {
+      kind: faker.helpers.arrayElement(["backup", "upload"] as const),
+      backup_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+      created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+      archive_created_at: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + "Z",
+        undefined,
+      ]),
+      source_project_id: faker.helpers.arrayElement([
+        faker.string.uuid(),
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
   categories: faker.helpers.arrayElements(Object.values(BackupCategoryId)),
   objects: faker.helpers.arrayElement([
     Array.from(
@@ -1797,6 +1829,22 @@ export const getGetProjectRestoreResponseMock = (
       undefined,
     ]),
   },
+  source: faker.helpers.arrayElement([
+    {
+      kind: faker.helpers.arrayElement(["backup", "upload"] as const),
+      backup_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+      created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+      archive_created_at: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + "Z",
+        undefined,
+      ]),
+      source_project_id: faker.helpers.arrayElement([
+        faker.string.uuid(),
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
   categories: faker.helpers.arrayElements(Object.values(BackupCategoryId)),
   objects: faker.helpers.arrayElement([
     Array.from(
@@ -1983,6 +2031,22 @@ export const getCancelProjectRestoreResponseMock = (
       undefined,
     ]),
   },
+  source: faker.helpers.arrayElement([
+    {
+      kind: faker.helpers.arrayElement(["backup", "upload"] as const),
+      backup_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+      created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+      archive_created_at: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + "Z",
+        undefined,
+      ]),
+      source_project_id: faker.helpers.arrayElement([
+        faker.string.uuid(),
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
   categories: faker.helpers.arrayElements(Object.values(BackupCategoryId)),
   objects: faker.helpers.arrayElement([
     Array.from(

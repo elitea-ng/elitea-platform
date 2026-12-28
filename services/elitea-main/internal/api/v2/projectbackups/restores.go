@@ -332,6 +332,37 @@ func (s *statusRecorder) Write(p []byte) (int, error) {
 	return s.ResponseWriter.Write(p)
 }
 
+// restoreSourceView says where the archive of a restore came from.
+func restoreSourceView(job projectbackup.Job, sources map[string]projectbackup.RestoreSource) *generated.RestoreSource {
+	if job.ArchiveID == nil {
+		return nil
+	}
+	known, ok := sources[*job.ArchiveID]
+	if !ok {
+		return nil
+	}
+	out := generated.RestoreSource{Kind: generated.Upload, CreatedAt: known.CreatedAt}
+	if known.Origin == "backup" {
+		out.Kind = generated.Backup
+		if known.BackupID != "" {
+			if id, err := uuid.Parse(known.BackupID); err == nil {
+				out.BackupId = &id
+			}
+		}
+	}
+	var report struct {
+		SourceProject   string     `json:"source_project"`
+		SourceCreatedAt *time.Time `json:"source_created_at"`
+	}
+	if len(job.Report) > 0 && json.Unmarshal(job.Report, &report) == nil {
+		if id, ok := objectids.Param[objectids.ProjectID](report.SourceProject); ok {
+			out.SourceProjectId = &id
+		}
+		out.ArchiveCreatedAt = report.SourceCreatedAt
+	}
+	return &out
+}
+
 func restoreView(job projectbackup.Job) generated.ProjectRestore {
 	view := generated.ProjectRestore{
 		Id: uuidOf(job.ID), State: generated.ProjectRestoreState(job.State), CreatedBy: userOf(job.CreatedBy),
@@ -406,8 +437,21 @@ func (h *Handler) ListRestores(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := generated.ProjectRestoreList{Items: []generated.ProjectRestore{}}
+	var archiveIDs []string
 	for _, job := range jobs {
-		out.Items = append(out.Items, restoreView(job))
+		if job.ArchiveID != nil {
+			archiveIDs = append(archiveIDs, *job.ArchiveID)
+		}
+	}
+	sources, err := h.Service.Store.RestoreSources(r.Context(), project.String(), archiveIDs)
+	if err != nil {
+		httperr.Write(w, r, h.logger(), http.StatusInternalServerError, faults.New(faults.BackupRestoreFailed, errors.New("list")))
+		return
+	}
+	for _, job := range jobs {
+		view := restoreView(job)
+		view.Source = restoreSourceView(job, sources)
+		out.Items = append(out.Items, view)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

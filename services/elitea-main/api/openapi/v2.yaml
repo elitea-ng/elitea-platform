@@ -34173,6 +34173,7 @@ components:
         created_at: { type: string, format: date-time }
         finished_at: { type: string, format: date-time, nullable: true }
         target: { $ref: '#/components/schemas/RestoreTarget' }
+        source: { $ref: '#/components/schemas/RestoreSource' }
         categories:
           type: array
           items: { $ref: '#/components/schemas/BackupCategoryId' }
@@ -34196,6 +34197,19 @@ components:
             total: { type: integer }
         cancel_requested: { type: boolean }
         error_reason: { type: string, nullable: true }
+    RestoreSource:
+      type: object
+      description: Where the archive of a restore came from. Given in the list of restores and in one restore.
+      required: [kind, created_at]
+      properties:
+        kind:
+          type: string
+          enum: [backup, upload]
+          description: '`backup` is a backup that the server kept; `upload` is a file that the person uploaded.'
+        backup_id: { type: string, format: uuid, description: 'The kept backup (kind `backup`). The backup may be deleted since.' }
+        created_at: { type: string, format: date-time, description: 'When the server got the archive (an upload) or made it (a backup).' }
+        archive_created_at: { type: string, format: date-time, description: 'When the archive says it was made (from its manifest).' }
+        source_project_id: { type: string, format: uuid, description: 'The project that made the archive, when it says so. Information only; the archive does not hold the name.' }
     ProjectRestoreList:
       type: object
       required: [items]
