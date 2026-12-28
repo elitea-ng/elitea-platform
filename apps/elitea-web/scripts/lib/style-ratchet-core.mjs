@@ -64,8 +64,8 @@ export function withoutDisableComments(path, content) {
   return content.toString('utf8').replace(DISABLE_RE, '$1_disable');
 }
 
-/** Kinds counted now (ADR-0062 decisions 3.4 and 4, Amendments 2 and 4). A message names its kind as `[kind]`. */
-export const KINDS = ['spacing-rem', 'spacing-px', 'spacing-off-scale', 'mui-dialog', 'mui-switch', 'legacy-palette', 'page-h1', 'mui-table', 'status-chip', 'mui-drawer', 'mui-avatar', 'mui-card', 'search-input', 'empty-state-art', 'mui-list-row', 'raw-color', 'ad-hoc-radius', 'mui-internal-selector', 'theme-palette', 'mui-icon'];
+/** Kinds counted now (ADR-0062 decisions 3.4 and 4, Amendments 2, 4 and 6). A message names its kind as `[kind]`. */
+export const KINDS = ['spacing-rem', 'spacing-px', 'spacing-off-scale', 'mui-dialog', 'mui-switch', 'legacy-palette', 'page-h1', 'mui-table', 'status-chip', 'mui-drawer', 'mui-avatar', 'mui-card', 'search-input', 'empty-state-art', 'mui-list-row', 'raw-color', 'ad-hoc-radius', 'mui-internal-selector', 'theme-palette', 'mui-icon', 'font-weight', 'line-height', 'letter-spacing', 'text-case', 'font-family', 'transition-duration', 'raw-shadow', 'focus-ring', 'raw-breakpoint'];
 
 const KIND_RE = /\[([a-z][a-z0-9-]*)\]/;
 

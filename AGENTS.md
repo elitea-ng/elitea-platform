@@ -39,8 +39,8 @@ prototype shortcuts into new code merely to preserve current behavior.
 - `npm run lint` runs `.oxlintrc.json`. Of the spacing rules it fails only
   on raw px (`elitea/raw-px-spacing` has no options there). It does not run
   `elitea/page-h1`, `elitea/status-chip`, `elitea/search-input`,
-  `elitea/mui-icon` or `elitea/legacy-palette-id`. A clean lint does not
-  mean that check 10 passes.
+  `elitea/mui-icon`, `elitea/theme-value` or `elitea/legacy-palette-id`. A
+  clean lint does not mean that check 10 passes.
 - `npm run theme-gate` runs checks 1–11. Check 11 stops `role.primary` and
   `primary.main` (any variable before `.palette`, ternaries, the value on the
   next line, `color="primary"` on Typography, Link and icons) as a `color:`.
@@ -73,6 +73,17 @@ prototype shortcuts into new code merely to preserve current behavior.
   use by the map `src/shared/ui/icons/mui-pairs.json`. An icon with no pair
   goes into the set: one SVG with `currentColor` in `svg/`, its module and its
   row in the map.
+- Take these values from the theme. Check 10 counts each one that is written
+  by hand, in `shared/ui` too, and names the fix:
+  - weight, line height, letter spacing and case: a text style, such as
+    `<Typography variant="labelStrong">` (600);
+  - the monospace family: `monoFontFamily` from `shared/brand/typeScale`;
+  - a time in a transition: `theme.vars.brandMotion.fast` (120 ms) or `.base`
+    (200 ms), which are 0 when a person asks for less motion;
+  - a shadow: `theme.vars.palette.boxShadow.default`;
+  - a focus ring: nothing, the common rule draws it; a part that draws its own
+    uses `focusRingSx` from `shared/brand/focusRing`;
+  - a width in a media query: `theme.breakpoints`.
 
 ## Architecture boundaries
 

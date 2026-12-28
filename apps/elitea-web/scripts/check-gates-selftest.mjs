@@ -257,6 +257,8 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
 // colour and a radius under disable comments, which hide neither (Amendment 2).
 // In features/icons it adds three MUI icons: one with a pair, one with a turned
 // pair and one with no pair, and in shared/ui one more (Amendment 4).
+// In features/values it adds one value of each of the nine kinds of theme values,
+// and in shared/ui a weight (Amendment 6).
 // The head also adds alias and relative empty-state picture imports in separate folders.
 // GREEN: the head removes one rem value and
 // adds another in the same folder, adds a step on the scale, a type-only Dialog
@@ -274,6 +276,10 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
 // legal exceptions in shared/brand and the avatar colours, and a desktop step.
 // In features/icons it keeps a MUI icon that the base has, and adds a type-only
 // import of one and an icon of shared/ui/icons.
+// In features/values it keeps a weight that the base has, and adds reads of the
+// theme and what the nine kinds leave out: a line height of 1, an edge, an
+// outline of a drop target and an autofill transition. In shared/brand it adds
+// a weight and a line height, which are defined there (Amendment 6).
 {
   const RATCHET = join(FIXTURES, 'theme-gate-ratchet');
   const run = (dir) =>
@@ -330,6 +336,25 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
     '[mui-icon] ExpandMore → ArrowRightIcon from shared/ui/icons/arrow-right-icon, turned 90°',
     '[mui-icon] MoreVert has no pair in shared/ui/icons: add the icon to shared/ui/icons and its row to mui-pairs.json there',
     'src/shared/ui mui-icon: 0 → 1',
+    'src/features/values font-weight: 0 → 1',
+    '[font-weight] R-T18: fontWeight: 600 — use the text style that has it: labelStrong',
+    'src/features/values line-height: 0 → 1',
+    '[line-height] R-T18: lineHeight: 1.5 — use the line height of the text style',
+    'src/features/values letter-spacing: 0 → 1',
+    '[letter-spacing] R-T18: letterSpacing: "0.04em" — use the letter spacing of the text style',
+    'src/features/values text-case: 0 → 1',
+    '[text-case] R-T18: textTransform: "uppercase" — use the text style subtitle',
+    'src/features/values font-family: 0 → 1',
+    '[font-family] R-T18: fontFamily: "monospace" — use monoFontFamily from shared/brand/typeScale',
+    'src/features/values transition-duration: 0 → 1',
+    '[transition-duration] R-T18: transition: "opacity 120ms" — use theme.vars.brandMotion.fast',
+    'src/features/values raw-shadow: 0 → 1',
+    '[raw-shadow] R-T18: elevation: 8 — use elevation={0}, and theme.vars.palette.boxShadow.default for a shadow',
+    'src/features/values focus-ring: 0 → 1',
+    '[focus-ring] R-T18: outline: "2px solid" — use focusRingSx from shared/brand/focusRing, with { inset: true } for a ring inside',
+    'src/features/values raw-breakpoint: 0 → 1',
+    '[raw-breakpoint] R-T18: a width: "@media (max-width: 900px)" — use theme.breakpoints',
+    'src/shared/ui font-weight: 0 → 1',
   ];
   const missing = expected.filter((line) => !badOut.includes(line));
   const greenOk = good.status === 0 && goodOut.includes('theme-gate 10-style-ratchet: PASS');

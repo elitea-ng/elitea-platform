@@ -27,6 +27,7 @@ import { noStockTypographyVariant } from './rules/no-stock-typography-variant.mj
 import { noThemePalette } from './rules/no-theme-palette.mjs';
 import { noViMock } from './rules/no-vi-mock.mjs';
 import { rawPxSpacing } from './rules/raw-px-spacing.mjs';
+import { themeValue } from './rules/theme-value.mjs';
 
 export default {
   meta: {
@@ -53,5 +54,6 @@ export default {
     'page-h1': pageH1, //   page title by PageHeader, theme-gate check 10 only (ADR-0062)
     'search-input': searchInput, // search fields, theme-gate check 10 only (ADR-0062)
     'status-chip': statusChip, // status by StatusChip, theme-gate check 10 only (ADR-0062)
+    'theme-value': themeValue, // R-T18, nine kinds of theme values, theme-gate check 10 only (ADR-0062)
   },
 };
