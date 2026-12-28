@@ -308,7 +308,8 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 	counts := []CountRecord{
 		{Type: "applications", Count: len(defs.Applications)}, {Type: "toolkits", Count: len(defs.Toolkits)},
 		{Type: "skills", Count: len(defs.Skills)}, {Type: "folders", Count: len(defs.Folders)},
-		{Type: "schedules", Count: len(defs.Schedules)}, {Type: "skill_files", Count: len(index.Files)},
+		{Type: "schedules", Count: len(defs.Schedules)}, {Type: "webhooks", Count: len(defs.Webhooks)},
+		{Type: "heartbeats", Count: len(defs.Heartbeats)}, {Type: "skill_files", Count: len(index.Files)},
 	}
 	manifest := Manifest{
 		CreatedAt: s.now(), PlatformVersion: s.Version, SourceProject: project.String(),
@@ -336,6 +337,7 @@ func scrubDefinitions(scrub *Scrubber, defs *Definitions) error {
 	}{
 		{"agent", defs.Applications}, {"toolkit", defs.Toolkits}, {"skill", defs.Skills},
 		{"folder", defs.Folders}, {"schedule", defs.Schedules},
+		{"webhook", defs.Webhooks}, {"heartbeat", defs.Heartbeats},
 	}
 	for _, list := range lists {
 		for index, entry := range list.entries {

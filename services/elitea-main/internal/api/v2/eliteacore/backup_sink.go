@@ -59,6 +59,12 @@ func (k *BackupSink) TakenNames(ctx context.Context, target objectids.ProjectID)
 		{projectbackup.TypeToolkit, fmt.Sprintf(`SELECT lower(name) FROM %s.elitea_tools`, s)},
 		{projectbackup.TypeSkill, fmt.Sprintf(`SELECT lower(name) FROM %s.skills`, s)},
 	}
+	for _, kind := range []string{"agent", "pipeline", "skill", "toolkit", "mcp"} {
+		queries = append(queries, struct{ key, sql string }{
+			projectbackup.TypeFolderPrefix + kind,
+			fmt.Sprintf(`SELECT lower(name) FROM %s.project_folders WHERE entity_kind = '%s'`, s, kind),
+		})
+	}
 	for _, q := range queries {
 		rows, err := k.h.pool.Query(ctx, q.sql)
 		if err != nil {
@@ -135,6 +141,15 @@ func (k *BackupSink) Apply(ctx context.Context, in projectbackup.ApplyInput) (pr
 	if err != nil {
 		return result, err
 	}
+	// A suspended project takes no new work. A restore only adds; it never
+	// removes or changes what a legal hold keeps, so the hold needs no more.
+	var suspended bool
+	if err := k.h.pool.QueryRow(ctx, `SELECT suspended FROM centry.project WHERE id = $1`, in.Target).Scan(&suspended); err != nil {
+		return result, fmt.Errorf("restore: read the state of the project: %w", err)
+	}
+	if suspended {
+		return result, projectbackup.ErrTargetSuspended
+	}
 	entities := flatten(in.Definitions)
 	if refusal, err := k.h.validateImportEntities(ctx, projectID, entities); err != nil {
 		return result, err
@@ -178,14 +193,19 @@ func (k *BackupSink) Apply(ctx context.Context, in projectbackup.ApplyInput) (pr
 			return result, err
 		}
 	}
+	skipped, written, err := restoreAutomation(ctx, tx, s, projectID, user, outcome, in.Definitions)
+	if err != nil {
+		return result, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return result, err
 	}
-	result.Objects = []projectbackup.ObjectPlan{
+	result.Objects = append([]projectbackup.ObjectPlan{
 		{Type: "application", Create: len(outcome.resultAgents)},
 		{Type: "toolkit", Create: len(outcome.resultToolkits)},
 		{Type: "skill", Create: len(outcome.resultSkills)},
-	}
+	}, written...)
+	result.Skipped = append(result.Skipped, skipped...)
 	return result, nil
 }
 

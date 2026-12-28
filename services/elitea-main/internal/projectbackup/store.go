@@ -391,3 +391,32 @@ func (s *Store) ReadyUploaded(ctx context.Context, id, objectKey string, size in
 		sha256 = $4, encrypted = $5 WHERE id = $1 AND state = 'pending' AND origin = 'upload'`, id, objectKey, size, sha, encrypted)
 	return err
 }
+
+// Attempt counts one try of a person to open an encrypted archive and answers
+// whether it is within the limit of max tries in the window. The count is in
+// the database, so it holds across replicas. A refused try is not counted
+// again. An error is returned as an error: the caller refuses, never allows.
+func (s *Store) Attempt(ctx context.Context, person string, max int, window time.Duration) (bool, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "elitea.project_backup_attempt:"+person); err != nil {
+		return false, err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM centry.project_backup_attempts WHERE person = $1::uuid AND at < clock_timestamp() - $2::interval`, person, window.String()); err != nil {
+		return false, err
+	}
+	var used int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM centry.project_backup_attempts WHERE person = $1::uuid`, person).Scan(&used); err != nil {
+		return false, err
+	}
+	if used >= max {
+		return false, tx.Commit(ctx)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO centry.project_backup_attempts (person) VALUES ($1::uuid)`, person); err != nil {
+		return false, err
+	}
+	return true, tx.Commit(ctx)
+}

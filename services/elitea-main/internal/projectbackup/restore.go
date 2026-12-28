@@ -231,6 +231,9 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 	}
 	result, err := sink.Apply(ctx, input)
 	if err != nil {
+		if errors.Is(err, ErrTargetSuspended) {
+			return fail(restoreReason(err), err)
+		}
 		return fail("restore_failed", err)
 	}
 	made = objectids.ProjectID{} // the project is kept from here on
@@ -270,6 +273,8 @@ func restoreReason(err error) string {
 		return "archive_limits_exceeded"
 	case errors.Is(err, ErrUnreadable):
 		return "archive_unreadable"
+	case errors.Is(err, ErrTargetSuspended):
+		return "project_suspended"
 	}
 	return "restore_failed"
 }

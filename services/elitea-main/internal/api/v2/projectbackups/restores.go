@@ -131,7 +131,7 @@ func (h *Handler) previewOf(w http.ResponseWriter, r *http.Request, project obje
 	ctx := r.Context()
 	var key *projectbackup.Key
 	if archive.Encrypted {
-		if !h.limiter.allow(person.String()) {
+		if !h.allow(ctx, person.String()) {
 			httperr.Write(w, r, h.logger(), http.StatusTooManyRequests, faults.New(faults.BackupTooManyAttempts, errors.New("too many attempts")))
 			return
 		}
@@ -487,7 +487,7 @@ func (h *Handler) StartRestore(w http.ResponseWriter, r *http.Request) {
 		Categories: categories, ArchiveID: archive.ID, Encrypted: archive.Encrypted,
 	}
 	if archive.Encrypted {
-		if !h.limiter.allow(person.String()) {
+		if !h.allow(ctx, person.String()) {
 			httperr.Write(w, r, h.logger(), http.StatusTooManyRequests, faults.New(faults.BackupTooManyAttempts, errors.New("too many attempts")))
 			return
 		}

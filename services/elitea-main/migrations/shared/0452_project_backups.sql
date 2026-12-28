@@ -115,6 +115,16 @@ CREATE TABLE IF NOT EXISTS centry.project_backup_jobs (
 END
 $$;
 
+-- Attempts to open an encrypted archive, per person. The limit holds across
+-- replicas because every replica counts here. A row holds a person and a time,
+-- never an archive, a project or a passphrase.
+CREATE TABLE IF NOT EXISTS centry.project_backup_attempts (
+    person uuid        NOT NULL,
+    at     timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX IF NOT EXISTS project_backup_attempts_person_ix
+    ON centry.project_backup_attempts (person, at);
+
 -- One job of a project that is not finished.
 CREATE UNIQUE INDEX IF NOT EXISTS project_backup_jobs_one_active
     ON centry.project_backup_jobs (project_guid) WHERE state IN ('queued', 'running');

@@ -46,6 +46,12 @@ func ComputeReconnect(defs Definitions) Reconnect {
 		return out.ToolkitFields[i].Field < out.ToolkitFields[j].Field
 	})
 	out.SwitchedOff.Schedules = len(defs.Schedules)
+	out.SwitchedOff.Webhooks = len(defs.Webhooks)
+	out.SwitchedOff.Heartbeats = len(defs.Heartbeats)
+	for _, hook := range defs.Webhooks {
+		name, _ := hook["name"].(string)
+		out.Webhooks = append(out.Webhooks, WebhookName{Name: name, Note: "paused; make a new secret to use it"})
+	}
 	return out
 }
 

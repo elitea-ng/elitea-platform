@@ -13,7 +13,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
-	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -63,8 +62,6 @@ type Handler struct {
 	// console's administration mode.
 	CanCreateProject func(r *http.Request) (bool, error)
 	Logger           *slog.Logger
-
-	limiter attemptLimiter
 }
 
 func (h *Handler) logger() *slog.Logger {
@@ -173,38 +170,21 @@ func buildable(c projectbackup.Category) bool {
 	return c == projectbackup.CategoryDefinitions || c == projectbackup.CategoryAgentMemory
 }
 
-type attemptLimiter struct {
-	mu   sync.Mutex
-	seen map[string][]time.Time
-}
-
 const (
 	maxAttempts   = 6
 	attemptWindow = 10 * time.Minute
 )
 
 // allow counts one attempt of a person to open an encrypted archive. The count
-// is per replica and in memory; it slows a guess, and the key derivation is
-// the other brake.
-func (l *attemptLimiter) allow(person string) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.seen == nil {
-		l.seen = map[string][]time.Time{}
-	}
-	now := time.Now()
-	kept := l.seen[person][:0]
-	for _, at := range l.seen[person] {
-		if now.Sub(at) < attemptWindow {
-			kept = append(kept, at)
-		}
-	}
-	if len(kept) >= maxAttempts {
-		l.seen[person] = kept
+// is in the database, so it holds across replicas. When the count cannot be
+// read the attempt is refused: a guess is never let through for lack of a count.
+func (h *Handler) allow(ctx context.Context, person string) bool {
+	ok, err := h.Service.Store.Attempt(ctx, person, maxAttempts, attemptWindow)
+	if err != nil {
+		h.logger().Warn("project backup: the attempt count could not be read")
 		return false
 	}
-	l.seen[person] = append(kept, now)
-	return true
+	return ok
 }
 
 func (h *Handler) refuseForPassphrase(w http.ResponseWriter, r *http.Request, err error) bool {

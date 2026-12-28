@@ -19,6 +19,8 @@ var (
 	ErrPassphraseWeak = errors.New("projectbackup: the passphrase is too short")
 	// ErrScan: a text could not be scanned for secrets.
 	ErrScan = errors.New("projectbackup: a text could not be checked for secrets")
+	// ErrTargetSuspended: the project that the restore writes into is suspended.
+	ErrTargetSuspended = errors.New("projectbackup: the target project is suspended")
 	// ErrCanceled: the job was cancelled.
 	ErrCanceled = errors.New("projectbackup: the job was cancelled")
 )

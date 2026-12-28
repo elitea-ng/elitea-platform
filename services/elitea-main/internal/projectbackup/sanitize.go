@@ -79,6 +79,14 @@ func Sanitize(defs *Definitions) error {
 			deleteKeys(version, foreignKeys, authorityKeys)
 		}
 	}
+	for _, list := range [][]map[string]any{defs.Folders, defs.Schedules, defs.Webhooks, defs.Heartbeats} {
+		for _, entry := range list {
+			deleteKeys(entry, foreignKeys, authorityKeys, []string{
+				"active", "enabled", "state", "secret", "secret_name", "secret_hash", "token", "token_hash", "token_id",
+				"release_id", "home_conversation_uuid", "target_conversation_uuid", "target_prompt", "revoked_at",
+			})
+		}
+	}
 	return nil
 }
 
