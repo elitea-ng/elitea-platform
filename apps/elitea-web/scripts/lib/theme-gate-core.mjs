@@ -194,11 +194,11 @@ function primaryAsTextHits(files) {
     const at = (index) => text.slice(0, index).split('\n').length;
     const add = (index) => {
       const line = at(index);
-      hits.push({ path: file.path, line, text: (lines[line - 1] ?? '').trim() });
+      hits.push({ path: file.path, line, text: lines[line - 1].trim() });
     };
     for (const match of text.matchAll(PRIMARY_COLOR_KEY_RE)) {
       // `props: { color: 'primary' }` is a component's default prop, not a text colour.
-      const line = lines[at(match.index) - 1] ?? '';
+      const line = lines[at(match.index) - 1];
       if (PRIMARY_VALUE_RE.test(match[1]) && !/\bprops\s*:/.test(line)) add(match.index);
     }
     for (const match of text.matchAll(PRIMARY_PROP_RE)) add(match.index);
