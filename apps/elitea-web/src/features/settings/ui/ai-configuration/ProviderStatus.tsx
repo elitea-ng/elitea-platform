@@ -40,7 +40,7 @@ function statusLabel(status: RowStatus): string {
 /** What to do about a broken row: the same words whether or not the caller can edit it. */
 type StatusRow = Pick<ModelRow | ProviderRow, 'id' | 'status' | 'statusMessage' | 'editable' | 'origin'>;
 
-export function nextStepOf(row: StatusRow): string | undefined {
+function nextStepOf(row: StatusRow): string | undefined {
   if (row.status !== 'failed' && row.status !== 'unusable') return undefined;
   if (row.editable) return t('ai-providers.status.fixHere', 'Open it and check the key and the address, then check again.');
   if (row.origin === 'own') return t('ai-providers.status.fixAskAdmin', 'Ask a project admin to fix the connection.');
@@ -101,7 +101,7 @@ export function OriginTag({ origin }: { readonly origin: Origin }): ReactNode {
 
 const KNOWN_CAPABILITIES = ['chat_completion', 'reasoning', 'vision', 'function_calling', 'embedding', 'embeddings'] as const;
 
-export function capabilityLabel(key: string): string {
+function capabilityLabel(key: string): string {
   switch (key) {
     case 'chat_completion':
       return t('ai-providers.capability.chat', 'Chat');
@@ -120,7 +120,7 @@ export function capabilityLabel(key: string): string {
 }
 
 /** Known capabilities first, in a fixed order; unknown ones follow, so a capability the server adds shows up unchanged. */
-export function orderedCapabilities(keys: readonly string[]): string[] {
+function orderedCapabilities(keys: readonly string[]): string[] {
   const known = KNOWN_CAPABILITIES.filter((key) => keys.includes(key));
   return [...new Set([...known, ...keys])];
 }

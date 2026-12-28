@@ -12,7 +12,7 @@
  * belong to this page and send the person back to it with the saved row's id,
  * which opens its provider and scrolls to it.
  */
-import { memo, useState, type ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
@@ -27,7 +27,7 @@ import { AIProvidersHeader } from './AIProvidersHeader';
 import { AIProvidersNotice } from './AIProvidersNotice';
 import { useAIProvidersActions } from './useAIProvidersActions';
 
-const { AddDialog, HowToCallDialog, RemoveDialog, useModelConfigurationLayer, useProviderPage, useUserApiUrl } = aiConfigurationFeature;
+const { AddDialog, RemoveDialog, useProviderPage } = aiConfigurationFeature;
 
 export interface AIConfigurationProps {
   /** Currently-selected project id — threaded down from the route. */
@@ -61,13 +61,7 @@ function NewProjectEmpty({ addReason, onConnect }: { readonly addReason: string 
 export const AIConfiguration = memo(function AIConfiguration({ projectId, revealConfigurationId }: AIConfigurationProps) {
   const data = useProviderPage(projectId);
   const { page, isLoading, error, connections } = data;
-  const [howToOpen, setHowToOpen] = useState(false);
   const { actions, add, remove } = useAIProvidersActions({ projectId, saveDefault: data.defaults.handleDefaultChange, check: connections.revalidate });
-  const { copyConfiguration } = useModelConfigurationLayer({
-    projectId,
-    userApiUrl: useUserApiUrl(),
-    configurationsBySection: data.configurationsBySection as Record<string, unknown[]> | null,
-  });
   const addReason = platformLevelReason(data.addDisabled);
   const ready = !isLoading && error === null;
   const empty = ready && page.providers.length === 0 && page.models.length === 0;
@@ -79,7 +73,6 @@ export const AIConfiguration = memo(function AIConfiguration({ projectId, reveal
         checking={connections.isChecking}
         canCheck={data.configurationIds.length > 0}
         addReason={addReason}
-        onHowTo={() => setHowToOpen(true)}
         onCheck={connections.checkAll}
         onAdd={() => add.open('provider')}
       />
@@ -100,7 +93,6 @@ export const AIConfiguration = memo(function AIConfiguration({ projectId, reveal
         onClose={add.close}
       />
       <RemoveDialog target={remove.target} confirming={remove.confirming} error={remove.error} onConfirm={remove.confirm} onClose={remove.close} />
-      <HowToCallDialog open={howToOpen} projectId={projectId} onCopy={copyConfiguration} onClose={() => setHowToOpen(false)} />
     </PageFrame>
   );
 });

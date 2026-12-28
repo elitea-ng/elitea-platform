@@ -42,7 +42,7 @@
  * generated client is orval's output for the very operations that spec
  * describes, so both callers speak one contract.
  */
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { useMutation } from '@tanstack/react-query';
 
@@ -251,34 +251,4 @@ export function useStoredConnectionHealth(
     revalidatingId,
     checkError,
   };
-}
-
-/* ── panel → card delivery ──────────────────────────────────────────────── */
-
-/**
- * The verdicts as a CARD needs them, plus the per-card Re-validate action.
- *
- * Delivered by context rather than by prop, for one concrete reason:
- * `ConfigurationSection` sits between the panel and the cards and already
- * destructures exactly 12 props, which is the §3.5 `component-props` budget.
- * A 13th breaks `scripts/check-budgets.mjs`, and regrouping that component's
- * public prop list would rewrite all seven of the panel's call sites for a
- * value that section does not itself use — it only forwards it. The card
- * boundary stays explicit: `ConfigCards` reads this context once and passes
- * `health`/`onRevalidate`/`isRevalidating` down as ordinary props, so
- * `ConfigurationCard` is still renderable, and testable, on its own.
- */
-export interface StoredConnectionHealthView {
-  readonly health: Readonly<Record<string, StoredConnectionHealth>>;
-  readonly revalidate?: ((configurationId: string) => void) | undefined;
-  readonly revalidatingId?: string | undefined;
-}
-
-/** The default is deliberately inert: a card rendered outside the panel shows every dot `unchecked` and offers no Re-validate, rather than throwing. */
-const StoredConnectionHealthContext = createContext<StoredConnectionHealthView>({ health: EMPTY_HEALTH });
-
-export const StoredConnectionHealthProvider = StoredConnectionHealthContext.Provider;
-
-export function useStoredConnectionHealthContext(): StoredConnectionHealthView {
-  return useContext(StoredConnectionHealthContext);
 }

@@ -24,12 +24,12 @@ export const PURPOSES: readonly Purpose[] = ['llm', 'embedding', 'image_generati
 export type Origin = 'own' | 'shared' | 'platform';
 
 /** Why a row cannot be edited here. */
-export type ReadOnlyReason = 'permission' | 'origin';
+type ReadOnlyReason = 'permission' | 'origin';
 
 export type RowStatus = 'ready' | 'checking' | 'failed' | 'unusable' | 'unchecked';
 
 /** The icon family of a provider type; `DEFAULT` has no mark. */
-export type ProviderKey =
+type ProviderKey =
   | 'VERTEX_AI'
   | 'AI_DIAL'
   | 'OPEN_AI'
@@ -55,7 +55,7 @@ const TYPE_LABELS: Readonly<Record<string, string>> = {
   vllm: 'vLLM',
 };
 
-export function typeLabelOf(type: string): string {
+function typeLabelOf(type: string): string {
   return TYPE_LABELS[type] ?? type.split('_').filter(Boolean).map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
 }
 
@@ -245,7 +245,7 @@ export interface RowFilter {
   readonly purpose: Purpose | 'all';
 }
 
-export const isFiltering = (filter: RowFilter): boolean => filter.query.trim() !== '' || filter.purpose !== 'all';
+const isFiltering = (filter: RowFilter): boolean => filter.query.trim() !== '' || filter.purpose !== 'all';
 
 const needsAttention = (row: RowBase): boolean => row.status === 'failed' || row.status === 'unusable';
 

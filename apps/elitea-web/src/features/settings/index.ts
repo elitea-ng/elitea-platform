@@ -78,7 +78,6 @@ import { SettingsFormProvider } from './ui/ai-personality/SettingsFormProvider';
 import { MemoryFormContent } from './ui/memory/MemoryFormContent';
 
 import { AddDialog } from './ui/ai-configuration/AddDialog';
-import { HowToCallDialog } from './ui/ai-configuration/HowToCallDialog';
 import { ProjectConnectionPanel, useUserApiUrl } from './ui/ai-configuration/ProjectConnectionPanel';
 import { ProviderDefaults } from './ui/ai-configuration/ProviderDefaults';
 import { ProviderList } from './ui/ai-configuration/ProviderList';
@@ -175,7 +174,6 @@ export const environmentFeature = { ENVIRONMENT_FIELD_DEFAULTS, ENVIRONMENT_FIEL
  */
 export const aiConfigurationFeature = {
   AddDialog,
-  HowToCallDialog,
   ProjectConnectionPanel,
   ProviderDefaults,
   ProviderList,

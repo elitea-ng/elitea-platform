@@ -27,7 +27,7 @@ interface DefaultSpec {
 }
 
 /** One entry per default, in the order the page shows them. */
-export function defaultSpecs(models: ModelOptionsResult): DefaultSpec[] {
+function defaultSpecs(models: ModelOptionsResult): DefaultSpec[] {
   const { llm, embedding, image_generation: image, asr, tts } = models.sectionData;
   return [
     {
