@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { COLOR_SCHEME_ATTRIBUTE, FONT_FACE_STYLE_ATTRIBUTE } from '@/shared/brand';
@@ -54,17 +54,20 @@ describe('foundation page frame', () => {
     }
   });
 
-  it('puts the wrapper it is given around each copy of each block, and nothing else', () => {
+  it('takes its samples out of the Tab order, also one drawn later', async () => {
     const { container } = renderWithTheme(
-      <Schemes wrap={(block) => <section data-wrapper>{block}</section>}>
-        <Example label="First">a</Example>
-        <Example label="Second">b</Example>
+      <Schemes>
+        <button type="button">first</button>
       </Schemes>,
     );
-    expect(container.querySelectorAll('[data-wrapper]')).toHaveLength(4);
+    for (const button of container.querySelectorAll('button')) expect(button.tabIndex).toBe(-1);
+    const late = document.createElement('button');
+    halves(container, 'dark')[0]?.append(late);
+    await waitFor(() => expect(late.tabIndex).toBe(-1));
+    late.remove();
   });
 
-  it('keeps a layout child whole when no wrapper is given', () => {
+  it('keeps a layout child whole that holds examples', () => {
     const { container } = renderWithTheme(
       <Schemes>
         <div data-layout>
@@ -120,6 +123,49 @@ describe('foundation page frame', () => {
     const cell = container.querySelector(cellSelector('small', 'disabled'));
     expect(cell?.querySelector('button')).toBeDisabled();
     expect(container.querySelectorAll(cellSelector('small'))).toHaveLength(2);
+  });
+
+  it('puts the states down and the variants across when it is transposed', () => {
+    const { container } = renderWithTheme(
+      <StateGrid
+        transpose
+        states={['default', 'disabled']}
+        rows={['small', 'large'].map((label) => ({ label, cell: (state) => `${label} ${state}` }))}
+      />,
+    );
+    expect(Array.from(container.querySelectorAll('[data-state]'), (cell) => cell.textContent)).toEqual([
+      'small default',
+      'large default',
+      'small disabled',
+      'large disabled',
+    ]);
+  });
+
+  it('draws a state on the element the row names, not on the first control', () => {
+    renderWithTheme(
+      <StateGrid
+        states={['hover', 'keyboard focus']}
+        rows={[
+          {
+            label: 'panel',
+            target: '[aria-label="Close"]',
+            cell: () => (
+              <>
+                <button type="button">Refresh</button>
+                <button type="button" aria-label="Close" />
+              </>
+            ),
+          },
+        ]}
+      />,
+    );
+    const [hovered, focused] = screen.getAllByRole('button', { name: 'Close' });
+    expect(hovered).toHaveAttribute('data-drawn-hover');
+    expect(focused).toHaveAttribute('data-drawn-focus');
+    for (const refresh of screen.getAllByRole('button', { name: 'Refresh' })) {
+      expect(refresh).not.toHaveAttribute('data-drawn-hover');
+      expect(refresh).not.toHaveAttribute('data-drawn-focus');
+    }
   });
 
   it('declares the brand fonts while the page is shown, and removes them when it closes', () => {

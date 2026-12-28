@@ -8,7 +8,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { COLOR_SCHEME_ATTRIBUTE, CSS_VAR_PREFIX } from '@/shared/brand';
 import { monoFontFamily, type EliteaTypographyVariant } from '@/shared/brand/typeScale';
 
-import { markHover, markKeyboardFocus, markPressed, usePseudoStates } from './pseudoStates';
+import { markHover, markKeyboardFocus, markPressed, TARGET, usePseudoStates } from './pseudoStates';
 import { useBrandFonts } from './useBrandFonts';
 
 /** The CSS variable of a colour role of the pack: `roleVariable('text')` is `--el-palette-role-text`. */
@@ -160,13 +160,7 @@ const CONTENTS_FROM = 4;
  * the two copies stay next to each other on a long page. A block is drawn
  * twice, so a part in it takes a generated id, not a fixed one.
  */
-interface SchemesProps {
-  readonly children: ReactNode;
-  /** Put around each copy of each block, for a part that needs a provider inside the scheme. */
-  readonly wrap?: ((block: ReactNode) => ReactNode) | undefined;
-}
-
-export function Schemes({ children, wrap }: SchemesProps): ReactNode {
+export function Schemes({ children }: { readonly children: ReactNode }): ReactNode {
   const blocks = blocksOf(children);
   const labels = blocks.flatMap(({ label }, index) => (label === undefined ? [] : [{ label, index }]));
   return (
@@ -177,13 +171,13 @@ export function Schemes({ children, wrap }: SchemesProps): ReactNode {
           {label !== undefined && <Muted>{label}</Muted>}
           <Box sx={pairSx}>
             {(['light', 'dark'] as const).map((scheme) => (
-              <Box key={scheme} {...{ [COLOR_SCHEME_ATTRIBUTE]: scheme }} sx={halfSx}>
+              <Box key={scheme} ref={leaveTabOrder} {...{ [COLOR_SCHEME_ATTRIBUTE]: scheme }} sx={halfSx}>
                 {index === 0 && (
                   <Box sx={{ mb: 1.5 }}>
                     <Muted>{scheme === 'light' ? 'Light theme' : 'Dark theme'}</Muted>
                   </Box>
                 )}
-                {wrap ? wrap(node) : node}
+                {node}
               </Box>
             ))}
           </Box>
@@ -191,6 +185,21 @@ export function Schemes({ children, wrap }: SchemesProps): ReactNode {
       ))}
     </>
   );
+}
+
+const TAB_STOPS = 'a[href], button, input, textarea, [tabindex]';
+
+/** The samples take no Tab stop, those that draw themselves later too: a page has hundreds, and none does anything. */
+function leaveTabOrder(half: HTMLElement | null) {
+  if (!half) return undefined;
+  const leave = () =>
+    half.querySelectorAll<HTMLElement>(TAB_STOPS).forEach((element) => {
+      if (element.tabIndex !== -1) element.tabIndex = -1;
+    });
+  leave();
+  const observer = new MutationObserver(leave);
+  observer.observe(half, { childList: true, subtree: true });
+  return () => observer.disconnect();
 }
 
 const blockId = (index: number): string => `block-${index}`;
@@ -217,6 +226,15 @@ function Contents({ labels }: { readonly labels: readonly { label: string; index
   );
 }
 
+/**
+ * For a page whose element is a landmark (a region, a navigation). It stands on
+ * the page many times with one name; a screen of the app has it once. Only this
+ * rule is off.
+ */
+export const REPEATED_LANDMARKS = {
+  a11y: { config: { rules: [{ id: 'landmark-unique', enabled: false }] } },
+} as const;
+
 const ROW_ATTRIBUTE = 'data-row';
 const STATE_ATTRIBUTE = 'data-state';
 
@@ -235,33 +253,43 @@ const CELL_REF: Readonly<Record<string, typeof markHover>> = {
 export interface StateGridRow {
   readonly label: string;
   readonly cell: (state: string) => ReactNode;
+  /** The selector of the element that hover, focus and press are drawn on, when it is not the first control. */
+  readonly target?: string;
 }
 
 interface StateGridProps {
   readonly states: readonly string[];
   readonly rows: readonly StateGridRow[];
+  /** The states go down and the variants across, for a wide control with many states. */
+  readonly transpose?: boolean;
 }
 
-/** One row for each variant, one column for each state. */
-export function StateGrid({ states, rows }: StateGridProps): ReactNode {
+function Cell({ row, state }: { readonly row: StateGridRow; readonly state: string }): ReactNode {
   return (
-    <Box
-      sx={{
-        ...gridSx,
-        gridTemplateColumns: `minmax(120px, max-content) repeat(${states.length}, minmax(max-content, 1fr))`,
-      }}
-    >
+    <div {...{ [STATE_ATTRIBUTE]: state, [ROW_ATTRIBUTE]: row.label, [TARGET]: row.target }} ref={CELL_REF[state]}>
+      {row.cell(state)}
+    </div>
+  );
+}
+
+/** One row for each variant and one column for each state, or the other way with `transpose`. */
+export function StateGrid({ states, rows, transpose = false }: StateGridProps): ReactNode {
+  const across = transpose ? rows.map(({ label }) => label) : states;
+  const lines = transpose
+    ? states.map((state) => ({ label: state, cells: rows.map((row) => ({ row, state })) }))
+    : rows.map((row) => ({ label: row.label, cells: states.map((state) => ({ row, state })) }));
+  const column = transpose ? 'max-content' : 'minmax(max-content, 1fr)';
+  return (
+    <Box sx={{ ...gridSx, gridTemplateColumns: `minmax(120px, max-content) repeat(${across.length}, ${column})` }}>
       <span />
-      {states.map((state) => (
-        <Muted key={state}>{state}</Muted>
+      {across.map((label) => (
+        <Muted key={label}>{label}</Muted>
       ))}
-      {rows.map(({ label, cell }) => (
+      {lines.map(({ label, cells }) => (
         <Box key={label} sx={{ display: 'contents' }}>
           <Muted>{label}</Muted>
-          {states.map((state) => (
-            <div key={state} {...{ [STATE_ATTRIBUTE]: state, [ROW_ATTRIBUTE]: label }} ref={CELL_REF[state]}>
-              {cell(state)}
-            </div>
+          {cells.map(({ row, state }) => (
+            <Cell key={`${row.label} ${state}`} row={row} state={state} />
           ))}
         </Box>
       ))}

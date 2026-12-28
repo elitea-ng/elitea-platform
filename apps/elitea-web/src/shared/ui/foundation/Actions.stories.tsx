@@ -18,6 +18,7 @@ import {
   StateGrid,
   type StateGridRow,
 } from '@/test/foundation/Page';
+import { expectDrawn, lookOf } from '@/test/foundation/look';
 
 /** The controls that start an action, in each variant and state of the theme. */
 const meta = {
@@ -98,14 +99,6 @@ const LOW_CONTRAST_PRESSED = [
   'elitea · alarm',
 ];
 
-/** The look of the control in a cell of the light half: what a state can change. */
-function look(canvasElement: HTMLElement, row: string, state: string): string {
-  const control = canvasElement.querySelector(cellSelector(row, state))?.firstElementChild;
-  if (!control) throw new Error(`no control in the cell ${row}, ${state}`);
-  const { backgroundColor, color, outlineStyle, textDecorationLine } = getComputedStyle(control);
-  return [backgroundColor, color, outlineStyle, textDecorationLine].join(' | ');
-}
-
 export const ButtonPage: Story = {
   name: 'Button',
   parameters: {
@@ -126,11 +119,7 @@ export const ButtonPage: Story = {
   ),
   // Hover, keyboard focus, press and disabled of the primary button are drawn: each has a look of its own.
   play: async ({ canvasElement }) => {
-    for (const state of ['hover', 'keyboard focus', 'pressed', 'disabled']) {
-      await waitFor(() =>
-        expect(look(canvasElement, 'contained', state), state).not.toBe(look(canvasElement, 'contained', 'default')),
-      );
-    }
+    await expectDrawn(canvasElement, 'contained', ['hover', 'keyboard focus', 'pressed', 'disabled']);
   },
 };
 
@@ -146,9 +135,7 @@ export const IconButtonPage: Story = {
   // The hover of each size is drawn.
   play: async ({ canvasElement }) => {
     for (const size of ['small', 'medium', 'large']) {
-      await waitFor(() =>
-        expect(look(canvasElement, size, 'hover'), size).not.toBe(look(canvasElement, size, 'default')),
-      );
+      await expectDrawn(canvasElement, size, ['hover']);
     }
   },
 };
@@ -169,7 +156,7 @@ export const LinkPage: Story = {
   // A link with `underline="hover"` has its line only in the drawn hover.
   play: async ({ canvasElement }) => {
     const row = 'underline: hover';
-    await waitFor(() => expect(look(canvasElement, row, 'hover')).toContain('underline'));
-    await expect(look(canvasElement, row, 'default')).not.toContain('underline');
+    await waitFor(() => expect(lookOf(canvasElement, row, 'hover')).toContain('underline'));
+    await expect(lookOf(canvasElement, row, 'default')).not.toContain('underline');
   },
 };

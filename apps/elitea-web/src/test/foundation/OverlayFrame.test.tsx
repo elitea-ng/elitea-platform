@@ -1,0 +1,39 @@
+import { screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+
+import Dialog from '@mui/material/Dialog';
+import Tooltip from '@mui/material/Tooltip';
+
+import { renderWithTheme } from '@/shared/ui/lib/testTheme';
+
+import { OverlayFrame } from './OverlayFrame';
+
+describe('overlay frame', () => {
+  it('draws a dialog inside the block, and hides nothing around it from a screen reader', () => {
+    renderWithTheme(
+      <div data-testid="block">
+        <button type="button">Outside</button>
+        <OverlayFrame>
+          <Dialog open slotProps={{ paper: { 'aria-label': 'Delete' } }}>
+            text
+          </Dialog>
+        </OverlayFrame>
+      </div>,
+    );
+    expect(screen.getByTestId('block')).toContainElement(screen.getByRole('dialog', { name: 'Delete' }));
+    expect(screen.getByRole('button', { name: 'Outside' })).toBeInTheDocument();
+  });
+
+  it('holds a tooltip open only when it is asked to', () => {
+    const sample = (
+      <Tooltip title="Hint" describeChild>
+        <button type="button">Name</button>
+      </Tooltip>
+    );
+    const { unmount } = renderWithTheme(<OverlayFrame>{sample}</OverlayFrame>);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    unmount();
+    renderWithTheme(<OverlayFrame open="tooltip">{sample}</OverlayFrame>);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Hint');
+  });
+});
