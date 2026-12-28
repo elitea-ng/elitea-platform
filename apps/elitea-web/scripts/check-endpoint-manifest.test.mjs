@@ -1149,7 +1149,12 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // MANIFEST_ENTRY_COUNT is unchanged.
 // 771 -> 772 (epic 4671, contract 2.1, 2026-12-27): getClientSecuritySignal, the signal detail at an address that
 // names no console. Only the mobile app calls it, so MANIFEST_ENTRY_COUNT is unchanged.
-const GENERATED_OPERATION_COUNT = 772;
+// 772 -> 775 (issue 3831, 2026-12-27): openConsoleAssistantPanel, closeConsoleAssistantPanel and
+// startConsoleAssistantTurn, the three routes of the console assistant's panel. The panel itself is a later
+// story, so MANIFEST_ENTRY_COUNT is unchanged.
+// 775 -> 776 (issue 3831): getAdminEmailSettings, the read of the e-mail settings by the console assistant's
+// read tool. No screen calls it.
+const GENERATED_OPERATION_COUNT = 776;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the

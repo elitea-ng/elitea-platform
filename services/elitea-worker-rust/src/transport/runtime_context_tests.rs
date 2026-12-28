@@ -150,7 +150,12 @@ async fn authorized_claim_redeems_under_its_scope_and_claim_metadata() {
         *captured.lock().expect("captured call"),
         [expected_call(
             "elitea-client-token",
-            &["workspace", "browser", "internal-run-token"]
+            &[
+                "workspace",
+                "browser",
+                "internal-run-token",
+                "console-assistant-grant"
+            ]
         )]
     );
 }

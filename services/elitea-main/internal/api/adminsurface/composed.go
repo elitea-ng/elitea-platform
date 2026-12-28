@@ -439,6 +439,11 @@ func ElevationRequestRoutes() []Route {
 		{Method: http.MethodGet, Pattern: "/api/v2/console/plans/{planID}/slots/{step}"},
 		{Method: http.MethodPut, Pattern: "/api/v2/console/plans/{planID}/slots/{step}"},
 		{Method: http.MethodDelete, Pattern: "/api/v2/console/plans/{planID}/slots/{step}"},
+		// The panel of the console assistant (ADR-0064 section 4) takes a
+		// browser session only, too.
+		{Method: http.MethodPost, Pattern: "/api/v2/console/assistant/panels"},
+		{Method: http.MethodDelete, Pattern: "/api/v2/console/assistant/panels/{panelID}"},
+		{Method: http.MethodPost, Pattern: "/api/v2/console/assistant/panels/{panelID}/turns"},
 	}
 }
 

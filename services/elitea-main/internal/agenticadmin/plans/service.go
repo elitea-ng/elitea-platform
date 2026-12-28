@@ -271,6 +271,11 @@ func (s *Service) expire(ctx context.Context, plan Plan, code string) error {
 // cannot be discarded; a plan that is being applied cannot either. It works with
 // `writes_enabled` off too: it only deletes.
 func (s *Service) Discard(ctx context.Context, person steprunner.Person, id string) (Plan, error) {
+	// The run of the console assistant never ends a plan: its person does, on
+	// the plan page, in a browser session.
+	if person.Kind == auth.CredentialKindRun {
+		return Plan{}, ErrNotConfirmable
+	}
 	tx, err := s.cfg.Pool.Begin(ctx)
 	if err != nil {
 		return Plan{}, err

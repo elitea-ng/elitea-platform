@@ -386,7 +386,10 @@ ON CONFLICT (email) DO NOTHING;
 INSERT INTO auth_core__user (email, name)
 VALUES
     ('e2e-suspend-chromium@autotest.local', 'E2E Suspend Fixture chromium'),
-    ('e2e-suspend-webkit@autotest.local', 'E2E Suspend Fixture webkit')
+    ('e2e-suspend-webkit@autotest.local', 'E2E Suspend Fixture webkit'),
+    -- The administration MCP conformance client suspends and reactivates this one
+    -- through a plan (conformance/adminmcp, the dangerous plan of every role).
+    ('e2e-suspend-mcp@autotest.local', 'E2E Suspend Fixture mcp')
 ON CONFLICT (email) DO NOTHING;
 
 -- Re-run safety: a run that was killed between the suspend and the unsuspend
@@ -397,7 +400,8 @@ UPDATE auth_core__user
 SET suspended = false
 WHERE email IN (
     'e2e-suspend-chromium@autotest.local',
-    'e2e-suspend-webkit@autotest.local'
+    'e2e-suspend-webkit@autotest.local',
+    'e2e-suspend-mcp@autotest.local'
 );
 
 -- ── administration role fixtures (ADR-0059 R0.8c, R0.16) ─────────────────

@@ -132,6 +132,11 @@ func (f *fakeMaker) Create(ctx context.Context, in plans.NewPlan) (plans.Plan, b
 	if f.err != nil {
 		return plans.Plan{}, false, f.err
 	}
+	if in.Target.Name == "" {
+		// Every plan tool names what its plan is about: the person of the console
+		// reads it to apply the plan (ADR-0064 section 4).
+		panic("the plan of " + in.Tool + " names no target")
+	}
 	f.made = append(f.made, in)
 	if f.stateOf != nil {
 		for _, step := range in.Steps {

@@ -41,6 +41,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/planexpiry"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 // State is where a plan is in its life.
@@ -284,7 +285,12 @@ func (p Plan) NeedsConfirmation() bool {
 
 // ConsoleApply reports whether only a person applies the plan, in the console:
 // a critical plan, and one with a `console_only` step.
-func (p Plan) ConsoleApply() bool { return p.ConsoleOnly || p.Level == LevelCritical }
+//
+// A plan of the console assistant (a run credential) is applied in the console
+// only: the assistant has no client to apply it from, and it never applies.
+func (p Plan) ConsoleApply() bool {
+	return p.ConsoleOnly || p.Level == LevelCritical || auth.CredentialKind(p.CredentialKind) == auth.CredentialKindRun
+}
 
 // The errors of the store. They are the refusals of a call; each is mapped to
 // a registered code by the tool that raised the call.
