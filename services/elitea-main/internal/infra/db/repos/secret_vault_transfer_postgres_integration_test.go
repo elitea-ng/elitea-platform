@@ -21,7 +21,7 @@ const (
 
 func seedProjectVault(t *testing.T, pool *pgxpool.Pool, number int) objectids.ProjectID {
 	t.Helper()
-	project := objectids.ProjectIDFromTestNumber(number)
+	project := objectids.ProjectIDFromTestNumber(uint64(number))
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `INSERT INTO centry.secrets_key (id, data) VALUES ('project-' || $2::text, $1)`, []byte(currentVaultProjectKey), project.String()); err != nil {

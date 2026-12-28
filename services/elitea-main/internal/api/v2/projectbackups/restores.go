@@ -571,7 +571,7 @@ func (h *Handler) ListRestoredRuns(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, run := range runs {
 		item := generated.RestoredRun{Kind: generated.RestoredRunKind(run.Kind), RestoredAt: run.RestoredAt}
-		if id, err := uuid.Parse(run.ID); err == nil {
+		if id, ok := objectids.Param[objectids.ObjectID](run.ID); ok {
 			item.Id = id
 		}
 		if run.Agent != "" {
