@@ -1318,7 +1318,16 @@ fn join(
 ) -> DataResult<Pending> {
     let names =
         |t: &Table, key: &str| -> DataResult<Vec<usize>> { ops::parse_columns(t, args, key) };
-    let (left_keys, right_keys, merge_keys) = if args.get("on").is_some_and(|v| !v.is_null()) {
+    let given = |key: &str| args.get(key).filter(|value| !value.is_null());
+    if let Some(on) = given("on")
+        && (given("left_on").is_some() || given("right_on").is_some())
+        && (given("left_on") != Some(on) || given("right_on") != Some(on))
+    {
+        return Err(argument(
+            "`on` and `left_on`/`right_on` name different columns: remove `on` and keep `left_on` and `right_on` when the two files call the key differently.",
+        ));
+    }
+    let (left_keys, right_keys, merge_keys) = if given("on").is_some() {
         (names(left, "on")?, names(right, "on")?, true)
     } else {
         (names(left, "left_on")?, names(right, "right_on")?, false)

@@ -698,6 +698,26 @@ async fn join_combines_two_files_and_names_overlaps() {
         message.contains("must hold the same kind of value"),
         "{message}"
     );
+    // Captured: a 12B model wrote `on` next to `left_on` and `right_on`, got
+    // the error of a column that is in one file only, and sent it again 24
+    // times. The same columns in all three are one join; different ones are
+    // told which to remove.
+    let same = rig
+        .ok(
+            "join_data",
+            json!({"filename": "j/l.csv", "right_filename": "j/r.csv", "on": ["id"],
+                "left_on": ["id"], "right_on": ["id"]}),
+        )
+        .await;
+    assert_eq!(same["row_count"], 3);
+    let message = rig
+        .err(
+            "join_data",
+            json!({"filename": "j/l.csv", "right_filename": "j/r.csv", "on": ["id", "score"],
+                "left_on": ["id"], "right_on": ["id"]}),
+        )
+        .await;
+    assert!(message.contains("remove `on`"), "{message}");
     let message = rig
         .err(
             "join_data",

@@ -830,13 +830,15 @@ async fn a_step_with_its_text_in_two_keys_is_read_by_the_first() {
         "update_plan",
         json!({"steps": [
             {"description": "Group by region", "status": "pending", "title": "Group"},
-            {"step": "Publish", "title": "Other"}
+            {"step": "Publish", "title": "Other"},
+            {"step": 3, "description": "Count", "title": ""}
         ]}),
     )
     .await;
     assert!(!answer.starts_with("Error updating plan"), "{answer}");
     assert!(answer.contains("Group by region"), "{answer}");
     assert!(answer.contains("Publish"), "{answer}");
+    assert!(answer.contains("Count"), "{answer}");
 }
 
 /// A refused step is named by its place, says what is wrong and shows one

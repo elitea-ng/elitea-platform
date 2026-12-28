@@ -1320,7 +1320,13 @@ impl AnthropicStreamState {
         event: ContentBlockStartEvent,
     ) -> Result<Option<LlmResponse>, AdkError> {
         self.require_content_phase(event.index)?;
-        let block = match event.content_block {
+        let mut content_block = event.content_block;
+        if let ContentBlock::ToolUse(tool) = &mut content_block {
+            tool.name = self
+                .allowed_tools
+                .salvage_name(std::mem::take(&mut tool.name));
+        }
+        let block = match content_block {
             ContentBlock::Text(text)
                 if text.text.is_empty() && text.citations.as_ref().is_none_or(Vec::is_empty) =>
             {

@@ -772,14 +772,23 @@ fn step_argument(value: &Value) -> Result<Step, String> {
             status: PENDING.to_owned(),
         }),
         Value::Object(fields) => {
-            // The text is the first of the keys that is there: a model that
-            // writes a `title` next to a `description` means one step, and
-            // refusing it made it write the same plan again and again.
-            let Some(key) = STEP_TEXT_KEYS.iter().find(|key| fields.contains_key(**key)) else {
-                return Err("has no text: write it in \"step\"".to_owned());
+            // The text is the first of the keys that holds a non-empty string:
+            // a model that writes a `title` next to a `description` means one
+            // step, and refusing it made it write the same plan again and
+            // again.
+            let text_of = |key: &str| {
+                fields
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .filter(|text| !text.trim().is_empty())
             };
-            let Some(description) = fields.get(*key).and_then(Value::as_str) else {
-                return Err(format!("has \"{key}\" that is not a string"));
+            let Some(description) = STEP_TEXT_KEYS.iter().copied().find_map(text_of) else {
+                return Err(
+                    match STEP_TEXT_KEYS.iter().find(|key| fields.contains_key(**key)) {
+                        Some(key) => format!("has \"{key}\" that is not a string"),
+                        None => "has no text: write it in \"step\"".to_owned(),
+                    },
+                );
             };
             let status = match fields.get("status") {
                 None => PENDING,

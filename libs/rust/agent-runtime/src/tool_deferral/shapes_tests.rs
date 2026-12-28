@@ -161,6 +161,29 @@ fn a_name_inside_the_arguments_is_read_only_when_the_outer_name_is_missing() {
     );
 }
 
+#[test]
+fn a_written_group_is_read_only_when_it_holds_the_tool() {
+    let plan = plan();
+    for (written, tool) in [
+        ("orders:shipment_create", Some("shipment_create")),
+        (" orders : shipment_create ", Some("shipment_create")),
+        ("data_analysis:aggregate_data", Some("aggregate_data")),
+        // The tool is held by another group, the group holds nothing, or the
+        // text before the name is no group at all.
+        ("data_analysis:shipment_create", None),
+        ("github:shipment_create", None),
+        ("orders:aggregate_data", None),
+        ("x:orders:shipment_create", None),
+        ("shipment_create", None),
+    ] {
+        assert_eq!(
+            plan.tool_of_grouped_name(written).as_deref(),
+            tool,
+            "{written}"
+        );
+    }
+}
+
 /// Captured: after reading `filter_data` a 12B model sent the same call
 /// without `name` 25 times, whatever the answer said.
 #[test]

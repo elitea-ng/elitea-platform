@@ -9,8 +9,8 @@
 //! is refused with the nearest names.
 
 use super::{
-    CALL_TOOL, Refusal, ToolPlan, check_arguments, decode_arguments, is_control_tool, noted_name,
-    tokens_of,
+    CALL_TOOL, Refusal, ToolPlan, check_arguments, decode_arguments, escape, is_control_tool,
+    noted_name, tokens_of,
 };
 use serde_json::{Map, Number, Value, json};
 
@@ -75,9 +75,28 @@ impl ToolPlan {
         if self.knows(&clean) {
             return Some(clean);
         }
+        self.tool_of_grouped_name(&clean)
+    }
+
+    /// The tool a `<group>:<tool>` name means: only when that group is the one
+    /// that holds that tool in this request, as the index prints it (the group
+    /// may itself hold colons). A tool of another group, or a group that holds
+    /// nothing, is no match. One rule for `call_tool` and for a call that is
+    /// made by the name.
+    #[must_use]
+    pub fn tool_of_grouped_name(&self, raw: &str) -> Option<String> {
+        if raw.chars().count() > MAX_NAME_CHARS {
+            return None;
+        }
+        let (clean, _) = unquoted(raw);
         for (at, _) in clean.match_indices(':') {
             let (group, tool) = (clean[..at].trim(), clean[at + 1..].trim());
-            if self.knows(tool) && self.groups.get(tool).is_some_and(|held| held == group) {
+            if self.knows(tool)
+                && self
+                    .groups
+                    .get(tool)
+                    .is_some_and(|held| held == group || escape(held) == group)
+            {
                 return Some(tool.to_owned());
             }
         }
