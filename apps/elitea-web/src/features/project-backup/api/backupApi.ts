@@ -24,7 +24,7 @@ import type {
   RestoredRunOutput,
   StartProjectRestoreRequest,
 } from '@/shared/api/generated/model';
-import { approveAllAgentMemory } from '@/features/agent-memory';
+import { approveAllAgentMemory } from '@/shared/api/agentMemoryApprove';
 import {
   cancelProjectBackup,
   cancelProjectRestore,
