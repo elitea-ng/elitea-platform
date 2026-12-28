@@ -40,15 +40,15 @@ export const MuiAlert: EliteaComponents['MuiAlert'] = {
     {
       props: { variant: 'filled', severity: 'success' },
       style: ({ theme }) => ({
-        backgroundColor: theme.vars.palette.success.main,
+        backgroundColor: theme.vars.palette.role.success,
         color: theme.vars.palette.success.contrastText,
       }),
     },
     {
       props: { variant: 'filled', severity: 'error' },
       style: ({ theme }) => ({
-        backgroundColor: theme.vars.palette.error.main,
-        color: theme.vars.palette.error.contrastText,
+        backgroundColor: theme.vars.palette.role.dangerFill,
+        color: theme.vars.palette.role.onDangerFill,
       }),
     },
     {
@@ -61,7 +61,7 @@ export const MuiAlert: EliteaComponents['MuiAlert'] = {
     {
       props: { variant: 'filled', severity: 'warning' },
       style: ({ theme }) => ({
-        backgroundColor: theme.vars.palette.warning.main,
+        backgroundColor: theme.vars.palette.role.warning,
         color: theme.vars.palette.warning.contrastText,
       }),
     },

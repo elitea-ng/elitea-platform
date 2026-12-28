@@ -18,7 +18,7 @@ export const MuiOutlinedInput: EliteaComponents['MuiOutlinedInput'] = {
         backgroundColor: palette.background.userInputBackground,
         borderRadius: shape.radiusMd,
         ...typeScale(theme.typography.bodyMedium),
-        color: palette.text.secondary,
+        color: palette.role.text,
         // Control boundary (brand guide v3, WCAG 1.4.11): borderStrong, ≥3:1.
         '& .MuiOutlinedInput-notchedOutline': {
           borderColor: palette.border.hover,

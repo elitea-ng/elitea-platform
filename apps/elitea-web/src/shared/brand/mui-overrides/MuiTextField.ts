@@ -51,7 +51,7 @@ export const MuiTextField: EliteaComponents['MuiTextField'] = {
       style: ({ theme }) => ({
         padding: `${theme.spacing(1)} 0 0 0`,
         '& .MuiFormLabel-root': {
-          color: theme.vars.palette.text.primary,
+          color: theme.vars.palette.role.textMuted,
         },
         '& .MuiFormLabel-root.Mui-disabled': {
           color: theme.vars.palette.text.button.disabled,
@@ -66,7 +66,7 @@ export const MuiTextField: EliteaComponents['MuiTextField'] = {
           ...typeScale(theme.typography.bodyMedium),
           boxSizing: 'border-box',
           marginBottom: theme.spacing(1),
-          color: theme.vars.palette.text.secondary,
+          color: theme.vars.palette.role.text,
         },
         '& input.Mui-disabled, & textarea.Mui-disabled': {
           color: theme.vars.palette.text.default,

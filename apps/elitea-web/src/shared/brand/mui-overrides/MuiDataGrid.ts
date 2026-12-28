@@ -63,16 +63,16 @@ export const MuiDataGrid: EliteaComponents['MuiDataGrid'] = {
         // port rather than decoration.
         '& .MuiDataGrid-columnHeaders': {
           backgroundColor: theme.vars.palette.background.userInputBackground,
-          border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+          border: `0.0625rem solid ${theme.vars.palette.role.border}`,
           borderRadius: theme.vars.shape.radiusMd,
           overflow: 'hidden',
         },
-        // The one table-header role (spec §2): labelMedium in the dim
-        // `text.primary` token, the same as MuiTableCell.head. Colour, not
+        // The one table-header role (spec §2): labelMedium in
+        // `role.textMuted`, the same as MuiTableCell.head. Colour, not
         // size, separates the header row from the cells.
         '& .MuiDataGrid-columnHeaderTitle': {
           ...typeScale(theme.typography.labelMedium),
-          color: theme.vars.palette.text.primary,
+          color: theme.vars.palette.role.textMuted,
         },
         // The legacy divider is a SHORT, vertically centred tick (1.25rem of a
         // 2.25rem strip) sitting on the cell's trailing edge — not a full-height

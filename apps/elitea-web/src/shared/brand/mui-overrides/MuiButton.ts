@@ -87,7 +87,7 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
       props: { variant: 'secondary' },
       style: ({ theme }) => ({
         backgroundColor: theme.vars.palette.background.button.secondary.default,
-        color: theme.vars.palette.text.secondary,
+        color: theme.vars.palette.role.text,
         border: '0.0625rem solid transparent',
         '&:hover, &:focus-visible': {
           backgroundColor: theme.vars.palette.background.button.secondary.hover,
@@ -95,7 +95,7 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
         '&:active': {
           backgroundColor: theme.vars.palette.background.button.secondary.pressed,
           color: theme.vars.palette.text.button.secondaryPressed,
-          border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+          border: `0.0625rem solid ${theme.vars.palette.role.border}`,
         },
         '&:disabled': {
           backgroundColor: theme.vars.palette.background.button.default,
@@ -108,7 +108,7 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
       props: { variant: 'iconCounter' },
       style: ({ theme }) => ({
         backgroundColor: theme.vars.palette.background.button.secondary.default,
-        color: theme.vars.palette.text.secondary,
+        color: theme.vars.palette.role.text,
         '&:hover, &:focus-visible': {
           backgroundColor: theme.vars.palette.background.button.secondary.hover,
         },
@@ -171,16 +171,16 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
       style: ({ theme }) => ({
         gap: '0.375rem',
         borderRadius: theme.vars.shape.radiusLg,
-        border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+        border: `0.0625rem solid ${theme.vars.palette.role.border}`,
         paddingLeft: '0.75rem',
         paddingRight: '0.75rem',
         backgroundColor: theme.vars.palette.background.button.iconLabelButton.default,
-        color: theme.vars.palette.text.secondary,
+        color: theme.vars.palette.role.text,
         '&:hover, &:focus-visible': {
           backgroundColor: theme.vars.palette.background.button.tertiary.hover,
           border: '0.0625rem solid transparent',
         },
-        '&:active': { backgroundColor: theme.vars.palette.background.button.tertiary.pressed, color: theme.vars.palette.text.primary },
+        '&:active': { backgroundColor: theme.vars.palette.background.button.tertiary.pressed, color: theme.vars.palette.role.textMuted },
         '&:disabled': { backgroundColor: theme.vars.palette.background.button.default, color: theme.vars.palette.text.button.disabled },
       }),
     },
@@ -202,12 +202,12 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
         '&:hover, &:focus-visible': {
           '--btn-icon-fill': theme.vars.palette.icon.fill.secondary,
           backgroundColor: theme.vars.palette.background.button.tertiary.hover,
-          color: theme.vars.palette.text.secondary,
+          color: theme.vars.palette.role.text,
         },
         '&:active': {
           '--btn-icon-fill': theme.vars.palette.icon.fill.secondary,
           backgroundColor: theme.vars.palette.background.button.tertiary.pressed,
-          color: theme.vars.palette.text.primary,
+          color: theme.vars.palette.role.textMuted,
         },
         '&:disabled': {
           '--btn-icon-fill': theme.vars.palette.icon.fill.disabled,
@@ -259,15 +259,15 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
       // BaseBtn.jsx:547-565
       props: { variant: 'elitea', color: 'secondary' },
       style: ({ theme }) => ({
-        color: theme.vars.palette.text.secondary,
+        color: theme.vars.palette.role.text,
         backgroundColor: theme.vars.palette.background.button.secondary.default,
         '&:hover, &:focus-visible': {
           backgroundColor: theme.vars.palette.background.button.secondary.hover,
         },
         '&:active': {
-          color: theme.vars.palette.text.primary,
+          color: theme.vars.palette.role.textMuted,
           backgroundColor: theme.vars.palette.background.button.secondary.pressed,
-          border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+          border: `0.0625rem solid ${theme.vars.palette.role.border}`,
         },
         '&:disabled': { color: theme.vars.palette.text.button.disabled, backgroundColor: theme.vars.palette.background.button.default },
       }),
@@ -282,8 +282,8 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
         borderRadius: theme.vars.shape.radiusLg,
         padding: '0.375rem 0.75rem',
         gap: '0.625rem',
-        '&:hover, &:focus-visible': { backgroundColor: theme.vars.palette.background.button.tertiary.hover, color: theme.vars.palette.text.secondary },
-        '&:active': { color: theme.vars.palette.text.primary, backgroundColor: theme.vars.palette.background.button.tertiary.pressed },
+        '&:hover, &:focus-visible': { backgroundColor: theme.vars.palette.background.button.tertiary.hover, color: theme.vars.palette.role.text },
+        '&:active': { color: theme.vars.palette.role.textMuted, backgroundColor: theme.vars.palette.background.button.tertiary.pressed },
         '&:disabled': { color: theme.vars.palette.text.button.disabled, backgroundColor: 'transparent' },
       }),
     },
@@ -299,9 +299,9 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
           backgroundColor: theme.vars.palette.background.button.alarm.hover,
         },
         '&:active': {
-          color: theme.vars.palette.text.primary,
+          color: theme.vars.palette.role.textMuted,
           backgroundColor: theme.vars.palette.background.button.alarm.pressed,
-          border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+          border: `0.0625rem solid ${theme.vars.palette.role.border}`,
         },
         '&:disabled': {
           color: theme.vars.palette.text.button.primary,
@@ -324,8 +324,8 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
         },
         '&:active': {
           backgroundColor: theme.vars.palette.background.button.secondary.pressed,
-          color: theme.vars.palette.text.primary,
-          border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+          color: theme.vars.palette.role.textMuted,
+          border: `0.0625rem solid ${theme.vars.palette.role.border}`,
         },
         '&:disabled': { backgroundColor: 'transparent', color: theme.vars.palette.text.button.disabled },
       }),
@@ -343,7 +343,7 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: theme.vars.palette.background.button.secondary.default,
-        color: theme.vars.palette.text.primary,
+        color: theme.vars.palette.role.textMuted,
         '&:hover, &:focus-visible': {
           backgroundColor: theme.vars.palette.background.button.secondary.hover,
         },
