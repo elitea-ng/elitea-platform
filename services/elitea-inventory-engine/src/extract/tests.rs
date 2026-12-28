@@ -920,7 +920,9 @@ async fn one_object_instead_of_a_list_is_read_when_it_is_the_entity() {
 #[tokio::test]
 async fn a_list_wrapped_in_an_object_is_unwrapped_when_it_is_the_only_list() {
     let (model, entity_calls, _) = answering(
-        &[r#"{"entities": [{"type": "feature", "name": "A"}, {"type": "feature", "name": "B"}]}"#],
+        &[
+            r#"{"entities": [{"id": "a", "type": "feature", "name": "A"}, {"id": "b", "type": "feature", "name": "B"}]}"#,
+        ],
         &[
             r#"{"type": "object", "properties": {"facts": [{"fact_type": "decision", "title": "Use Postgres"}]}}"#,
         ],
