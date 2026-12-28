@@ -130,7 +130,7 @@ const CASES = [
     'export const A = styled.div`/* font-weight: 600; */ --x-line-height: 2; outline: 2px solid; font-weight: ${(p) => p.w}; &:focus { color: ${(p) => p.c}; } outline-offset: 2px; input:-webkit-autofill { transition: color 5000s; }`;',
     [],
   ],
-  ['a line comment in a CSS template', 'export const A = styled.div`\n  // font-weight: 600;\n  background: url(https://x.y/a.png);\n  font-weight: 500;\n`;', ['[font-weight] R-T18: font-weight: "500" — use the text style that has it: labelMedium, labelSmall']],
+  ['a line comment in a CSS template', 'export const A = styled.div`\n  // color: red; font-weight: 600;\n  background: url(https://x.y/a.png);\n  // the label\n  font-weight: 500;\n`;', ['[font-weight] R-T18: font-weight: "500" — use the text style that has it: labelMedium, labelSmall']],
   ['a template that is not CSS', 'export const a = (n) => `transition took ${n} 120ms`;', []],
   // where it counts
   ['shared/ui is counted', sx('fontWeight: 600'), [W600], 'src/shared/ui/foo'],
