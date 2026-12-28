@@ -989,7 +989,7 @@ async fn facts_and_relations_of_the_wrong_form_are_asked_again_and_counted() {
     let model = Model::new(|_| Box::pin(async { Ok("[]".to_owned()) }));
     let answer = ask_relations(&model, "prompt", quick(), &StopSignal::default()).await;
     assert!(
-        matches!(&answer, Ok(RelationAnswer::Answered(items)) if items.is_empty()),
+        matches!(&answer, Ok(RelationAnswer::Answered(items, 0)) if items.is_empty()),
         "{answer:?}"
     );
 }
@@ -1040,4 +1040,84 @@ async fn entities_that_carry_only_a_name_stay_apart_and_their_relations_resolve(
         relations[0].target_id.as_deref(),
         Some(extraction.entities[2].id.as_str())
     );
+}
+
+#[tokio::test]
+async fn a_copy_of_the_schema_for_one_item_is_the_wrong_form_not_an_item() {
+    // `{"type": "string"}` is where a name goes in the schema; it is not one.
+    let entity = r#"{"type": "object", "properties": {"name": {"type": "string"}, "type": {"type": "string"}}}"#;
+    let fact = r#"{"type": "object", "properties": {"fact_type": {"type": "string"}, "title": {"type": "string"}}}"#;
+    let relation = r#"{"type": "object", "properties": {"source_id": {"type": "string"}, "target_id": {"type": "string"}}}"#;
+    let (model, entity_calls, fact_calls) = answering(&[entity], &[fact]);
+    let Ok(extraction) =
+        extract_file(&model, &a_file("text\n"), quick(), &StopSignal::default()).await
+    else {
+        panic!("extracts");
+    };
+    assert_eq!(
+        extraction.entities,
+        [],
+        "no entity named {{\"type\": \"string\"}}"
+    );
+    assert_eq!(extraction.unreadable_chunks, 1);
+    assert_eq!(
+        entity_calls.load(Ordering::SeqCst),
+        quick().attempts as usize
+    );
+    assert_eq!(fact_calls.load(Ordering::SeqCst), quick().attempts as usize);
+    let model = Model::new(move |_| Box::pin(async move { Ok(relation.to_owned()) }));
+    let answer = ask_relations(&model, "prompt", quick(), &StopSignal::default()).await;
+    assert!(
+        matches!(&answer, Ok(RelationAnswer::Nothing(reason)) if reason.contains("wrong form")),
+        "{answer:?}"
+    );
+}
+
+#[tokio::test]
+async fn items_left_out_of_a_used_answer_are_counted() {
+    let (model, _, _) = answering(
+        &[r#"[{"id": "a", "type": "feature", "name": "A"}, {"type": "feature"}, 7]"#],
+        &["[]"],
+    );
+    let Ok(extraction) =
+        extract_file(&model, &a_file("text\n"), quick(), &StopSignal::default()).await
+    else {
+        panic!("extracts");
+    };
+    assert_eq!(extraction.entities.len(), 1);
+    assert_eq!(extraction.dropped_items, 2);
+    assert_eq!(extraction.unreadable_chunks, 0);
+    let stored = extraction_from_value(&extraction_to_value(&extraction)).expect("reads back");
+    assert_eq!(stored.dropped_items, 2);
+
+    let model = Model::new(|_| {
+        Box::pin(async {
+            Ok(r#"[{"source_id": "a", "target_id": "b"}, {"source_id": "a"}]"#.to_owned())
+        })
+    });
+    let answer = ask_relations(&model, "prompt", quick(), &StopSignal::default()).await;
+    assert!(
+        matches!(&answer, Ok(RelationAnswer::Answered(items, 1)) if items.len() == 1),
+        "{answer:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_chunk_that_failed_and_was_unusable_is_one_failed_chunk() {
+    let model = Model::new(|prompt: String| {
+        Box::pin(async move {
+            if prompt.starts_with("Extract semantic entities") {
+                Err(failing_model())
+            } else {
+                Ok(r#"{"unrelated": 1}"#.to_owned())
+            }
+        })
+    });
+    let Ok(extraction) =
+        extract_file(&model, &a_file("text\n"), quick(), &StopSignal::default()).await
+    else {
+        panic!("a failed chunk is not a failed file");
+    };
+    assert_eq!(extraction.failed_chunks, 1);
+    assert_eq!(extraction.unreadable_chunks, 0, "counted once, as failed");
 }

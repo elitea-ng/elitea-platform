@@ -208,8 +208,16 @@ impl<'a> ClusterPlanner<'a> {
         if sections == 0 && pages == 0 {
             return Vec::new();
         }
+        let mut what = Vec::new();
+        if pages > 0 {
+            what.push(format!("{pages} pages"));
+        }
+        if sections > 0 {
+            what.push(format!("{sections} sections"));
+        }
         vec![format!(
-            "The model gave no usable name for {pages} pages and {sections} sections of the wiki structure. They have a default name such as \"Section 2\" or \"Page 3\"."
+            "The model gave no usable name for {} of the wiki structure. They have a default name such as \"Section 2\" or \"Page 3\".",
+            what.join(" and ")
         )]
     }
 

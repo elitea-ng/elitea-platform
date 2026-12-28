@@ -331,6 +331,29 @@ describe('check 11 — a text colour is role.primaryText, not the fill of a butt
     expect(hits[0]).toMatchObject({ line: 1 });
   });
 
+  it('finds any variable name, a ternary, the value on the next line, and the Typography and icon colour props', () => {
+    const hits = checkPrimaryAsText([
+      file('src/a/A.tsx', '  color: t.palette.primary.main,'),
+      file('src/a/B.tsx', '  color: isActive ? theme.vars.palette.primary.main : theme.vars.palette.text.primary,'),
+      file('src/a/C.tsx', '  color:\n    theme.vars.palette.role.primary,'),
+      file('src/a/D.tsx', '  <Typography variant="body2" color="primary">x</Typography>'),
+      file('src/a/E.tsx', '  <StarIcon fontSize="small" color="primary" />'),
+      file('src/a/F.tsx', "  sx={{ color: 'primary' }}"),
+    ]);
+    expect(hits.map((hit) => hit.path)).toEqual(['src/a/A.tsx', 'src/a/B.tsx', 'src/a/C.tsx', 'src/a/D.tsx', 'src/a/E.tsx', 'src/a/F.tsx']);
+  });
+
+  it('passes a component default prop, fill and stroke (icons need 3 to 1), and a Button colour prop', () => {
+    expect(
+      checkPrimaryAsText([
+        file('src/shared/brand/mui-overrides/X.ts', "  props: { color: 'primary' },"),
+        file('src/a/A.tsx', '  fill: theme.vars.palette.role.primary,'),
+        file('src/a/B.tsx', '  stroke: theme.vars.palette.primary.main,'),
+        file('src/a/C.tsx', '  <Button color="primary">x</Button>'),
+      ]),
+    ).toEqual([]);
+  });
+
   it('passes role.primaryText, other keys, color-mix, other roles, comments, tests and stories', () => {
     expect(
       checkPrimaryAsText([

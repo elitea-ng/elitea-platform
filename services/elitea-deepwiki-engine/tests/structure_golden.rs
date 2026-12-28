@@ -132,6 +132,14 @@ impl ChatModel for ScriptedModel {
     }
 }
 
+/// Python asked once: the recorded calls are one per case.
+fn single_ask() -> StructureSettings {
+    StructureSettings {
+        structure_attempts: 1,
+        ..StructureSettings::default()
+    }
+}
+
 fn index_of(cluster: &Value) -> PlannerIndex {
     let nodes = cluster["rows"]
         .as_array()
@@ -245,7 +253,7 @@ async fn analysis_and_classic_planner_match_python() {
             PlannerChoice::Auto,
             &repository,
             None,
-            &StructureSettings::default(),
+            &single_ask(),
         )
         .await;
         model.finish();
@@ -258,10 +266,10 @@ async fn analysis_and_classic_planner_match_python() {
         // the same classic call, as Python did when deepagents failed.
         let over_threshold = StructureSettings {
             deepagents_file_threshold: 1,
-            ..StructureSettings::default()
+            ..single_ask()
         };
         for (choice, settings) in [
-            (PlannerChoice::DeepAgents, StructureSettings::default()),
+            (PlannerChoice::DeepAgents, single_ask()),
             (PlannerChoice::Auto, over_threshold),
         ] {
             let model = ScriptedModel::new(vec![serde_json::json!({
@@ -413,6 +421,7 @@ async fn names_the_model_did_not_give_are_counted_and_told() {
     assert!(!spec.sections.is_empty(), "the sections keep default names");
     let notices = planner.naming_notices();
     assert_eq!(notices.len(), 1, "{notices:?}");
+    assert!(!notices[0].contains(" 0 "), "no zero counts: {notices:?}");
     assert!(
         notices[0].contains("gave no usable name") && notices[0].contains("default name"),
         "{notices:?}"

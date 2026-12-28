@@ -64,3 +64,12 @@ fn three_backticks_inside_a_string_do_not_close_the_fence() {
     let text = "```json\n[{'a': 'say \"hi'}]\n```";
     assert_eq!(parse_model_json(text), Some(json!([{"a": "say \"hi"}])));
 }
+
+#[test]
+fn the_first_fence_is_tried_when_the_quote_aware_block_is_not_json() {
+    // The quote in the single-quoted value hides the first fence; the second
+    // quote, in the prose after it, closes the "string" and the next fence
+    // looks like the end.
+    let text = "```json\n[{'a': 'it \"x'}]\n```\nnote \"\n```\n";
+    assert_eq!(parse_model_json(text), Some(json!([{"a": "it \"x"}])));
+}

@@ -25,4 +25,10 @@ pub struct ModelExtraction {
     ///
     /// [`Outcome::unreadable_model_answers`]: crate::ingest::Outcome::unreadable_model_answers
     pub unreadable_chunks: usize,
+    /// Items of usable answers that were not of the form asked for and were
+    /// left out ([`Outcome::dropped_model_items`]). A chunk that is counted
+    /// in `failed_chunks` is not also counted in `unreadable_chunks`.
+    ///
+    /// [`Outcome::dropped_model_items`]: crate::ingest::Outcome::dropped_model_items
+    pub dropped_items: usize,
 }

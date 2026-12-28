@@ -72,6 +72,10 @@ pub struct StructureSettings {
     /// `DEEPWIKI_DEEPAGENTS_REPOCTX_TOKENS` (8000), as the file threshold.
     pub deepagents_token_threshold: i64,
     pub cluster: ClusterSettings,
+    /// How many times the classic planner asks for the structure when the
+    /// answer cannot be used (no JSON, or not a wiki structure): 2, so one
+    /// more ask. 1 is Python's single ask (the golden tests).
+    pub structure_attempts: u32,
 }
 
 impl Default for StructureSettings {
@@ -81,6 +85,7 @@ impl Default for StructureSettings {
             deepagents_file_threshold: 2000,
             deepagents_token_threshold: 8000,
             cluster: ClusterSettings::default(),
+            structure_attempts: 2,
         }
     }
 }
@@ -104,6 +109,7 @@ impl StructureSettings {
             deepagents_file_threshold: int("DEEPWIKI_DEEPAGENTS_FILE_THRESHOLD", 2000),
             deepagents_token_threshold: int("DEEPWIKI_DEEPAGENTS_REPOCTX_TOKENS", 8000),
             cluster: ClusterSettings::from_lookup(exclude_tests, &lookup),
+            structure_attempts: 2,
         }
     }
 
@@ -237,7 +243,7 @@ pub async fn plan_wiki_structure_noted(
             "Deepagents structure planner failed, falling back to LLM: {DEEPAGENTS_UNSUPPORTED}"
         );
     }
-    classic_structure_noted(model, analysis).await
+    classic_structure_noted(model, analysis, settings.structure_attempts).await
 }
 
 /// [`plan_wiki_structure_noted`] without the notices.
@@ -335,7 +341,7 @@ pub fn classic_messages(analysis: &RepositoryAnalysis) -> Result<Vec<ChatMessage
 /// The classic single-call planner: the structure prompt, the answer's
 /// JSON validated as a `WikiStructureSpec`; an answer that does not
 /// validate becomes the fallback structure (one "Overview" page). At most
-/// [`MAX_CLASSIC_PAGES`] pages are kept.
+/// [`MAX_CLASSIC_PAGES`] pages are kept. One ask, as Python made it.
 ///
 /// # Errors
 ///
@@ -344,52 +350,82 @@ pub async fn classic_structure(
     model: &impl ChatModel,
     analysis: &RepositoryAnalysis,
 ) -> Result<WikiStructureSpec, EngineError> {
-    classic_structure_noted(model, analysis)
+    classic_structure_noted(model, analysis, 1)
         .await
         .map(|planned| planned.spec)
 }
 
-/// [`classic_structure`], and when the answer cannot be used (it holds no
-/// JSON, or JSON that is not a wiki structure) the notice that says the wiki
-/// has one page, Overview, so the person who started the run sees it. An
-/// answer that wrapped the structure in a copy of the schema
+/// What one answer of the classic planner is.
+enum Read {
+    Spec(WikiStructureSpec),
+    /// JSON that is not a wiki structure, or no JSON at all.
+    Unusable(&'static str),
+    /// A fenced block or brace span that is not JSON (Python failed the node).
+    Broken(EngineError),
+}
+
+fn read_structure(answer: &str) -> Read {
+    let candidate = match parse::structure_candidate(answer) {
+        Ok(candidate) => candidate,
+        Err(error) => {
+            return Read::Broken(EngineError::new(
+                ErrorType::Runtime,
+                format!("Structure generation failed: {}", error.0),
+            ));
+        }
+    };
+    let Some(data) = candidate else {
+        return Read::Unusable("the answer holds no JSON");
+    };
+    match WikiStructureSpec::validate(&unwrap_schema_copy(data)) {
+        Ok(mut spec) => {
+            cap_pages(&mut spec, MAX_CLASSIC_PAGES);
+            Read::Spec(spec)
+        }
+        Err(error) => {
+            tracing::warn!("WikiStructureSpec validation failed. Error: {error}");
+            Read::Unusable("the answer is not in the form of a wiki structure")
+        }
+    }
+}
+
+/// [`classic_structure`] with `attempts` asks (at least one): an answer that
+/// cannot be used (it holds no JSON, holds JSON that does not parse, or holds
+/// JSON that is not a wiki structure) is a failed attempt, and the prompt is
+/// sent again while attempts are left. When the last one fails too, the
+/// fallback is one page, Overview, with the notice that says so, so the
+/// person who started the run sees it; JSON that does not parse fails the
+/// node as in Python. A stop surfaces from the model call at once. An answer
+/// that wrapped the structure in a copy of the schema
 /// (`{"type": "object", "properties": {...}}`) is unwrapped.
 ///
 /// # Errors
 ///
 /// The model call's failure, or an answer whose JSON candidate does not
-/// parse (Python failed the node with "Structure generation failed").
+/// parse on the last attempt (Python failed the node with "Structure
+/// generation failed").
 pub async fn classic_structure_noted(
     model: &impl ChatModel,
     analysis: &RepositoryAnalysis,
+    attempts: u32,
 ) -> Result<Planned, EngineError> {
-    let messages = classic_messages(analysis)?;
-    let answer = model.complete(&user_request(messages)).await?;
-    let candidate = parse::structure_candidate(&answer).map_err(|error| {
-        EngineError::new(
-            ErrorType::Runtime,
-            format!("Structure generation failed: {}", error.0),
-        )
-    })?;
-    let Some(data) = candidate else {
-        tracing::warn!("Could not parse LLM JSON response, using fallback structure");
-        return one_page_structure("the answer holds no JSON");
-    };
-    match WikiStructureSpec::validate(&unwrap_schema_copy(data)) {
-        Ok(mut spec) => {
-            cap_pages(&mut spec, MAX_CLASSIC_PAGES);
-            Ok(Planned {
-                spec,
-                notices: Vec::new(),
-            })
+    let request = user_request(classic_messages(analysis)?);
+    let mut last: Result<&'static str, EngineError> = Ok("the answer holds no JSON");
+    for attempt in 1..=attempts.max(1) {
+        let answer = model.complete(&request).await?;
+        match read_structure(&answer) {
+            Read::Spec(spec) => {
+                return Ok(Planned {
+                    spec,
+                    notices: Vec::new(),
+                });
+            }
+            Read::Unusable(why) => last = Ok(why),
+            Read::Broken(error) => last = Err(error),
         }
-        Err(error) => {
-            tracing::warn!(
-                "WikiStructureSpec validation failed; using fallback structure. Error: {error}"
-            );
-            one_page_structure("the answer is not in the form of a wiki structure")
-        }
+        tracing::warn!(attempt, attempts, "the structure answer cannot be used");
     }
+    one_page_structure(last?)
 }
 
 /// The fallback structure (one "Overview" page) with the notice that tells

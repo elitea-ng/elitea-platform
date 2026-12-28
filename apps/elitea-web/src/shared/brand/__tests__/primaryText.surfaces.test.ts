@@ -14,7 +14,9 @@ import { resolveScheme } from '../toMuiPalette';
  * take `role.primaryText`. On the dark theme the fill reads 2.2 to 2.7 to 1 on
  * the surfaces a label sits on; the text colour reads 4.5 to 1 or more on
  * each, bare and under the washes those labels sit on (a hover, the selected
- * pill). Icons, which need 3 to 1, follow the same colour.
+ * pill). Icons, which need 3 to 1, follow the same colour. A brand pack that
+ * pins `role.primaryText` itself is responsible for its contrast: the floor
+ * holds the colour the pack leaves to the app, not one it sets on purpose.
  */
 
 const SCHEMES = ['light', 'dark'] as const;

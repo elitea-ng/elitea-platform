@@ -440,3 +440,29 @@ fn the_check_decides_the_retry() {
     assert_eq!(script.asked(), 2);
     assert_eq!(script.pauses.get(), 1);
 }
+
+#[test]
+fn null_is_nothing_and_a_string_is_the_wrong_form() {
+    let wrapped_null = vec![json!({"entities": null})];
+    assert_eq!(
+        unwrap_list(wrapped_null, &["entities"], is_named),
+        Vec::<Value>::new()
+    );
+    let wrapped_string = vec![json!({"entities": "none"})];
+    assert_eq!(
+        unwrap_list(wrapped_string.clone(), &["entities"], is_named),
+        wrapped_string
+    );
+    // In the prose extractor: null lists are an answer, a string is not.
+    let null_lists = Script::new(vec![Ok(
+        r#"{"entities": null, "relations": [], "claims": null}"#.to_owned(),
+    )]);
+    let extraction = block_on(extract(&null_lists.model(), &page(), &[], 3)).expect("answered");
+    assert_eq!(extraction, Extraction::default());
+    let string_list = Script::new(vec![Ok(r#"{"entities": "none"}"#.to_owned()); 3]);
+    let result = block_on(extract(&string_list.model(), &page(), &[], 3));
+    assert!(
+        matches!(result, Err(Unanswered::Persistent(_))),
+        "{result:?}"
+    );
+}

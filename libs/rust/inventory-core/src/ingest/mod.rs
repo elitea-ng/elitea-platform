@@ -103,6 +103,9 @@ pub struct Outcome {
     /// [`Self::failed_model_chunks`] the file is not read again, so the run
     /// reports the count (`incomplete_warning`).
     pub unreadable_model_answers: usize,
+    /// Items of model answers that were used but had items not of the form
+    /// asked for; those items are left out, and the run reports the count.
+    pub dropped_model_items: usize,
     /// Files with one or more such chunks, or whose model relation step
     /// failed. Each is recorded with [`INCOMPLETE_VERSION`], not the
     /// version read, so the next run reads it again instead of keeping a
@@ -434,6 +437,7 @@ pub fn assemble(
             entities.extend(model.entities.iter());
             outcome.failed_model_chunks += model.failed_chunks;
             outcome.unreadable_model_answers += model.unreadable_chunks;
+            outcome.dropped_model_items += model.dropped_items;
             if model.failed_chunks > 0 {
                 outcome.mark_incomplete(&file.path);
             }
@@ -726,6 +730,7 @@ mod tests {
                     entities: Vec::new(),
                     failed_chunks: 2,
                     unreadable_chunks: 0,
+                    dropped_items: 0,
                 },
             ),
             ("docs/b.md".to_owned(), extract::ModelExtraction::default()),

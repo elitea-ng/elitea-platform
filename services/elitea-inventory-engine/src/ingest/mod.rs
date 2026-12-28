@@ -365,6 +365,9 @@ pub struct ModelRelations {
     /// give no relation and are not read again, but the run counts and
     /// reports them ([`Outcome::unreadable_model_answers`]).
     pub unreadable: usize,
+    /// Items of the relation answers that were not of the form asked for
+    /// and were left out ([`Outcome::dropped_model_items`]).
+    pub dropped: usize,
     /// The refusal that stopped the step ([`extract::halting`]); the
     /// relations read before it are kept.
     pub halted: Option<EngineError>,
@@ -413,6 +416,7 @@ pub async fn model_relations(
     let mut pending = std::collections::BTreeSet::new();
     let mut reused = 0usize;
     let mut unreadable = 0usize;
+    let mut dropped = 0usize;
     for file in to_read {
         let Some(entities) = per_file.get(&file.path).filter(|e| e.len() >= 2) else {
             continue;
@@ -463,7 +467,8 @@ pub async fn model_relations(
             }
         };
         match answer {
-            Ok(extract::RelationAnswer::Answered(answer)) => {
+            Ok(extract::RelationAnswer::Answered(answer, left_out)) => {
+                dropped += left_out;
                 progress.file_finished(&path, false);
                 pending.remove(&path);
                 if let (Some(checkpoints), Some((version, prompt_hash))) =
@@ -505,6 +510,7 @@ pub async fn model_relations(
         relations: by_file.into_values().flatten().collect(),
         unread: pending.into_iter().collect(),
         unreadable,
+        dropped,
         halted,
     })
 }
@@ -603,6 +609,7 @@ async fn build(
             outcome.mark_incomplete(path);
         }
         outcome.unreadable_model_answers += found.unreadable;
+        outcome.dropped_model_items += found.dropped;
         halted = found.halted;
     }
     progress.phase(Phase::Quality, 0);
@@ -1072,7 +1079,8 @@ async fn run_started(
 pub fn incomplete_warning(outcome: &Outcome) -> Option<String> {
     let files = outcome.failed_model_files;
     let left_out = outcome.unreadable_model_answers;
-    if files == 0 && left_out == 0 {
+    let items = outcome.dropped_model_items;
+    if files == 0 && left_out == 0 && items == 0 {
         return None;
     }
     let mut parts = Vec::new();
@@ -1090,7 +1098,12 @@ pub fn incomplete_warning(outcome: &Outcome) -> Option<String> {
     }
     if left_out > 0 {
         parts.push(format!(
-            "Model answers left out: {left_out}. They came back as text that is not JSON, in the wrong form, or refused, after every retry. They are not read again until the file changes or a full rebuild runs."
+            "Model answers left out: {left_out}. They came back as text that is not JSON, in the wrong form, or refused, after every retry. They are not read again until the file changes or a full rebuild runs. A chunk the model failed on for a passing reason is counted under files failed, not here."
+        ));
+    }
+    if items > 0 {
+        parts.push(format!(
+            "Items left out: {items}. They were in answers that were used, but were not in the form asked for."
         ));
     }
     Some(parts.join(" "))

@@ -41,8 +41,10 @@ prototype shortcuts into new code merely to preserve current behavior.
   `elitea/page-h1`, `elitea/status-chip`, `elitea/search-input` or
   `elitea/legacy-palette-id`. A clean lint does not mean that check 10 passes.
 - `npm run theme-gate` runs checks 1–11. Check 11 stops `role.primary` and
-  `primary.main` as a `color:` (a text or an icon takes `role.primaryText`,
-  which reads 4.5:1 in both themes); the uses that were there are counted in
+  `primary.main` (any variable before `.palette`, ternaries, the value on the
+  next line, `color="primary"` on Typography, Link and icons) as a `color:`.
+  A text takes `role.primaryText`, which reads 4.5:1 in both themes. The `fill`
+  and `stroke` of an icon need only 3:1 and are not checked. The uses that were there are counted in
   `scripts/lib/primary-text-uses.json`, which can only get shorter. Check 10
   is the ADR-0062 style
   ratchet (`scripts/style-ratchet.oxlintrc.json`): it counts rem spacing,

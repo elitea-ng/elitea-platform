@@ -8,6 +8,7 @@ use elitea_deepwiki_engine::structure::classic_structure_noted;
 use elitea_deepwiki_engine::structure::model::ChatModel;
 use serde_json::{Value, json};
 use std::future::{Future, ready};
+use std::sync::Mutex;
 
 /// A model that always gives the same answer.
 struct Fixed(String);
@@ -47,7 +48,7 @@ fn structure() -> Value {
 
 async fn planned(answer: &str) -> (Vec<String>, Vec<String>) {
     let model = Fixed(answer.to_owned());
-    let planned = classic_structure_noted(&model, &repository())
+    let planned = classic_structure_noted(&model, &repository(), 2)
         .await
         .expect("plans");
     let pages = planned
@@ -102,4 +103,57 @@ async fn a_structure_wrapped_in_a_copy_of_the_schema_is_unwrapped() {
     let (pages, notices) = planned(&schema.to_string()).await;
     assert_eq!(pages, ["Overview"]);
     assert_eq!(notices.len(), 1);
+}
+
+/// A model that gives its answers in turn and counts the asks.
+struct InTurn(Mutex<Vec<String>>, Mutex<usize>);
+
+impl ChatModel for InTurn {
+    fn complete(
+        &self,
+        _request: &ChatRequest,
+    ) -> impl Future<Output = Result<String, EngineError>> + Send {
+        *self.1.lock().expect("lock") += 1;
+        let answer = self.0.lock().expect("lock").remove(0);
+        ready(Ok(answer))
+    }
+}
+
+#[tokio::test]
+async fn a_wrong_answer_is_asked_again_once_and_the_next_is_used() {
+    for first in ["not json at all", r#"{"unrelated": 1}"#] {
+        let model = InTurn(
+            Mutex::new(vec![first.to_owned(), structure().to_string()]),
+            Mutex::new(0),
+        );
+        let planned = classic_structure_noted(&model, &repository(), 2)
+            .await
+            .expect("plans");
+        assert_eq!(planned.spec.sections[0].pages.len(), 2, "{first}");
+        assert!(planned.notices.is_empty(), "{first}");
+        assert_eq!(*model.1.lock().expect("lock"), 2, "{first}");
+    }
+}
+
+#[tokio::test]
+async fn a_second_wrong_answer_is_the_visible_fallback_after_two_asks_only() {
+    let model = InTurn(
+        Mutex::new(vec![r#"{"unrelated": 1}"#.to_owned(), "[1]".to_owned()]),
+        Mutex::new(0),
+    );
+    let planned = classic_structure_noted(&model, &repository(), 2)
+        .await
+        .expect("plans");
+    assert_eq!(planned.notices.len(), 1);
+    assert_eq!(
+        *model.1.lock().expect("lock"),
+        2,
+        "no more than the attempts"
+    );
+    // One attempt is Python's single ask.
+    let model = InTurn(Mutex::new(vec!["[1]".to_owned()]), Mutex::new(0));
+    classic_structure_noted(&model, &repository(), 1)
+        .await
+        .expect("plans");
+    assert_eq!(*model.1.lock().expect("lock"), 1);
 }

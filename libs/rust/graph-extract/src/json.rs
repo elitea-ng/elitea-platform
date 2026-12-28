@@ -18,22 +18,28 @@
 
 use serde_json::Value;
 
-/// The first fenced block (` ``` ` or ` ```json `), else the trimmed text. An
-/// unclosed fence (a cut-off answer) runs to the end.
+/// The texts the answer may hold its JSON in, best first: the first fenced
+/// block (` ``` ` or ` ```json `), else the trimmed text. An unclosed fence
+/// (a cut-off answer) runs to the end.
 ///
 /// The fence closes at the first three backticks outside a double-quoted
 /// string: three backticks inside a string value (a code sample in a
-/// description) are content, not the end of the answer. When no such closing
-/// is found (the quotes do not balance, as in an answer cut off inside a
-/// string), the first three backticks close it.
-fn fenced(text: &str) -> &str {
+/// description) are content, not the end of the answer. The block up to the
+/// first three backticks is the second candidate, for an answer whose quotes
+/// do not balance and so hide the real end.
+fn fenced(text: &str) -> Vec<&str> {
     let Some(start) = text.find("```") else {
-        return text.trim();
+        return vec![text.trim()];
     };
     let body = &text[start + 3..];
     let body = body.strip_prefix("json").unwrap_or(body);
-    let end = closing_fence(body).or_else(|| body.find("```"));
-    end.map_or(body, |end| &body[..end]).trim()
+    let aware = closing_fence(body).map_or(body, |end| &body[..end]).trim();
+    let plain = body.find("```").map_or(body, |end| &body[..end]).trim();
+    if aware == plain {
+        vec![aware]
+    } else {
+        vec![aware, plain]
+    }
 }
 
 /// Where the first three backticks outside a double-quoted string start.
@@ -103,14 +109,23 @@ fn single_quoted_values(text: &str) -> String {
 /// not ask again.
 #[must_use]
 pub fn parse_model_json(text: &str) -> Option<Value> {
-    let raw = fenced(text);
-    if !raw.contains(['{', '[']) {
-        return None;
-    }
-    let value = serde_json::from_str(raw).ok().or_else(|| {
-        jsonrepair::repair_to_value(&single_quoted_values(raw), &jsonrepair::Options::default())
-            .ok()
-    })?;
+    let candidates: Vec<&str> = fenced(text)
+        .into_iter()
+        .filter(|raw| raw.contains(['{', '[']))
+        .collect();
+    // As written first, for each candidate; repaired only when none is.
+    let value = candidates
+        .iter()
+        .find_map(|raw| serde_json::from_str(raw).ok())
+        .or_else(|| {
+            candidates.iter().find_map(|raw| {
+                jsonrepair::repair_to_value(
+                    &single_quoted_values(raw),
+                    &jsonrepair::Options::default(),
+                )
+                .ok()
+            })
+        })?;
     match &value {
         Value::Array(_) => Some(value),
         Value::Object(fields) if !fields.is_empty() => Some(value),

@@ -87,15 +87,21 @@ pub fn unwrap_list(
     answer
 }
 
-/// The list under the one of `keys` that `fields` has; `None` when it has
-/// none, more than one, or a value that is not a list.
+/// The list under the one of `keys` that `fields` has (`null` is an empty
+/// list); `None` when it has none, more than one, or a value that is neither
+/// (a string, an object: the wrong form).
 fn only_list(fields: &Map<String, Value>, keys: &[&str]) -> Option<Vec<Value>> {
     let mut present = keys.iter().filter_map(|key| fields.get(*key));
     let first = present.next()?;
     if present.next().is_some() {
         return None;
     }
-    first.as_array().cloned()
+    match first {
+        Value::Array(list) => Some(list.clone()),
+        // `null` for a list is nothing, as it is in an answer's own lists.
+        Value::Null => Some(Vec::new()),
+        _ => None,
+    }
 }
 
 /// Ask until a parsable answer or the attempts run out (at least one attempt

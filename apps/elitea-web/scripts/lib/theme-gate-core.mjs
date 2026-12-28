@@ -156,22 +156,58 @@ export function checkFontFamilyLiterals(files) {
 /**
  * Check 11 (#4753) — `role.primary` and MUI's `primary.main` are the fill of
  * a button, not a text colour: on the dark theme they read 2.2 to 2.7 to 1
- * on the surfaces text sits on, and text needs 4.5 to 1. A text or an icon
- * takes `role.primaryText`, which the floor of `toMuiPalette` holds to 4.5 to
- * 1 on the base surfaces in every scheme. The check finds a `color:` whose
- * value is one of the fills (a `colour` key such as `borderColor` or
- * `backgroundColor`, and `color-mix(...)`, are other things and pass).
+ * on the surfaces text sits on, and text needs 4.5 to 1. A text takes
+ * `role.primaryText`, which the floor of `toMuiPalette` holds to 4.5 to 1 on
+ * the base surfaces and the hover and selected washes in every scheme.
+ *
+ * The check finds, in ts and tsx files that are not tests or stories:
+ *  - a `color:` whose value (up to the next `,`, `;` or `}`, so a ternary and
+ *    a value on the next line are read) names `<any variable>.palette.role.primary`,
+ *    `<any variable>.palette.primary.main`, or the strings `'role.primary'`,
+ *    `'primary.main'` or `'primary'`;
+ *  - `color="primary"` on a `Typography`, a `Link` or an icon component.
+ * A key such as `borderColor` or `backgroundColor`, and `color-mix(...)`, are
+ * other things and pass.
+ *
+ * NOT covered, on purpose: the `fill` and `stroke` of an icon or a graphic
+ * need 3 to 1 (WCAG non-text contrast), which the fill of a button misses
+ * only on a raised dark surface; they are left to review. A text colour set
+ * through a `className`, a CSS file or a component's own `color` prop (a
+ * Button, a Chip) is out of the check's reach too.
  *
  * The uses that were there when the check landed are the allowance
  * (`primary-text-uses.json`, a count per file). A file may not hold more than
  * its count, and a count above what the file holds is stale and fails too, so
- * the list can only get shorter. Test and story files are not scanned.
+ * the list can only get shorter. Test and story files are not scanned. A brand
+ * pack that pins `role.primaryText` itself is responsible for its contrast.
  */
-const PRIMARY_AS_TEXT_RE =
-  /(?<![\w-])color\s*:\s*(?:\$\{)?['"`]?(?:theme\.(?:vars\.)?palette\.role\.primary|role\.primary|theme\.(?:vars\.)?palette\.primary\.main|primary\.main)(?!\w)/;
+const PRIMARY_COLOR_KEY_RE = /(?<![\w-])color\s*:([^,;}]*)/g;
+const PRIMARY_VALUE_RE = /palette\.(?:role\.primary|primary\.main)(?!\w)|['"`](?:role\.primary|primary\.main|primary)['"`]/;
+const PRIMARY_PROP_RE = /<(?:Typography|Link|[A-Z]\w*Icon\w*|SvgIcon)\b[^>]*?\scolor=(?:"primary"|'primary'|\{['"`]primary['"`]\})/g;
+
+function primaryAsTextHits(files) {
+  const hits = [];
+  for (const file of files) {
+    if (!isTs(file.path) || TEST_OR_STORY_RE.test(file.path)) continue;
+    const text = stripBlockComments(file.text);
+    const lines = file.text.split('\n');
+    const at = (index) => text.slice(0, index).split('\n').length;
+    const add = (index) => {
+      const line = at(index);
+      hits.push({ path: file.path, line, text: (lines[line - 1] ?? '').trim() });
+    };
+    for (const match of text.matchAll(PRIMARY_COLOR_KEY_RE)) {
+      // `props: { color: 'primary' }` is a component's default prop, not a text colour.
+      const line = lines[at(match.index) - 1] ?? '';
+      if (PRIMARY_VALUE_RE.test(match[1]) && !/\bprops\s*:/.test(line)) add(match.index);
+    }
+    for (const match of text.matchAll(PRIMARY_PROP_RE)) add(match.index);
+  }
+  return hits;
+}
 
 export function checkPrimaryAsText(files, allowed = null) {
-  const hits = grep(files, PRIMARY_AS_TEXT_RE, (path) => isTs(path) && !TEST_OR_STORY_RE.test(path));
+  const hits = primaryAsTextHits(files);
   if (allowed === null) return hits;
   const byPath = new Map();
   for (const hit of hits) byPath.set(hit.path, [...(byPath.get(hit.path) ?? []), hit]);

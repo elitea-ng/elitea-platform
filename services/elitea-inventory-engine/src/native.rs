@@ -1639,6 +1639,8 @@ fn report(
             // Model answers that stayed unusable (not JSON, the wrong
             // form, refused) and were left out; the file is not read again.
             "unreadable_answers": counts.unreadable_model_answers,
+            // Items of used answers that were not of the form asked for.
+            "dropped_items": counts.dropped_model_items,
             "errors": errors.iter().take(10).collect::<Vec<_>>(),
             "duration_seconds": seconds,
             // Each step's seconds, in run order (#3980).
@@ -2101,9 +2103,11 @@ mod tests {
         let outcome = Outcome {
             documents_processed: 5,
             unreadable_model_answers: 4,
+            dropped_model_items: 3,
             ..Outcome::default()
         };
         let text = report("repo", "github", Ok(&outcome), &timed(1.0), false);
+        assert!(text.contains("Items left out: 3."), "{text}");
         assert!(
             text.contains("**Warning:** Completed with a warning. Model answers left out: 4."),
             "{text}"
@@ -2112,6 +2116,7 @@ mod tests {
             serde_json::from_str(&report("repo", "github", Ok(&outcome), &timed(1.0), true))
                 .unwrap_or_default();
         assert_eq!(as_json["unreadable_answers"], json!(4));
+        assert_eq!(as_json["dropped_items"], json!(3));
         // Both kinds say both things, the failed files first.
         let both = Outcome {
             failed_model_files: 1,
