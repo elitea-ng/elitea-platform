@@ -759,25 +759,38 @@ func (h *Handler) StartRestore(w http.ResponseWriter, r *http.Request) {
 			httperr.Write(w, r, h.logger(), http.StatusTooManyRequests, faults.New(faults.BackupTooManyAttempts, errors.New("too many attempts")))
 			return
 		}
-		key, err := h.Service.KeyFor(ctx, project.String(), archive, passphrase)
-		if err != nil || key == nil || h.Service.Sealer == nil {
-			if err == nil {
-				err = projectbackup.ErrPassphraseRequired
+		// Opening the archive reads all of it, as a preview does: it takes a slot
+		// of the same gate, and answers "busy" when the replica has none.
+		if !h.gate.enter(person.String()) {
+			httperr.Write(w, r, h.logger(), http.StatusServiceUnavailable, faults.New(faults.BackupBusy, errors.New("busy")))
+			return
+		}
+		refused := func() bool {
+			defer h.gate.leave(person.String())
+			key, err := h.Service.KeyFor(ctx, project.String(), archive, passphrase)
+			if err != nil || key == nil || h.Service.Sealer == nil {
+				if err == nil {
+					err = projectbackup.ErrPassphraseRequired
+				}
+				h.refuseForArchive(w, r, err)
+				return true
 			}
-			h.refuseForArchive(w, r, err)
-			return
-		}
-		opened, err := h.Service.OpenArchive(ctx, project.String(), archive, key)
-		if err != nil {
+			opened, err := h.Service.OpenArchive(ctx, project.String(), archive, key)
+			if err != nil {
+				key.Destroy()
+				h.refuseForArchive(w, r, err)
+				return true
+			}
+			opened.Close()
+			plain := key.Marshal()
+			in.SealedKey = h.Service.Sealer.Seal(plain, projectbackup.SealAAD(in.ID))
+			clear(plain)
 			key.Destroy()
-			h.refuseForArchive(w, r, err)
+			return false
+		}()
+		if refused {
 			return
 		}
-		opened.Close()
-		plain := key.Marshal()
-		in.SealedKey = h.Service.Sealer.Seal(plain, projectbackup.SealAAD(in.ID))
-		clear(plain)
-		key.Destroy()
 	}
 	switch string(body.Target.Mode) {
 	case projectbackup.TargetThisProject:

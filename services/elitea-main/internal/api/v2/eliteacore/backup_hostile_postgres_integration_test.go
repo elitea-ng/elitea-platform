@@ -96,6 +96,15 @@ func (h *hostileHarness) restore(t *testing.T, defs projectbackup.Definitions) (
 	if err := w.Close(manifest); err != nil {
 		t.Fatal(err)
 	}
+	return h.restoreBytes(t, buf.Bytes())
+}
+
+// restoreBytes restores the bytes of an archive, as an upload, into project 2.
+func (h *hostileHarness) restoreBytes(t *testing.T, data []byte) (string, error) {
+	t.Helper()
+	ctx := context.Background()
+	person := importLinkPrincipal.String()
+	buf := bytes.NewBuffer(data)
 	target := projectOf(2).String()
 	archive, err := h.service.Store.CreateArchive(ctx, target, "upload", person, false, []projectbackup.Category{projectbackup.CategoryDefinitions})
 	if err != nil {
@@ -217,3 +226,46 @@ func TestHostileFileCannotAddASystemApplication(t *testing.T) {
 }
 
 func sha256Of(data []byte) []byte { sum := sha256.Sum256(data); return sum[:] }
+
+// backupDefinitions makes one more backup of the source project and answers
+// the definitions that it holds.
+func (h *hostileHarness) backupDefinitions(t *testing.T) projectbackup.Definitions {
+	t.Helper()
+	ctx := context.Background()
+	id := uuid.NewString()
+	if _, err := h.service.Store.CreateJob(ctx, projectbackup.NewJob{
+		ID: id, Project: h.source, Kind: projectbackup.KindBackup, CreatedBy: importLinkPrincipal.String(),
+		Categories: []projectbackup.Category{projectbackup.CategoryDefinitions},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	job, ok, err := h.service.Store.Claim(ctx, "test-worker", projectbackup.LeaseFor)
+	if err != nil || !ok {
+		t.Fatalf("claim: %v %v", ok, err)
+	}
+	if err := h.service.RunBackup(ctx, job, nil); err != nil {
+		t.Fatalf("backup: %v", err)
+	}
+	done, err := h.service.Store.Job(ctx, h.source, id)
+	if err != nil || done.ArchiveID == nil {
+		t.Fatalf("no archive: %v", err)
+	}
+	archive, err := h.service.Store.Archive(ctx, h.source, *done.ArchiveID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened, err := h.service.OpenArchive(ctx, h.source, archive, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer opened.Close()
+	data, err := opened.Reader.ReadAll(projectbackup.DefinitionsName, projectbackup.MaxDefinitionsBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var defs projectbackup.Definitions
+	if err := json.Unmarshal(data, &defs); err != nil {
+		t.Fatal(err)
+	}
+	return defs
+}

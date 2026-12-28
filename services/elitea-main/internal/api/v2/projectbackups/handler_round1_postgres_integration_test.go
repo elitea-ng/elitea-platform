@@ -150,3 +150,37 @@ func TestAPartialRestoreNamesItsFailedPartsOverHTTP(t *testing.T) {
 		t.Errorf("view: %s", recorder.Body.String())
 	}
 }
+
+// Opening an encrypted archive to start a restore reads all of it, so it
+// takes a slot of the same gate as a preview: with no slot the answer is
+// "busy" and the archive is not read. Without the gate the request thread reads
+// it whatever the load.
+func TestStartRestoreOfAnEncryptedArchiveAnswersBusyWhenTheGateIsFull(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	archive, err := f.handler.Service.Store.CreateArchive(ctx, f.project.String(), "upload", f.person.String(), true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.handler.Service.Store.ReadyUploaded(ctx, archive.ID, "uploads/"+archive.ID, 10, strings.Repeat("0", 64), true); err != nil {
+		t.Fatal(err)
+	}
+	release, ok := f.handler.HoldPreviewSlot(f.person.String())
+	if !ok {
+		t.Fatal("no slot to hold")
+	}
+	defer release()
+	body := map[string]any{
+		"preview_id": archive.ID, "categories": []string{"definitions"}, "passphrase": "a passphrase that is long enough",
+		"target": map[string]any{"mode": "this_project"},
+	}
+	recorder := f.do(t, http.MethodPost, "/restores", body, true)
+	if recorder.Code != http.StatusServiceUnavailable || !strings.Contains(recorder.Body.String(), "backup.busy") {
+		t.Errorf("start with a full gate = %d %s", recorder.Code, recorder.Body.String())
+	}
+	var jobs int
+	_ = f.pool.QueryRow(ctx, `SELECT count(*) FROM centry.project_backup_jobs WHERE kind = 'restore'`).Scan(&jobs)
+	if jobs != 0 {
+		t.Errorf("a busy answer queued %d jobs", jobs)
+	}
+}

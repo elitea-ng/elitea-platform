@@ -244,5 +244,10 @@ func (a backupAuthority) StillMay(ctx context.Context, job projectbackup.Job) er
 	if err := a.pool.QueryRow(ctx, `SELECT suspended FROM public.auth_core__user WHERE id = $1`, person).Scan(&suspended); err != nil || suspended {
 		return projectbackup.ErrNoLongerAllowed
 	}
+	// A suspended project takes no backup and no restore (the source of a job is
+	// job.Project).
+	if err := a.pool.QueryRow(ctx, `SELECT COALESCE(suspended, false) FROM centry.project WHERE id = $1`, project).Scan(&suspended); err != nil || suspended {
+		return projectbackup.ErrNoLongerAllowed
+	}
 	return nil
 }

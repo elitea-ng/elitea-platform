@@ -76,6 +76,7 @@ export const ProjectRestore = zod.object({
           "backup.secrets_not_allowed",
           "backup.members_not_allowed",
           "backup.archive_unreadable",
+          "backup.no_longer_allowed",
           "backup.restore_failed",
         ]),
       }),

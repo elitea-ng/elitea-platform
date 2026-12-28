@@ -449,3 +449,93 @@ func TestARestoreTakenAgainAfterTheApplyDoesNotApplyTwice(t *testing.T) {
 		t.Error("the retry did not write the secrets")
 	}
 }
+
+type refusingAuthority struct{ asked int }
+
+func (r *refusingAuthority) StillMay(context.Context, projectbackup.Job) error {
+	r.asked++
+	return projectbackup.ErrNoLongerAllowed
+}
+
+// The right is lost between the request and the start: nothing is written.
+// Without the check on the claim the objects are written for a person who may
+// no longer restore.
+func TestARestoreOfAPersonWhoLostTheRightWritesNothing(t *testing.T) {
+	h, vault, _, _ := secretsHarness(t)
+	ctx := context.Background()
+	cats := []projectbackup.Category{projectbackup.CategoryDefinitions, projectbackup.CategorySecrets}
+	job, err := queueSecretsBackup(t, h, cats, secretPass)
+	if err != nil || job.ArchiveID == nil {
+		t.Fatalf("backup: %v", err)
+	}
+	archive, err := h.service.Store.Archive(ctx, h.source, *job.ArchiveID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authority := &refusingAuthority{}
+	h.service.Authority = authority
+	done := restoreSecrets(t, h, archive, cats, secretPass)
+	if authority.asked == 0 {
+		t.Fatal("the authority was not asked")
+	}
+	if done.State != projectbackup.StateFailed || done.ErrorReason != "no_longer_allowed" || done.AppliedAt != nil {
+		t.Fatalf("state %s reason %q applied %v", done.State, done.ErrorReason, done.AppliedAt)
+	}
+	if n := h.count(t, `SELECT count(*) FROM %s.applications`); n != 0 {
+		t.Errorf("%d applications were written", n)
+	}
+	if len(vault.written) != 0 {
+		t.Error("secrets were written")
+	}
+}
+
+// The right is lost AFTER the objects were written (a crash, then a retry): the
+// objects stay, the job ends as partial, and no secret and no member is
+// written. Without the check on every claim the retry writes the secrets.
+func TestARetryOfAPersonWhoLostTheRightWritesNoSecret(t *testing.T) {
+	h, vault, _, _ := secretsHarness(t)
+	ctx := context.Background()
+	cats := []projectbackup.Category{projectbackup.CategoryDefinitions, projectbackup.CategorySecrets}
+	job, err := queueSecretsBackup(t, h, cats, secretPass)
+	if err != nil || job.ArchiveID == nil {
+		t.Fatalf("backup: %v", err)
+	}
+	archive, err := h.service.Store.Archive(ctx, h.source, *job.ArchiveID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vault.failWrite = true
+	first := restoreSecrets(t, h, archive, cats, secretPass)
+	if first.State != projectbackup.StatePartial {
+		t.Fatalf("first run: %s", first.State)
+	}
+	key, err := h.service.KeyFor(ctx, h.source, archive, secretPass)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed := plainSealer{}.Seal(key.Marshal(), projectbackup.SealAAD(first.ID))
+	if _, err := h.pool.Exec(ctx, `UPDATE centry.project_backup_jobs SET state = 'queued', lease_owner = NULL, lease_until = NULL,
+		finished_at = NULL, error_reason = NULL, sealed_key = $2 WHERE id = $1`, first.ID, sealed); err != nil {
+		t.Fatal(err)
+	}
+	vault.failWrite = false
+	h.service.Authority = &refusingAuthority{}
+	again, ok, err := h.service.Store.Claim(ctx, "test-worker", projectbackup.LeaseFor)
+	if err != nil || !ok {
+		t.Fatalf("claim again: %v %v", ok, err)
+	}
+	_ = h.service.RunRestore(ctx, h.sink, again, archive, nil)
+	done, err := h.service.Store.Job(ctx, h.source, first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done.State != projectbackup.StatePartial || !strings.Contains(string(done.Report), "backup.no_longer_allowed") {
+		t.Fatalf("state %s, report %s", done.State, done.Report)
+	}
+	if len(vault.written) != 0 {
+		t.Error("a secret was written for a person who lost the right")
+	}
+	if n := h.count(t, `SELECT count(*) FROM %s.applications`); n == 0 {
+		t.Error("the objects of the first step were removed")
+	}
+}
