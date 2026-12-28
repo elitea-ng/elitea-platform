@@ -23,18 +23,18 @@ import type { TrajectorySummary } from '../lib/trajectory';
 const cardSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.25rem',
-  padding: '0.75rem',
+  gap: 0.5,
+  padding: 1.5,
   border: (theme) => `1px solid ${theme.vars.palette.divider}`,
   borderRadius: (theme) => theme.vars.shape.radiusMd,
 };
-const stripSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: '1.5rem' };
-const rowSx: SxProps<Theme> = { display: 'flex', gap: '1.5rem', flexWrap: 'wrap' };
+const stripSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: 3 };
+const rowSx: SxProps<Theme> = { display: 'flex', gap: 3, flexWrap: 'wrap' };
 
 function Stat({ label, value, testId }: { readonly label: string; readonly value: string; readonly testId: string }): ReactNode {
   return (
     <Box data-testid={testId}>
-      <Typography variant="bodySmall" color="text.secondary" component="div">
+      <Typography variant="bodySmall" component="div">
         {label}
       </Typography>
       <Typography variant="labelMedium" component="div">
@@ -70,7 +70,7 @@ function RoleRow({ role, figures, cost, testId }: RoleRowProps): ReactNode {
           ? formatCost(figures?.total_cost)
           : t('features.agentEvaluation.insights.estimated', '{{amount}} estimated', { amount: formatCost(figures?.total_cost) })}
       </Typography>
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall">
         {t('features.agentEvaluation.insights.calls', '{{calls}} call(s)', { calls: formatCount(figures?.llm_calls) })}
       </Typography>
     </Box>
@@ -90,7 +90,7 @@ export function ConsumptionCard({ analytics, gap }: ConsumptionCardProps): React
     <Box sx={cardSx} data-testid="run-consumption">
       <Typography variant="labelMedium">{t('features.agentEvaluation.insights.consumption', 'Consumption')}</Typography>
       {reason !== undefined && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="run-consumption-gap">
+        <Typography variant="bodySmall" data-testid="run-consumption-gap">
           {reason}
         </Typography>
       )}
@@ -99,7 +99,7 @@ export function ConsumptionCard({ analytics, gap }: ConsumptionCardProps): React
           <RoleRow role={t('features.agentEvaluation.insights.agent', 'Agent')} figures={analytics.agent} cost={costOf(analytics.agent_settlement, analytics.agent)} testId="run-consumption-agent" />
           <RoleRow role={t('features.agentEvaluation.insights.judge', 'Judge')} figures={analytics.judge} cost={costOf(analytics.judge_settlement, analytics.judge)} testId="run-consumption-judge" />
           <RoleRow role={t('features.agentEvaluation.insights.total', 'Total')} figures={analytics.totals} cost={costOf(analytics.settlement, analytics.totals)} testId="run-consumption-total" />
-          <Typography variant="bodySmall" color="text.secondary">
+          <Typography variant="bodySmall">
             {analytics.settlement === undefined
               ? t('features.agentEvaluation.insights.estimate', 'Money is an estimate at the catalogue rate.')
               : t(
@@ -172,7 +172,7 @@ export function EfficiencyStrip({ efficiency, trajectory }: EfficiencyStripProps
         </Typography>
       )}
       {partial && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="run-efficiency-partial">
+        <Typography variant="bodySmall" data-testid="run-efficiency-partial">
           {t('features.agentEvaluation.insights.partial', 'Latency was recorded for {{measured}} of {{total}} case(s).', {
             measured: efficiency.measuredCases,
             total: efficiency.totalCases,
