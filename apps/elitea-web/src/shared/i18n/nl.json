@@ -11507,7 +11507,6 @@
   "projectBackup.category.runHistory": "Uitvoeringsgeschiedenis",
   "projectBackup.category.secrets": "Wachtwoorden en sleutels",
   "projectBackup.categoryHelp.agentMemory": "Wat de agents van het project voor iedereen onthouden. Het wordt, net als elke andere tekst, gecontroleerd op wachtwoorden en sleutels.",
-  "projectBackup.categoryHelp.chats": "Chats van het project met hun bijlagen, en je eigen persoonlijke geheugen.",
   "projectBackup.categoryHelp.definitions": "Agents, pipelines, toolkits zonder credentials, skills met hun bestanden, variabelen, tags en mappen. Altijd inbegrepen.",
   "projectBackup.categoryHelp.members": "Wie bij het project hoort en welke rollen diegene heeft. Bij het herstellen worden personen gekoppeld; er wordt niemand aangemaakt of uitgenodigd.",
   "projectBackup.categoryHelp.runHistory": "Pipeline-uitvoeringen, evaluatie-uitvoeringen en het bijbehorende bewijs. Het is alleen-lezen geschiedenis: ze wordt nooit hervat en telt nooit mee voor budgetten.",

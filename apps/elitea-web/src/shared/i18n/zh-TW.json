@@ -11507,7 +11507,6 @@
   "projectBackup.category.runHistory": "執行歷史",
   "projectBackup.category.secrets": "密碼和金鑰",
   "projectBackup.categoryHelp.agentMemory": "專案的代理為所有人記住的內容。與其他文字一樣，會檢查其中是否含有密碼和金鑰。",
-  "projectBackup.categoryHelp.chats": "專案的聊天及其附件，以及您自己的個人記憶。",
   "projectBackup.categoryHelp.definitions": "代理、管線、不含憑證的工具組、帶檔案的技能、變數、標籤和資料夾。一律包含。",
   "projectBackup.categoryHelp.members": "哪些人屬於專案以及他們擁有哪些角色。還原只比對既有人員，不會建立或邀請任何人。",
   "projectBackup.categoryHelp.runHistory": "管線執行、評估執行及其佐證。這是唯讀歷史：不會被恢復執行，也不計入預算。",

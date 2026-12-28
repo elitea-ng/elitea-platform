@@ -11507,7 +11507,6 @@
   "projectBackup.category.runHistory": "실행 기록",
   "projectBackup.category.secrets": "비밀번호 및 키",
   "projectBackup.categoryHelp.agentMemory": "프로젝트의 에이전트가 모든 사람을 위해 기억하는 내용입니다. 다른 텍스트와 마찬가지로 비밀번호와 키가 있는지 검사합니다.",
-  "projectBackup.categoryHelp.chats": "프로젝트의 채팅과 첨부 파일, 그리고 본인의 개인 메모리입니다.",
   "projectBackup.categoryHelp.definitions": "에이전트, 파이프라인, 자격 증명이 없는 툴킷, 파일이 포함된 스킬, 변수, 태그, 폴더입니다. 항상 포함됩니다.",
   "projectBackup.categoryHelp.members": "프로젝트에 속한 사람과 그들의 역할입니다. 복원은 사람을 대조만 하며 누구도 만들거나 초대하지 않습니다.",
   "projectBackup.categoryHelp.runHistory": "파이프라인 실행, 평가 실행 및 그 증거입니다. 읽기 전용 기록이므로 다시 시작되지 않으며 예산에도 포함되지 않습니다.",

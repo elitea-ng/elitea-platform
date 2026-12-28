@@ -11507,7 +11507,6 @@
   "projectBackup.category.runHistory": "実行履歴",
   "projectBackup.category.secrets": "パスワードとキー",
   "projectBackup.categoryHelp.agentMemory": "プロジェクトのエージェントが全員のために記憶している内容です。ほかのテキストと同様に、パスワードやキーが含まれていないか確認されます。",
-  "projectBackup.categoryHelp.chats": "プロジェクトのチャットとその添付ファイル、およびあなた個人のメモリです。",
   "projectBackup.categoryHelp.definitions": "エージェント、パイプライン、認証情報を含まないツールキット、ファイル付きのスキル、変数、タグ、フォルダーです。常に含まれます。",
   "projectBackup.categoryHelp.members": "プロジェクトに所属するユーザーと、そのロールです。復元ではユーザーを照合するだけで、ユーザーの作成や招待は行いません。",
   "projectBackup.categoryHelp.runHistory": "パイプラインの実行、評価の実行、およびその証跡です。読み取り専用の履歴で、再開されることも予算に計上されることもありません。",

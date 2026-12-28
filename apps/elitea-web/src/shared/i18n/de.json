@@ -11507,7 +11507,6 @@
   "projectBackup.category.runHistory": "Ausführungsverlauf",
   "projectBackup.category.secrets": "Passwörter und Schlüssel",
   "projectBackup.categoryHelp.agentMemory": "Woran sich die Agents des Projekts für alle erinnern. Es wird wie jeder andere Text auf Passwörter und Schlüssel geprüft.",
-  "projectBackup.categoryHelp.chats": "Chats des Projekts mit ihren Anhängen sowie Ihr eigenes persönliches Memory.",
   "projectBackup.categoryHelp.definitions": "Agents, Pipelines, Toolkits ohne Zugangsdaten, Skills mit ihren Dateien, Variablen, Tags und Ordner. Immer enthalten.",
   "projectBackup.categoryHelp.members": "Wer zum Projekt gehört und welche Rollen die Personen haben. Eine Wiederherstellung ordnet nur Personen zu und legt niemanden an und lädt niemanden ein.",
   "projectBackup.categoryHelp.runHistory": "Pipeline-Läufe, Evaluierungsläufe und ihre Nachweise. Das ist ein reiner Verlauf: Er wird nie fortgesetzt und zählt nie für Budgets.",

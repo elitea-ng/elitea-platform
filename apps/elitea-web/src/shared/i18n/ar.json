@@ -11507,7 +11507,6 @@
   "projectBackup.category.runHistory": "سجل التشغيل",
   "projectBackup.category.secrets": "كلمات المرور والمفاتيح",
   "projectBackup.categoryHelp.agentMemory": "ما يتذكره وكلاء المشروع للجميع. يُفحص بحثًا عن كلمات المرور والمفاتيح مثل أي نص آخر.",
-  "projectBackup.categoryHelp.chats": "دردشات المشروع مع مرفقاتها، وذاكرتك الشخصية.",
   "projectBackup.categoryHelp.definitions": "الوكلاء وخطوط pipeline ومجموعات الأدوات دون بيانات الاعتماد، والمهارات مع ملفاتها، والمتغيرات والوسوم والمجلدات. مضمّنة دائمًا.",
   "projectBackup.categoryHelp.members": "من ينتمي إلى المشروع وما الأدوار التي يحملها. تطابق الاستعادة الأشخاص الموجودين ولا تنشئ أحدًا ولا تدعوه أبدًا.",
   "projectBackup.categoryHelp.runHistory": "عمليات تشغيل pipeline وعمليات التقييم وما يثبتها. هو سجل للقراءة فقط: لا يُستأنف أبدًا ولا يُحتسب أبدًا في الميزانيات.",

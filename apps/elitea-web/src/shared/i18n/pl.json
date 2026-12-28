@@ -11507,7 +11507,6 @@
   "projectBackup.category.runHistory": "Historia uruchomień",
   "projectBackup.category.secrets": "Hasła i klucze",
   "projectBackup.categoryHelp.agentMemory": "To, co agenci projektu pamiętają dla wszystkich. Jak każdy inny tekst, jest sprawdzane pod kątem haseł i kluczy.",
-  "projectBackup.categoryHelp.chats": "Czaty projektu wraz z załącznikami oraz Twoja osobista pamięć.",
   "projectBackup.categoryHelp.definitions": "Agenci, pipeline’y, zestawy narzędzi bez poświadczeń, umiejętności z plikami, zmienne, tagi i foldery. Zawsze uwzględniane.",
   "projectBackup.categoryHelp.members": "Kto należy do projektu i jakie ma role. Przywracanie dopasowuje osoby i nigdy nikogo nie tworzy ani nie zaprasza.",
   "projectBackup.categoryHelp.runHistory": "Uruchomienia pipeline’ów, uruchomienia ewaluacji i ich dowody. To historia tylko do odczytu: nigdy nie jest wznawiana i nie wlicza się do budżetów.",

@@ -11507,7 +11507,6 @@
   "projectBackup.category.runHistory": "Histórico de execuções",
   "projectBackup.category.secrets": "Senhas e chaves",
   "projectBackup.categoryHelp.agentMemory": "O que os agentes do projeto lembram para todos. É verificado em busca de senhas e chaves, como qualquer outro texto.",
-  "projectBackup.categoryHelp.chats": "Chats do projeto com seus anexos e a sua memória pessoal.",
   "projectBackup.categoryHelp.definitions": "Agentes, pipelines, toolkits sem credenciais, skills com seus arquivos, variáveis, tags e pastas. Sempre incluídos.",
   "projectBackup.categoryHelp.members": "Quem faz parte do projeto e quais funções cada pessoa tem. A restauração só associa pessoas existentes e nunca cria nem convida ninguém.",
   "projectBackup.categoryHelp.runHistory": "Execuções de pipelines, execuções de avaliação e suas evidências. É um histórico somente leitura: nunca é retomado e não conta para os orçamentos.",

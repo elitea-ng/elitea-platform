@@ -11507,7 +11507,6 @@
   "projectBackup.category.runHistory": "Cronologia delle esecuzioni",
   "projectBackup.category.secrets": "Password e chiavi",
   "projectBackup.categoryHelp.agentMemory": "Ciò che gli agenti del progetto ricordano per tutti. Viene controllato alla ricerca di password e chiavi come qualsiasi altro testo.",
-  "projectBackup.categoryHelp.chats": "Le chat del progetto con i relativi allegati e la tua memoria personale.",
   "projectBackup.categoryHelp.definitions": "Agenti, pipeline, toolkit senza credenziali, skill con i relativi file, variabili, tag e cartelle. Sempre inclusi.",
   "projectBackup.categoryHelp.members": "Chi fa parte del progetto e quali ruoli ha. Un ripristino abbina le persone esistenti e non crea né invita nessuno.",
   "projectBackup.categoryHelp.runHistory": "Esecuzioni di pipeline, esecuzioni di valutazione e le relative evidenze. È una cronologia di sola lettura: non viene mai ripresa e non conta mai per i budget.",

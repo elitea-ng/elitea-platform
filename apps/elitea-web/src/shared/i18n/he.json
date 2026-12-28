@@ -11507,7 +11507,6 @@
   "projectBackup.category.runHistory": "היסטוריית הרצות",
   "projectBackup.category.secrets": "סיסמאות ומפתחות",
   "projectBackup.categoryHelp.agentMemory": "מה שסוכני הפרויקט זוכרים עבור כולם. הוא נבדק לאיתור סיסמאות ומפתחות כמו כל טקסט אחר.",
-  "projectBackup.categoryHelp.chats": "צ'אטים של הפרויקט עם הקבצים המצורפים שלהם, והזיכרון האישי שלכם.",
   "projectBackup.categoryHelp.definitions": "סוכנים, Pipelines, ערכות כלים ללא פרטי גישה, מיומנויות עם הקבצים שלהן, משתנים, תגיות ותיקיות. נכללים תמיד.",
   "projectBackup.categoryHelp.members": "מי שייך לפרויקט ואילו תפקידים יש לו. שחזור מתאים בין אנשים ואינו יוצר או מזמין אף אחד.",
   "projectBackup.categoryHelp.runHistory": "הרצות Pipeline, הרצות הערכה והראיות שלהן. זו היסטוריה לקריאה בלבד: היא אינה מתחדשת לעולם ואינה נספרת בתקציבים.",

@@ -11507,7 +11507,6 @@
   "projectBackup.category.runHistory": "运行历史",
   "projectBackup.category.secrets": "密码和密钥",
   "projectBackup.categoryHelp.agentMemory": "项目的智能体为所有人记住的内容。与其他文本一样，会检查其中是否含有密码和密钥。",
-  "projectBackup.categoryHelp.chats": "项目的聊天及其附件，以及您自己的个人记忆。",
   "projectBackup.categoryHelp.definitions": "智能体、流水线、不含凭据的工具包、带文件的技能、变量、标签和文件夹。始终包含。",
   "projectBackup.categoryHelp.members": "哪些人属于项目以及他们拥有哪些角色。还原只匹配已有人员，不会创建或邀请任何人。",
   "projectBackup.categoryHelp.runHistory": "流水线运行、评估运行及其证据。这是只读历史：不会被恢复运行，也不计入预算。",
