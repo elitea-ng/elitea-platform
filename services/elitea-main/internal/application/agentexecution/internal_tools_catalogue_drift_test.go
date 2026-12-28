@@ -210,7 +210,8 @@ func TestEveryModuleOfTheAgentPageCanBeKeptReadyOrSaysWhyNot(t *testing.T) {
 	root := repoRootForCatalogue(t)
 	webSource := readCatalogueFile(t, root, "apps", "elitea-web", "src", "features", "agents", "lib", "internalTools.ts")
 	noTools := map[string]string{
-		"swarm": "the worker skips it with a notice and binds no tool",
+		"swarm":        "the worker skips it with a notice and binds no tool",
+		"internal_mcp": "the worker skips it with a notice and binds no tool under that name",
 	}
 	sized := keepready.ModuleBytes()
 	seen := 0

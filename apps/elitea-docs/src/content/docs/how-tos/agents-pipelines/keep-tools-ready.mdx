@@ -10,7 +10,7 @@ An agent can have many tools. Their long descriptions would fill the space the m
 ## Turn it on
 
 1. Open the agent and go to its **Tools** section.
-2. For a toolkit, find the **Keep ready** switch on the toolkit's card. For a built-in module (**Planner**, **Attachments**, **Sub-agents**, **Ask User**, **Data Analysis**, **Python sandbox**, **Image creation** or **Agent & Pipeline Builder**), turn the module on first. The switch appears under it.
+2. For a toolkit, find the **Keep ready** switch on the toolkit's card. For a built-in module (**Planner**, **Attachments**, **Sub-agents**, **Ask User**, **Data Analysis**, **Python sandbox**, **Image creation**, **Skills builder** or **Project context builder**), turn the module on first. The switch appears under it.
 3. Turn **Keep ready** on. For a toolkit it is saved at once, like the choice of its tools. For a module it is saved with the version, when you press **Save**.
 
 Keep ready is off by default. It belongs to a version of the agent: publishing, forking, exporting, importing, a Git file, a blueprint and installing from the Marketplace all keep it. A version made before this feature has it off.
@@ -23,7 +23,7 @@ Everything an agent keeps ready together may take at most a fifth of what the mo
 
 ## Other rules
 
-- **Swarm mode** binds no tool of its own, so it has no switch.
+- **Swarm mode** and the **Agent & Pipeline Builder** switch bind no tool of their own in a run, so they have no switch.
 - A model can be set to **Send all** (see [Choose how a model gets tools](/how-tos/administration/tools-in-requests)). Then every description is sent anyway and Keep ready changes nothing.
 - A tool that needs your confirmation or a sign-in to the service keeps asking for it, whatever Keep ready says.
 - Agents an agent calls as tools do not keep anything ready from this agent's choice. Their own model decides.

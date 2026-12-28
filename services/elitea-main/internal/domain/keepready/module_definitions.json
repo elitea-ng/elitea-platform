@@ -13,9 +13,6 @@
     "image_generation": {
       "bytes": 1
     },
-    "internal_mcp": {
-      "bytes": 1
-    },
     "planner": {
       "bytes": 1677
     },

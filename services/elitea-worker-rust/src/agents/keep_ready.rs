@@ -12,9 +12,10 @@
 /// that binds tools. This is the one list: the server's table of module sizes
 /// (`module_definitions.json`) must name the same modules, and a test of this
 /// worker fails when it does not, or when a toolset named here is not the name
-/// the module's tools are bound under. `internal_mcp` binds the two builder
-/// toolsets; `swarm` binds no tool and is not here.
-pub(crate) const MODULE_TOOLSETS: [(&str, &[&str]); 10] = [
+/// the module's tools are bound under. `internal_mcp` and `swarm` are not here:
+/// the worker skips both with a notice and binds no tool for them (the builder
+/// tools are bound under `skills_builder` and `project_context_builder`).
+pub(crate) const MODULE_TOOLSETS: [(&str, &[&str]); 9] = [
     ("planner", &[elitea_agent_runtime::planner::TOOLSET_NAME]),
     ("attachments", &[super::attachment_tools::TOOLSET_NAME]),
     (
@@ -22,13 +23,6 @@ pub(crate) const MODULE_TOOLSETS: [(&str, &[&str]); 10] = [
         &[elitea_agent_runtime::subagents::TOOLSET_NAME],
     ),
     ("ask_user", &[super::internal_tools::ASK_USER_TOOLSET_NAME]),
-    (
-        "internal_mcp",
-        &[
-            super::internal_tools::SKILLS_BUILDER_TOOLSET_NAME,
-            super::internal_tools::PROJECT_CONTEXT_BUILDER_TOOLSET_NAME,
-        ],
-    ),
     (
         "skills_builder",
         &[super::internal_tools::SKILLS_BUILDER_TOOLSET_NAME],
@@ -104,10 +98,10 @@ mod tests {
     }
 
     #[test]
-    fn a_module_that_binds_two_toolsets_keeps_both_ready() {
+    fn modules_that_bind_tools_keep_them_ready_and_the_skipped_ones_keep_nothing() {
         assert_eq!(
-            kept_groups(&[], &owned(&["internal_mcp", "skills_builder"])),
-            owned(&["skills_builder", "project_context_builder"])
+            kept_groups(&[], &owned(&["internal_mcp", "swarm", "skills_builder"])),
+            owned(&["skills_builder"])
         );
         assert_eq!(
             kept_groups(
