@@ -700,7 +700,6 @@ func (h *Handler) StartRestore(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		key, err := h.Service.KeyFor(ctx, project.String(), archive, passphrase)
-		passphrase = ""
 		if err != nil || key == nil || h.Service.Sealer == nil {
 			if err == nil {
 				err = projectbackup.ErrPassphraseRequired

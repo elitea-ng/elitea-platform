@@ -350,7 +350,7 @@ func (s *SealedReader) segment(index int64) ([]byte, error) {
 	}
 	buf := make([]byte, length)
 	n, err := s.ra.ReadAt(buf, sealHeaderSize+index*full)
-	if int64(n) != length && !(err == io.EOF && int64(n) == length) {
+	if int64(n) != length && (err != io.EOF || int64(n) != length) {
 		return nil, ErrUnreadable
 	}
 	plain, err := s.aead.Open(nil, segmentNonce(uint64(index), index == s.segments-1), buf, s.header)

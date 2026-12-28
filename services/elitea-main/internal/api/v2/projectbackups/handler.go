@@ -12,7 +12,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -303,8 +302,3 @@ func userOf(s string) objectids.UserID {
 }
 
 func intPtr(v int) *int { return &v }
-
-func atoi(s string) int {
-	n, _ := strconv.Atoi(s)
-	return n
-}

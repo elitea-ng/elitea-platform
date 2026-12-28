@@ -138,7 +138,6 @@ func (h *Handler) CreateBackup(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		key, err := projectbackup.NewKey(passphrase, projectbackup.DefaultKDF)
-		passphrase = ""
 		if err != nil {
 			httperr.Write(w, r, h.logger(), http.StatusInternalServerError, faults.New(faults.BackupFailed, errors.New("key")))
 			return
