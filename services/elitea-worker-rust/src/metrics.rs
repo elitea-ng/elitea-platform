@@ -257,6 +257,7 @@ pub struct WorkerMetrics {
     sandbox_starts: Counter,
     sandbox_failures: Vec<Counter>,
     tool_definition_bytes: Histogram,
+    thinking_retries: Counter,
     agentstate_pool: Arc<OnceLock<sqlx::PgPool>>,
 }
 
@@ -385,6 +386,12 @@ impl WorkerMetrics {
             })
             .collect();
         let tool_definition_bytes = tool_definition_bytes_histogram(&mut registry);
+        let thinking_retries = registry.counter(
+            "elitea_worker_model_thinking_retries_total",
+            "Model requests sent a second time without thinking blocks, because the provider refused the thinking of an earlier answer as bound to a different conversation.",
+            &[],
+            &[],
+        );
         let agentstate_pool = agentstate_pool_gauges(&mut registry);
         Self {
             registry: Arc::new(registry),
@@ -397,6 +404,7 @@ impl WorkerMetrics {
             sandbox_starts,
             sandbox_failures,
             tool_definition_bytes,
+            thinking_retries,
             agentstate_pool,
         }
     }
@@ -445,6 +453,11 @@ impl WorkerMetrics {
         if let Some(counter) = self.tool_calls.get(index) {
             counter.inc();
         }
+    }
+
+    /// A model request was sent again without thinking blocks.
+    pub fn model_thinking_retry(&self) {
+        self.thinking_retries.inc();
     }
 
     /// A model request went out carrying `bytes` of tool definitions.

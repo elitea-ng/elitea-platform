@@ -31,7 +31,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use bytes::Bytes;
 use http::header::{ACCEPT, AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE};
-use http::{HeaderName, HeaderValue, Method, Request, StatusCode, Version};
+use http::{HeaderName, HeaderValue, Method, Request, Response, StatusCode, Version};
 use http_body_util::Full;
 use tokio::time::timeout;
 use tonic::body::Body;
@@ -41,8 +41,8 @@ use zeroize::Zeroizing;
 use super::openai_compatible_facade::{
     ModelFacadeError, ModelFacadeInvocation, ModelGatewayClient, budget_refusal,
     context_note_texts, current_loop_start, gateway_sse_splitter, is_context_note_only,
-    is_generic_rejection, model_error, next_response_chunk, rejection_with_detail, sse_error,
-    valid_execution_id, valid_tool_call_id, valid_tool_name, validate_invocation,
+    is_generic_rejection, model_error, next_response_chunk, read_rejection, rejection_error,
+    sse_error, valid_execution_id, valid_tool_call_id, valid_tool_name, validate_invocation,
     validate_llm_request, validate_response_head, without_thinking,
 };
 use super::runtime_context::ClaimScopedEliteaContext;
@@ -355,50 +355,7 @@ impl Llm for EliteaAnthropicModel {
         let result: Result<LlmResponseStream, AdkError> = async {
             log_anthropic_request_started(&self.invocation.model_name, stream, turn, surface);
             let allowed_tools = prepared.admitted.clone();
-            let body = build_anthropic_body(
-                &prepared.request,
-                stream,
-                &prepared.invocation,
-                &self.config,
-            )?;
-            let request = build_anthropic_request(
-                body,
-                self.billing_project_id,
-                self.token.as_str(),
-                self.execution_id.as_str(),
-            )?;
-            let response = timeout(
-                self.config.response_header_timeout,
-                self.transport.post(request),
-            )
-            .await
-            .map_err(|_| {
-                anthropic_error(
-                    ErrorCategory::Timeout,
-                    "response_header_timeout",
-                    "the native Anthropic response header timed out",
-                )
-            })?
-            .map_err(|_| {
-                anthropic_error(
-                    ErrorCategory::Unavailable,
-                    "transport",
-                    "the native Anthropic transport is unavailable",
-                )
-            })?;
-            // #6732: name the refusing budget, as the OpenAI-compatible facade
-            // does. validate_response_head alone reports every 402 unscoped.
-            if response.status() == StatusCode::PAYMENT_REQUIRED
-                && response.version() == Version::HTTP_2
-            {
-                return Err(budget_refusal(response, self.config.response_header_timeout).await);
-            }
-            if is_generic_rejection(response.status()) && response.version() == Version::HTTP_2 {
-                return Err(
-                    rejection_with_detail(response, self.config.response_header_timeout).await,
-                );
-            }
-            validate_response_head(&response)?;
+            let response = self.send_once(&prepared, stream).await?;
             Ok(anthropic_response_stream(
                 response,
                 &self.invocation.model_name,
@@ -418,6 +375,108 @@ impl Llm for EliteaAnthropicModel {
             &self.invocation.model_name,
         )
     }
+}
+
+impl EliteaAnthropicModel {
+    /// Send the prepared request. When the provider answers that a thinking
+    /// block is bound to a different conversation (the prefix of the history
+    /// changed since the model wrote it, as when a run waited for an approval
+    /// across an upgrade), send the same request once more without any
+    /// thinking block: the provider documents that dropping all of them is
+    /// accepted and costs only that reasoning. Nothing was streamed yet, and
+    /// the turn and the run's caps were charged once, before the first send.
+    async fn send_once(
+        &self,
+        prepared: &super::tool_surface::Prepared<'_>,
+        stream: bool,
+    ) -> Result<Response<Body>, AdkError> {
+        let mut without_thinking_request: Option<LlmRequest> = None;
+        loop {
+            let request = without_thinking_request
+                .as_ref()
+                .unwrap_or(prepared.request.as_ref());
+            let response = self.post_prepared(request, prepared, stream).await?;
+            // #6732: name the refusing budget, as the OpenAI-compatible facade
+            // does. validate_response_head alone reports every 402 unscoped.
+            if response.status() == StatusCode::PAYMENT_REQUIRED
+                && response.version() == Version::HTTP_2
+            {
+                return Err(budget_refusal(response, self.config.response_header_timeout).await);
+            }
+            if is_generic_rejection(response.status()) && response.version() == Version::HTTP_2 {
+                let (status, bytes) =
+                    read_rejection(response, self.config.response_header_timeout).await;
+                if without_thinking_request.is_none()
+                    && status == StatusCode::BAD_REQUEST.as_u16()
+                    && is_thinking_prefix_mismatch(&bytes)
+                {
+                    tracing::warn!(
+                        event = "model_thinking_dropped_and_retried",
+                        "the provider refused the thinking of an earlier answer as bound to a different conversation; the request is sent once more without thinking blocks"
+                    );
+                    crate::metrics::global().model_thinking_retry();
+                    let mut stripped = prepared.request.as_ref().clone();
+                    stripped.contents = stripped
+                        .contents
+                        .iter()
+                        .filter_map(|content| {
+                            without_thinking(content).map(std::borrow::Cow::into_owned)
+                        })
+                        .collect();
+                    without_thinking_request = Some(stripped);
+                    continue;
+                }
+                return Err(rejection_error(status, &bytes));
+            }
+            validate_response_head(&response)?;
+            return Ok(response);
+        }
+    }
+
+    async fn post_prepared(
+        &self,
+        request: &LlmRequest,
+        prepared: &super::tool_surface::Prepared<'_>,
+        stream: bool,
+    ) -> Result<Response<Body>, AdkError> {
+        let body = build_anthropic_body(request, stream, &prepared.invocation, &self.config)?;
+        let request = build_anthropic_request(
+            body,
+            self.billing_project_id,
+            self.token.as_str(),
+            self.execution_id.as_str(),
+        )?;
+        timeout(
+            self.config.response_header_timeout,
+            self.transport.post(request),
+        )
+        .await
+        .map_err(|_| {
+            anthropic_error(
+                ErrorCategory::Timeout,
+                "response_header_timeout",
+                "the native Anthropic response header timed out",
+            )
+        })?
+        .map_err(|_| {
+            anthropic_error(
+                ErrorCategory::Unavailable,
+                "transport",
+                "the native Anthropic transport is unavailable",
+            )
+        })
+    }
+}
+
+/// The provider's refusal of a thinking block whose prefix changed. Only the
+/// sentence the provider documents for matching is read, from the message of
+/// the error body the gateway passes on (status and message are the
+/// provider's, also for Bedrock and Vertex).
+fn is_thinking_prefix_mismatch(body: &[u8]) -> bool {
+    let Some(message) = super::openai_compatible_facade::rejection_detail(body) else {
+        return false;
+    };
+    message.contains("The block is bound to a different conversation")
 }
 
 fn record_anthropic_request_outcome(

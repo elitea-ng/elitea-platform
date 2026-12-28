@@ -1762,12 +1762,27 @@ pub(super) async fn rejection_with_detail(
     response: Response<Body>,
     read_timeout: Duration,
 ) -> AdkError {
+    let (status, bytes) = read_rejection(response, read_timeout).await;
+    rejection_error(status, &bytes)
+}
+
+/// The status and the bounded body of a provider rejection.
+pub(super) async fn read_rejection(
+    response: Response<Body>,
+    read_timeout: Duration,
+) -> (u16, Bytes) {
     let status = response.status().as_u16();
     let body = http_body_util::Limited::new(response.into_body(), MAX_BUDGET_REFUSAL_BYTES);
     let bytes = match timeout(read_timeout, body.collect()).await {
         Ok(Ok(collected)) => collected.to_bytes(),
         _ => Bytes::new(),
     };
+    (status, bytes)
+}
+
+/// The error of a provider rejection already read ([`read_rejection`]).
+pub(super) fn rejection_error(status: u16, bytes: &Bytes) -> AdkError {
+    let bytes = bytes.clone();
     // A content guardrail's block (ADR-0043) is its own code: the chat tells
     // the person which control refused the message instead of a generic
     // rejection. Only the fact is kept; the body, which names the guardrail

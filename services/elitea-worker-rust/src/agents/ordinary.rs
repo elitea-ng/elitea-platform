@@ -402,7 +402,7 @@ impl OrdinaryNativeAgentAssembler {
                 context.as_ref(),
                 output_continuation,
                 &tool_policy,
-                // The console assistant binds no tool surface: its tools are few and always sent.
+                // The console assistant's two tools are sent in full.
                 None,
             )?;
             tracing::Span::current().record("stage", "runner");

@@ -5698,20 +5698,17 @@ mod internal_tools_graph {
         )
         .await;
         let seen = requests(&captured);
-        seen[0]["tools"]
-            .as_array()
-            .map(|tools| {
-                tools
-                    .iter()
-                    .filter(|tool| {
-                        let name = tool["function"]["name"].as_str().unwrap_or("");
-                        name != elitea_agent_runtime::tool_deferral::READ_TOOLS
-                            && name != elitea_agent_runtime::tool_deferral::CALL_TOOL
-                    })
-                    .map(|tool| tool.to_string().len())
-                    .sum()
-            })
-            .unwrap_or(0)
+        seen[0]["tools"].as_array().map_or(0, |tools| {
+            tools
+                .iter()
+                .filter(|tool| {
+                    let name = tool["function"]["name"].as_str().unwrap_or("");
+                    name != elitea_agent_runtime::tool_deferral::READ_TOOLS
+                        && name != elitea_agent_runtime::tool_deferral::CALL_TOOL
+                })
+                .map(|tool| tool.to_string().len())
+                .sum()
+        })
     }
 
     /// ADR-0073, story 4812: the agent page shows about how many tokens a
