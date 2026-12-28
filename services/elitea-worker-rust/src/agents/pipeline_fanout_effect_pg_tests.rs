@@ -6070,13 +6070,18 @@ fn helper_agent() -> Value {
     agent
 }
 
-/// The outer Agent calls the nested saved Agent once with `task`.
-fn nested_agent_call_response(call_id: &str, task: &str) -> Response<Body> {
+/// The outer Agent calls `tool_name` once with `task`.
+fn nested_agent_call_response_for(tool_name: &str, call_id: &str, task: &str) -> Response<Body> {
     let arguments = serde_json::to_string(&json!({"task": task})).expect("arguments");
     let raw = format!(
-        "data: {{\"choices\":[{{\"delta\":{{\"tool_calls\":[{{\"index\":0,\"id\":{call_id:?},\"type\":\"function\",\"function\":{{\"name\":\"elitea_agent_ea20acc06a6ce2bf73c1a6c4\",\"arguments\":{arguments:?}}}}}]}},\"finish_reason\":null}}]}}\n\ndata: {{\"choices\":[{{\"delta\":{{}},\"finish_reason\":\"tool_calls\"}}]}}\n\ndata: {{\"choices\":[],\"usage\":{{\"prompt_tokens\":3,\"completion_tokens\":2}}}}\n\ndata: [DONE]\n\n"
+        "data: {{\"choices\":[{{\"delta\":{{\"tool_calls\":[{{\"index\":0,\"id\":{call_id:?},\"type\":\"function\",\"function\":{{\"name\":{tool_name:?},\"arguments\":{arguments:?}}}}}]}},\"finish_reason\":null}}]}}\n\ndata: {{\"choices\":[{{\"delta\":{{}},\"finish_reason\":\"tool_calls\"}}]}}\n\ndata: {{\"choices\":[],\"usage\":{{\"prompt_tokens\":3,\"completion_tokens\":2}}}}\n\ndata: [DONE]\n\n"
     );
     test_model_gateway_response(Body::new(Full::<Bytes>::from(raw)))
+}
+
+/// The outer Agent calls the nested saved Agent once with `task`.
+fn nested_agent_call_response(call_id: &str, task: &str) -> Response<Body> {
+    nested_agent_call_response_for("elitea_agent_ea20acc06a6ce2bf73c1a6c4", call_id, task)
 }
 
 /// T-2A3: three concurrent Map items of a saved Agent that itself calls a
@@ -8042,29 +8047,67 @@ mod root_saved_agent_frontier;
 #[path = "pipeline_tool_node_writer_pg_tests.rs"]
 mod pipeline_tool_node_writer;
 
-/// Review A: a Map worker or Parallel branch that is a saved pipeline (app
-/// 3, version 4) whose Agent node runs a saved Agent (app 5, version 6) that
-/// calls a saved pipeline (app 7, version 8) as a tool. The member's family
-/// lends that inner Agent no nested thread admission, so the shape is refused
-/// before the run with the precise registered kind: no model call, nothing
-/// refused mid-run after model spend.
-async fn assert_saved_pipeline_member_with_an_agent_pipeline_tool_is_refused(yaml: String) {
+/// D2a: a Map worker or Parallel branch that is a saved pipeline (app 3,
+/// version 4) whose Agent node runs a saved Agent (app 5, version 6) that
+/// calls a saved pipeline (app 7, version 8) as a tool. D2a lifts
+/// `InSavedPipeline` and propagates durable `/pt1:` admission recursively.
+fn saved_pipeline_member_outcomes(
+    tool_name: &str,
+    topics: &[String],
+) -> Vec<TestModelGatewayOutcome> {
+    let mut outcomes = Vec::new();
+    for (index, topic) in topics.iter().enumerate() {
+        let marker: &'static str = Box::leak(topic.clone().into_boxed_str());
+        outcomes.push(TestModelGatewayOutcome::ResponseForRequest {
+            marker,
+            response: nested_agent_call_response_for(
+                tool_name,
+                &format!("call_item_{index}"),
+                topic,
+            ),
+        });
+        outcomes.push(TestModelGatewayOutcome::ResponseForRequest {
+            marker,
+            response: pipeline_text_response(&format!("nested answer for {topic}")),
+        });
+        outcomes.push(TestModelGatewayOutcome::ResponseForRequest {
+            marker,
+            response: pipeline_text_response(&format!("outer answer for {topic}")),
+        });
+    }
+    outcomes
+}
+
+async fn assert_saved_pipeline_member_with_an_agent_pipeline_tool_runs_on_nested_threads(
+    yaml: String,
+    topics: &[String],
+    branch_prefix: &str,
+) {
     let Ok(url) = crate::test_pg::database_url_var("ELITEA_TEST_DATABASE_URL") else {
-        eprintln!("SKIP: set ELITEA_TEST_DATABASE_URL for the FU-291 refusal proof");
+        eprintln!("SKIP: set ELITEA_TEST_DATABASE_URL for the D2a saved-pipeline fanout proof");
         return;
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
     let mut worker = middle_pipeline();
     worker["tools"][0]["agent_type"] = json!("agent");
+    worker["instructions"] = json!(
+        "state:\n  input: str\n  messages: list\n  answer: str\nentry_point: inner\nnodes:\n  - id: inner\n    type: agent\n    tool: inner-flow\n    input_mapping:\n      task: {type: variable, value: input}\n    output: [answer, messages]\n    transition: END\n"
+    );
     let mut agent = pipeline_delegating_agent();
     agent["tools"][0]["settings"] = json!({"application_id": "00000000-0000-0000-0000-000000000007", "application_version_id": "00000000-0000-0000-0000-000000000008"});
+    let helper_tool = crate::agents::application_tools::application_tool_name((
+        ApplicationId::from_test_number(7),
+        ApplicationVersionId::from_test_number(8),
+    ));
+    let mut config = test_model_gateway_config();
+    config.response_header_timeout = Duration::from_secs(60);
     let runtime = saved_runtime_on(
-        Vec::new(),
+        saved_pipeline_member_outcomes(&helper_tool, topics),
         worker,
         Some(agent),
         Some(helper_pipeline()),
-        test_model_gateway_config(),
+        config,
     );
     let (assembler, captured) = assembler_on(
         &db.pool,
@@ -8078,51 +8121,60 @@ async fn assert_saved_pipeline_member_with_an_agent_pipeline_tool_is_refused(yam
     let mut request = request_for("continue", "pipeline");
     request.payload.application["version_details"]["instructions"] = json!(yaml);
     let decisions = crate::agents::graph::fanout_test_ledger::TestLedger::new();
-    let assembly = assembler
+    let mut invocation = assembler
         .with_fanout_decisions_for_tests(decisions.client(1))
         .assemble(claim(&request, 1))
-        .await;
-    let error = match assembly {
-        Ok(invocation) => {
-            let outcome = run_to_end(invocation).await;
-            panic!(
-                "assembled; {} model requests, then {outcome:?}",
-                model_requests(&captured)
-            );
+        .await
+        .expect("D2a: saved pipeline member calling agent->pipeline must assemble");
+    invocation
+        .project_start(timestamp(1))
+        .expect("pipeline browser start");
+    let (mut run, mut projector, completion) = invocation.start().expect("pipeline start");
+    let mut nested = Vec::new();
+    while let Some(event) = run.next_event().await.expect("the run streams") {
+        for frame in projector.project(&event).expect("projected frames") {
+            let text = String::from_utf8_lossy(&frame.content).into_owned();
+            if text.contains("nested answer for") {
+                nested.push(text);
+            }
         }
-        Err(error) => error,
-    };
-    let cause = error.cause().expect("a typed cause");
-    assert_eq!(
-        cause.code(),
-        elitea_faults::codes::GRAPH_FANOUT_AGENT_TOOL_PIPELINE_UNSUPPORTED.as_str()
+    }
+    completion.select().await.expect("the fan-out completes");
+    assert_eq!(model_requests(&captured), topics.len() * 3);
+    assert!(!nested.is_empty(), "the nested answers stream to the run");
+    let threads = nested_tool_threads(&db.pool).await;
+    assert_eq!(threads.len(), topics.len(), "threads: {threads:?}");
+    assert!(
+        threads
+            .iter()
+            .all(|thread| thread.starts_with(branch_prefix) && thread.contains("/inner/pt1:")),
+        "unexpected threads: {threads:?}"
     );
-    assert_eq!(
-        cause.detail(),
-        Some("fanout_agent_tool_pipeline_in_saved_pipeline")
-    );
-    assert_eq!(model_requests(&captured), 0, "nothing ran");
-    assert_eq!(nested_tool_threads(&db.pool).await, Vec::<String>::new());
     db.pool.close().await;
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn postgres_a_saved_pipeline_map_worker_whose_agent_calls_a_pipeline_is_refused_before_the_run()
- {
+async fn postgres_a_saved_pipeline_map_worker_whose_agent_calls_a_pipeline_runs_on_nested_threads()
+{
     let topics = (0..2)
         .map(|index| format!("topic-s{index:02}x"))
         .collect::<Vec<_>>();
-    assert_saved_pipeline_member_with_an_agent_pipeline_tool_is_refused(saved_agent_map_yaml(
-        &topics, 2,
-    ))
+    assert_saved_pipeline_member_with_an_agent_pipeline_tool_runs_on_nested_threads(
+        saved_agent_map_yaml(&topics, 2),
+        &topics,
+        "m1:",
+    )
     .await;
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn postgres_a_saved_pipeline_parallel_branch_whose_agent_calls_a_pipeline_is_refused_before_the_run()
+async fn postgres_a_saved_pipeline_parallel_branch_whose_agent_calls_a_pipeline_runs_on_nested_threads()
  {
-    assert_saved_pipeline_member_with_an_agent_pipeline_tool_is_refused(
+    let topics = ["topic-left".to_owned(), "topic-right".to_owned()];
+    assert_saved_pipeline_member_with_an_agent_pipeline_tool_runs_on_nested_threads(
         SAVED_AGENT_PARALLEL_YAML.to_owned(),
+        &topics,
+        "p1:",
     )
     .await;
 }

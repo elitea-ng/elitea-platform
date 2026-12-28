@@ -544,7 +544,7 @@ fn nested_pt1_descendant_and_agent_leaf_require_exact_chained_proof() {
         member.project_parallel_application_event(event, None, "root-invocation", None)
     };
 
-    let make_chained = |named: &str| {
+    let make_chained = || {
         let mut event = Event::new("nested-chained");
         event.provider_metadata.insert(
             DESCENDANT_CONTAINER_INVOCATION_KEY.to_owned(),
@@ -562,7 +562,7 @@ fn nested_pt1_descendant_and_agent_leaf_require_exact_chained_proof() {
         .unwrap();
         event.provider_metadata.insert(
             DESCENDANT_CHECKPOINT_THREAD_KEY.to_owned(),
-            named.to_owned(),
+            sub_leaf.clone(),
         );
         stamp_durable_tool_thread_with_descendants(
             &mut event,
@@ -575,12 +575,15 @@ fn nested_pt1_descendant_and_agent_leaf_require_exact_chained_proof() {
     };
 
     // Exact admitted descendant across 2-hop chain passes.
-    project(&mut make_chained(&sub_leaf)).unwrap();
-    // Prefix-spoofed descendant is rejected.
+    project(&mut make_chained()).unwrap();
+    // Prefix-spoofed descendant mutated after stamping is rejected at projection.
+    let mut spoofed = make_chained();
+    spoofed.provider_metadata.insert(
+        DESCENDANT_CHECKPOINT_THREAD_KEY.to_owned(),
+        format!("{pt1_2}/sub_evil"),
+    );
     assert_eq!(
-        project(&mut make_chained(&format!("{pt1_2}/sub_evil")))
-            .unwrap_err()
-            .code,
+        project(&mut spoofed).unwrap_err().code,
         "elitea_pipeline.node_event_channel_unavailable"
     );
 
