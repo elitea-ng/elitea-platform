@@ -89,10 +89,14 @@ fn request(model: &str, contents: Vec<Content>) -> LlmRequest {
 }
 
 fn control() -> Arc<ToolSurfaceControl> {
+    control_with(DeferralSettings::default())
+}
+
+fn control_with(settings: DeferralSettings) -> Arc<ToolSurfaceControl> {
     let groups: BTreeMap<String, String> = (0..20)
         .map(|n| (format!("tool_{n:02}"), "files".to_owned()))
         .collect();
-    ToolSurfaceControl::new(groups, DeferralSettings::default())
+    ToolSurfaceControl::new(groups, settings)
 }
 
 fn invocation(model: &str, control: &Arc<ToolSurfaceControl>) -> ModelFacadeInvocation {
@@ -477,6 +481,110 @@ async fn a_direct_call_that_fits_or_that_names_a_read_tool_is_made_as_it_was() {
     )
     .await;
     assert_eq!(calls_of(&run.responses.expect("an answer"))[0].0, "tool_07");
+}
+
+/// The event of one answer's call, as the runtime stores it.
+fn stored_content(call: &(String, Value, String)) -> Content {
+    Content {
+        role: "model".to_owned(),
+        parts: vec![Part::FunctionCall {
+            name: call.0.clone(),
+            args: call.1.clone(),
+            id: Some(call.2.clone()),
+            thought_signature: None,
+        }],
+    }
+}
+
+fn stored_event(call: &(String, Value, String)) -> adk_rust::Event {
+    let mut event = adk_rust::Event::with_id("batch-1", "invocation-1");
+    event.llm_response.content = Some(stored_content(call));
+    event
+}
+
+/// An agent launched by the orchestrator (`/orch-v1:`) that calls a saved
+/// pipeline as a durable thread (`/pt1:`) pauses and is resumed. The thread
+/// and the receipts of the call are derived from the call's tool name and its
+/// arguments, so with its tools deferred the call must reach the runtime as the
+/// real tool's call, the same one a request that sends every definition gives.
+#[tokio::test(flavor = "current_thread")]
+async fn a_deferred_pipeline_call_has_the_lineage_of_the_real_tool_and_survives_the_resume() {
+    use crate::agents::application_pipeline::PipelineToolCallLineage;
+    let arguments = json!({"path": "a", "count": 2});
+    let written = json!({"name": "tool_07", "arguments": arguments});
+    // Through `call_tool`, tools deferred.
+    let control = control();
+    let deferred = {
+        let run = run_chat(
+            chat_sse(&[("call_9", CALL_TOOL, &written.to_string())]),
+            request("fixture-model", vec![user("hi")]),
+            &control,
+        )
+        .await;
+        calls_of(&run.responses.expect("an answer"))
+    };
+    // By the tool's own name, every definition sent (the operator's switch).
+    let direct = {
+        let everything = control_with(DeferralSettings {
+            send_all: true,
+            ..DeferralSettings::default()
+        });
+        let run = run_chat(
+            chat_sse(&[("call_9", "tool_07", &arguments.to_string())]),
+            request("fixture-model", vec![user("hi")]),
+            &everything,
+        )
+        .await;
+        calls_of(&run.responses.expect("an answer"))
+    };
+    assert_eq!(deferred, direct, "the same call reaches the runtime");
+    assert_eq!(deferred[0].0, "tool_07", "the real tool, not call_tool");
+    let lineage =
+        PipelineToolCallLineage::from_call(&stored_event(&deferred[0]), 0).expect("a lineage");
+    let by_name =
+        PipelineToolCallLineage::from_call(&stored_event(&direct[0]), 0).expect("a lineage");
+    assert_eq!(lineage.identity_fields(), by_name.identity_fields());
+    assert_eq!(lineage.identity_fields().3, "tool_07");
+    // The resume checks the stored call against the real name and arguments.
+    assert!(lineage.matches("tool_07", &arguments).expect("a check"));
+    assert!(!lineage.matches(CALL_TOOL, &arguments).expect("a check"));
+    // After the pause the stored call and its answer go back to the model: the
+    // call is written as the model produced it, under its own id.
+    let history = vec![
+        user("hi"),
+        stored_content(&deferred[0]),
+        Content {
+            role: "function".to_owned(),
+            parts: vec![Part::FunctionResponse {
+                function_response: adk_rust::FunctionResponseData::new(
+                    "tool_07",
+                    json!({"ok": true}),
+                ),
+                id: Some("call_9".to_owned()),
+                annotations: None,
+            }],
+        },
+    ];
+    let run = run_chat(chat_sse(&[]), request("fixture-model", history), &control).await;
+    run.responses.expect("an answer");
+    let body = body_of(&run.captured, 0);
+    let assistant = body["messages"]
+        .as_array()
+        .and_then(|messages| {
+            messages
+                .iter()
+                .find(|message| message["role"] == "assistant")
+        })
+        .expect("the assistant message");
+    assert_eq!(assistant["tool_calls"][0]["id"], "call_9");
+    assert_eq!(assistant["tool_calls"][0]["function"]["name"], CALL_TOOL);
+    let arguments_on_the_wire: Value = serde_json::from_str(
+        assistant["tool_calls"][0]["function"]["arguments"]
+            .as_str()
+            .expect("arguments"),
+    )
+    .expect("JSON");
+    assert_eq!(arguments_on_the_wire, written);
 }
 
 #[tokio::test(flavor = "current_thread")]
