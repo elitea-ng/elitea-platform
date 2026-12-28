@@ -387,27 +387,26 @@ func TestAdminMCPRefusalBurst(t *testing.T) {
 	cfg := loadConfig(t)
 	personas := cfg.loadPersonas(t)
 	entries := cfg.loadPlanEntries(t)
-	// The reader of the signals is the super_admin. The subject is a role that has
-	// scopes for an agent and, by the golden, may not plan a budget: its calls of
-	// the budget tool are refused.
-	var budget planEntry
-	for _, entry := range entries {
-		if entry.Tool == "plan_set_budget" && entry.Permission == "models.admin.project_budgets.edit" {
-			budget = entry
-			break
-		}
-	}
+	// The reader of the signals is the super_admin. The subject is a role whose
+	// list with writes on, by its golden, lacks the budget tool: the scopes it
+	// signs in with do not open it, so each call answers 403 insufficient_scope
+	// and raises the signal.
 	var reader, subject persona
 	for _, who := range personas {
 		if who.Role == "super_admin" {
 			reader = who
 		}
-		if golden, _ := cfg.loadGolden(t, "role_"+who.Role); len(golden.GrantedScopes) > 0 && !slices.Contains(budget.Roles, who.Role) && subject.Role == "" {
+		withWrites, has := cfg.loadGolden(t, "writes_on_role_"+who.Role)
+		if !has || subject.Role != "" {
+			continue
+		}
+		listed := slices.ContainsFunc(withWrites.ToolsList.Tools, func(tool map[string]any) bool { return tool["name"] == "plan_set_budget" })
+		if !listed && len(withWrites.GrantedScopes) > 0 {
 			subject = who
 		}
 	}
 	if reader.Role == "" || subject.Role == "" {
-		t.Fatalf("the personas fixture lacks super_admin, or the golden gives every role with scopes the right to plan a budget (%v)", budget.Roles)
+		t.Fatal("the personas fixture lacks super_admin, or every role with a writes-on golden is offered the budget tool")
 	}
 	agent := mcpclient.New(cfg.Origin, burstClientID)
 	ctx := within(t, 8*time.Minute)
@@ -436,12 +435,6 @@ func TestAdminMCPRefusalBurst(t *testing.T) {
 	}()
 
 	const refused, burst = "access.agent_admin_refused", "derived.agent_admin_refusal_burst"
-	// The refusal of a plan the person's role may not make: a tool the scopes do
-	// not open answers 403 insufficient_scope, one they open answers the refusal
-	// of the permission. Either is a refused call and raises the signal.
-	// The refusal of a plan the person's role may not make: a tool the scopes do
-	// not open answers 403 insufficient_scope, one they open answers the refusal
-	// of the permission. Either is a refused call and raises the signal.
 	refuse := func(count int) {
 		for range count {
 			reply, err := session.Post(ctx, "tools/call", map[string]any{
@@ -450,11 +443,8 @@ func TestAdminMCPRefusalBurst(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			switch {
-			case reply.Status == http.StatusForbidden && strings.Contains(reply.Header.Get("WWW-Authenticate"), "insufficient_scope"):
-			case reply.Status == http.StatusOK && reply.Result != nil && reply.Result["isError"] == true:
-			default:
-				t.Fatalf("a budget plan of %s answered %d (%v), want a refusal", subject.Role, reply.Status, reply.Result)
+			if reply.Status != http.StatusForbidden || !strings.Contains(reply.Header.Get("WWW-Authenticate"), "insufficient_scope") {
+				t.Fatalf("a budget plan of %s answered %d (%v), want 403 insufficient_scope", subject.Role, reply.Status, reply.Result)
 			}
 		}
 	}
