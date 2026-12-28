@@ -119,10 +119,18 @@ function resolveSentTo(messageGroup: MessageGroupWire, foundParticipant: Message
  * sorts `message_items` here, so `messageItems` is passed through as-is.
  */
 type UserOptionalFields = Partial<
-  Pick<UserMessage, 'messageItems' | 'userId' | 'participantId' | 'sentTo' | 'likes' | 'interactionUuid'>
+  Pick<UserMessage, 'messageItems' | 'userId' | 'participantId' | 'sentTo' | 'likes' | 'interactionUuid' | 'writerRestored' | 'restoredFromBackup'>
 >;
 
 /** The 6 optional `UserMessage` fields, split out to stay under the complexity budget. */
+/** The marks of a restore (issue 3920): a writer with no account, and a message that is closed history. */
+function restoredFields(messageGroup: MessageGroupWire, foundUser: MessageAuthorWire | undefined): UserOptionalFields {
+  return {
+    ...(foundUser?.meta?.restored_from_backup === true ? { writerRestored: true } : {}),
+    ...(messageGroup.meta?.restored_from_backup === true ? { restoredFromBackup: true } : {}),
+  };
+}
+
 function userOptionalFields(
   messageGroup: MessageGroupWire,
   foundUser: MessageAuthorWire | undefined,
@@ -134,6 +142,7 @@ function userOptionalFields(
     ...(messageGroup.sent_to_id !== undefined ? { participantId: String(messageGroup.sent_to_id) } : {}),
     ...(sentTo !== undefined ? { sentTo } : {}),
     ...(messageGroup.likes !== undefined ? { likes: messageGroup.likes } : {}),
+    ...restoredFields(messageGroup, foundUser),
     ...(messageGroup.meta?.interaction_uuid !== undefined
       ? { interactionUuid: messageGroup.meta.interaction_uuid }
       : {}),
@@ -162,7 +171,7 @@ export function normaliseUserMessage(
     id: messageGroup.id,
     role: ROLES.User,
     name: getMessageAuthorName(foundUser, statesAnAuthor),
-    avatar: foundUser?.meta?.user_avatar || '',
+    avatar: foundUser?.meta?.restored_from_backup === true ? '' : foundUser?.meta?.user_avatar || '',
     content: messageGroup.content,
     createdAt: convertTime(messageGroup.created_at),
     ...userOptionalFields(messageGroup, foundUser, sentTo),

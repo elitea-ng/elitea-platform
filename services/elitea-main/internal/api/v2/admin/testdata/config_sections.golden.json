@@ -294,6 +294,12 @@
       "write_permission": "platform.config.manage"
     },
     {
+      "id": "project_backups",
+      "area": "platform",
+      "read_permission": "platform.config.view",
+      "write_permission": "platform.config.manage"
+    },
+    {
       "id": "email",
       "area": "platform",
       "read_permission": "platform.email.manage",
@@ -358,6 +364,7 @@
         "notifications": "write",
         "platform_preamble": "write",
         "proactivity": "write",
+        "project_backups": "write",
         "remote_agents": "write",
         "resources": "write",
         "run_caps": "write",
@@ -561,6 +568,7 @@
         "default_secrets": "read",
         "markdown_images": "read",
         "mcp_configuration": "read",
+        "project_backups": "read",
         "resources": "read",
         "security_signals": "read",
         "share_links": "read",
@@ -651,6 +659,7 @@
         "notifications": "write",
         "platform_preamble": "write",
         "proactivity": "write",
+        "project_backups": "write",
         "remote_agents": "write",
         "resources": "write",
         "run_caps": "write",

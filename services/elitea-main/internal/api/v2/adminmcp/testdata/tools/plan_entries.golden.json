@@ -742,6 +742,28 @@
     },
     {
       "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} project_backups:narrow",
+      "name": "project_backups:narrow",
+      "level": "none",
+      "permission": "platform.config.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} project_backups:widen",
+      "name": "project_backups:widen",
+      "level": "dangerous",
+      "permission": "platform.config.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
       "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} remote_agents",
       "name": "remote_agents",
       "level": "none",

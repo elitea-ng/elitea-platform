@@ -72,3 +72,52 @@ ON CONFLICT (entry_id, version) DO NOTHING`, schema), id); err != nil {
 	}
 	return id, nil
 }
+
+// AgentMemorySeedFor is one entry of a batch: the agent it belongs to and the seed.
+type AgentMemorySeedFor struct {
+	Application objectids.ApplicationID
+	Seed        AgentMemorySeed
+}
+
+// InsertAgentMemorySeedBatch writes many seeds in one round trip. Each one is
+// written exactly as InsertAgentMemorySeed writes it (pending, by the person,
+// with its first version), and the same content rule is applied to each. All
+// of them are written or the call fails.
+func InsertAgentMemorySeedBatch(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, writerUserID objectids.UserID, seeds []AgentMemorySeedFor) error {
+	if len(seeds) == 0 {
+		return nil
+	}
+	schema, err := tenantschema.Quote(projectID.String())
+	if err != nil {
+		return err
+	}
+	statement := fmt.Sprintf(`
+WITH inserted AS (
+    INSERT INTO %[1]s.agent_memory_entries
+        (application_id, kind, content, pinned, status, written_by_kind, written_by_user_id)
+    VALUES ($1, $2, $3, $4, 'pending', 'person', $5)
+    RETURNING id, version, content, kind, status, pinned, written_by_kind, written_by_user_id)
+INSERT INTO %[1]s.agent_memory_entry_versions
+    (entry_id, version, content, kind, status, pinned, written_by_kind, written_by_user_id)
+SELECT id, version, content, kind, status, pinned, written_by_kind, written_by_user_id FROM inserted
+ON CONFLICT (entry_id, version) DO NOTHING`, schema)
+	batch := &pgx.Batch{}
+	for _, item := range seeds {
+		if !item.Seed.Kind.AgentWritable() {
+			return fmt.Errorf("agent memory seed: kind %q cannot be seeded", item.Seed.Kind)
+		}
+		content, err := agentmemory.CheckContent(item.Seed.Content)
+		if err != nil {
+			return fmt.Errorf("agent memory seed: %w", err)
+		}
+		batch.Queue(statement, item.Application, string(item.Seed.Kind), content, item.Seed.Pinned, writerUserID)
+	}
+	results := tx.SendBatch(ctx, batch)
+	defer func() { _ = results.Close() }()
+	for range seeds {
+		if _, err := results.Exec(); err != nil {
+			return fmt.Errorf("agent memory seed: batch: %w", err)
+		}
+	}
+	return results.Close()
+}

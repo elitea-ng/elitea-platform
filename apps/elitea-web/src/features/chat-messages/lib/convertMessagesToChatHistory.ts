@@ -325,6 +325,7 @@ export function convertMessagesToChatHistory(
       ...authorView,
       ...pipelineFields,
       ...(statesAuthor ? { authorName: personaName ?? (getParticipantName(author, DEFAULT_PARTICIPANT_NAME) || DEFAULT_PARTICIPANT_NAME) } : {}),
+      ...(meta?.restored_from_backup === true ? { restoredFromBackup: true } : {}),
       ...(meta?.execution_generation ? { executionGeneration: meta.execution_generation } : {}),
       ...(meta?.thread_id ? { threadId: meta.thread_id } : {}),
       nodeRecoveryRequired: messageGroup.is_streaming === true && meta?.is_error !== true && !normalised.exception && !normalised.failureCode
