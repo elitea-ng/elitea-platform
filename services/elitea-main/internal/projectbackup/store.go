@@ -108,6 +108,8 @@ func scanJob(row pgx.Row) (Job, error) {
 
 // NewJob is what a request asks for.
 type NewJob struct {
+	// ID is chosen by the caller, because the sealed key is bound to it.
+	ID         string
 	Project    string
 	Kind       string
 	CreatedBy  string
@@ -117,6 +119,8 @@ type NewJob struct {
 	ArchiveID  string
 	TargetMode string
 	TargetName string
+	// TargetProject is the project that a restore into a new project writes to.
+	TargetProject string
 }
 
 // CreateJob queues a job. The unique index refuses a second active job of the
@@ -134,16 +138,24 @@ func (s *Store) CreateJob(ctx context.Context, in NewJob) (Job, error) {
 	if in.TargetName != "" {
 		name = in.TargetName
 	}
+	var idArg any
+	if in.ID != "" {
+		idArg = in.ID
+	}
+	var targetProject any
+	if in.TargetProject != "" {
+		targetProject = in.TargetProject
+	}
 	var sealed any
 	if len(in.SealedKey) > 0 {
 		sealed = in.SealedKey
 	}
 	row := s.db.QueryRow(ctx, `
 		INSERT INTO centry.project_backup_jobs
-			(project_guid, kind, created_by, categories, encrypted, sealed_key, archive_id, target_mode, target_name)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			(id, project_guid, kind, created_by, categories, encrypted, sealed_key, archive_id, target_mode, target_name, target_project_guid)
+		VALUES (COALESCE($11::uuid, gen_random_uuid()), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		RETURNING `+jobColumns,
-		in.Project, in.Kind, in.CreatedBy, Names(in.Categories), in.Encrypted, sealed, archive, mode, name)
+		in.Project, in.Kind, in.CreatedBy, Names(in.Categories), in.Encrypted, sealed, archive, mode, name, targetProject, idArg)
 	job, err := scanJob(row)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -283,11 +295,11 @@ func scanArchive(row pgx.Row) (Archive, error) {
 // are live; the check and the insert are one statement under an advisory lock.
 func (s *Store) CreateArchive(ctx context.Context, project, origin, person string, encrypted bool, categories []Category) (Archive, error) {
 	row := s.db.QueryRow(ctx, `
-		WITH locked AS (SELECT pg_advisory_xact_lock(hashtextextended('project_backup_archives:' || $1::text, 0))),
+		WITH locked AS (SELECT pg_advisory_xact_lock(hashtextextended('project_backup_archives:' || $1::uuid::text, 0))),
 		live AS (SELECT count(*) AS n FROM centry.project_backup_archives, locked
-			WHERE project_guid = $1 AND state IN ('pending', 'ready') AND expires_at > clock_timestamp())
+			WHERE project_guid = $1::uuid AND state IN ('pending', 'ready') AND expires_at > clock_timestamp())
 		INSERT INTO centry.project_backup_archives (project_guid, origin, state, created_by, expires_at, encrypted, categories)
-		SELECT $1, $2, 'pending', $3, clock_timestamp() + $4::interval, $5, $6 FROM live WHERE live.n < $7
+		SELECT $1::uuid, $2, 'pending', $3::uuid, clock_timestamp() + $4::interval, $5, $6 FROM live WHERE live.n < $7
 		RETURNING `+archiveColumns,
 		project, origin, person, fmt.Sprintf("%d hours", int(KeepFor.Hours())), encrypted, Names(categories), MaxKept)
 	archive, err := scanArchive(row)
@@ -370,4 +382,12 @@ func (s *Store) Expired(ctx context.Context, limit int) ([]Archive, error) {
 		out = append(out, archive)
 	}
 	return out, rows.Err()
+}
+
+// ReadyUploaded marks an uploaded archive as stored. The summary is empty: the
+// manifest of the file is read when it is previewed.
+func (s *Store) ReadyUploaded(ctx context.Context, id, objectKey string, size int64, sha string, encrypted bool) error {
+	_, err := s.db.Exec(ctx, `UPDATE centry.project_backup_archives SET state = 'ready', object_key = $2, size_bytes = $3,
+		sha256 = $4, encrypted = $5 WHERE id = $1 AND state = 'pending' AND origin = 'upload'`, id, objectKey, size, sha, encrypted)
+	return err
 }

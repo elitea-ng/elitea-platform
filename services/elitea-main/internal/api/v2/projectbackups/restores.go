@@ -1,0 +1,559 @@
+package projectbackups
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/generated"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/projectbackup"
+)
+
+func jsonUnmarshal(data []byte, into any) error { return json.Unmarshal(data, into) }
+
+func withheldView(list []projectbackup.WithheldField) []generated.BackupWithheldField {
+	out := make([]generated.BackupWithheldField, 0, len(list))
+	for _, item := range list {
+		out = append(out, generated.BackupWithheldField{ObjectType: item.ObjectType, ObjectName: item.ObjectName, Field: item.Field})
+	}
+	return out
+}
+
+func reconnectView(in projectbackup.Reconnect) generated.ReconnectList {
+	var out generated.ReconnectList
+	if len(in.Configurations) > 0 {
+		list := make([]struct {
+			Title string `json:"title"`
+			Type  string `json:"type"`
+		}, 0, len(in.Configurations))
+		for _, item := range in.Configurations {
+			list = append(list, struct {
+				Title string `json:"title"`
+				Type  string `json:"type"`
+			}{item.Title, item.Type})
+		}
+		out.Configurations = &list
+	}
+	if len(in.ToolkitFields) > 0 {
+		list := make([]struct {
+			Field   string `json:"field"`
+			Toolkit string `json:"toolkit"`
+		}, 0, len(in.ToolkitFields))
+		for _, item := range in.ToolkitFields {
+			list = append(list, struct {
+				Field   string `json:"field"`
+				Toolkit string `json:"toolkit"`
+			}{item.Field, item.Toolkit})
+		}
+		out.ToolkitFields = &list
+	}
+	if len(in.SecretNames) > 0 {
+		names := in.SecretNames
+		out.SecretNames = &names
+	}
+	if len(in.EnterAgain) > 0 {
+		names := in.EnterAgain
+		out.EnterAgain = &names
+	}
+	switched := struct {
+		Heartbeats *int `json:"heartbeats,omitempty"`
+		Schedules  *int `json:"schedules,omitempty"`
+		Triggers   *int `json:"triggers,omitempty"`
+		Webhooks   *int `json:"webhooks,omitempty"`
+	}{intPtr(in.SwitchedOff.Heartbeats), intPtr(in.SwitchedOff.Schedules), intPtr(in.SwitchedOff.Triggers), intPtr(in.SwitchedOff.Webhooks)}
+	out.SwitchedOff = &switched
+	return out
+}
+
+// previewView turns a plan and a manifest into the answer of a preview.
+func (h *Handler) previewView(archive projectbackup.Archive, manifest projectbackup.Manifest, plan projectbackup.Plan, newAllowed bool) generated.RestorePreview {
+	var out generated.RestorePreview
+	out.Id = uuidOf(archive.ID)
+	out.ExpiresAt = archive.ExpiresAt
+	out.Source.Schema = manifest.Schema
+	out.Source.Encrypted = archive.Encrypted
+	created, platform := manifest.CreatedAt, manifest.PlatformVersion
+	out.Source.CreatedAt, out.Source.PlatformVersion = &created, &platform
+	for _, category := range projectbackup.AllCategories {
+		inArchive := manifest.Included(category)
+		item := generated.RestoreCategoryPlan{
+			Category: generated.BackupCategoryId(category), InArchive: inArchive, Count: manifest.Count(category),
+			Selectable: inArchive && buildable(category), SelectedByDefault: inArchive && projectbackup.DefaultSelected(category),
+		}
+		restorable := item.Count
+		item.RestorableCount = &restorable
+		if !inArchive {
+			reason := generated.BackupCategoryUnavailableReason(projectbackup.ReasonNotInArchive)
+			item.UnavailableReason = &reason
+		} else if !buildable(category) {
+			reason := generated.BackupCategoryUnavailableReason(projectbackup.ReasonNotYetAvailable)
+			item.UnavailableReason = &reason
+		}
+		out.Categories = append(out.Categories, item)
+	}
+	for _, object := range plan.Objects {
+		skip := object.Skip
+		out.Objects = append(out.Objects, generated.RestoreObjectCount{Type: object.Type, Create: object.Create, Rename: object.Rename, Skip: &skip})
+	}
+	if out.Objects == nil {
+		out.Objects = []generated.RestoreObjectCount{}
+	}
+	clashes := make([]generated.RestoreClash, 0, len(plan.Clashes))
+	for _, clash := range plan.Clashes {
+		clashes = append(clashes, generated.RestoreClash{Type: clash.Type, Name: clash.Name, NewName: clash.NewName})
+	}
+	out.Clashes = &clashes
+	out.Reconnect = reconnectView(plan.Reconnect)
+	withheld := withheldView(manifest.Withheld)
+	out.WithheldText = &withheld
+	if len(plan.Warnings) > 0 {
+		warnings := plan.Warnings
+		out.Warnings = &warnings
+	}
+	out.Targets.NewProjectAllowed = newAllowed
+	out.Targets.ThisProjectAllowed = true
+	additive := true
+	out.Targets.ThisProjectAdditiveOnly = &additive
+	return out
+}
+
+func (h *Handler) previewOf(w http.ResponseWriter, r *http.Request, project objectids.ProjectID, person objectids.UserID, archive projectbackup.Archive, passphrase string) {
+	ctx := r.Context()
+	var key *projectbackup.Key
+	if archive.Encrypted {
+		if !h.limiter.allow(person.String()) {
+			httperr.Write(w, r, h.logger(), http.StatusTooManyRequests, faults.New(faults.BackupTooManyAttempts, errors.New("too many attempts")))
+			return
+		}
+		derived, err := h.Service.KeyFor(ctx, project.String(), archive, passphrase)
+		if err != nil {
+			h.refuseForArchive(w, r, err)
+			return
+		}
+		key = derived
+		if key != nil {
+			defer key.Destroy()
+		}
+	}
+	opened, err := h.Service.OpenArchive(ctx, project.String(), archive, key)
+	if err != nil {
+		h.refuseForArchive(w, r, err)
+		return
+	}
+	defer opened.Close()
+	plan, err := h.Service.Preview(ctx, h.Sink, opened, project, person)
+	if err != nil {
+		if errors.Is(err, projectbackup.ErrUnreadable) || errors.Is(err, projectbackup.ErrLimits) || errors.Is(err, projectbackup.ErrUnsupportedVersion) {
+			h.refuseForArchive(w, r, err)
+			return
+		}
+		httperr.Write(w, r, h.logger(), http.StatusUnprocessableEntity, faults.New(faults.BackupArchiveUnreadable, errors.New("the import rules refused the archive")))
+		return
+	}
+	newAllowed := false
+	if h.CanCreateProject != nil {
+		newAllowed, _ = h.CanCreateProject(r)
+	}
+	writeJSON(w, http.StatusOK, h.previewView(archive, opened.Manifest, plan, newAllowed))
+}
+
+// PreviewBackup previews a restore of a backup that the server keeps.
+func (h *Handler) PreviewBackup(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	project, person, _, ok := h.who(w, r)
+	id, idOK := idParam(r, "backupID")
+	if !ok {
+		return
+	}
+	if !idOK {
+		notFound(w, r, h.logger())
+		return
+	}
+	var body generated.RestorePreviewFromBackupRequest
+	if !readBody(w, r, &body) {
+		return
+	}
+	passphrase := derefString(body.Passphrase)
+	body.Passphrase = nil
+	job, err := h.Service.Store.Job(r.Context(), project.String(), id)
+	if err != nil || job.Kind != projectbackup.KindBackup {
+		notFound(w, r, h.logger())
+		return
+	}
+	archive := h.archiveOf(r, project.String(), job)
+	if archive == nil || archive.State != "ready" {
+		httperr.Write(w, r, h.logger(), http.StatusNotFound, faults.New(faults.BackupNotReady, errors.New("not ready")))
+		return
+	}
+	h.previewOf(w, r, project, person, *archive, passphrase)
+}
+
+// PreviewUpload takes an archive that a person uploads and previews it. The
+// passphrase part comes before the file part, so the file is never held to wait
+// for it.
+func (h *Handler) PreviewUpload(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	project, person, _, ok := h.who(w, r)
+	if !ok {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, projectbackup.MaxArchiveBytes+(1<<20))
+	reader, err := r.MultipartReader()
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "send the archive as a multipart form"})
+		return
+	}
+	passphrase := ""
+	for {
+		part, err := reader.NextPart()
+		if err != nil {
+			httperr.Write(w, r, h.logger(), http.StatusUnprocessableEntity, faults.New(faults.BackupArchiveUnreadable, errors.New("no file")))
+			return
+		}
+		if part.FormName() == "passphrase" {
+			data, _ := io.ReadAll(io.LimitReader(part, 1024))
+			passphrase = string(data)
+			continue
+		}
+		if part.FormName() != "file" {
+			continue
+		}
+		archive, err := h.Service.Store.CreateArchive(r.Context(), project.String(), "upload", person.String(), false, nil)
+		if errors.Is(err, projectbackup.ErrLimitReached) {
+			httperr.Write(w, r, h.logger(), http.StatusConflict, faults.New(faults.BackupLimitReached, err))
+			return
+		}
+		if err != nil {
+			httperr.Write(w, r, h.logger(), http.StatusInternalServerError, faults.New(faults.BackupFailed, errors.New("archive row")))
+			return
+		}
+		key := "uploads/" + archive.ID
+		hash := sha256.New()
+		counter := &countingReader{r: io.TeeReader(io.LimitReader(part, projectbackup.MaxArchiveBytes+1), hash)}
+		if err := h.Service.Blobs.Put(r.Context(), project.String(), key, counter, -1); err != nil {
+			h.dropArchive(project.String(), archive.ID, key)
+			httperr.Write(w, r, h.logger(), http.StatusServiceUnavailable, faults.New(faults.BackupStorageUnavailable, errors.New("store")))
+			return
+		}
+		if counter.n > projectbackup.MaxArchiveBytes || counter.n == 0 {
+			h.dropArchive(project.String(), archive.ID, key)
+			h.refuseForArchive(w, r, projectbackup.ErrLimits)
+			return
+		}
+		head := make([]byte, 8)
+		if body, err := h.Service.Blobs.Get(r.Context(), project.String(), key); err == nil {
+			n, _ := io.ReadFull(body, head)
+			_ = body.Close()
+			head = head[:n]
+		}
+		sha := hex.EncodeToString(hash.Sum(nil))
+		if err := h.Service.Store.ReadyUploaded(r.Context(), archive.ID, key, counter.n, sha, projectbackup.IsSealed(head)); err != nil {
+			h.dropArchive(project.String(), archive.ID, key)
+			httperr.Write(w, r, h.logger(), http.StatusInternalServerError, faults.New(faults.BackupFailed, errors.New("archive row")))
+			return
+		}
+		ready, err := h.Service.Store.Archive(r.Context(), project.String(), archive.ID)
+		if err != nil {
+			h.dropArchive(project.String(), archive.ID, key)
+			notFound(w, r, h.logger())
+			return
+		}
+		h.previewOfUpload(w, r, project, person, ready, passphrase)
+		return
+	}
+}
+
+func (h *Handler) previewOfUpload(w http.ResponseWriter, r *http.Request, project objectids.ProjectID, person objectids.UserID, archive projectbackup.Archive, passphrase string) {
+	rec := &statusRecorder{ResponseWriter: w}
+	h.previewOf(rec, r, project, person, archive, passphrase)
+	if rec.status >= 400 {
+		h.dropArchive(project.String(), archive.ID, archive.ObjectKey)
+	}
+}
+
+func (h *Handler) dropArchive(project, id, key string) {
+	ctx := context.Background()
+	_, _ = h.Service.Store.DeleteArchive(ctx, project, id)
+	if key != "" {
+		_ = h.Service.Blobs.Delete(ctx, project, key)
+	}
+}
+
+type countingReader struct {
+	r io.Reader
+	n int64
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (s *statusRecorder) WriteHeader(code int) {
+	s.status = code
+	s.ResponseWriter.WriteHeader(code)
+}
+
+func (s *statusRecorder) Write(p []byte) (int, error) {
+	if s.status == 0 {
+		s.status = http.StatusOK
+	}
+	return s.ResponseWriter.Write(p)
+}
+
+func restoreView(job projectbackup.Job) generated.ProjectRestore {
+	view := generated.ProjectRestore{
+		Id: uuidOf(job.ID), State: generated.ProjectRestoreState(job.State), CreatedBy: userOf(job.CreatedBy),
+		CreatedAt: job.CreatedAt, FinishedAt: job.FinishedAt, ErrorReason: errorReason(job.ErrorReason),
+		Categories: []generated.BackupCategoryId{},
+	}
+	for _, name := range job.Categories {
+		view.Categories = append(view.Categories, generated.BackupCategoryId(name))
+	}
+	view.Target.Mode = generated.RestoreTargetMode(job.TargetMode)
+	if job.TargetName != "" {
+		name := job.TargetName
+		view.Target.Name = &name
+	}
+	if job.TargetProject != nil {
+		if id, ok := objectids.Param[objectids.ProjectID](*job.TargetProject); ok {
+			view.Target.ProjectId = &id
+		}
+	}
+	cancel := job.CancelRequested
+	view.CancelRequested = &cancel
+	done, total := job.ProgressDone, job.ProgressTotal
+	view.Progress = &struct {
+		Done  *int `json:"done,omitempty"`
+		Total *int `json:"total,omitempty"`
+	}{Done: &done, Total: &total}
+	var report struct {
+		Objects   []projectbackup.ObjectPlan `json:"objects"`
+		Skipped   []projectbackup.Skipped    `json:"skipped"`
+		Reconnect *projectbackup.Reconnect   `json:"reconnect"`
+	}
+	if len(job.Report) > 0 && json.Unmarshal(job.Report, &report) == nil {
+		objects := make([]generated.RestoreObjectCount, 0, len(report.Objects))
+		for _, o := range report.Objects {
+			skip := o.Skip
+			objects = append(objects, generated.RestoreObjectCount{Type: o.Type, Create: o.Create, Rename: o.Rename, Skip: &skip})
+		}
+		view.Objects = &objects
+		if report.Reconnect != nil {
+			reconnect := reconnectView(*report.Reconnect)
+			view.Reconnect = &reconnect
+		}
+		skipped := make([]struct {
+			Category generated.BackupCategoryId `json:"category"`
+			Count    int                        `json:"count"`
+			Reason   string                     `json:"reason"`
+		}, 0, len(report.Skipped))
+		for _, s := range report.Skipped {
+			skipped = append(skipped, struct {
+				Category generated.BackupCategoryId `json:"category"`
+				Count    int                        `json:"count"`
+				Reason   string                     `json:"reason"`
+			}{generated.BackupCategoryId(s.Category), s.Count, s.Reason})
+		}
+		view.Skipped = &skipped
+	}
+	return view
+}
+
+// ListRestores answers the restores of the project.
+func (h *Handler) ListRestores(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	project, _, _, ok := h.who(w, r)
+	if !ok {
+		return
+	}
+	jobs, err := h.Service.Store.Jobs(r.Context(), project.String(), projectbackup.KindRestore, 50)
+	if err != nil {
+		httperr.Write(w, r, h.logger(), http.StatusInternalServerError, faults.New(faults.BackupRestoreFailed, errors.New("list")))
+		return
+	}
+	out := generated.ProjectRestoreList{Items: []generated.ProjectRestore{}}
+	for _, job := range jobs {
+		out.Items = append(out.Items, restoreView(job))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// GetRestore answers one restore.
+func (h *Handler) GetRestore(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	project, _, _, ok := h.who(w, r)
+	id, idOK := idParam(r, "restoreID")
+	if !ok {
+		return
+	}
+	if !idOK {
+		notFound(w, r, h.logger())
+		return
+	}
+	job, err := h.Service.Store.Job(r.Context(), project.String(), id)
+	if err != nil || job.Kind != projectbackup.KindRestore {
+		notFound(w, r, h.logger())
+		return
+	}
+	writeJSON(w, http.StatusOK, restoreView(job))
+}
+
+// CancelRestore asks a restore to stop. A restore that has begun to write the
+// definitions finishes or rolls back as one.
+func (h *Handler) CancelRestore(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	project, _, _, ok := h.who(w, r)
+	id, idOK := idParam(r, "restoreID")
+	if !ok {
+		return
+	}
+	if !idOK {
+		notFound(w, r, h.logger())
+		return
+	}
+	if existing, err := h.Service.Store.Job(r.Context(), project.String(), id); err != nil || existing.Kind != projectbackup.KindRestore {
+		notFound(w, r, h.logger())
+		return
+	}
+	job, err := h.Service.Store.RequestCancel(r.Context(), project.String(), id)
+	if err != nil {
+		notFound(w, r, h.logger())
+		return
+	}
+	writeJSON(w, http.StatusAccepted, restoreView(job))
+}
+
+// StartRestore queues a restore of a previewed archive.
+func (h *Handler) StartRestore(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	project, person, user, ok := h.who(w, r)
+	if !ok {
+		return
+	}
+	var body generated.StartProjectRestoreRequest
+	if !readBody(w, r, &body) {
+		return
+	}
+	passphrase := derefString(body.Passphrase)
+	body.Passphrase = nil
+	ctx := r.Context()
+	archive, err := h.Service.Store.Archive(ctx, project.String(), uuid.UUID(body.PreviewId).String())
+	if err != nil || archive.State != "ready" || archive.ExpiresAt.Before(time.Now()) {
+		httperr.Write(w, r, h.logger(), http.StatusNotFound, faults.New(faults.BackupPreviewNotFound, errors.New("no such preview")))
+		return
+	}
+	categories, err := projectbackup.ParseCategories(categoriesOf(body.Categories))
+	if err != nil {
+		httperr.Write(w, r, h.logger(), http.StatusBadRequest, faults.New(faults.BackupCategoryUnavailable, err))
+		return
+	}
+	for _, category := range categories {
+		if !buildable(category) {
+			httperr.Write(w, r, h.logger(), http.StatusConflict, faults.New(faults.BackupCategoryUnavailable, errors.New("category not available")))
+			return
+		}
+	}
+	in := projectbackup.NewJob{
+		ID: uuid.NewString(), Project: project.String(), Kind: projectbackup.KindRestore, CreatedBy: person.String(),
+		Categories: categories, ArchiveID: archive.ID, Encrypted: archive.Encrypted,
+	}
+	if archive.Encrypted {
+		if !h.limiter.allow(person.String()) {
+			httperr.Write(w, r, h.logger(), http.StatusTooManyRequests, faults.New(faults.BackupTooManyAttempts, errors.New("too many attempts")))
+			return
+		}
+		key, err := h.Service.KeyFor(ctx, project.String(), archive, passphrase)
+		passphrase = ""
+		if err != nil || key == nil || h.Service.Sealer == nil {
+			if err == nil {
+				err = projectbackup.ErrPassphraseRequired
+			}
+			h.refuseForArchive(w, r, err)
+			return
+		}
+		opened, err := h.Service.OpenArchive(ctx, project.String(), archive, key)
+		if err != nil {
+			key.Destroy()
+			h.refuseForArchive(w, r, err)
+			return
+		}
+		opened.Close()
+		plain := key.Marshal()
+		in.SealedKey = h.Service.Sealer.Seal(plain, projectbackup.SealAAD(in.ID))
+		clear(plain)
+		key.Destroy()
+	}
+	switch string(body.Target.Mode) {
+	case projectbackup.TargetThisProject:
+		in.TargetMode = projectbackup.TargetThisProject
+	case projectbackup.TargetNewProject:
+		if h.CanCreateProject == nil || h.Maker == nil {
+			httperr.Write(w, r, h.logger(), http.StatusForbidden, faults.New(faults.BackupProjectCreateNotAllowed, errors.New("not composed")))
+			return
+		}
+		allowed, err := h.CanCreateProject(r)
+		if err != nil || !allowed {
+			httperr.Write(w, r, h.logger(), http.StatusForbidden, faults.New(faults.BackupProjectCreateNotAllowed, errors.New("not allowed")))
+			return
+		}
+		name := derefString(body.Target.Name)
+		if name == "" {
+			name = "Restored project"
+		}
+		made, err := h.Maker.Make(ctx, name, user.Email, person)
+		if err != nil {
+			httperr.Write(w, r, h.logger(), http.StatusInternalServerError, faults.New(faults.BackupRestoreFailed, errors.New("create the project")))
+			return
+		}
+		in.TargetMode, in.TargetName, in.TargetProject = projectbackup.TargetNewProject, name, made.String()
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "the target mode is not known"})
+		return
+	}
+	job, err := h.Service.Store.CreateJob(ctx, in)
+	if err != nil {
+		if in.TargetProject != "" {
+			if made, ok := objectids.Param[objectids.ProjectID](in.TargetProject); ok {
+				_ = h.Maker.Remove(context.WithoutCancel(ctx), made)
+			}
+		}
+		if errors.Is(err, projectbackup.ErrInProgress) {
+			httperr.Write(w, r, h.logger(), http.StatusConflict, faults.New(faults.BackupInProgress, err))
+			return
+		}
+		httperr.Write(w, r, h.logger(), http.StatusInternalServerError, faults.New(faults.BackupRestoreFailed, errors.New("queue")))
+		return
+	}
+	_ = h.Service.Audit.Event(ctx, job.Project, job.CreatedBy, "project.restore.requested",
+		map[string]any{"job": job.ID, "archive": archive.ID, "mode": in.TargetMode, "categories": len(categories)})
+	writeJSON(w, http.StatusAccepted, restoreView(job))
+}

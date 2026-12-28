@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/projectbackup"
 
 	"log/slog"
 	"net/http"
@@ -3768,6 +3769,18 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		toolkitReconcilerErr = startToolkitDeletionReconciler(ctx, toolkitReconciler, journal, logger)
 	}
 
+	// The runner of project backups and restores (issue 3920): the router builds
+	// it over its own handlers, and the process starts it when background work
+	// may start. A self-check starts nothing.
+	startProjectBackups := func(runner *projectbackup.Runner) {
+		if !backgroundWorkMayStart() {
+			return
+		}
+		runner.Logger = logger
+		runner.MayStart = backgroundWorkMayStart
+		go runner.Run(ctx)
+	}
+
 	// The browser edge (#1359 P2, P3): /app and /docs relayed to the web
 	// container, `/` redirected to /app/. Compose sets it, and the chart sets
 	// it to the elitea-web Service whenever it renders one.
@@ -3933,6 +3946,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		GovernedMCPOutbound:           governedMCPComposed.Outbound,
 		WebUpstream:                   webUpstream,
 		OnProjectProvisioner:          startDeletionReconciler,
+		OnProjectBackups:              startProjectBackups,
 		OnToolkitCleanupJournal:       startToolkitReconciler,
 		ProjectCleanupContext:         ctx,
 		ProjectDeleteBudget:           projectDeleteBudget,

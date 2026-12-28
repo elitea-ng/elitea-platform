@@ -190,18 +190,16 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 	var target objectids.ProjectID
 	switch job.TargetMode {
 	case TargetNewProject:
-		name := job.TargetName
-		if name == "" {
-			name = "Restored project"
+		// The handler made the project (it holds the person's request and
+		// e-mail) and named it on the job. A failed restore removes it.
+		if job.TargetProject == nil {
+			return fail("failed", errors.New("projectbackup: no target project"))
 		}
-		target, err = sink.CreateProject(ctx, name, person)
-		if err != nil {
-			return fail("failed", err)
+		parsed, ok := objectids.Param[objectids.ProjectID](*job.TargetProject)
+		if !ok {
+			return fail("failed", errors.New("projectbackup: the target project id is not valid"))
 		}
-		made = target
-		if err := s.Store.SetTarget(ctx, job.ID, target.String()); err != nil {
-			return fail("failed", err)
-		}
+		target, made = parsed, parsed
 	case TargetThisProject:
 		parsed, ok := objectids.Param[objectids.ProjectID](job.Project)
 		if !ok {

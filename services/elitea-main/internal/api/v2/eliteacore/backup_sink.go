@@ -18,10 +18,9 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/projectbackup"
 )
 
-// ProjectLifecycle makes and removes the project of a restore into a new
-// project. The product code composes it from the provisioner.
+// ProjectLifecycle removes the project of a restore into a new project when the
+// restore fails. The product code composes it from the provisioner.
 type ProjectLifecycle interface {
-	Create(ctx context.Context, name string, person objectids.UserID) (objectids.ProjectID, error)
 	Remove(ctx context.Context, project objectids.ProjectID) error
 }
 
@@ -39,14 +38,6 @@ func NewBackupSink(h *Handler, projects ProjectLifecycle) *BackupSink {
 }
 
 var _ projectbackup.Sink = (*BackupSink)(nil)
-
-// CreateProject makes the project of a restore into a new project.
-func (k *BackupSink) CreateProject(ctx context.Context, name string, person objectids.UserID) (objectids.ProjectID, error) {
-	if k.projects == nil {
-		return objectids.ProjectID{}, errors.New("restore: no project lifecycle")
-	}
-	return k.projects.Create(ctx, name, person)
-}
 
 // RemoveProject removes a project that a failed restore made.
 func (k *BackupSink) RemoveProject(ctx context.Context, project objectids.ProjectID) error {

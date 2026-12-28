@@ -99,6 +99,7 @@ import (
 	v2pipelinetriggers "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pipelinetriggers"
 	v2predict "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/predict"
 	v2projectauditexport "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectauditexport"
+	v2projectbackups "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectbackups"
 	v2projectcloudexecutor "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectcloudexecutor"
 	v2projectinfo "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectinfo"
 	v2projects "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projects"
@@ -167,6 +168,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/projectbackup"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/releasegate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimclient"
@@ -702,6 +704,11 @@ type RouterConfig struct {
 	// delete with, instead of building a second one (see newProjectProvisioner). It is
 	// not called when the composition has no pool and so no provisioner.
 	OnProjectProvisioner func(*projectprovisioning.Provisioner)
+	// OnProjectBackups, when set, is called once with the runner of project
+	// backups and restores (issue 3920), after it is built. The process starts
+	// it only when background work may start. It is not called without a pool
+	// and an object store.
+	OnProjectBackups func(*projectbackup.Runner)
 	// ProjectCleanupContext is the context whose end means the process is
 	// shutting down. A project delete's cleanup continues in the background after
 	// the request has answered, and stops with this context, releasing its
@@ -3192,6 +3199,16 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			// that is not a browser session.
 			if cfg.AgentMonitoring != nil {
 				cfg.AgentMonitoring.Mount(r, func(permission string) func(http.Handler) http.Handler {
+					return apimw.RequireResolvedPermissions(permissionResolver, platformauth.PermissionModeDefault, permission)
+				})
+			}
+
+			// Project backup and restore (issue 3920). Every route is gated by one
+			// of three project permissions that only the project role admin holds;
+			// a restore into a new project also needs the console's create-project
+			// right, checked in the handler.
+			if backups := composeProjectBackups(cfg, coreHandler, projectProvisioner, projectProvisionerOK, permissionResolver); backups != nil {
+				backups.Mount(r, func(permission string) func(http.Handler) http.Handler {
 					return apimw.RequireResolvedPermissions(permissionResolver, platformauth.PermissionModeDefault, permission)
 				})
 			}

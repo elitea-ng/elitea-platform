@@ -34,7 +34,7 @@ type KeySealer interface {
 // Auditor records what happened. Names and counts only: it is never given a
 // value, a passphrase or a key.
 type Auditor interface {
-	Event(ctx context.Context, project, person, event string, detail map[string]any)
+	Event(ctx context.Context, project, person, event string, detail map[string]any) error
 }
 
 // Service runs backups. It holds no state of a job: the journal does.
@@ -61,7 +61,10 @@ func buildable(c Category) bool { return c == CategoryDefinitions || c == Catego
 type Summary struct {
 	Categories []CategoryRecord `json:"categories"`
 	Counts     []CountRecord    `json:"counts"`
-	Withheld   int              `json:"withheld"`
+	Excluded   []CountRecord    `json:"excluded,omitempty"`
+	Withheld   []WithheldField  `json:"withheld,omitempty"`
+	Reconnect  Reconnect        `json:"reconnect"`
+	Platform   string           `json:"platform_version,omitempty"`
 }
 
 // RunBackup makes one archive for a claimed job and ends the job. It checks the
@@ -182,13 +185,13 @@ func (s *Service) RunBackup(ctx context.Context, job Job, check func(done, total
 	if err := s.Store.Finish(ctx, job.ID, s.Owner, StateSucceeded, "", archive.ID, summary); err != nil {
 		return fail("failed", err)
 	}
-	s.event(ctx, job, "project.backup.completed", map[string]any{"archive": archive.ID, "size": size, "withheld": summary.Withheld, "encrypted": job.Encrypted})
+	s.event(ctx, job, "project.backup.completed", map[string]any{"archive": archive.ID, "size": size, "withheld": len(summary.Withheld), "encrypted": job.Encrypted})
 	return nil
 }
 
 func (s *Service) event(ctx context.Context, job Job, name string, detail map[string]any) {
 	if s.Audit != nil {
-		s.Audit.Event(context.WithoutCancel(ctx), job.Project, job.CreatedBy, name, detail)
+		_ = s.Audit.Event(context.WithoutCancel(ctx), job.Project, job.CreatedBy, name, detail)
 	}
 }
 
@@ -315,7 +318,7 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 	if err := archive.Close(manifest); err != nil {
 		return Summary{}, err
 	}
-	return Summary{Categories: records, Counts: counts, Withheld: len(manifest.Withheld)}, nil
+	return Summary{Categories: records, Counts: counts, Excluded: excluded, Withheld: manifest.Withheld, Reconnect: manifest.Reconnect, Platform: s.Version}, nil
 }
 
 func (s *Service) now() time.Time {
@@ -432,4 +435,28 @@ func (s *Service) addSkillFile(ctx context.Context, project objectids.ProjectID,
 		return false, ErrUnreadable
 	}
 	return false, nil
+}
+
+// KeyFor derives the key that opens an archive, from its header and the
+// passphrase. It answers nil for an archive that is not encrypted. The
+// derivation is the costly step, so the caller limits the attempts.
+func (s *Service) KeyFor(ctx context.Context, project string, archive Archive, passphrase string) (*Key, error) {
+	body, err := s.Blobs.Get(ctx, project, archive.ObjectKey)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = body.Close() }()
+	head := make([]byte, sealHeaderSize)
+	n, _ := io.ReadFull(body, head)
+	if !IsSealed(head[:n]) {
+		return nil, nil
+	}
+	if passphrase == "" {
+		return nil, ErrPassphraseRequired
+	}
+	key, err := KeyFromPassphrase(bytes.NewReader(head[:n]), passphrase)
+	if err != nil {
+		return nil, err
+	}
+	return &key, nil
 }
