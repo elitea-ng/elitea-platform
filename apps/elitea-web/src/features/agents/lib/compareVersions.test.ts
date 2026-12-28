@@ -92,8 +92,8 @@ describe('issue 3467: a toolkit on a version read', () => {
 });
 
 describe('matchDependencies', () => {
-  const left = [{ id: '00000001-0000-4000-8001-000000000000', name: 'jira', entityType: 'toolkit' }, { id: '00000002-0000-4000-8001-000000000000', name: 'only-left', entityType: 'toolkit' }];
-  const right = [{ id: '00000001-0000-4000-8001-000000000000', name: 'jira', entityType: 'toolkit' }, { id: '00000003-0000-4000-8001-000000000000', name: 'only-right', entityType: 'toolkit' }];
+  const left = [{ id: '00000001-0000-4000-8001-000000000000', name: 'jira', entityType: 'toolkit', keepReady: false }, { id: '00000002-0000-4000-8001-000000000000', name: 'only-left', entityType: 'toolkit', keepReady: false }];
+  const right = [{ id: '00000001-0000-4000-8001-000000000000', name: 'jira', entityType: 'toolkit', keepReady: false }, { id: '00000003-0000-4000-8001-000000000000', name: 'only-right', entityType: 'toolkit', keepReady: false }];
 
   it('pairs shared dependencies and leaves one side null for the unique ones', () => {
     const rows = matchDependencies(left, right);
@@ -106,7 +106,7 @@ describe('matchDependencies', () => {
   });
 
   it('keys on entityType too — the same id under two types is two dependencies', () => {
-    const rows = matchDependencies([{ id: '00000001-0000-4000-8001-000000000000', name: 'a', entityType: 'toolkit' }], [{ id: '00000001-0000-4000-8001-000000000000', name: 'b', entityType: 'skill' }]);
+    const rows = matchDependencies([{ id: '00000001-0000-4000-8001-000000000000', name: 'a', entityType: 'toolkit', keepReady: false }], [{ id: '00000001-0000-4000-8001-000000000000', name: 'b', entityType: 'skill', keepReady: false }]);
     expect(rows.map((row) => row.key)).toEqual(['toolkit:00000001-0000-4000-8001-000000000000', 'skill:00000001-0000-4000-8001-000000000000']);
   });
 
