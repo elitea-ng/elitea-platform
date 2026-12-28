@@ -399,7 +399,7 @@ test('@visual pipeline-editor-empty-light', async ({ page }) => {
   // worker shares (`fixtures/serverTheme.ts`). Only switching tests carry the
   // stub: an intercepted page rasterises its text differently.
   await keepThemeOffTheServer(page);
-  await page.goto(BASE_URL + '/app/settings/personalization', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/app/settings/preferences', { waitUntil: 'domcontentloaded' });
   const light = page.getByRole('button', { name: 'Light', exact: true });
   await expect(light).toBeVisible({ timeout: 20_000 });
   await light.click();

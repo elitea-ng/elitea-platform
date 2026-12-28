@@ -156,21 +156,13 @@ const ROUTES: readonly VisualRoute[] = [
     light: true,
   },
   {
-    // @covers /settings/personalization
-    name: 'settings-personalization',
-    path: '/app/settings/personalization',
-    // The resolved profile block, NOT `getByRole('textbox').first()`.
-    //
-    // Found by the audit #174 asked for. This page's Formik form renders every
-    // one of its textboxes while `useGetCurrentAuthor` is still in flight
-    // (initialised from `undefined` author data); only `ProfileUserInfo`
-    // switches between a Skeleton and the real name/avatar/email.
-    //
-    // Re-verified here under the corrected method. This page's own data IS
-    // `/social/author`, which the shell allowlist normally lets through, so a
-    // shell-allowed stall leaves the landmark resolving — that is the harness,
-    // not the landmark. Stalling `/social/author` too: loaded YES, stalled no.
-    landmark: (page) => page.getByTestId('profile-user-info'),
+    // @covers /settings/preferences
+    name: 'settings-preferences',
+    path: '/app/settings/preferences',
+    // Profile and preferences: the Account block's identity card, which waits for
+    // `/social/author` (the page's first block); its textboxes and selects below
+    // draw before the data arrives.
+    landmark: (page) => page.getByTestId('profile-identity'),
     light: true,
   },
   {
@@ -702,7 +694,7 @@ async function useLightScheme(page: Page): Promise<void> {
   // worker shares (`fixtures/serverTheme.ts`). Only switching tests carry the
   // stub: an intercepted page rasterises its text differently.
   await keepThemeOffTheServer(page);
-  await page.goto(BASE_URL + '/app/settings/personalization', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/app/settings/preferences', { waitUntil: 'domcontentloaded' });
   const light = page.getByRole('button', { name: 'Light', exact: true });
   await expect(light).toBeVisible({ timeout: 20_000 });
   await light.click();

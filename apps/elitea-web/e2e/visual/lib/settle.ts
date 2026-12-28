@@ -386,7 +386,7 @@ export async function settle(page: Page): Promise<void> {
  * ── THIS WAS NOT HYPOTHETICAL ──────────────────────────────────────────────
  *
  * The first zero-tolerance run found three baselines
- * (`settings-personalization`, `settings-create-personal-token`,
+ * (`settings-preferences`, `settings-create-personal-token`,
  * `settings-project-params`) still carrying the app's OLD teal accent hue,
  * dating from f82ea3a6 (#82) while every baseline regenerated since carries the
  * magenta one. The whole of the persistent chrome — the CREATE button, the

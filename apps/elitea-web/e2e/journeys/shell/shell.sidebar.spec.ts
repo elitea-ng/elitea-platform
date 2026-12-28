@@ -147,7 +147,7 @@ test('SB02: the Applications row reads "Applications" — expanded label and col
   await assertBothModes();
 
   // ── light ────────────────────────────────────────────────────────────────
-  await page.goto(BASE_URL + '/app/settings/personalization', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/app/settings/preferences', { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: 'Light', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-el-scheme', 'light');
   await page.goto(BASE_URL + '/app/apps/applications', { waitUntil: 'domcontentloaded' });
@@ -234,7 +234,7 @@ test('SB03: every main-rail item navigates to its own page', async ({ page }) =>
  * Providers" standing in for "AI Configuration".
  * ──────────────────────────────────────────────────────────────────────── */
 test('SB04: the Settings drawer loads every sub-section fully in dark mode', async ({ page }) => {
-  await page.goto(BASE_URL + '/app/settings/personalization', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/app/settings/preferences', { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: 'Dark', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-el-scheme', 'dark');
 
@@ -244,7 +244,7 @@ test('SB04: the Settings drawer loads every sub-section fully in dark mode', asy
   await expect(page.getByText('Request a model connection', { exact: true })).toBeVisible({ timeout: 15_000 });
 
   // Personal Tokens.
-  await page.getByRole('button', { name: 'Personal Tokens', exact: true }).click();
+  await page.getByRole('button', { name: 'Personal tokens', exact: true }).click();
   await expect(page.getByText('TOKEN NAME', { exact: false })).toBeVisible({ timeout: 15_000 });
 
   // Secrets.
@@ -253,12 +253,12 @@ test('SB04: the Settings drawer loads every sub-section fully in dark mode', asy
   await expect(page.getByText('Rows per page', { exact: true })).toBeVisible();
 
   // Users (project 1 is not this persona's personal project, so the tab is offered — `settingsSections.ts`'s `isPersonalProject` gate).
-  await page.getByRole('button', { name: 'Users', exact: true }).click();
+  await page.getByRole('button', { name: 'Members', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Invite', exact: true })).toBeVisible({ timeout: 15_000 });
 
   await checkA11y(page);
 
-  await page.getByRole('button', { name: 'Preferences', exact: true }).click();
+  await page.getByRole('button', { name: 'Profile and preferences', exact: true }).click();
   await page.getByRole('button', { name: 'Light', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-el-scheme', 'light');
   await page.getByRole('button', { name: 'Dark', exact: true }).click();

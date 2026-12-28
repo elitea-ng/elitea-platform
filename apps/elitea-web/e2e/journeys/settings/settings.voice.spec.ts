@@ -69,7 +69,7 @@ import { openMuiSelect } from '../../fixtures/muiSelect';
 /** `shared/lib/storage.ts`'s namespace + `voiceConfig.helpers.ts`'s `STORAGE_KEY`. */
 const VOICE_CONFIG_KEY = 'el.chat-input.voice-config';
 
-const PERSONALIZATION_URL = `${BASE_URL}/app/settings/personalization`;
+const PERSONALIZATION_URL = `${BASE_URL}/app/settings/preferences`;
 
 /** The two voices every test in this file sees. `localService: false` is the "(online)" suffix branch. */
 const LOCAL_VOICE = 'Autotest Alto';

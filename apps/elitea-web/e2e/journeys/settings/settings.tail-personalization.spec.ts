@@ -41,7 +41,7 @@ import { expect, test } from '@playwright/test';
 import { BASE_URL } from '../../../playwright.config';
 import { openMuiSelect } from '../../fixtures/muiSelect';
 
-const PERSONALIZATION_URL = `${BASE_URL}/app/settings/personalization`;
+const PERSONALIZATION_URL = `${BASE_URL}/app/settings/ai-personality`;
 
 /* onetest: ELITEA-1718, ELITEA-1719 (reachable half) — "Bare" is listed in the Default Personality
  * dropdown alongside every other persona, and is a real, clickable option — without ever committing
