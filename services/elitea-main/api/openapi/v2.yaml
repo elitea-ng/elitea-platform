@@ -34250,7 +34250,7 @@ components:
             properties:
               reason:
                 type: string
-                enum: [person_not_found, person_not_confirmed, person_erased, retention_would_remove, secret_exists, directory_managed, role_above_own, role_not_found, already_member, secret_not_valid, attachment_not_valid, attachment_too_large, dimension_not_valid, suite_not_valid, credential_not_valid]
+                enum: [person_not_found, person_not_confirmed, person_erased, retention_would_remove, secret_exists, directory_managed, role_above_own, role_not_found, already_member, secret_not_valid, attachment_not_valid, attachment_too_large, dimension_not_valid, suite_not_valid, credential_not_valid, credential_not_allowed]
                 description: Why some objects of the category cannot be restored.
               count: { type: integer }
         people:
@@ -34372,6 +34372,12 @@ components:
               reason: { type: string }
               count: { type: integer }
         reconnect: { $ref: '#/components/schemas/ReconnectList' }
+        credentials_cleanup_failed:
+          type: boolean
+          description: >
+            True when the restore did not finish and the credentials it had
+            already written could not all be removed. Each carries the mark of
+            the restore; the project owner can delete them.
         not_chosen:
           type: array
           description: >

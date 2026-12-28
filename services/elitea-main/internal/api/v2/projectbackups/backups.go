@@ -130,7 +130,7 @@ func (h *Handler) CreateBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, category := range categories {
-		if why := h.categoryReason(r.Context(), project, person, category); why != "" {
+		if why := h.categoryReason(r.Context(), project, person, category, projectbackup.SecretsBackup); why != "" {
 			h.refuseCategory(w, r, why)
 			return
 		}
@@ -324,6 +324,15 @@ func (h *Handler) Download(w http.ResponseWriter, r *http.Request) {
 	if archive == nil || archive.State != "ready" || archive.ObjectKey == "" {
 		httperr.Write(w, r, h.logger(), http.StatusNotFound, faults.New(faults.BackupNotReady, errors.New("not ready")))
 		return
+	}
+	// A file that holds passwords and keys is handed out only while the platform
+	// allows them and the person holds the rights to read the secrets and the
+	// saved credentials of the project: both are read again now.
+	if slices.Contains(archive.Categories, string(projectbackup.CategorySecrets)) {
+		if why := h.categoryReason(r.Context(), project, person, projectbackup.CategorySecrets, projectbackup.SecretsBackup); why != "" {
+			h.refuseCategory(w, r, why)
+			return
+		}
 	}
 	if h.Service.Audit == nil {
 		httperr.Write(w, r, h.logger(), http.StatusServiceUnavailable, faults.New(faults.BackupAuditUnavailable, errors.New("no audit")))

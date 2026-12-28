@@ -1159,6 +1159,7 @@ export const getPreviewProjectBackupRestoreResponseMock = (
           "dimension_not_valid",
           "suite_not_valid",
           "credential_not_valid",
+          "credential_not_allowed",
         ] as const),
         count: faker.number.int(),
       })),
@@ -1445,6 +1446,7 @@ export const getPreviewProjectRestoreResponseMock = (
           "dimension_not_valid",
           "suite_not_valid",
           "credential_not_valid",
+          "credential_not_allowed",
         ] as const),
         count: faker.number.int(),
       })),
@@ -1731,6 +1733,7 @@ export const getPreviewProjectRestoreUploadResponseMock = (
           "dimension_not_valid",
           "suite_not_valid",
           "credential_not_valid",
+          "credential_not_allowed",
         ] as const),
         count: faker.number.int(),
       })),
@@ -2217,6 +2220,10 @@ export const getListProjectRestoresResponseMock = (
       },
       undefined,
     ]),
+    credentials_cleanup_failed: faker.helpers.arrayElement([
+      faker.datatype.boolean(),
+      undefined,
+    ]),
     not_chosen: faker.helpers.arrayElement([
       Array.from(
         { length: faker.number.int({ min: 1, max: 10 }) },
@@ -2476,6 +2483,10 @@ export const getStartProjectRestoreResponseMock = (
         undefined,
       ]),
     },
+    undefined,
+  ]),
+  credentials_cleanup_failed: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
     undefined,
   ]),
   not_chosen: faker.helpers.arrayElement([
@@ -2738,6 +2749,10 @@ export const getGetProjectRestoreResponseMock = (
     },
     undefined,
   ]),
+  credentials_cleanup_failed: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
   not_chosen: faker.helpers.arrayElement([
     Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
@@ -2996,6 +3011,10 @@ export const getCancelProjectRestoreResponseMock = (
         undefined,
       ]),
     },
+    undefined,
+  ]),
+  credentials_cleanup_failed: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
     undefined,
   ]),
   not_chosen: faker.helpers.arrayElement([

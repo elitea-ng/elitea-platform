@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"sort"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
@@ -228,6 +229,11 @@ type restoreState struct {
 	Members       *MembersOutcome `json:"members,omitempty"`
 	Failed        []FailedPart    `json:"failed_parts,omitempty"`
 	Done          []string        `json:"steps_done,omitempty"`
+	// CarriedTitles and CarriedNames are what the restore wrote of saved
+	// credentials and secrets (by the old title and the old name), so a job that
+	// is taken again takes them off the list to connect again.
+	CarriedTitles []string `json:"carried_titles,omitempty"`
+	CarriedNames  []string `json:"carried_names,omitempty"`
 }
 
 // MarkAppliedArgs is the statement and the arguments with which a sink marks a
@@ -270,6 +276,11 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		_ = json.Unmarshal(job.Applied, &state)
 	}
 	var reconnect Reconnect
+	// What a restore wrote before its objects, outside their transaction: the
+	// project, the person and whether to clean up when the job does not finish.
+	var credTarget objectids.ProjectID
+	var credPerson objectids.UserID
+	credWritten, cleanupFailed := false, false
 	var notChosenList []NotChosen
 	var manifestOfFile Manifest
 	var sourceProject string
@@ -311,6 +322,9 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		if len(state.Failed) > 0 {
 			out["failed_parts"] = state.Failed
 		}
+		if cleanupFailed {
+			out["credentials_cleanup_failed"] = true
+		}
 		return out
 	}
 	defer func() {
@@ -327,12 +341,25 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		}
 		if made.Valid() {
 			_ = sink.RemoveProject(background, made)
+		} else if credWritten {
+			// The credentials and values written before the objects go again. A
+			// restore into a new project loses its project whole; here the
+			// project stays, so they are removed one by one.
+			var led ledger
+			if current, err := s.Store.Job(background, job.Project, job.ID); err == nil {
+				led, _ = ledgerOf(current)
+			}
+			cleanupFailed = !s.removeJobCredentials(background, credTarget, credPerson, job.ID, led)
 		}
 		failState := StateFailed
 		if reason == "canceled" {
 			failState = StateCanceled
 		}
-		_ = s.Store.Finish(background, job.ID, s.Owner, failState, reason, "", map[string]any{})
+		failReport := map[string]any{}
+		if cleanupFailed {
+			failReport["credentials_cleanup_failed"] = true
+		}
+		_ = s.Store.Finish(background, job.ID, s.Owner, failState, reason, "", failReport)
 		s.event(ctx, job, "project.restore.failed", map[string]any{"reason": reason})
 	}()
 	fail := func(r string, cause error) error { reason = r; return cause }
@@ -414,38 +441,71 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 	}
 	reconnect = ComputeReconnect(defs)
 	reconnect.EnterAgain, reconnect.SecretHosts = reconnectFromManifest(opened.Manifest)
+	if applied {
+		subtractWritten(&reconnect, state.CarriedTitles, state.CarriedNames)
+	}
 
 	// Passwords and keys: the platform setting and the person's rights are read
 	// again before anything is written, and again directly before the values are
 	// written; an unencrypted archive that holds them is refused whole.
 	var secrets SecretsFile
 	secretsLoaded := false
-	credentialsWritten, credentialsInvalid, credentialsInFile := 0, 0, 0
+	credentialsWritten, credentialsInvalid, credentialsNotAllowed, credentialsInFile := 0, 0, 0, 0
 	withSecrets := opened.Manifest.Included(CategorySecrets) && wants(job.Categories, CategorySecrets)
 	if !applied {
 		if withSecrets {
-			if err := s.allowSecrets(ctx, target, person); err != nil {
+			if err := s.allowSecrets(ctx, target, person, SecretsRestore); err != nil {
 				return fail(restoreReason(err), err)
 			}
 			if secrets, err = readSecrets(opened, job.Encrypted); err != nil {
 				return fail(restoreReason(err), err)
 			}
 			secretsLoaded = true
+			// A job that is taken again after a try that did not finish starts
+			// clean: what that try wrote is removed first, so no copy is made.
+			credTarget, credPerson = target, person
+			if led, had := ledgerOf(job); had {
+				if !s.removeJobCredentials(ctx, target, person, job.ID, led) {
+					return fail("restore_failed", errors.New("projectbackup: what an earlier try wrote could not be removed"))
+				}
+			}
 		} else if _, present := opened.Manifest.Entry(SecretsName); present && !job.Encrypted {
 			return fail("archive_unreadable", ErrUnreadable)
 		}
 		// Saved credentials and the values behind them are written first, so that
 		// the toolkits and agents are bound to them and the agents find their
 		// models. Nothing is called outside the platform.
+		var keptTitles, keptSecrets, carriedTitles, carriedNames []string
 		if withSecrets && (len(secrets.Credentials) > 0 || len(secrets.HiddenSecrets) > 0) {
+			credWritten = true
 			outcome, err := s.restoreCredentials(ctx, target, person, job.ID, &secrets, &defs)
 			if err != nil {
 				return fail(restoreReason(err), err)
 			}
-			credentialsWritten, credentialsInvalid, credentialsInFile = outcome.Written, outcome.Invalid, len(secrets.Credentials)
-			reconnect = ComputeReconnect(defs)
-			reconnect.EnterAgain, reconnect.SecretHosts = reconnectFromManifest(opened.Manifest)
-			subtractCarried(&reconnect, secrets, job.ID)
+			credentialsWritten, credentialsInvalid, credentialsNotAllowed, credentialsInFile = outcome.Written, outcome.NotValid, outcome.NotAllowed, len(secrets.Credentials)
+			for old, now := range outcome.Titles {
+				carriedTitles = append(carriedTitles, old)
+				keptTitles = append(keptTitles, now)
+			}
+			for old := range outcome.Names {
+				carriedNames = append(carriedNames, old)
+			}
+			for fresh := range outcome.Kept {
+				keptSecrets = append(keptSecrets, fresh)
+			}
+			sort.Strings(carriedTitles)
+			sort.Strings(carriedNames)
+		}
+		if withSecrets {
+			// The named secrets that this restore is about to write (the target
+			// does not hold them): toolkits may refer to exactly these.
+			written, err := s.writableSecrets(ctx, target, secrets)
+			if err != nil {
+				return fail("restore_failed", err)
+			}
+			keptSecrets = append(keptSecrets, written...)
+			carriedNames = append(carriedNames, written...)
+			subtractWritten(&reconnect, carriedTitles, carriedNames)
 		}
 		taken, err := sink.TakenNames(ctx, target)
 		if err != nil {
@@ -465,8 +525,9 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 			OpenFile: func(sha string) (io.ReadCloser, error) { return opened.Reader.Open(FilesPrefix + sha) },
 			// With passwords and keys the toolkits keep their references to
 			// credentials and secrets, which a restore has written.
-			KeepBindings: withSecrets,
-			NewProject:   job.TargetMode == TargetNewProject,
+			KeptTitles:  keptTitles,
+			KeptSecrets: keptSecrets,
+			NewProject:  job.TargetMode == TargetNewProject,
 		}
 		if withMemory {
 			input.Memory = func(yield func(MemoryEntry) error) error { return readMemory(opened, yield) }
@@ -508,6 +569,11 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		if credentialsInvalid > 0 {
 			state.Skipped = append(state.Skipped, Skipped{Category: CategorySecrets, Reason: "credential_not_valid", Count: credentialsInvalid})
 		}
+		if credentialsNotAllowed > 0 {
+			state.Skipped = append(state.Skipped, Skipped{Category: CategorySecrets, Reason: "credential_not_allowed", Count: credentialsNotAllowed})
+		}
+		state.CarriedTitles, state.CarriedNames = carriedTitles, carriedNames
+		_ = s.Store.SaveApplied(context.WithoutCancel(ctx), job.ID, state)
 		applied, made = true, objectids.ProjectID{}
 	}
 
@@ -534,7 +600,7 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 	}
 	if withSecrets {
 		part("secrets", func() error {
-			if err := s.allowSecrets(ctx, target, person); err != nil {
+			if err := s.allowSecrets(ctx, target, person, SecretsRestore); err != nil {
 				return err
 			}
 			if !secretsLoaded {
@@ -543,7 +609,6 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 					return readErr
 				}
 			}
-			subtractCarried(&reconnect, secrets, job.ID)
 			outcome, err := s.restoreSecrets(ctx, target, secrets)
 			clear(secrets.Secrets)
 			if err != nil {

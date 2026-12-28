@@ -156,8 +156,8 @@ func (k *BackupSink) Apply(ctx context.Context, in projectbackup.ApplyInput) (pr
 	if suspended {
 		return result, projectbackup.ErrTargetSuspended
 	}
-	if in.KeepBindings {
-		ctx = withKeptBindings(ctx)
+	if len(in.KeptTitles) > 0 || len(in.KeptSecrets) > 0 {
+		ctx = withKeptBindings(ctx, in.KeptTitles, in.KeptSecrets)
 	}
 	entities := flatten(in.Definitions)
 	if refusal, err := k.h.validateImportEntities(ctx, projectID, entities); err != nil {

@@ -61,6 +61,10 @@ type Service struct {
 	// Credentials is set when this installation can carry the saved credentials
 	// of a project with their values (needs Secrets that is also a HiddenVault).
 	Credentials CredentialStore
+	// PlatformOwned says whether a hidden name belongs to the platform itself
+	// (webhook signing, mail, sign-in providers, ...). Such a name is never
+	// carried, whatever refers to it. nil means no name is known to be so.
+	PlatformOwned func(name string) bool
 	// Chats and ChatPolicy are set when this installation can carry chats and
 	// personal memory (step D). Without them the category is not built.
 	Chats      ChatSource
@@ -152,7 +156,7 @@ func (s *Service) RunBackup(ctx context.Context, job Job, check func(done, total
 		if !ownerOK || !scopeOK {
 			return fail("failed", errors.New("projectbackup: the ids of the job are not valid"))
 		}
-		if err := s.allowSecrets(ctx, scope, owner); err != nil {
+		if err := s.allowSecrets(ctx, scope, owner, SecretsBackup); err != nil {
 			return fail("secrets_not_allowed", err)
 		}
 	}
@@ -404,7 +408,7 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 		}
 		// The setting and the person's rights are read again directly before
 		// the values are read: the start of the job may be long ago.
-		if err := s.allowSecrets(ctx, project, owner); err != nil {
+		if err := s.allowSecrets(ctx, project, owner, SecretsBackup); err != nil {
 			return Summary{}, err
 		}
 		built, err := s.buildSecrets(ctx, project, &defs)

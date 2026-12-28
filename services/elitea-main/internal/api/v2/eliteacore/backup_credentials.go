@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/projectbackup"
 )
@@ -17,10 +18,23 @@ import (
 // nothing else: no connection check, no index run, no call outside the platform.
 // A restored row is a row that no person has checked yet; the status of the
 // source is kept so that models and keys that worked keep working.
-type BackupCredentials struct{ h *Handler }
+type BackupCredentials struct {
+	h      *Handler
+	routes CredentialRoutes
+}
 
-// NewBackupCredentials builds the access on the handler that owns the pool.
-func NewBackupCredentials(h *Handler) *BackupCredentials { return &BackupCredentials{h: h} }
+// CredentialRoutes are the create and delete routes of the saved credentials, run
+// in process for the person (api/v2/configurations).
+type CredentialRoutes interface {
+	CreateCredential(ctx context.Context, project objectids.ProjectID, person objectids.UserID, row configurations.CredentialWrite, allowedSections []string) (configurations.CredentialCreated, error)
+	DeleteCredential(ctx context.Context, project objectids.ProjectID, person objectids.UserID, id objectids.ConfigurationID) error
+}
+
+// NewBackupCredentials builds the access on the handler that owns the pool and
+// the routes that write the credentials.
+func NewBackupCredentials(h *Handler, routes CredentialRoutes) *BackupCredentials {
+	return &BackupCredentials{h: h, routes: routes}
+}
 
 var _ projectbackup.CredentialStore = (*BackupCredentials)(nil)
 
@@ -126,7 +140,7 @@ func (b *BackupCredentials) TakenTitles(ctx context.Context, project objectids.P
 		if err := rows.Scan(&title, &job); err != nil {
 			return nil, err
 		}
-		out[title] = job
+		out[strings.ToLower(title)] = job
 	}
 	return out, rows.Err()
 }
@@ -142,44 +156,69 @@ func (b *BackupCredentials) CountCredentials(ctx context.Context, project object
 	return n, err
 }
 
-// WriteCredentials writes the rows that are not there yet, in one transaction.
-func (b *BackupCredentials) WriteCredentials(ctx context.Context, project objectids.ProjectID, person objectids.UserID, jobID string, rows []projectbackup.CredentialItem) (int, error) {
+// CreateCredential writes one credential through the create route of the
+// credentials, as the person. The row is marked with the job in its meta.
+func (b *BackupCredentials) CreateCredential(ctx context.Context, project objectids.ProjectID, person objectids.UserID, jobID string, row projectbackup.CredentialItem) (projectbackup.CreatedCredential, error) {
+	if b.routes == nil {
+		return projectbackup.CreatedCredential{}, errors.New("restore: the credential routes are not composed")
+	}
+	meta := map[string]any{}
+	for key, value := range row.Meta {
+		meta[key] = value
+	}
+	meta[projectbackup.RestoredByJobKey()] = jobID
+	created, err := b.routes.CreateCredential(ctx, project, person, configurations.CredentialWrite{
+		Title: row.Title, Label: row.Label, Type: row.Type, Section: row.Section, Data: row.Data, Meta: meta,
+	}, credentialSections())
+	var refusal *configurations.CredentialRefusal
+	if errors.As(err, &refusal) {
+		return projectbackup.CreatedCredential{}, &projectbackup.CredentialRefused{NotAllowed: refusal.Kind != "invalid"}
+	}
+	if err != nil {
+		return projectbackup.CreatedCredential{}, err
+	}
+	return projectbackup.CreatedCredential{Title: created.Title, StatusOK: created.StatusOK}, nil
+}
+
+// RemoveJobCredentials removes the credentials that a job wrote, found by the
+// mark in their meta, through the delete route (which also takes out the values
+// in the vault that only those rows used). It goes on after a failure and
+// returns the first one.
+func (b *BackupCredentials) RemoveJobCredentials(ctx context.Context, project objectids.ProjectID, person objectids.UserID, jobID string) (int, error) {
+	if b.routes == nil {
+		return 0, errors.New("restore: the credential routes are not composed")
+	}
 	s, err := tenantschema.Quote(project.String())
 	if err != nil {
 		return 0, err
 	}
-	tx, err := b.h.pool.Begin(ctx)
+	rows, err := b.h.pool.Query(ctx, fmt.Sprintf(`SELECT id FROM %s.configuration WHERE meta ->> $1 = $2`, s), projectbackup.RestoredByJobKey(), jobID)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("restore: list the credentials of a job: %w", err)
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	written := 0
-	for _, row := range rows {
-		meta := map[string]any{}
-		for key, value := range row.Meta {
-			meta[key] = value
-		}
-		meta[projectbackup.RestoredByJobKey()] = jobID
-		data, err := json.Marshal(row.Data)
-		if err != nil {
+	var ids []objectids.ConfigurationID
+	for rows.Next() {
+		var id objectids.ConfigurationID
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
 			return 0, err
 		}
-		metaJSON, err := json.Marshal(meta)
-		if err != nil {
-			return 0, err
-		}
-		tag, err := tx.Exec(ctx, fmt.Sprintf(`
-			INSERT INTO %[1]s.configuration (id, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
-			SELECT gen_random_uuid(), $1::uuid, NULLIF($2::text, ''), $3::text, $4::text, $5::text, $6::jsonb, $7::jsonb, false, $8::boolean, 'user', $9::uuid, now() AT TIME ZONE 'UTC'
-			WHERE NOT EXISTS (SELECT 1 FROM %[1]s.configuration WHERE elitea_title = $3::text)`, s),
-			project, row.Label, row.Title, row.Type, row.Section, string(data), string(metaJSON), row.StatusOK, person)
-		if err != nil {
-			return 0, fmt.Errorf("restore: write a credential: %w", err)
-		}
-		written += int(tag.RowsAffected())
+		ids = append(ids, id)
 	}
-	if err := tx.Commit(ctx); err != nil {
+	rows.Close()
+	if err := rows.Err(); err != nil {
 		return 0, err
 	}
-	return written, nil
+	removed := 0
+	var first error
+	for _, id := range ids {
+		if err := b.routes.DeleteCredential(ctx, project, person, id); err != nil {
+			if first == nil {
+				first = err
+			}
+			continue
+		}
+		removed++
+	}
+	return removed, first
 }

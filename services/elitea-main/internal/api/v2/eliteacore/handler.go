@@ -4084,12 +4084,10 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 		// toolkit carries no credential and keeps its resolved ids.
 		var unbound []string
 		if tkType != "application" {
-			if bindingsKept(ctx) {
-				// A restore with passwords and keys wrote the credentials and the
-				// secrets that the toolkit names: it keeps those references.
-				original := settings
-				settings, unbound = forkedToolkitSettings(settings)
-				restoreSecretReferences(original, settings)
+			if kept, ok := keptBindingsOf(ctx); ok {
+				// A restore with passwords and keys keeps the references to what
+				// it wrote itself, and drops and lists every other one.
+				settings, unbound = boundToolkitSettings(settings, kept)
 			} else {
 				settings, unbound = unboundToolkitSettings(settings)
 			}
