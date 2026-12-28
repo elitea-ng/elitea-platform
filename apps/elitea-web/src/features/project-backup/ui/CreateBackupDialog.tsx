@@ -29,11 +29,11 @@ export interface CreateBackupDialogProps {
   readonly submitting: boolean;
   /** The refusal of the last start, shown inside the dialog. */
   readonly submitError: unknown;
-  /** Where an administrator of the platform changes what backups may hold; absent for everyone else. */
-  readonly configurationHref?: string | undefined;
+  /** The console page with the two switches of what backups may hold (the section `project_backups`); absent for everyone but an administrator of the platform. */
+  readonly settingsHref?: string | undefined;
 }
 
-function chatsRow(options: ProjectBackupOptionsOutput, configurationHref: string | undefined): Pick<CategoryRow, 'note' | 'link'> {
+function chatsRow(options: ProjectBackupOptionsOutput, settingsHref: string | undefined): Pick<CategoryRow, 'note' | 'link'> {
   if (options.private_chats_of_all_members_allowed === true) {
     return { note: t('projectBackup.chats.allowedOthers', 'The platform also allows the chats of other members and their private chats. They are held in the file.') };
   }
@@ -41,12 +41,12 @@ function chatsRow(options: ProjectBackupOptionsOutput, configurationHref: string
     'projectBackup.chats.onlyOwn',
     'Your own chats and the shared chats you can read. The chats of other members and their private chats are held only when an administrator of the platform allows it.',
   );
-  return configurationHref === undefined
+  return settingsHref === undefined
     ? { note }
-    : { note, link: { href: configurationHref, text: t('projectBackup.chats.openConfiguration', 'Open the platform configuration') } };
+    : { note, link: { href: settingsHref, text: t('projectBackup.chats.openSettings', 'Open the backup settings') } };
 }
 
-function rowsOf(options: ProjectBackupOptionsOutput, form: CreateBackupForm, configurationHref: string | undefined): CategoryRow[] {
+function rowsOf(options: ProjectBackupOptionsOutput, form: CreateBackupForm, settingsHref: string | undefined): CategoryRow[] {
   return CATEGORY_ORDER.flatMap((category) => {
     const option = options.categories.find((entry) => entry.category === category);
     if (option === undefined) return [];
@@ -58,7 +58,7 @@ function rowsOf(options: ProjectBackupOptionsOutput, form: CreateBackupForm, con
         checked: always || (choosable && form.selected.has(category)),
         disabled: always || !choosable,
         note: choosable ? undefined : unavailableText(option.unavailable_reason),
-        ...(choosable && category === CHATS ? chatsRow(options, configurationHref) : {}),
+        ...(choosable && category === CHATS ? chatsRow(options, settingsHref) : {}),
       },
     ];
   });
@@ -69,12 +69,12 @@ function CreateBackupBody({
   options,
   form,
   submitError,
-  configurationHref,
+  settingsHref,
 }: {
   readonly options: ProjectBackupOptionsOutput;
   readonly form: CreateBackupForm;
   readonly submitError: unknown;
-  readonly configurationHref: string | undefined;
+  readonly settingsHref: string | undefined;
 }): ReactNode {
   return (
     <Box sx={columnSx}>
@@ -86,7 +86,7 @@ function CreateBackupBody({
         )}
       </Typography>
       <CategoryChoice
-        rows={rowsOf(options, form, configurationHref)}
+        rows={rowsOf(options, form, settingsHref)}
         onToggle={form.toggle}
         label={t('projectBackup.create.categories', 'What the backup holds')}
       />
@@ -108,14 +108,14 @@ function CreateBackupBody({
 }
 
 function LoadedCreateBackup(props: CreateBackupDialogProps & { readonly options: ProjectBackupOptionsOutput }): ReactNode {
-  const { open, onClose, options, onSubmit, submitting, submitError, configurationHref } = props;
+  const { open, onClose, options, onSubmit, submitting, submitError, settingsHref } = props;
   const form = useCreateBackupForm(options);
   return (
     <BaseModal
       open={open}
       onClose={onClose}
       title={t('projectBackup.create.title', 'Back up this project')}
-      content={<CreateBackupBody options={options} form={form} submitError={submitError} configurationHref={configurationHref} />}
+      content={<CreateBackupBody options={options} form={form} submitError={submitError} settingsHref={settingsHref} />}
       onConfirm={() => onSubmit(form.request())}
       actions={{
         confirmText: t('projectBackup.create.start', 'Start backup'),

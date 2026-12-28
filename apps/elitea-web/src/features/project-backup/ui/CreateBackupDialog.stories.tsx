@@ -37,14 +37,14 @@ export const Today: Story = {
   },
 };
 
-/** Chats: the note says what is held, and an administrator of the platform gets the link to its configuration. */
+/** Chats: the note says what is held, and an administrator of the platform gets the link to the backup settings. */
 export const ChatsForAnAdministrator: Story = {
-  args: { configurationHref: '/console/configuration' },
+  args: { settingsHref: '/console/access?tab=settings#project_backups' },
   play: async ({ canvasElement }) => {
     const dialog = within(canvasElement.ownerDocument.body);
     await expect(dialog.getByRole('checkbox', { name: 'Chats' })).not.toBeChecked();
     await expect(dialog.getByTestId('backup-category-chats-note')).toHaveTextContent('Your own chats and the shared chats you can read.');
-    await expect(dialog.getByTestId('backup-category-chats-link')).toHaveAttribute('href', '/console/configuration');
+    await expect(dialog.getByTestId('backup-category-chats-link')).toHaveAttribute('href', '/console/access?tab=settings#project_backups');
   },
 };
 

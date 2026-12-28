@@ -29,6 +29,7 @@ import { server } from '@/test/setup';
 import { testTimeout } from '@/test/timeouts';
 import { useSelectedProjectStore } from '@/widgets/app-shell';
 
+import { sectionLocation } from '../admin/configurationPlacement';
 import { renderAdminRoute } from '../admin/__tests__/testRouter';
 import { ProjectBackupContent } from './ProjectBackup';
 
@@ -655,13 +656,17 @@ describe('Settings › Backup and restore — people of a members backup', () =>
     expect(within(dialog).queryByTestId('backup-category-chats-link')).toBeNull();
   });
 
-  it('links an administrator to the configuration, and says so when the platform allows the chats of others', async () => {
+  it('links an administrator to the backup settings, and says so when the platform allows the chats of others', async () => {
     serve({ admin: true });
     const user = userEvent.setup();
     mount();
     await user.click(await screen.findByTestId('backup-create-button'));
     const dialog = await screen.findByTestId('backup-create-dialog');
-    expect((await within(dialog).findByTestId('backup-category-chats-link')).getAttribute('href')).toBe('/console/configuration');
+    const href = (await within(dialog).findByTestId('backup-category-chats-link')).getAttribute('href');
+    // The address is the place the console gives the section: a section that moves breaks this test.
+    const place = sectionLocation({ id: 'project_backups', page: 'access' });
+    expect(href).toBe(`/console${place.to}?tab=${place.search?.['tab'] ?? ''}#${place.hash ?? ''}`);
+    expect(href).toBe('/console/access?tab=settings#project_backups');
   });
 
   it('shows the chats the platform allows to hold, from the answer of the server', async () => {

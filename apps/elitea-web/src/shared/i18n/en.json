@@ -11820,7 +11820,7 @@
   "projectBackup.cannotRestore.attachmentTooLarge": "{{count}} attachments cannot be restored: the file is larger than this platform accepts.",
   "projectBackup.chats.allowedOthers": "The platform also allows the chats of other members and their private chats. They are held in the file.",
   "projectBackup.chats.onlyOwn": "Your own chats and the shared chats you can read. The chats of other members and their private chats are held only when an administrator of the platform allows it.",
-  "projectBackup.chats.openConfiguration": "Open the platform configuration",
+  "projectBackup.chats.openSettings": "Open the backup settings",
   "projectBackup.chats.restoreNote": "A restored chat is closed history: its messages cannot run again. A writer who has no account here shows as a name marked as restored.",
   "projectBackup.memory.agentLine": "{{name}}: {{count}} waiting",
   "projectBackup.memory.noneForYou": "None of these agents is yours to approve for. The owner of an agent approves its entries on the Memory tab.",

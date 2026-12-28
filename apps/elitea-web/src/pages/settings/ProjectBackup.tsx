@@ -212,7 +212,7 @@ export const ProjectBackupContent = memo(function ProjectBackupContent(): ReactN
             open={createOpen}
             onClose={() => setCreateOpen(false)}
             options={options.data}
-            configurationHref={isPlatformAdmin ? `${adminPortalUrl()}configuration` : undefined}
+            settingsHref={isPlatformAdmin ? `${adminPortalUrl()}access?tab=settings#project_backups` : undefined}
             optionsError={options.error}
             submitting={actions.create.isPending}
             submitError={actions.create.error}
