@@ -10,10 +10,12 @@ The default pack colours stay the same in both schemes.
 | --- | --- | --- |
 | `role.border` | `border.lines` | the frame of the card, the empty part of its bar and of the meter of an agent |
 | `role.success` | `success.main` | the filled part of the bar and of the meters, and the line of the short form, while the context is below 90% |
-| `role.text` | `text.secondary` | the title of the card, the number of tokens, the percentage, the values in the details |
+| `role.text` | `text.secondary` | on the card: the title, the number of tokens, the percentage, the values in the details |
 
-The previous ids still paint the screens that read them. On this card the names in the details and the percentage of the
-short form keep `text.default`, and the bar from 90% keeps `warning.yellow`: these ids have no role.
+The previous ids still paint the screens that read them. The names in the details and the percentage of the short form
+keep `text.default`, the fill of the card keeps `background.secondary`, and from 90% the bar, the meters and the line of
+the short form keep `warning.yellow`: these ids have no role. The percentage next to the meter of an agent has the colour
+of its row, as before.
 
 **Who is affected.** If a deployment states one of these roles with a different colour from the previous id, the places
 above now follow the role. A deployment that tunes only the previous id sees no change: when the role is not stated, it

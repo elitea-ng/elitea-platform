@@ -19,7 +19,8 @@ import { AgentContextMeter } from './AgentContextMeter';
 import { ContextBudgetCollapsed, ContextBudgetPanel } from './ContextBudgetPanel';
 
 const role = (name: string): string => `var(--el-palette-role-${name})`;
-const expectText = (element: Element): void => expect(rulesOf(element)).toContain(`; color: ${role('text')}`);
+/** `color` itself, at any place in the rule: not `background-color`. */
+const expectText = (element: Element): void => expect(rulesOf(element)).toMatch(/[{;]\s*color: var\(--el-palette-role-text\)/);
 const expectFill = (element: Element | null | undefined, name: string): void => {
   if (!element) throw new Error('no element to read');
   expect(rulesOf(element)).toContain(`background-color: ${role(name)}`);
