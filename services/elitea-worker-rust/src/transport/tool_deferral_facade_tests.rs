@@ -334,6 +334,52 @@ async fn a_deferred_tool_called_by_its_own_name_is_valid_and_raises_no_signal() 
     assert!(recording.drafts().is_empty(), "{:?}", recording.drafts());
 }
 
+/// A captured answer of a small model: the index lists the tools under a
+/// group, and the model wrote the group before the name (`data_analysis:
+/// aggregate_data`). The call was refused, repaired once, written the same
+/// way again, and the run failed with 0 tool calls.
+#[tokio::test(flavor = "current_thread")]
+async fn a_name_written_with_its_group_in_front_is_the_call_of_the_tool_it_ends_in() {
+    for written in ["data_analysis:tool_07", "a:b:tool_07"] {
+        let recording = RecordingSink::new();
+        let control = control();
+        let run = scope(
+            recording.sink(),
+            run_chat(
+                chat_sse(&[("call_1", written, "{\"path\":\"a\"}")]),
+                request("fixture-model", vec![user("hi")]),
+                &control,
+            ),
+        )
+        .await;
+        let calls = calls_of(&run.responses.expect("an answer, not a failed run"));
+        assert_eq!(calls.len(), 1, "{written}");
+        assert_eq!(calls[0].0, "tool_07", "{written}");
+        assert_eq!(calls[0].1, json!({"path": "a"}), "{written}");
+        assert!(recording.drafts().is_empty(), "{:?}", recording.drafts());
+    }
+}
+
+/// The group in front does not make a tool of the request out of a name that
+/// is none: it is refused with the signal, as it is today.
+#[tokio::test(flavor = "current_thread")]
+async fn a_group_in_front_of_a_name_the_request_does_not_hold_is_still_refused() {
+    let recording = RecordingSink::new();
+    let control = control();
+    let run = scope(
+        recording.sink(),
+        run_chat(
+            chat_sse(&[("call_1", "data_analysis:tool_99", "{\"path\":\"a\"}")]),
+            request("fixture-model", vec![user("hi")]),
+            &control,
+        ),
+    )
+    .await;
+    let error = run.responses.expect_err("refused before output");
+    assert_eq!(error.code, super::model_facade::TOOL_NOT_ADMITTED_CODE);
+    assert_eq!(recording.drafts().len(), 1);
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn a_tool_left_out_of_the_request_is_refused_by_every_route_with_the_signal() {
     let control = control();
