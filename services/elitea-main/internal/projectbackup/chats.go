@@ -85,10 +85,9 @@ const (
 const FormerMemberName = "Former member"
 
 // The reasons that a chat or a part of one cannot be restored. They are the
-// wire values of cannot_restore[].reason.
+// wire values of cannot_restore[].reason. ReasonPersonNotFound and
+// ReasonPersonErased are declared with the members.
 const (
-	ReasonPersonNotFound       = "person_not_found"
-	ReasonPersonErased         = "person_erased"
 	ReasonRetentionWouldRemove = "retention_would_remove"
 	ReasonAttachmentNotValid   = "attachment_not_valid"
 	ReasonAttachmentTooLarge   = "attachment_too_large"
