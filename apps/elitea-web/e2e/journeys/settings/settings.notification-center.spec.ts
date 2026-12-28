@@ -135,8 +135,8 @@ test('ELITEA-0745: selecting an unread row and marking it read sends the right w
   expect(state.writes).toEqual([{ ids: [testGuid(9001)], is_seen: true }]);
   expect(state.rows.find((r) => r.id === testGuid(9001))?.is_seen).toBe(true);
 
-  // The selection is cleared on success — both bulk actions disable again.
-  await expect(page.getByRole('button', { name: /^Mark selected as/ })).toBeDisabled();
+  // The selection is cleared on success — the bulk bar goes away with it.
+  await expect(page.getByRole('button', { name: /^Mark selected as/ })).toHaveCount(0);
 });
 
 /* ── ELITEA-0741: mark a READ row back to unread ─────────────────────────── */

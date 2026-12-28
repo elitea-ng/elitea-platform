@@ -154,9 +154,10 @@ test('J31d: equal events are one row with a count, and the row keeps its link an
       signal_type: 'platform.chain_broken',
       severity: 'critical',
       category: 'integrity',
-      scope: 'platform',
+      scope: 'central',
       subject: 'platform',
-      link: '/settings/notifications?notification=x',
+      signal_id: `00000061-0000-4000-8001-00000000000${index}`,
+      link: `/security/signals/00000061-0000-4000-8001-00000000000${index}?scope=central`,
       message: 'Critical security signal platform.chain_broken on the platform.',
     },
   }));

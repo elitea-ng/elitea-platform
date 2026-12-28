@@ -91,7 +91,7 @@ export function NotificationsFeedToolbar(props: NotificationsFeedToolbarProps): 
           />
         ))}
       </Box>
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, minHeight: 32 }}>
         <BaseCheckbox
           size="small"
           checked={allSelected}
@@ -99,18 +99,21 @@ export function NotificationsFeedToolbar(props: NotificationsFeedToolbarProps): 
           onChange={onSelectAll}
           aria-label={t('routes.settings.notifications.selectAllShown', 'Select all shown')}
         />
-        <Button
-          variant="secondary"
-          size="small"
-          data-testid="notification-mark-toggle-button"
-          disabled={selectedCount === 0}
-          onClick={onMarkSelected}
-        >
-          {markAsRead ? t('routes.settings.notifications.markRead', 'Mark selected as read') : t('routes.settings.notifications.markUnread', 'Mark selected as unread')}
-        </Button>
-        <Button variant="secondary" color="alarm" size="small" data-testid="notification-delete-button" disabled={selectedCount === 0} onClick={onDeleteSelected}>
-          {t('routes.settings.notifications.deleteSelected', 'Delete')}
-        </Button>
+        {selectedCount > 0 && (
+          <>
+            <Button
+              variant="secondary"
+              size="small"
+              data-testid="notification-mark-toggle-button"
+              onClick={onMarkSelected}
+            >
+              {markAsRead ? t('routes.settings.notifications.markRead', 'Mark selected as read') : t('routes.settings.notifications.markUnread', 'Mark selected as unread')}
+            </Button>
+            <Button variant="secondary" color="alarm" size="small" data-testid="notification-delete-button" onClick={onDeleteSelected}>
+              {t('routes.settings.notifications.deleteSelected', 'Delete')}
+            </Button>
+          </>
+        )}
       </Box>
     </Box>
   );

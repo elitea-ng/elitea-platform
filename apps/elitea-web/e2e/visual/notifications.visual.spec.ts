@@ -38,21 +38,23 @@ const CHAIN = {
   signal_type: 'platform.chain_broken',
   severity: 'critical',
   category: 'platform',
-  scope: 'platform',
+  scope: 'central',
   subject: 'platform',
   message: 'Critical security signal platform.chain_broken on the platform.',
-  link: '/settings/notifications?notification=x',
 };
+
+/** The server's relative link of a central signal (`securitysignal/notify/bell.go`). */
+const centralLink = (id: string): string => `/security/signals/${id}?scope=central`;
 
 /** Four equal critical signals, a run, a mention, a token, a read index and a read signal. */
 function fixture(): Row[] {
   return [
-    ...[0, 1, 2, 3].map((i) => row(i, 'security_signal', { ...CHAIN, signal_id: testGuid(9400 + i) }, false, 4 + i * 7)),
+    ...[0, 1, 2, 3].map((i) => row(i, 'security_signal', { ...CHAIN, signal_id: testGuid(9400 + i), link: centralLink(testGuid(9400 + i)) }, false, 4 + i * 7)),
     row(10, 'run_finished', { outcome: 'completed', conversation_uuid: CONVERSATION, project_id: PROJECT }, false, 12),
     row(11, 'chat_user_mentioned', { sender: { name: 'Alice Smith' }, conversation_id: CONVERSATION, project_id: PROJECT }, false, 30),
     row(12, 'personal_access_token_expiring', { token_name: 'ci-token', message: 'Your token ci-token expires in 24 hours.' }, false, 90),
     row(13, 'index_data_changed', { index_name: 'docs-index', toolkit_id: testGuid(21), reindex: true, project_id: PROJECT }, true, 200),
-    row(14, 'security_signal', { kind: 'signal', signal_type: 'access.authn_burst', severity: 'medium', category: 'access', scope: 'project', subject: 'x', project_id: PROJECT }, true, 300),
+    row(14, 'security_signal', { kind: 'signal', signal_type: 'access.authn_burst', severity: 'medium', category: 'access', scope: 'project', subject: 'Ada', signal_id: testGuid(9500), project_id: PROJECT, link: `/security/signals/${testGuid(9500)}?scope=project&project=${PROJECT}` }, true, 300),
   ];
 }
 

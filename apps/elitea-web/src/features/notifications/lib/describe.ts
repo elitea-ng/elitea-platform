@@ -152,10 +152,15 @@ function moreSignals(target: NotificationTarget | null): Part {
   };
 }
 
+function signalTarget(link: ReturnType<typeof securitySignalTarget>): NotificationTarget | null {
+  if (link.kind === 'console') return { kind: 'page', href: link.href };
+  return link.kind === 'project' ? appTarget(link.path) : null;
+}
+
 function securitySignal(n: NormalizedNotification): Part {
   const meta = n.meta;
   const link = securitySignalTarget(meta);
-  const target: NotificationTarget | null = link.kind === 'console' ? { kind: 'page', href: link.href } : null;
+  const target = signalTarget(link);
   if (meta?.kind === 'more_signals') return moreSignals(target);
   const level = SIGNAL_SEVERITY[meta?.severity ?? ''];
   return {

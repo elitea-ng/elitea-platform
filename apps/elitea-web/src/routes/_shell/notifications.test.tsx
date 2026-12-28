@@ -429,9 +429,13 @@ describe('finding 3 — bulk mark-toggle sends the correct isSeen', () => {
     // decides which of the two strings is on screen.
     const user = userEvent.setup();
     expect(await screen.findByPlaceholderText('Search')).toBeInTheDocument();
-    expect(screen.getByTestId('notification-mark-toggle-button')).toHaveTextContent('Mark selected as unread');
+    // Nothing selected: no bulk bar, only the select-all box.
+    expect(screen.queryByTestId('notification-mark-toggle-button')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('notification-delete-button')).not.toBeInTheDocument();
     await user.click(await screen.findByRole('checkbox', { name: 'Select all shown' }));
     expect(screen.getByTestId('notification-mark-toggle-button')).toHaveTextContent('Mark selected as read');
+    await user.click(screen.getByRole('checkbox', { name: 'Select all shown' }));
+    expect(screen.queryByTestId('notification-mark-toggle-button')).not.toBeInTheDocument();
   });
 });
 

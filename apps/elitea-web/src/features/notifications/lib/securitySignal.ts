@@ -13,8 +13,8 @@
  * row reads the same switch as the console's nav item
  * (`SECURITY_SIGNALS_CONSOLE`). A signal row opens that signal in the
  * Signals tab (`detail`, E5.4a); the "more signals" notice opens the Overview.
- * A project link has no web page yet (the project view of the
- * signals is a later story), so it reads as text too.
+ * A project link opens the project's Security page in Settings
+ * (`/settings/security`, E5.11), which shows the selected project.
  * A link outside those shapes is never followed: the row only ever opens a
  * page this client builds itself.
  */
@@ -28,15 +28,26 @@ const SIGNAL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 
 export type SecuritySignalTarget =
   | { readonly kind: 'console'; readonly href: string }
+  /** The project's own Security page (Settings), for a link of project scope. */
+  | { readonly kind: 'project'; readonly path: string }
   | { readonly kind: 'none' };
+
+/** The project's Security page: it lists the selected project's signals. */
+const PROJECT_SECURITY_PATH = '/settings/security';
 
 /**
  * Where a click on a `security_signal` row goes. `consolePage` is the console
  * page's switch; tests pass their own.
  */
 export function securitySignalTarget(meta: FullNotificationMeta | undefined, consolePage: SecuritySignalsConsole = SECURITY_SIGNALS_CONSOLE): SecuritySignalTarget {
-  if (!consolePage.available) return { kind: 'none' };
-  if (meta?.linkScope !== 'central' || typeof meta.link !== 'string') return { kind: 'none' };
+  // A project link is for a person named on a route of that project: its
+  // Security page is the project's own list of signals.
+  if (meta?.linkScope === 'project' && typeof meta.link === 'string') return { kind: 'project', path: PROJECT_SECURITY_PATH };
+  if (meta === undefined || !consolePage.available || meta.linkScope !== 'central' || typeof meta.link !== 'string') return { kind: 'none' };
+  return centralTarget(meta, consolePage);
+}
+
+function centralTarget(meta: FullNotificationMeta, consolePage: SecuritySignalsConsole): SecuritySignalTarget {
   const list = `${consolePage.base}${consolePage.path}`;
   if (meta.kind === 'more_signals') return { kind: 'console', href: list };
   const id = meta.signalId;
