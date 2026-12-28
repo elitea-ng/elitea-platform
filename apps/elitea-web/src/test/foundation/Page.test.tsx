@@ -1,0 +1,98 @@
+import { screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+
+import { COLOR_SCHEME_ATTRIBUTE } from '@/shared/brand';
+import { renderWithTheme } from '@/shared/ui/lib/testTheme';
+
+import { BrandPage, ElementPage, Example, Schemes, StateGrid, VariableValue } from './Page';
+
+const halves = (container: HTMLElement, scheme: string): Element[] =>
+  Array.from(container.querySelectorAll(`[${COLOR_SCHEME_ATTRIBUTE}="${scheme}"]`));
+
+describe('foundation page frame', () => {
+  it('titles the page with a level one heading and names the component of an element page', () => {
+    renderWithTheme(
+      <ElementPage title="Button" component="BaseBtn" about="Starts an action.">
+        <p>content</p>
+      </ElementPage>,
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'Button' })).toBeInTheDocument();
+    expect(screen.getByText('BaseBtn').tagName).toBe('CODE');
+    expect(screen.getByText('content')).toBeInTheDocument();
+  });
+
+  it('draws each block once in light and once in dark, and names the themes only above the first', () => {
+    const { container } = renderWithTheme(
+      <Schemes>
+        <Example label="First">
+          <span>one</span>
+        </Example>
+        <Example label="Second">
+          <span>two</span>
+        </Example>
+      </Schemes>,
+    );
+    expect(halves(container, 'light')).toHaveLength(2);
+    expect(halves(container, 'dark')).toHaveLength(2);
+    expect(screen.getAllByText('one')).toHaveLength(2);
+    expect(screen.getAllByText('Light theme')).toHaveLength(1);
+    expect(screen.getAllByText('Dark theme')).toHaveLength(1);
+    expect(screen.queryByRole('navigation')).toBeNull();
+  });
+
+  it('repeats a wrapper around each of its blocks', () => {
+    const { container } = renderWithTheme(
+      <Schemes>
+        <section data-wrapper>
+          <Example label="First">a</Example>
+          <Example label="Second">b</Example>
+        </section>
+      </Schemes>,
+    );
+    expect(container.querySelectorAll('[data-wrapper]')).toHaveLength(4);
+  });
+
+  it('starts with links to the blocks from four named blocks', () => {
+    renderWithTheme(
+      <Schemes>
+        {['A', 'B', 'C', 'D'].map((label) => (
+          <Example key={label} label={label}>
+            {label.toLowerCase()}
+          </Example>
+        ))}
+      </Schemes>,
+    );
+    const contents = screen.getByRole('navigation', { name: 'Blocks of the page' });
+    expect(
+      within(contents)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href')),
+    ).toEqual(['#block-0', '#block-1', '#block-2', '#block-3']);
+  });
+
+  it('gives each cell of a state grid its row and state', () => {
+    const { container } = renderWithTheme(
+      <StateGrid
+        states={['default', 'disabled']}
+        rows={[
+          {
+            label: 'small',
+            cell: (state) => <button type="button" aria-label="Save" disabled={state === 'disabled'} />,
+          },
+        ]}
+      />,
+    );
+    const cell = container.querySelector('[data-row="small"][data-state="disabled"]');
+    expect(cell?.querySelector('button')).toBeDisabled();
+    expect(container.querySelectorAll('[data-row="small"]')).toHaveLength(2);
+  });
+
+  it('says so when a variable is not in the theme', () => {
+    renderWithTheme(
+      <BrandPage title="Colours" lead="lead">
+        <VariableValue name="--nothing-here" />
+      </BrandPage>,
+    );
+    expect(screen.getByText('not in the theme')).toBeInTheDocument();
+  });
+});

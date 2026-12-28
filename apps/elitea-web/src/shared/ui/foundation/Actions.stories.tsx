@@ -9,7 +9,7 @@ import IconButton from '@mui/material/IconButton';
 import Link from '@mui/material/Link';
 
 import { BaseBtn } from '@/shared/ui/BaseBtn';
-import { ElementPage, Example, POINTER_STATES, Schemes, StateGrid } from '@/test/foundation/Page';
+import { ElementPage, Example, POINTER_STATES, Schemes, StateGrid, type StateGridRow } from '@/test/foundation/Page';
 
 /** The controls that start an action, in each variant and state of the theme. */
 const meta = {
@@ -46,6 +46,33 @@ const BUTTONS: readonly ButtonRow[] = [
   { label: 'iconCounter', props: { variant: 'iconCounter', startIcon: <AddIcon /> }, content: '3' },
   { label: 'icon', props: { variant: 'icon', 'aria-label': 'Add' }, content: <AddIcon /> },
 ];
+
+const BUTTON_ROWS: readonly StateGridRow[] = BUTTONS.map(({ label, props, content = 'Save' }) => ({
+  label,
+  cell: (state) => (
+    <BaseBtn {...props} disabled={state === 'disabled'} loading={state === 'loading'} tabIndex={-1}>
+      {content}
+    </BaseBtn>
+  ),
+}));
+
+const ICON_BUTTON_ROWS: readonly StateGridRow[] = (['small', 'medium', 'large'] as const).map((size) => ({
+  label: size,
+  cell: (state) => (
+    <IconButton size={size} disabled={state === 'disabled'} aria-label="Delete" tabIndex={-1}>
+      <DeleteOutlinedIcon fontSize="inherit" />
+    </IconButton>
+  ),
+}));
+
+const LINK_ROWS: readonly StateGridRow[] = (['always', 'hover', 'none'] as const).map((underline) => ({
+  label: `underline: ${underline}`,
+  cell: () => (
+    <Link href="#" underline={underline} onClick={(event) => event.preventDefault()}>
+      Open documentation
+    </Link>
+  ),
+}));
 
 /**
  * Cells with a known defect of the theme: `MuiButton.ts` gives the pressed label
@@ -84,17 +111,7 @@ export const ButtonPage: Story = {
     >
       <Schemes>
         <Example label="BaseBtn — all variants. While loading, the spinner of the icon variant covers the icon">
-          <StateGrid
-            states={[...POINTER_STATES, 'disabled', 'loading']}
-            rows={BUTTONS.map(({ label, props, content = 'Save' }) => ({
-              label,
-              cell: (state) => (
-                <BaseBtn {...props} disabled={state === 'disabled'} loading={state === 'loading'} tabIndex={-1}>
-                  {content}
-                </BaseBtn>
-              ),
-            }))}
-          />
+          <StateGrid states={[...POINTER_STATES, 'disabled', 'loading']} rows={BUTTON_ROWS} />
         </Example>
       </Schemes>
     </ElementPage>
@@ -114,17 +131,7 @@ export const IconButtonPage: Story = {
   render: () => (
     <ElementPage title="Icon button" component="IconButton (MUI)" about="An action shown by an icon alone.">
       <Schemes>
-        <StateGrid
-          states={[...POINTER_STATES, 'disabled']}
-          rows={(['small', 'medium', 'large'] as const).map((size) => ({
-            label: size,
-            cell: (state) => (
-              <IconButton size={size} disabled={state === 'disabled'} aria-label="Delete" tabIndex={-1}>
-                <DeleteOutlinedIcon fontSize="inherit" />
-              </IconButton>
-            ),
-          }))}
-        />
+        <StateGrid states={[...POINTER_STATES, 'disabled']} rows={ICON_BUTTON_ROWS} />
       </Schemes>
     </ElementPage>
   ),
@@ -147,17 +154,7 @@ export const LinkPage: Story = {
       about="Takes the person to another page or document."
     >
       <Schemes>
-        <StateGrid
-          states={POINTER_STATES}
-          rows={(['always', 'hover', 'none'] as const).map((underline) => ({
-            label: `underline: ${underline}`,
-            cell: () => (
-              <Link href="#" underline={underline} onClick={(event) => event.preventDefault()}>
-                Open documentation
-              </Link>
-            ),
-          }))}
-        />
+        <StateGrid states={POINTER_STATES} rows={LINK_ROWS} />
       </Schemes>
     </ElementPage>
   ),

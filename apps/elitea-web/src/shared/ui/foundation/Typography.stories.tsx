@@ -40,7 +40,7 @@ const STYLES: Readonly<Record<EliteaTypographyVariant, string>> = {
 const ALPHABET = ['ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz', '0123456789 — . , : ; ! ? @ # %'];
 
 /** The first family of a CSS font stack: the one the brand names. */
-const firstFamily = (stack: string): string => (stack.split(',')[0] ?? '').replace(/["']/g, '');
+const firstFamily = (stack: string | undefined): string => ((stack ?? '').split(',')[0] ?? '').replace(/["']/g, '');
 
 /** A size of the theme in px. The theme writes sizes in rem. */
 const inPx = (size: unknown): number => Number.parseFloat(String(size)) * 16;

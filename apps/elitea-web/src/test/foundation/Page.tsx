@@ -144,7 +144,7 @@ export function Example({ label, children }: ExampleProps): ReactNode {
 }
 
 interface Block {
-  readonly label?: string;
+  readonly label?: string | undefined;
   readonly node: ReactNode;
 }
 
@@ -232,7 +232,7 @@ const CELL_REF: Readonly<Record<string, typeof markHover>> = {
   pressed: markPressed,
 };
 
-interface StateGridRow {
+export interface StateGridRow {
   readonly label: string;
   readonly cell: (state: string) => ReactNode;
 }
