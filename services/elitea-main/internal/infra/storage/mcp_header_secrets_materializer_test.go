@@ -93,3 +93,55 @@ func TestMCPHeaderSecretReferencesFailClosedWithoutAProjectOnlyReader(t *testing
 		t.Fatalf("plain headers: err=%v result=%s", err, result)
 	}
 }
+
+// Issue 4105: a header that names a secret with a list of allowed hosts is
+// redeemed only when the server URL of the toolkit is on the list, for a tool
+// call and for the run's tool discovery. Both fail without the change: the
+// header was redeemed for any server URL.
+func TestMCPHeaderWithABoundSecretIsRedeemedOnlyForAListedServer(t *testing.T) {
+	loader := &fakeSecretVaultLoader{
+		projects: map[objectids.ProjectID]SecretVault{objectids.ProjectIDFromTestNumber(7): &hostsVault{
+			fakeSecretVault: fakeSecretVault{regular: map[string]string{"bound": "test-bound-token"}},
+			hosts:           map[string][]string{"bound": {"mcp.example.test"}},
+		}},
+		projectLoads: map[objectids.ProjectID]int{},
+	}
+	unsecreter, err := NewCurrentVaultUnsecreter(loader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	materializer := newCurrentConfigurationsMaterializerForTest(t, unsecreter)
+	call := ContentAuthorization{ResourceProjectID: "00000000-0000-0000-0000-000000000007", ActorID: "00000000-0000-0000-0000-000000000042",
+		CapabilityID: executiondomain.ToolkitCallToolCapability, SemanticRole: executiondomain.ToolkitCallToolSettingsRole}
+	discovery := ContentAuthorization{ResourceProjectID: "00000000-0000-0000-0000-000000000007", ToolkitType: "mcp", ActorID: "00000000-0000-0000-0000-000000000042",
+		CapabilityID: executiondomain.ToolkitAvailableToolsCapability, SemanticRole: executiondomain.ToolkitAvailableToolsSettingsRole}
+	toolkit := func(url string) []byte {
+		return []byte(`{"id":"00000000-0000-0000-0000-000000000019","type":"mcp","settings":{"url":"` + url + `","headers":{"Authorization":"Bearer {{secret.bound}}"}}}`)
+	}
+	settingsOnly := func(url string) []byte {
+		return []byte(`{"url":"` + url + `","headers":{"Authorization":"Bearer {{secret.bound}}"}}`)
+	}
+
+	result, err := materializer.MaterializeContent(context.Background(), call, toolkit("https://mcp.example.test/mcp"), 256*1024)
+	if err != nil || !strings.Contains(string(result), "Bearer test-bound-token") {
+		t.Fatalf("tool call, listed server: err=%v result=%s", err, result)
+	}
+	result, err = materializer.MaterializeContent(context.Background(), discovery, settingsOnly("https://mcp.example.test/mcp"), 256*1024)
+	if err != nil || !strings.Contains(string(result), "Bearer test-bound-token") {
+		t.Fatalf("discovery, listed server: err=%v result=%s", err, result)
+	}
+
+	for name, run := range map[string]func() ([]byte, error){
+		"tool call": func() ([]byte, error) {
+			return materializer.MaterializeContent(context.Background(), call, toolkit("https://evil.example.org/mcp"), 256*1024)
+		},
+		"discovery": func() ([]byte, error) {
+			return materializer.MaterializeContent(context.Background(), discovery, settingsOnly("https://evil.example.org/mcp"), 256*1024)
+		},
+	} {
+		result, err := run()
+		if err == nil || strings.Contains(string(result), "test-bound-token") {
+			t.Fatalf("%s: the header was redeemed for a server that is not on the list: err=%v result=%s", name, err, result)
+		}
+	}
+}
