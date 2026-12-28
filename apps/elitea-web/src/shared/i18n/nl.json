@@ -11771,7 +11771,6 @@
   "projectBackup.cannotRestore.roleNotFound_one": "{{count}} kan niet worden hersteld: de rol bestaat niet in het project waarin je herstelt.",
   "projectBackup.cannotRestore.roleNotFound": "{{count}} kunnen niet worden hersteld: een rol bestaat niet in het project waarin je herstelt.",
   "projectBackup.fault.membersNotAllowed": "Voor leden heb je de rechten nodig om de gebruikers van dit project te zien, toe te voegen en te wijzigen. Vraag het aan een projectbeheerder.",
-  "projectBackup.fault.privateContentNotAllowed": "De platforminstellingen staan de chats van andere leden in een back-up niet toe.",
   "projectBackup.fault.projectSuspended": "Het project is opgeschort, dus er kan niets in worden hersteld.",
   "projectBackup.fault.secretsNotAllowed": "De platforminstellingen staan geen wachtwoorden en sleutels in een back-up toe, of je mist de rechten op de secrets van dit project.",
   "projectBackup.runs.column.kind": "Soort",

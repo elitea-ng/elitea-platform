@@ -760,6 +760,10 @@ func (h *Handler) CancelRestore(w http.ResponseWriter, r *http.Request) {
 		notFound(w, r, h.logger())
 		return
 	}
+	if job.AppliedAt != nil {
+		httperr.Write(w, r, h.logger(), http.StatusConflict, faults.New(faults.BackupRestoreTooLate, errors.New("the definitions are written")))
+		return
+	}
 	writeJSON(w, http.StatusAccepted, h.restoreView(r.Context(), job))
 }
 

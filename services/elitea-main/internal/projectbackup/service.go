@@ -15,6 +15,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
@@ -131,7 +132,7 @@ func (s *Service) RunBackup(ctx context.Context, job Job, check func(done, total
 
 	if s.Authority != nil {
 		if err := s.Authority.StillMay(ctx, job); err != nil {
-			return fail("no_longer_allowed", err)
+			return fail(jobReason(faults.BackupNoLongerAllowed), err)
 		}
 	}
 	categories, parseErr := ParseCategories(job.Categories)
@@ -149,43 +150,43 @@ func (s *Service) RunBackup(ctx context.Context, job Job, check func(done, total
 		// Passwords and keys go only into an encrypted archive, and only while the
 		// platform allows it: the setting is read again here, at the start.
 		if !job.Encrypted {
-			return fail("passphrase_required", ErrPassphraseRequired)
+			return fail(jobReason(faults.BackupPassphraseRequired), ErrPassphraseRequired)
 		}
 		owner, ownerOK := objectids.Param[objectids.UserID](job.CreatedBy)
 		scope, scopeOK := objectids.Param[objectids.ProjectID](job.Project)
 		if !ownerOK || !scopeOK {
-			return fail("failed", errors.New("projectbackup: the ids of the job are not valid"))
+			return fail(jobReason(faults.BackupFailed), errors.New("projectbackup: the ids of the job are not valid"))
 		}
 		if err := s.allowSecrets(ctx, scope, owner, SecretsBackup); err != nil {
-			return fail("secrets_not_allowed", err)
+			return fail(jobReason(faults.BackupSecretsNotAllowed), err)
 		}
 	}
 	var key Key
 	if job.Encrypted {
 		if s.Sealer == nil || len(job.SealedKey) == 0 {
-			return fail("passphrase_required", ErrPassphraseRequired)
+			return fail(jobReason(faults.BackupPassphraseRequired), ErrPassphraseRequired)
 		}
 		plain, openErr := s.Sealer.Open(job.SealedKey, SealAAD(job.ID))
 		if openErr != nil {
-			return fail("failed", errors.New("projectbackup: the sealed key cannot be opened"))
+			return fail(jobReason(faults.BackupFailed), errors.New("projectbackup: the sealed key cannot be opened"))
 		}
 		key, openErr = ParseKey(plain)
 		clear(plain)
 		if openErr != nil {
-			return fail("failed", openErr)
+			return fail(jobReason(faults.BackupFailed), openErr)
 		}
 		defer key.Destroy()
 	}
 	project, ok := objectids.Param[objectids.ProjectID](job.Project)
 	if !ok {
-		return fail("failed", errors.New("projectbackup: the project id is not valid"))
+		return fail(jobReason(faults.BackupFailed), errors.New("projectbackup: the project id is not valid"))
 	}
 	archive, err := s.Store.CreateArchive(ctx, job.Project, "backup", job.CreatedBy, job.Encrypted, categories)
 	if err != nil {
 		if errors.Is(err, ErrLimitReached) {
 			return fail("limit_reached", err)
 		}
-		return fail("failed", err)
+		return fail(jobReason(faults.BackupFailed), err)
 	}
 	archiveID = archive.ID
 	_ = s.Store.LinkArchive(ctx, archive.ID, job.ID)
@@ -193,7 +194,7 @@ func (s *Service) RunBackup(ctx context.Context, job Job, check func(done, total
 
 	temp, err := os.CreateTemp(s.TempDir, "project-backup-*")
 	if err != nil {
-		return fail("storage_unavailable", err)
+		return fail(jobReason(faults.BackupStorageUnavailable), err)
 	}
 	defer func() { _ = temp.Close(); _ = os.Remove(temp.Name()) }()
 
@@ -202,7 +203,7 @@ func (s *Service) RunBackup(ctx context.Context, job Job, check func(done, total
 	if job.Encrypted {
 		sealed, err = NewSealedWriter(temp, key)
 		if err != nil {
-			return fail("failed", err)
+			return fail(jobReason(faults.BackupFailed), err)
 		}
 		sink = sealed
 	}
@@ -213,41 +214,41 @@ func (s *Service) RunBackup(ctx context.Context, job Job, check func(done, total
 		case errors.Is(err, ErrCanceled):
 			return fail("canceled", err)
 		case errors.Is(err, ErrScan):
-			return fail("scan_failed", err)
+			return fail(jobReason(faults.BackupScanFailed), err)
 		case errors.Is(err, ErrLimits):
-			return fail("archive_limits_exceeded", err)
+			return fail(jobReason(faults.BackupArchiveLimitsExceeded), err)
 		case errors.Is(err, ErrMembersNotAllowed):
-			return fail("members_not_allowed", err)
+			return fail(jobReason(faults.BackupMembersNotAllowed), err)
 		case errors.Is(err, ErrSecretsNotAllowed):
-			return fail("secrets_not_allowed", err)
+			return fail(jobReason(faults.BackupSecretsNotAllowed), err)
 		}
-		return fail("failed", err)
+		return fail(jobReason(faults.BackupFailed), err)
 	}
 	if sealed != nil {
 		if err := sealed.Close(); err != nil {
-			return fail("failed", err)
+			return fail(jobReason(faults.BackupFailed), err)
 		}
 	}
 	size, err := temp.Seek(0, io.SeekCurrent)
 	if err != nil {
-		return fail("storage_unavailable", err)
+		return fail(jobReason(faults.BackupStorageUnavailable), err)
 	}
 	if size > MaxArchiveBytes {
-		return fail("archive_limits_exceeded", ErrLimits)
+		return fail(jobReason(faults.BackupArchiveLimitsExceeded), ErrLimits)
 	}
 	if _, err := temp.Seek(0, io.SeekStart); err != nil {
-		return fail("storage_unavailable", err)
+		return fail(jobReason(faults.BackupStorageUnavailable), err)
 	}
 	objectKey := ObjectKeyFor(archive.ID)
 	if err := s.Blobs.Put(ctx, job.Project, objectKey, io.TeeReader(temp, hash), size); err != nil {
-		return fail("storage_unavailable", err)
+		return fail(jobReason(faults.BackupStorageUnavailable), err)
 	}
 	if err := s.Store.ReadyArchive(ctx, archive.ID, objectKey, size, hex.EncodeToString(hash.Sum(nil)), summary); err != nil {
 		_ = s.Blobs.Delete(context.WithoutCancel(ctx), job.Project, objectKey)
-		return fail("failed", err)
+		return fail(jobReason(faults.BackupFailed), err)
 	}
 	if err := s.Store.Finish(ctx, job.ID, s.Owner, StateSucceeded, "", archive.ID, summary); err != nil {
-		return fail("failed", err)
+		return fail(jobReason(faults.BackupFailed), err)
 	}
 	s.event(ctx, job, "project.backup.completed", map[string]any{"archive": archive.ID, "size": size, "withheld": len(summary.Withheld), "encrypted": job.Encrypted,
 		"holds_secrets": slices.Contains(Names(categories), string(CategorySecrets))})

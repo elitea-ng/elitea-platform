@@ -11771,7 +11771,6 @@
   "projectBackup.cannotRestore.roleNotFound_one": "{{count}} cannot be restored: the role does not exist in the project you restore into.",
   "projectBackup.cannotRestore.roleNotFound": "{{count}} cannot be restored: the role does not exist in the project you restore into.",
   "projectBackup.fault.membersNotAllowed": "Members need the rights to see, add and change the users of this project. Ask a project administrator.",
-  "projectBackup.fault.privateContentNotAllowed": "The platform settings do not allow the chats of other members in a backup.",
   "projectBackup.fault.projectSuspended": "The project is suspended, so nothing can be restored into it.",
   "projectBackup.fault.secretsNotAllowed": "Passwords and keys are not allowed in a backup by the platform settings, or you lack the rights to the secrets of this project.",
   "projectBackup.runs.column.kind": "Kind",

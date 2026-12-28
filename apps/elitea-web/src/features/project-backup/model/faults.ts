@@ -103,8 +103,6 @@ function rightsFaultText(code: string): string | undefined {
       return t('projectBackup.fault.secretsNotAllowed', 'Passwords and keys are not allowed in a backup by the platform settings, or you lack the rights to the secrets of this project.');
     case 'backup.secrets_need_encryption':
       return t('projectBackup.fault.secretsNeedEncryption', 'This file holds passwords and keys but is not encrypted, so it is refused. Make a new backup with a passphrase.');
-    case 'backup.private_content_not_allowed':
-      return t('projectBackup.fault.privateContentNotAllowed', 'The platform settings do not allow the chats of other members in a backup.');
     case 'backup.project_suspended':
       return t('projectBackup.fault.projectSuspended', 'The project is suspended, so nothing can be restored into it.');
     default:

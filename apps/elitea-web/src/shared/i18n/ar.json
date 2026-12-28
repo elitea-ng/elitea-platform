@@ -11771,7 +11771,6 @@
   "projectBackup.cannotRestore.roleNotFound_one": "تعذّرت استعادة {{count}}: الدور غير موجود في المشروع الذي تستعيد إليه.",
   "projectBackup.cannotRestore.roleNotFound": "تعذّرت استعادة {{count}}: الدور غير موجود في المشروع الذي تستعيد إليه.",
   "projectBackup.fault.membersNotAllowed": "يحتاج الأعضاء إلى صلاحيات عرض مستخدمي هذا المشروع وإضافتهم وتغييرهم. اطلب ذلك من مسؤول المشروع.",
-  "projectBackup.fault.privateContentNotAllowed": "لا تسمح إعدادات المنصة بتضمين دردشات الأعضاء الآخرين في النسخة الاحتياطية.",
   "projectBackup.fault.projectSuspended": "المشروع معلّق، لذا لا يمكن استعادة أي شيء إليه.",
   "projectBackup.fault.secretsNotAllowed": "لا تسمح إعدادات المنصة بتضمين كلمات المرور والمفاتيح في النسخة الاحتياطية، أو لا تملك صلاحيات الوصول إلى أسرار هذا المشروع.",
   "projectBackup.runs.column.kind": "النوع",

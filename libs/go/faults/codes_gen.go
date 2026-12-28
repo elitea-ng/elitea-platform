@@ -252,8 +252,6 @@ const (
 	BackupPassphraseWrong Code = "backup.passphrase_wrong"
 	// The restore preview does not exist or has expired, so nothing was restored.
 	BackupPreviewNotFound Code = "backup.preview_not_found"
-	// The platform does not allow backups to hold the private chats of other people.
-	BackupPrivateContentNotAllowed Code = "backup.private_content_not_allowed"
 	// The person is not allowed to create a project, so the restore into a new project did not start.
 	BackupProjectCreateNotAllowed Code = "backup.project_create_not_allowed"
 	// The project is suspended, so nothing can be restored into it.

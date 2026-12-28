@@ -11771,7 +11771,6 @@
   "projectBackup.cannotRestore.roleNotFound_one": "{{count}} kann nicht wiederhergestellt werden: Die Rolle existiert nicht im Projekt, in das Sie wiederherstellen.",
   "projectBackup.cannotRestore.roleNotFound": "{{count}} können nicht wiederhergestellt werden: Die Rolle existiert nicht im Projekt, in das Sie wiederherstellen.",
   "projectBackup.fault.membersNotAllowed": "Für Mitglieder brauchen Sie die Rechte, die Benutzer dieses Projekts anzusehen, hinzuzufügen und zu ändern. Wenden Sie sich an einen Projektadministrator.",
-  "projectBackup.fault.privateContentNotAllowed": "Die Plattformeinstellungen erlauben die Chats anderer Mitglieder in einer Sicherung nicht.",
   "projectBackup.fault.projectSuspended": "Das Projekt ist gesperrt, daher kann nichts in dieses Projekt wiederhergestellt werden.",
   "projectBackup.fault.secretsNotAllowed": "Passwörter und Schlüssel sind in einer Sicherung laut Plattformeinstellungen nicht erlaubt, oder Ihnen fehlen die Rechte an den Secrets dieses Projekts.",
   "projectBackup.runs.column.kind": "Art",

@@ -11771,7 +11771,6 @@
   "projectBackup.cannotRestore.roleNotFound_one": "{{count}} ne peut pas être restauré : le rôle n’existe pas dans le projet dans lequel vous restaurez.",
   "projectBackup.cannotRestore.roleNotFound": "{{count}} ne peuvent pas être restaurés : le rôle n’existe pas dans le projet dans lequel vous restaurez.",
   "projectBackup.fault.membersNotAllowed": "Les membres nécessitent les droits pour voir, ajouter et modifier les utilisateurs de ce projet. Demandez à un administrateur du projet.",
-  "projectBackup.fault.privateContentNotAllowed": "Les paramètres de la plateforme n’autorisent pas les chats des autres membres dans une sauvegarde.",
   "projectBackup.fault.projectSuspended": "Le projet est suspendu : rien ne peut y être restauré.",
   "projectBackup.fault.secretsNotAllowed": "Les paramètres de la plateforme n’autorisent pas les mots de passe et les clés dans une sauvegarde, ou vous n’avez pas les droits sur les secrets de ce projet.",
   "projectBackup.runs.column.kind": "Type",

@@ -12,7 +12,9 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
@@ -376,7 +378,7 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 
 	person, ok := objectids.Param[objectids.UserID](job.CreatedBy)
 	if !ok {
-		return fail("failed", errors.New("projectbackup: the person id is not valid"))
+		return fail(jobReason(faults.BackupFailed), errors.New("projectbackup: the person id is not valid"))
 	}
 	// The right is asked on every claim. Before the apply a refusal stops the
 	// job. After it the objects stay, and every part that is left is recorded
@@ -386,7 +388,7 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 	if s.Authority != nil {
 		if err := s.Authority.StillMay(ctx, job); err != nil {
 			if !applied {
-				return fail("no_longer_allowed", err)
+				return fail(jobReason(faults.BackupNoLongerAllowed), err)
 			}
 			denied = true
 		}
@@ -394,16 +396,16 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 	var key *Key
 	if job.Encrypted {
 		if s.Sealer == nil || len(job.SealedKey) == 0 {
-			return fail("passphrase_required", ErrPassphraseRequired)
+			return fail(jobReason(faults.BackupPassphraseRequired), ErrPassphraseRequired)
 		}
 		plain, err := s.Sealer.Open(job.SealedKey, SealAAD(job.ID))
 		if err != nil {
-			return fail("failed", errors.New("projectbackup: the sealed key cannot be opened"))
+			return fail(jobReason(faults.BackupFailed), errors.New("projectbackup: the sealed key cannot be opened"))
 		}
 		parsed, err := ParseKey(plain)
 		clear(plain)
 		if err != nil {
-			return fail("failed", err)
+			return fail(jobReason(faults.BackupFailed), err)
 		}
 		defer parsed.Destroy()
 		key = &parsed
@@ -430,11 +432,11 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		// e-mail) and named it on the job. A restore that fails before the
 		// objects are written removes it; one that applied keeps it.
 		if job.TargetProject == nil {
-			return fail("failed", errors.New("projectbackup: no target project"))
+			return fail(jobReason(faults.BackupFailed), errors.New("projectbackup: no target project"))
 		}
 		parsed, ok := objectids.Param[objectids.ProjectID](*job.TargetProject)
 		if !ok {
-			return fail("failed", errors.New("projectbackup: the target project id is not valid"))
+			return fail(jobReason(faults.BackupFailed), errors.New("projectbackup: the target project id is not valid"))
 		}
 		target = parsed
 		if !applied {
@@ -443,11 +445,11 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 	case TargetThisProject:
 		parsed, ok := objectids.Param[objectids.ProjectID](job.Project)
 		if !ok {
-			return fail("failed", errors.New("projectbackup: the project id is not valid"))
+			return fail(jobReason(faults.BackupFailed), errors.New("projectbackup: the project id is not valid"))
 		}
 		target = parsed
 	default:
-		return fail("failed", errors.New("projectbackup: no restore target"))
+		return fail(jobReason(faults.BackupFailed), errors.New("projectbackup: no restore target"))
 	}
 	reconnect = ComputeReconnect(defs)
 	reconnect.EnterAgain, reconnect.SecretHosts = reconnectFromManifest(opened.Manifest)
@@ -476,11 +478,11 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 			credTarget, credPerson = target, person
 			if led, had := ledgerOf(job); had {
 				if !s.removeJobCredentials(ctx, target, person, job.ID, led) {
-					return fail("restore_failed", errors.New("projectbackup: what an earlier try wrote could not be removed"))
+					return fail(jobReason(faults.BackupRestoreFailed), errors.New("projectbackup: what an earlier try wrote could not be removed"))
 				}
 			}
 		} else if _, present := opened.Manifest.Entry(SecretsName); present && !job.Encrypted {
-			return fail("archive_unreadable", ErrUnreadable)
+			return fail(jobReason(faults.BackupArchiveUnreadable), ErrUnreadable)
 		}
 		// Saved credentials and the values behind them are written first, so that
 		// the toolkits and agents are bound to them and the agents find their
@@ -511,7 +513,7 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 			// does not hold them): toolkits may refer to exactly these.
 			written, err := s.writableSecrets(ctx, target, secrets)
 			if err != nil {
-				return fail("restore_failed", err)
+				return fail(jobReason(faults.BackupRestoreFailed), err)
 			}
 			keptSecrets = append(keptSecrets, written...)
 			carriedNames = append(carriedNames, written...)
@@ -519,7 +521,7 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		}
 		taken, err := sink.TakenNames(ctx, target)
 		if err != nil {
-			return fail("restore_failed", err)
+			return fail(jobReason(faults.BackupRestoreFailed), err)
 		}
 		_, _ = PlanRenames(&defs, taken)
 		if cancel, cerr := tickCheck(check, 2, 4); cerr != nil || cancel {
@@ -544,7 +546,7 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		}
 		if opened.Manifest.Included(CategoryChats) && wants(job.Categories, CategoryChats) {
 			if _, ok := sink.(ChatSink); !ok || !s.Builds(CategoryChats) {
-				return fail("restore_failed", errors.New("projectbackup: this installation cannot restore chats"))
+				return fail(jobReason(faults.BackupRestoreFailed), errors.New("projectbackup: this installation cannot restore chats"))
 			}
 			chats, err := s.chatRestore(ctx, opened, true, true)
 			if err != nil {
@@ -565,7 +567,7 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 				if errors.Is(applyErr, ErrTargetSuspended) {
 					return fail(restoreReason(applyErr), applyErr)
 				}
-				return fail("restore_failed", applyErr)
+				return fail(jobReason(faults.BackupRestoreFailed), applyErr)
 			}
 			_ = json.Unmarshal(current.Applied, &state)
 		} else {
@@ -640,11 +642,11 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		})
 	}
 	if len(state.Failed) > 0 {
-		reason = "restore_incomplete"
+		reason = jobReason(faults.BackupRestoreIncomplete)
 		return errors.New("projectbackup: a part of the restore failed")
 	}
 	if err := s.Store.Finish(ctx, job.ID, s.Owner, StateSucceeded, "", "", report()); err != nil {
-		reason = "failed"
+		reason = jobReason(faults.BackupFailed)
 		return err
 	}
 	s.event(ctx, job, "project.restore.completed", map[string]any{"target": target.String(), "mode": job.TargetMode, "restored_secrets": (state.Secrets != nil && state.Secrets.Written > 0) || credentialsWritten > 0})
@@ -656,15 +658,15 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 func partReason(part string, err error) string {
 	switch {
 	case errors.Is(err, ErrNoLongerAllowed):
-		return "backup.no_longer_allowed"
+		return string(faults.BackupNoLongerAllowed)
 	case errors.Is(err, ErrSecretsNotAllowed):
-		return "backup.secrets_not_allowed"
+		return string(faults.BackupSecretsNotAllowed)
 	case errors.Is(err, ErrMembersNotAllowed):
-		return "backup.members_not_allowed"
+		return string(faults.BackupMembersNotAllowed)
 	case errors.Is(err, ErrUnreadable), errors.Is(err, ErrPassphraseWrong), errors.Is(err, ErrPassphraseRequired):
-		return "backup.archive_unreadable"
+		return string(faults.BackupArchiveUnreadable)
 	}
-	return "backup.restore_failed"
+	return string(faults.BackupRestoreFailed)
 }
 
 func tickCheck(check func(int, int) (bool, error), done, total int) (bool, error) {
@@ -683,28 +685,34 @@ func wants(names []string, category Category) bool {
 	return false
 }
 
+// jobReason is a fault code as the reason of a job: the bare word, without the
+// name of the area.
+func jobReason(code faults.Code) string {
+	return strings.TrimPrefix(string(code), "backup.")
+}
+
 func restoreReason(err error) string {
 	switch {
 	case errors.Is(err, ErrPassphraseRequired):
-		return "passphrase_required"
+		return jobReason(faults.BackupPassphraseRequired)
 	case errors.Is(err, ErrPassphraseWrong):
-		return "passphrase_wrong"
+		return jobReason(faults.BackupPassphraseWrong)
 	case errors.Is(err, ErrUnsupportedVersion):
-		return "archive_unsupported_version"
+		return jobReason(faults.BackupArchiveUnsupportedVersion)
 	case errors.Is(err, ErrLimits):
-		return "archive_limits_exceeded"
+		return jobReason(faults.BackupArchiveLimitsExceeded)
 	case errors.Is(err, ErrUnreadable):
-		return "archive_unreadable"
+		return jobReason(faults.BackupArchiveUnreadable)
 	case errors.Is(err, ErrSecretsNotAllowed):
-		return "secrets_not_allowed"
+		return jobReason(faults.BackupSecretsNotAllowed)
 	case errors.Is(err, ErrMembersNotAllowed):
-		return "members_not_allowed"
+		return jobReason(faults.BackupMembersNotAllowed)
 	case errors.Is(err, ErrScan):
-		return "scan_failed"
+		return jobReason(faults.BackupScanFailed)
 	case errors.Is(err, ErrTargetSuspended):
-		return "project_suspended"
+		return jobReason(faults.BackupProjectSuspended)
 	}
-	return "restore_failed"
+	return jobReason(faults.BackupRestoreFailed)
 }
 
 func readFilesIndex(o *Opened) (FilesIndex, error) {

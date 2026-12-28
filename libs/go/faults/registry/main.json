@@ -2994,14 +2994,6 @@
       "owner": "elitea-main"
     },
     {
-      "code": "backup.private_content_not_allowed",
-      "sentence": "The platform does not allow backups to hold the private chats of other people.",
-      "action": "Ask a platform administrator to allow it in the Configuration, or leave those chats out.",
-      "audience": "user",
-      "retryable": "no",
-      "owner": "elitea-main"
-    },
-    {
       "code": "backup.members_not_allowed",
       "sentence": "You may not restore members, or give a role that is higher than your own.",
       "action": "Ask a project administrator, or leave members out.",

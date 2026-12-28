@@ -11771,7 +11771,6 @@
   "projectBackup.cannotRestore.roleNotFound_one": "{{count}} не можна відновити: такої ролі немає в проєкті, який отримує відновлені дані.",
   "projectBackup.cannotRestore.roleNotFound": "Не можна відновити: {{count}}. Такої ролі немає в проєкті, який отримує відновлені дані.",
   "projectBackup.fault.membersNotAllowed": "Для учасників потрібні права на перегляд, додавання та зміну користувачів цього проєкту. Зверніться до адміністратора проєкту.",
-  "projectBackup.fault.privateContentNotAllowed": "Налаштування платформи не дозволяють включати до резервної копії чати інших учасників.",
   "projectBackup.fault.projectSuspended": "Проєкт призупинено, тому відновити в нього нічого не можна.",
   "projectBackup.fault.secretsNotAllowed": "Налаштування платформи не дозволяють паролі й ключі в резервній копії, або ви не маєте прав на секрети цього проєкту.",
   "projectBackup.runs.column.kind": "Вид",

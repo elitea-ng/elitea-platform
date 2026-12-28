@@ -11771,7 +11771,6 @@
   "projectBackup.cannotRestore.roleNotFound_one": "{{count}} کو بحال نہیں کیا جا سکتا: یہ کردار اس پروجیکٹ میں موجود نہیں جو بحال شدہ چیزیں وصول کر رہا ہے۔",
   "projectBackup.cannotRestore.roleNotFound": "{{count}} کو بحال نہیں کیا جا سکتا: یہ کردار اس پروجیکٹ میں موجود نہیں جو بحال شدہ چیزیں وصول کر رہا ہے۔",
   "projectBackup.fault.membersNotAllowed": "ارکان کے لیے اس پروجیکٹ کے صارفین کو دیکھنے، شامل کرنے اور تبدیل کرنے کے حقوق درکار ہیں۔ پروجیکٹ ایڈمنسٹریٹر سے رابطہ کریں۔",
-  "projectBackup.fault.privateContentNotAllowed": "پلیٹ فارم کی ترتیبات بیک اپ میں دوسرے ارکان کی چیٹس کی اجازت نہیں دیتیں۔",
   "projectBackup.fault.projectSuspended": "پروجیکٹ معطل ہے، اس لیے اس میں کچھ بحال نہیں کیا جا سکتا۔",
   "projectBackup.fault.secretsNotAllowed": "پلیٹ فارم کی ترتیبات کے مطابق بیک اپ میں پاس ورڈ اور کیز کی اجازت نہیں ہے، یا آپ کو اس پروجیکٹ کے سیکرٹس کے حقوق حاصل نہیں۔",
   "projectBackup.runs.column.kind": "قسم",

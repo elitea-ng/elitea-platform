@@ -11771,7 +11771,6 @@
   "projectBackup.cannotRestore.roleNotFound_one": "{{count}} 人無法還原：該角色在接收還原內容的專案中不存在。",
   "projectBackup.cannotRestore.roleNotFound": "{{count}} 人無法還原：該角色在接收還原內容的專案中不存在。",
   "projectBackup.fault.membersNotAllowed": "成員相關操作需要有檢視、新增和變更本專案使用者的權限。請聯絡專案管理員。",
-  "projectBackup.fault.privateContentNotAllowed": "平台設定不允許在備份中包含其他成員的聊天。",
   "projectBackup.fault.projectSuspended": "專案已暫停，因此無法向其中還原任何內容。",
   "projectBackup.fault.secretsNotAllowed": "平台設定不允許備份中包含密碼和金鑰，或者您沒有本專案機密的相關權限。",
   "projectBackup.runs.column.kind": "型別",

@@ -253,14 +253,16 @@ func (s *Store) Heartbeat(ctx context.Context, id, owner string, lease time.Dura
 	return err == nil, cancel, err
 }
 
-// RequestCancel sets the flag. A queued job ends at once.
+// RequestCancel sets the flag. A queued job ends at once. A restore that has
+// written its definitions takes no flag: it finishes, and the caller sees that
+// from AppliedAt.
 func (s *Store) RequestCancel(ctx context.Context, project, id string) (Job, error) {
 	if _, err := s.db.Exec(ctx, `
 		UPDATE centry.project_backup_jobs SET cancel_requested = true,
 			state = CASE WHEN state = 'queued' THEN 'canceled' ELSE state END,
 			finished_at = CASE WHEN state = 'queued' THEN clock_timestamp() ELSE finished_at END,
 			sealed_key = CASE WHEN state = 'queued' THEN NULL ELSE sealed_key END
-		WHERE project_guid = $1 AND id = $2 AND state IN ('queued', 'running')`, project, id); err != nil {
+		WHERE project_guid = $1 AND id = $2 AND state IN ('queued', 'running') AND applied_at IS NULL`, project, id); err != nil {
 		return Job{}, err
 	}
 	return s.Job(ctx, project, id)

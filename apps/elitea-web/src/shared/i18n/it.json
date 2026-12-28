@@ -11771,7 +11771,6 @@
   "projectBackup.cannotRestore.roleNotFound_one": "{{count}} non può essere ripristinato: il ruolo non esiste nel progetto in cui ripristini.",
   "projectBackup.cannotRestore.roleNotFound": "{{count}} non possono essere ripristinati: un ruolo non esiste nel progetto in cui ripristini.",
   "projectBackup.fault.membersNotAllowed": "I membri richiedono i permessi per vedere, aggiungere e modificare gli utenti di questo progetto. Rivolgiti a un amministratore del progetto.",
-  "projectBackup.fault.privateContentNotAllowed": "Le impostazioni della piattaforma non consentono le chat degli altri membri in un backup.",
   "projectBackup.fault.projectSuspended": "Il progetto è sospeso, quindi non è possibile ripristinare nulla al suo interno.",
   "projectBackup.fault.secretsNotAllowed": "Le impostazioni della piattaforma non consentono password e chiavi in un backup, oppure ti mancano i permessi sui secret di questo progetto.",
   "projectBackup.runs.column.kind": "Tipo",

@@ -11771,7 +11771,6 @@
   "projectBackup.cannotRestore.roleNotFound_one": "{{count}} não pode ser restaurado: a função não existe no projeto que recebe a restauração.",
   "projectBackup.cannotRestore.roleNotFound": "{{count}} não podem ser restaurados: a função não existe no projeto que recebe a restauração.",
   "projectBackup.fault.membersNotAllowed": "Os membros exigem os direitos de ver, adicionar e alterar os usuários deste projeto. Peça a um administrador do projeto.",
-  "projectBackup.fault.privateContentNotAllowed": "As configurações da plataforma não permitem os chats de outros membros em um backup.",
   "projectBackup.fault.projectSuspended": "O projeto está suspenso, então nada pode ser restaurado nele.",
   "projectBackup.fault.secretsNotAllowed": "Senhas e chaves não são permitidas em um backup pelas configurações da plataforma, ou você não tem os direitos sobre os segredos deste projeto.",
   "projectBackup.runs.column.kind": "Tipo",

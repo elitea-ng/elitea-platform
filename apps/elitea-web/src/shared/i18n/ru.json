@@ -11771,7 +11771,6 @@
   "projectBackup.cannotRestore.roleNotFound_one": "{{count}} нельзя восстановить: такой роли нет в проекте, который получает восстановленные данные.",
   "projectBackup.cannotRestore.roleNotFound": "Нельзя восстановить: {{count}}. Такой роли нет в проекте, который получает восстановленные данные.",
   "projectBackup.fault.membersNotAllowed": "Для участников нужны права на просмотр, добавление и изменение пользователей этого проекта. Обратитесь к администратору проекта.",
-  "projectBackup.fault.privateContentNotAllowed": "Настройки платформы не разрешают включать в резервную копию чаты других участников.",
   "projectBackup.fault.projectSuspended": "Проект приостановлен, поэтому восстановить в него ничего нельзя.",
   "projectBackup.fault.secretsNotAllowed": "Настройки платформы не разрешают пароли и ключи в резервной копии, либо у вас нет прав на секреты этого проекта.",
   "projectBackup.runs.column.kind": "Вид",

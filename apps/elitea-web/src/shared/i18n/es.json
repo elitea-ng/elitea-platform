@@ -11771,7 +11771,6 @@
   "projectBackup.cannotRestore.roleNotFound_one": "No se puede restaurar {{count}}: el rol no existe en el proyecto en el que restauras.",
   "projectBackup.cannotRestore.roleNotFound": "No se pueden restaurar {{count}}: el rol no existe en el proyecto en el que restauras.",
   "projectBackup.fault.membersNotAllowed": "Los miembros requieren permisos para ver, añadir y cambiar los usuarios de este proyecto. Consulta con un administrador del proyecto.",
-  "projectBackup.fault.privateContentNotAllowed": "La configuración de la plataforma no permite incluir en una copia de seguridad los chats de otros miembros.",
   "projectBackup.fault.projectSuspended": "El proyecto está suspendido, así que no se puede restaurar nada en él.",
   "projectBackup.fault.secretsNotAllowed": "La configuración de la plataforma no permite contraseñas ni claves en una copia de seguridad, o no tienes permisos sobre los secretos de este proyecto.",
   "projectBackup.runs.column.kind": "Tipo",

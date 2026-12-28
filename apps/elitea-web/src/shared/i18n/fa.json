@@ -11771,7 +11771,6 @@
   "projectBackup.cannotRestore.roleNotFound_one": "{{count}} نفر قابل بازیابی نیست: این نقش در پروژه‌ای که به آن بازیابی می‌کنید وجود ندارد.",
   "projectBackup.cannotRestore.roleNotFound": "{{count}} نفر قابل بازیابی نیستند: این نقش در پروژه‌ای که به آن بازیابی می‌کنید وجود ندارد.",
   "projectBackup.fault.membersNotAllowed": "اعضا به دسترسی برای دیدن، افزودن و تغییر کاربران این پروژه نیاز دارند. از مدیر پروژه کمک بگیرید.",
-  "projectBackup.fault.privateContentNotAllowed": "تنظیمات پلتفرم اجازه نمی‌دهد چت‌های اعضای دیگر در پشتیبان باشد.",
   "projectBackup.fault.projectSuspended": "پروژه معلق است، پس چیزی در آن بازیابی نمی‌شود.",
   "projectBackup.fault.secretsNotAllowed": "تنظیمات پلتفرم اجازه نمی‌دهد گذرواژه‌ها و کلیدها در پشتیبان باشند، یا شما به رازهای محرمانه این پروژه دسترسی ندارید.",
   "projectBackup.runs.column.kind": "نوع",

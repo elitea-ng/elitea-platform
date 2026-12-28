@@ -11771,7 +11771,6 @@
   "projectBackup.cannotRestore.roleNotFound_one": "Nie można przywrócić {{count}} osoby: rola nie istnieje w projekcie, do którego przywracasz.",
   "projectBackup.cannotRestore.roleNotFound": "Osób, których nie można przywrócić: {{count}}. Rola nie istnieje w projekcie, do którego przywracasz.",
   "projectBackup.fault.membersNotAllowed": "Członkowie wymagają uprawnień do wyświetlania, dodawania i zmieniania użytkowników tego projektu. Zwróć się do administratora projektu.",
-  "projectBackup.fault.privateContentNotAllowed": "Ustawienia platformy nie pozwalają na umieszczanie w kopii zapasowej czatów innych członków.",
   "projectBackup.fault.projectSuspended": "Projekt jest zawieszony, więc nie można do niego niczego przywrócić.",
   "projectBackup.fault.secretsNotAllowed": "Ustawienia platformy nie pozwalają na hasła i klucze w kopii zapasowej albo nie masz uprawnień do sekretów tego projektu.",
   "projectBackup.runs.column.kind": "Rodzaj",

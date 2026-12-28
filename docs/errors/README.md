@@ -202,7 +202,6 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `backup.passphrase_too_weak` | The passphrase is too short to protect the archive, so nothing was started. | Use a longer passphrase. A lost passphrase cannot be recovered. | user | no | elitea-main |
 | `backup.passphrase_wrong` | The passphrase does not open this archive. | Check the passphrase and try again. | user | yes | elitea-main |
 | `backup.preview_not_found` | The restore preview does not exist or has expired, so nothing was restored. | Upload the file again to make a new preview. | user | no | elitea-main |
-| `backup.private_content_not_allowed` | The platform does not allow backups to hold the private chats of other people. | Ask a platform administrator to allow it in the Configuration, or leave those chats out. | user | no | elitea-main |
 | `backup.project_create_not_allowed` | The person is not allowed to create a project, so the restore into a new project did not start. | Restore into an existing project, or ask an administrator to create one. | user | no | elitea-main |
 | `backup.project_suspended` | The project is suspended, so nothing can be restored into it. | Ask a platform administrator to lift the suspension, then try again. | user | no | elitea-main |
 | `backup.restore_failed` | The restore stopped with an error and wrote nothing. | Try again. If it repeats, report the support reference to the platform team. | both | yes | elitea-main |

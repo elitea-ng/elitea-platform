@@ -11771,7 +11771,6 @@
   "projectBackup.cannotRestore.roleNotFound_one": "לא ניתן לשחזר {{count}}: התפקיד אינו קיים בפרויקט שאליו משחזרים.",
   "projectBackup.cannotRestore.roleNotFound": "לא ניתן לשחזר {{count}}: תפקיד אינו קיים בפרויקט שאליו משחזרים.",
   "projectBackup.fault.membersNotAllowed": "הקטגוריה חברים דורשת הרשאות לצפייה במשתמשי הפרויקט הזה, להוספתם ולשינוי שלהם. פנו למנהל הפרויקט.",
-  "projectBackup.fault.privateContentNotAllowed": "הגדרות הפלטפורמה אינן מתירות לכלול בגיבוי את הצ'אטים של חברים אחרים.",
   "projectBackup.fault.projectSuspended": "הפרויקט מושעה, ולכן אי אפשר לשחזר אליו דבר.",
   "projectBackup.fault.secretsNotAllowed": "הגדרות הפלטפורמה אינן מתירות סיסמאות ומפתחות בגיבוי, או שאין לכם הרשאות לסודות של הפרויקט הזה.",
   "projectBackup.runs.column.kind": "סוג",

@@ -151,6 +151,51 @@ func TestAPartialRestoreNamesItsFailedPartsOverHTTP(t *testing.T) {
 	}
 }
 
+// A restore that has written its definitions finishes, so a cancel is refused
+// with its own code and leaves no flag. Before that point it is accepted.
+func TestCancelOfARestoreAfterItsDefinitionsAreWrittenIsRefused(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	job := func(applied bool) string {
+		t.Helper()
+		var id string
+		if err := f.pool.QueryRow(ctx, `INSERT INTO centry.project_backup_jobs
+			(project_guid, kind, state, created_by, target_mode, target_project_guid, applied_at)
+			VALUES ($1, 'restore', 'running', $2, 'this_project', $1, CASE WHEN $3 THEN clock_timestamp() END)
+			RETURNING id::text`, f.project.String(), f.person.String(), applied).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	flag := func(id string) (set bool) {
+		t.Helper()
+		if err := f.pool.QueryRow(ctx, `SELECT cancel_requested FROM centry.project_backup_jobs WHERE id = $1`, id).Scan(&set); err != nil {
+			t.Fatal(err)
+		}
+		return set
+	}
+
+	late := job(true)
+	refused := f.do(t, http.MethodPost, "/restores/"+late+":cancel", nil, true)
+	if refused.Code != http.StatusConflict || !strings.Contains(refused.Body.String(), "backup.restore_too_late") {
+		t.Errorf("cancel after the definitions = %d %s, want 409 backup.restore_too_late", refused.Code, refused.Body.String())
+	}
+	if flag(late) {
+		t.Error("a refused cancel left its flag on the job")
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE centry.project_backup_jobs SET state = 'succeeded', finished_at = clock_timestamp() WHERE id = $1`, late); err != nil {
+		t.Fatal(err)
+	}
+
+	early := job(false)
+	if accepted := f.do(t, http.MethodPost, "/restores/"+early+":cancel", nil, true); accepted.Code != http.StatusAccepted {
+		t.Errorf("cancel before the definitions = %d %s, want 202", accepted.Code, accepted.Body.String())
+	}
+	if !flag(early) {
+		t.Error("an accepted cancel set no flag")
+	}
+}
+
 // Opening an encrypted archive to start a restore reads all of it, so it
 // takes a slot of the same gate as a preview: with no slot the answer is
 // "busy" and the archive is not read. Without the gate the request thread reads

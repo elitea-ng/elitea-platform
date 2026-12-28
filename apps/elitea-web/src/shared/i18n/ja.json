@@ -11771,7 +11771,6 @@
   "projectBackup.cannotRestore.roleNotFound_one": "{{count}} 人は復元できません。復元先のプロジェクトにそのロールが存在しません。",
   "projectBackup.cannotRestore.roleNotFound": "{{count}} 人は復元できません。復元先のプロジェクトにそのロールが存在しません。",
   "projectBackup.fault.membersNotAllowed": "メンバーを扱うには、このプロジェクトのユーザーを表示・追加・変更する権限が必要です。プロジェクト管理者に依頼してください。",
-  "projectBackup.fault.privateContentNotAllowed": "プラットフォームの設定により、ほかのメンバーのチャットはバックアップに含められません。",
   "projectBackup.fault.projectSuspended": "プロジェクトは停止中のため、このプロジェクトには何も復元できません。",
   "projectBackup.fault.secretsNotAllowed": "プラットフォームの設定によりパスワードとキーはバックアップに含められないか、このプロジェクトのシークレットに対する権限がありません。",
   "projectBackup.runs.column.kind": "種類",
