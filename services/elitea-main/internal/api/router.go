@@ -6285,6 +6285,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					r.With(readMemory).Patch(v2agentmemory.EntryPath, memory.Update)
 					r.With(readMemory).Delete(v2agentmemory.EntryPath, memory.Delete)
 					r.With(readMemory).Put(v2agentmemory.OptOutPath, memory.SetOptOut)
+					r.With(readMemory).Post(v2agentmemory.ApprovePath, memory.ApproveAll)
 				}
 				// The heartbeat of a proactive agent (ADR-0050 decision 2,
 				// #1618): reads take models.applications.versions.get, saves

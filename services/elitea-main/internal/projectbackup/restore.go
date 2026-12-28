@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
@@ -103,6 +104,11 @@ func readDefinitions(o *Opened) (Definitions, error) {
 	if err := Sanitize(&defs); err != nil {
 		return Definitions{}, err
 	}
+	// A credential that a person put into the file by hand is cut out here,
+	// the same way a backup cuts one out: the file cannot plant one.
+	if err := scrubDefinitions(NewPlatformScrubber(), &defs); err != nil {
+		return Definitions{}, err
+	}
 	return defs, nil
 }
 
@@ -121,12 +127,15 @@ func (s *Service) Preview(ctx context.Context, sink Sink, o *Opened, target obje
 	}
 	clashes, objects := PlanRenames(&defs, taken)
 	plan := Plan{Objects: objects, Clashes: clashes, Reconnect: ComputeReconnect(defs)}
+	plan.Reconnect.PendingMemory = o.Manifest.Count(CategoryAgentMemory)
 	if err := sink.Validate(ctx, target, person, defs); err != nil {
 		return Plan{}, err
 	}
 	for _, category := range AllCategories {
-		if category != CategoryDefinitions && o.Manifest.Included(category) && !buildable(category) {
-			plan.Warnings = append(plan.Warnings, "category_not_restorable:"+string(category))
+		if category != CategoryDefinitions && o.Manifest.Included(category) && !s.Builds(category) {
+			if !slices.Contains(plan.Warnings, "category_not_restorable") {
+				plan.Warnings = append(plan.Warnings, "category_not_restorable")
+			}
 		}
 	}
 	return plan, nil
@@ -222,6 +231,21 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		return fail(restoreReason(err), err)
 	}
 	withMemory := opened.Manifest.Included(CategoryAgentMemory) && wants(job.Categories, CategoryAgentMemory)
+	// Passwords and keys: the platform setting and the person's rights are read
+	// again here, before anything is written; an unencrypted archive that holds
+	// them is refused whole.
+	var secrets SecretsFile
+	withSecrets := opened.Manifest.Included(CategorySecrets) && wants(job.Categories, CategorySecrets)
+	if withSecrets {
+		if err := s.allowSecrets(ctx, target, person); err != nil {
+			return fail(restoreReason(err), err)
+		}
+		if secrets, err = readSecrets(opened, job.Encrypted); err != nil {
+			return fail(restoreReason(err), err)
+		}
+	} else if _, present := opened.Manifest.Entry(SecretsName); present && !job.Encrypted {
+		return fail("archive_unreadable", ErrUnreadable)
+	}
 	input := ApplyInput{
 		Target: target, Person: person, Definitions: defs, Files: index.Files, WithMemory: withMemory,
 		OpenFile: func(sha string) (io.ReadCloser, error) { return opened.Reader.Open(FilesPrefix + sha) },
@@ -231,10 +255,33 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 	}
 	result, err := sink.Apply(ctx, input)
 	if err != nil {
+		if errors.Is(err, ErrTargetSuspended) {
+			return fail(restoreReason(err), err)
+		}
 		return fail("restore_failed", err)
 	}
+	reconnect := ComputeReconnect(defs)
+	for _, object := range result.Objects {
+		if object.Type == "memory" {
+			reconnect.PendingMemory = object.Create
+		}
+	}
+	if withSecrets {
+		outcome, err := s.restoreSecrets(ctx, target, secrets)
+		clear(secrets.Secrets)
+		if err != nil {
+			// A new project that this restore made is removed with its objects.
+			return fail("secrets_failed", errors.New("projectbackup: the secrets could not be written"))
+		}
+		reconnect.SecretsKept, reconnect.HostsMissing = outcome.Existing, outcome.HostsMissing
+		result.Objects = append(result.Objects, ObjectPlan{Type: "secret", Create: outcome.Written})
+		if outcome.Invalid > 0 {
+			result.Skipped = append(result.Skipped, Skipped{Category: CategorySecrets, Reason: "secret_not_valid", Count: outcome.Invalid})
+		}
+	}
 	made = objectids.ProjectID{} // the project is kept from here on
-	report := map[string]any{"objects": result.Objects, "skipped": result.Skipped, "reconnect": ComputeReconnect(defs)}
+	report := map[string]any{"objects": result.Objects, "skipped": result.Skipped, "reconnect": reconnect,
+		"source_project": opened.Manifest.SourceProject, "source_created_at": opened.Manifest.CreatedAt}
 	if err := s.Store.Finish(ctx, job.ID, s.Owner, StateSucceeded, "", "", report); err != nil {
 		return fail("failed", err)
 	}
@@ -270,6 +317,12 @@ func restoreReason(err error) string {
 		return "archive_limits_exceeded"
 	case errors.Is(err, ErrUnreadable):
 		return "archive_unreadable"
+	case errors.Is(err, ErrSecretsNotAllowed):
+		return "secrets_not_allowed"
+	case errors.Is(err, ErrScan):
+		return "scan_failed"
+	case errors.Is(err, ErrTargetSuspended):
+		return "project_suspended"
 	}
 	return "restore_failed"
 }

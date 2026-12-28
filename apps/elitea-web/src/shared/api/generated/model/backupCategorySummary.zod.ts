@@ -52,11 +52,15 @@ export const BackupCategorySummary = zod.object({
     .optional()
     .describe("Objects the category could have held and that were left out."),
   left_out_reason: zod
-    .string()
+    .enum([
+      "not_in_archive",
+      "not_yet_available",
+      "setting_off",
+      "private_chats_of_others",
+      "hidden_value",
+    ])
     .nullish()
-    .describe(
-      "A code, for example `private_chats_of_others` or `hidden_value`.",
-    ),
+    .describe("Why a category or some of its objects are not in the archive."),
 });
 
 export type BackupCategorySummary = zod.input<typeof BackupCategorySummary>;

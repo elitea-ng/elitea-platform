@@ -41,6 +41,8 @@ const API_DIR = join(ADMIN_DIR, 'api');
 const NOT_CONVERTED: Readonly<Record<string, string>> = {
   'PUT /api/v2/console/plugin_config_values/console/{plugin} break_glass':
     'no console control saves it yet: its editor ships with the break-glass console of R3.10a (issue 2541), which sends this reason',
+  'PUT /api/v2/console/plugin_config_values/console/{plugin} project_backups:widen':
+    'the Configuration form of project backups sends it with the web screens of issue 3920; remove this entry when it does',
   'POST /api/v2/console/modes/console': 'no console control creates a mode',
   'DELETE /api/v2/console/modes/console': 'no console control deletes a mode',
   'PUT /api/v2/console/user_project_permissions/console': 'no console control writes it',

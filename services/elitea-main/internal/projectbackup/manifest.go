@@ -101,6 +101,14 @@ type Reconnect struct {
 	SwitchedOff     SwitchedOff         `json:"switched_off"`
 	NeedsIndexing   []string            `json:"needs_indexing,omitempty"`
 	MembersNotFound []string            `json:"members_not_found,omitempty"`
+	// PendingMemory is how many memory entries come back as pending: a person
+	// approves them (approveAgentMemory) before an agent reads them.
+	PendingMemory int `json:"pending_memory,omitempty"`
+	// SecretsKept are secrets that the target already held; they were not changed.
+	SecretsKept []string `json:"secrets_kept,omitempty"`
+	// HostsMissing are restored secrets that came without a list of allowed
+	// hosts, so they have none until a person sets one.
+	HostsMissing []string `json:"hosts_missing,omitempty"`
 }
 
 // Manifest is manifest.json: what the archive holds, what it leaves out and why.

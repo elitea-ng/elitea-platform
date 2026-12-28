@@ -13,7 +13,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
-	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -42,6 +41,7 @@ const (
 	BackupDownloadPath  = "/projects/{projectID}/backups/{backupID}/download"
 	BackupPreviewPath   = "/projects/{projectID}/backups/{backupID}:preview"
 	RestorePreviewsPath = "/projects/{projectID}/restore_previews"
+	RestorePreviewPath  = "/projects/{projectID}/restore_previews/{previewID}"
 	RestoresPath        = "/projects/{projectID}/restores"
 	RestorePath         = "/projects/{projectID}/restores/{restoreID}"
 	RestoreCancelPath   = "/projects/{projectID}/restores/{restoreID}:cancel"
@@ -63,8 +63,6 @@ type Handler struct {
 	// console's administration mode.
 	CanCreateProject func(r *http.Request) (bool, error)
 	Logger           *slog.Logger
-
-	limiter attemptLimiter
 }
 
 func (h *Handler) logger() *slog.Logger {
@@ -85,6 +83,7 @@ func (h *Handler) Mount(r chi.Router, gate func(permission string) func(http.Han
 	r.With(gate(PermissionDownload)).Get(BackupDownloadPath, h.Download)
 	r.With(gate(PermissionRestore)).Post(BackupPreviewPath, h.PreviewBackup)
 	r.With(gate(PermissionRestore)).Post(RestorePreviewsPath, h.PreviewUpload)
+	r.With(gate(PermissionRestore)).Delete(RestorePreviewPath, h.DeletePreview)
 	r.With(gate(PermissionRestore)).Get(RestoresPath, h.ListRestores)
 	r.With(gate(PermissionRestore)).Post(RestoresPath, h.StartRestore)
 	r.With(gate(PermissionRestore)).Get(RestorePath, h.GetRestore)
@@ -139,7 +138,8 @@ func idParam(r *http.Request, name string) (string, bool) {
 
 // Options answers GET backup_options.
 func (h *Handler) Options(w http.ResponseWriter, r *http.Request) {
-	if _, _, _, ok := h.who(w, r); !ok {
+	project, person, _, ok := h.who(w, r)
+	if !ok {
 		return
 	}
 	var out generated.ProjectBackupOptions
@@ -150,9 +150,9 @@ func (h *Handler) Options(w http.ResponseWriter, r *http.Request) {
 		}
 		recommend := category.RecommendPassphrase()
 		option.RecommendPassphrase = &recommend
-		if !buildable(category) {
+		if why := h.categoryReason(r.Context(), project, person, category); why != "" {
 			option.Available = false
-			reason := generated.BackupCategoryUnavailableReason(projectbackup.ReasonNotYetAvailable)
+			reason := generated.BackupCategoryUnavailableReason(why)
 			option.UnavailableReason = &reason
 		}
 		out.Categories = append(out.Categories, option)
@@ -168,14 +168,28 @@ func (h *Handler) Options(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// buildable lists the categories that this version makes.
-func buildable(c projectbackup.Category) bool {
-	return c == projectbackup.CategoryDefinitions || c == projectbackup.CategoryAgentMemory
-}
-
-type attemptLimiter struct {
-	mu   sync.Mutex
-	seen map[string][]time.Time
+// categoryReason says why a person cannot choose a category now, as one of the
+// wire reasons, or "" when it is available. Passwords and keys also need the
+// platform setting and the person's right to manage the project's secrets; an
+// unreadable setting reads as off.
+func (h *Handler) categoryReason(ctx context.Context, project objectids.ProjectID, person objectids.UserID, category projectbackup.Category) string {
+	if !h.Service.Builds(category) {
+		return projectbackup.ReasonNotYetAvailable
+	}
+	if category != projectbackup.CategorySecrets {
+		return ""
+	}
+	allowed, err := h.Service.SecretsPolicy.AllowSecrets(ctx)
+	if err != nil {
+		return projectbackup.ReasonSettingUnreadable
+	}
+	if !allowed {
+		return projectbackup.ReasonSettingOff
+	}
+	if may, err := h.Service.SecretsPolicy.MayManageSecrets(ctx, project, person); err != nil || !may {
+		return projectbackup.ReasonPermissionMissing
+	}
+	return ""
 }
 
 const (
@@ -184,27 +198,27 @@ const (
 )
 
 // allow counts one attempt of a person to open an encrypted archive. The count
-// is per replica and in memory; it slows a guess, and the key derivation is
-// the other brake.
-func (l *attemptLimiter) allow(person string) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.seen == nil {
-		l.seen = map[string][]time.Time{}
-	}
-	now := time.Now()
-	kept := l.seen[person][:0]
-	for _, at := range l.seen[person] {
-		if now.Sub(at) < attemptWindow {
-			kept = append(kept, at)
-		}
-	}
-	if len(kept) >= maxAttempts {
-		l.seen[person] = kept
+// is in the database, so it holds across replicas. When the count cannot be
+// read the attempt is refused: a guess is never let through for lack of a count.
+func (h *Handler) allow(ctx context.Context, person string) bool {
+	ok, err := h.Service.Store.Attempt(ctx, person, maxAttempts, attemptWindow)
+	if err != nil {
+		h.logger().Warn("project backup: the attempt count could not be read")
 		return false
 	}
-	l.seen[person] = append(kept, now)
-	return true
+	return ok
+}
+
+// refuseCategory answers a request that names a category that cannot be used.
+func (h *Handler) refuseCategory(w http.ResponseWriter, r *http.Request, why string) {
+	switch why {
+	case projectbackup.ReasonSettingOff, projectbackup.ReasonSettingUnreadable:
+		httperr.Write(w, r, h.logger(), http.StatusForbidden, faults.New(faults.BackupSecretsNotAllowed, errors.New("category not allowed by the platform")))
+	case projectbackup.ReasonPermissionMissing:
+		httperr.Write(w, r, h.logger(), http.StatusForbidden, faults.New(faults.BackupMembersNotAllowed, errors.New("category needs a right the person lacks")))
+	default:
+		httperr.Write(w, r, h.logger(), http.StatusConflict, faults.New(faults.BackupCategoryUnavailable, errors.New("category not available")))
+	}
 }
 
 func (h *Handler) refuseForPassphrase(w http.ResponseWriter, r *http.Request, err error) bool {

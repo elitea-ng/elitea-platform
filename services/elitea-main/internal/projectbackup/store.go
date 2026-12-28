@@ -192,6 +192,11 @@ func (s *Store) Jobs(ctx context.Context, project, kind string, limit int) ([]Jo
 // owner, and returns it with its sealed key. The row is locked with SKIP LOCKED
 // so two workers never take the same one.
 func (s *Store) Claim(ctx context.Context, owner string, lease time.Duration) (Job, bool, error) {
+	// A job that nobody can finish is ended first, so its key is gone before a
+	// worker could take the job again.
+	if _, err := s.EndStuck(ctx); err != nil {
+		return Job{}, false, err
+	}
 	var id string
 	var sealed []byte
 	err := s.db.QueryRow(ctx, `
@@ -294,14 +299,20 @@ func scanArchive(row pgx.Row) (Archive, error) {
 // CreateArchive adds a pending archive row. At most MaxKept rows of a project
 // are live; the check and the insert are one statement under an advisory lock.
 func (s *Store) CreateArchive(ctx context.Context, project, origin, person string, encrypted bool, categories []Category) (Archive, error) {
+	// An upload is a preview for a restore: it does not use one of the kept
+	// backups, it lives a day, and a project holds a few at once.
+	keep, limit := KeepFor, MaxKept
+	if origin == "upload" {
+		keep, limit = UploadKeepFor, MaxUploads
+	}
 	row := s.db.QueryRow(ctx, `
 		WITH locked AS (SELECT pg_advisory_xact_lock(hashtextextended('project_backup_archives:' || $1::uuid::text, 0))),
 		live AS (SELECT count(*) AS n FROM centry.project_backup_archives, locked
-			WHERE project_guid = $1::uuid AND state IN ('pending', 'ready') AND expires_at > clock_timestamp())
+			WHERE project_guid = $1::uuid AND origin = $2 AND state IN ('pending', 'ready') AND expires_at > clock_timestamp())
 		INSERT INTO centry.project_backup_archives (project_guid, origin, state, created_by, expires_at, encrypted, categories)
 		SELECT $1::uuid, $2, 'pending', $3::uuid, clock_timestamp() + $4::interval, $5, $6 FROM live WHERE live.n < $7
 		RETURNING `+archiveColumns,
-		project, origin, person, fmt.Sprintf("%d hours", int(KeepFor.Hours())), encrypted, Names(categories), MaxKept)
+		project, origin, person, fmt.Sprintf("%d hours", int(keep.Hours())), encrypted, Names(categories), limit)
 	archive, err := scanArchive(row)
 	if errors.Is(err, ErrNotFound) {
 		return Archive{}, ErrLimitReached
@@ -390,4 +401,106 @@ func (s *Store) ReadyUploaded(ctx context.Context, id, objectKey string, size in
 	_, err := s.db.Exec(ctx, `UPDATE centry.project_backup_archives SET state = 'ready', object_key = $2, size_bytes = $3,
 		sha256 = $4, encrypted = $5 WHERE id = $1 AND state = 'pending' AND origin = 'upload'`, id, objectKey, size, sha, encrypted)
 	return err
+}
+
+// Attempt counts one try of a person to open an encrypted archive and answers
+// whether it is within the limit of max tries in the window. The count is in
+// the database, so it holds across replicas. The try is written first and then
+// counted, so two tries at the same moment can both be refused but never both
+// let through past the limit. A refused try is taken back. An error is returned
+// as an error: the caller refuses, never allows.
+func (s *Store) Attempt(ctx context.Context, person string, max int, window time.Duration) (bool, error) {
+	span := fmt.Sprintf("%d seconds", int(window.Seconds()))
+	if _, err := s.db.Exec(ctx, `DELETE FROM centry.project_backup_attempts WHERE person = $1::uuid AND at < clock_timestamp() - $2::interval`, person, span); err != nil {
+		return false, err
+	}
+	var id string
+	if err := s.db.QueryRow(ctx, `INSERT INTO centry.project_backup_attempts (person) VALUES ($1::uuid) RETURNING id::text`, person).Scan(&id); err != nil {
+		return false, err
+	}
+	var used int
+	if err := s.db.QueryRow(ctx, `SELECT count(*) FROM centry.project_backup_attempts WHERE person = $1::uuid`, person).Scan(&used); err != nil {
+		return false, err
+	}
+	if used > max {
+		_, err := s.db.Exec(ctx, `DELETE FROM centry.project_backup_attempts WHERE id = $1::uuid`, id)
+		return false, err
+	}
+	return true, nil
+}
+
+// MaxJobAge is how long a job may stay unfinished. A job older than this ends
+// as failed, and its sealed key is deleted with it.
+const MaxJobAge = 24 * time.Hour
+
+// MaxAttempts is how often a job may be taken. A job whose worker keeps dying
+// ends as failed after this many tries.
+const MaxAttempts = 5
+
+// EndStuck ends the jobs that cannot go on, and deletes their sealed keys in
+// the same statement:
+//
+//   - a running job that was cancelled and whose worker died (the lease ran
+//     out) ends as canceled, and is not resumed;
+//   - a job older than MaxJobAge, or taken MaxAttempts times, ends as failed.
+//
+// It is the cleanup for a crash: the key of a job never outlives the job.
+func (s *Store) EndStuck(ctx context.Context) (int64, error) {
+	tag, err := s.db.Exec(ctx, `
+		UPDATE centry.project_backup_jobs SET
+			state = CASE WHEN cancel_requested THEN 'canceled' ELSE 'failed' END,
+			error_reason = CASE WHEN cancel_requested THEN NULL ELSE 'expired' END,
+			finished_at = clock_timestamp(), lease_until = NULL, sealed_key = NULL
+		WHERE state IN ('queued', 'running') AND (
+			(state = 'running' AND cancel_requested AND lease_until < clock_timestamp())
+			OR created_at < clock_timestamp() - $1::interval
+			OR attempts >= $2)`, fmt.Sprintf("%d hours", int(MaxJobAge.Hours())), MaxAttempts)
+	return tag.RowsAffected(), err
+}
+
+// UploadKeepFor is how long an uploaded archive (a restore preview) is kept.
+const UploadKeepFor = 24 * time.Hour
+
+// MaxUploads is how many uploaded archives a project holds at once.
+const MaxUploads = 5
+
+// ArchiveInUse says whether a queued or running job reads the archive.
+func (s *Store) ArchiveInUse(ctx context.Context, id string) (bool, error) {
+	var n int
+	err := s.db.QueryRow(ctx, `SELECT count(*) FROM centry.project_backup_jobs WHERE archive_id = $1::uuid AND state IN ('queued', 'running')`, id).Scan(&n)
+	return n > 0, err
+}
+
+// RestoreSource says where the archive of a restore came from.
+type RestoreSource struct {
+	// Origin is "backup" (a kept backup of this project) or "upload".
+	Origin    string
+	CreatedAt time.Time
+	// BackupID is the backup job that made a kept archive; "" for an upload.
+	BackupID string
+}
+
+// RestoreSources answers the source of the archives of some restores, deleted
+// archives included: the row stays after the bytes are gone.
+func (s *Store) RestoreSources(ctx context.Context, project string, archiveIDs []string) (map[string]RestoreSource, error) {
+	out := map[string]RestoreSource{}
+	if len(archiveIDs) == 0 {
+		return out, nil
+	}
+	rows, err := s.db.Query(ctx, `SELECT a.id::text, a.origin, a.created_at,
+			COALESCE((SELECT j.id::text FROM centry.project_backup_jobs j WHERE j.archive_id = a.id AND j.kind = 'backup' LIMIT 1), '')
+		FROM centry.project_backup_archives a WHERE a.project_guid = $1::uuid AND a.id = ANY($2::uuid[])`, project, archiveIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var source RestoreSource
+		if err := rows.Scan(&id, &source.Origin, &source.CreatedAt, &source.BackupID); err != nil {
+			return nil, err
+		}
+		out[id] = source
+	}
+	return out, rows.Err()
 }

@@ -1509,3 +1509,88 @@ SELECT EXISTS (SELECT 1 FROM elitea_lifecycle.agent_registry
                  AND $3 IN (business_owner_id, technical_owner_id))`, projectID, applicationID, userID).Scan(&owner)
 	return owner, err
 }
+
+// MaxApproveAll is how many pending entries one approve-all call moves.
+const MaxApproveAll = 200
+
+// AgentMemoryApproveAll says how many entries a call approved and whether
+// more pending entries are left.
+type AgentMemoryApproveAll struct {
+	Approved int
+	More     bool
+}
+
+// ApproveAllMemory approves the pending entries of one agent that the viewer
+// may see, at most MaxApproveAll, in ONE transaction. Each entry gets a new
+// version and the same audit event as a single approval. restoreID, when set,
+// limits the call to the entries that the restore wrote: written by the
+// person of the restore, between its start and its end. The caller has
+// checked that the viewer may approve.
+func (s *AgentMemory) ApproveAllMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, viewer AgentMemoryViewer, restoreID string) (AgentMemoryApproveAll, error) {
+	schema, err := tenantschema.Quote(projectID.String())
+	if err != nil {
+		return AgentMemoryApproveAll{}, err
+	}
+	var result AgentMemoryApproveAll
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockAgent(ctx, tx, projectID, applicationID); err != nil {
+			return err
+		}
+		restoreFilter := ""
+		args := []any{applicationID, viewer.UserID, viewer.Manager, MaxApproveAll + 1}
+		if restoreID != "" {
+			restoreFilter = `AND written_by_user_id = (SELECT created_by FROM centry.project_backup_jobs
+					WHERE id = $5::uuid AND kind = 'restore' AND COALESCE(target_project_guid, project_guid) = $6::uuid)
+				AND created_at >= (SELECT started_at FROM centry.project_backup_jobs WHERE id = $5::uuid)
+				AND created_at <= (SELECT COALESCE(finished_at, clock_timestamp()) FROM centry.project_backup_jobs WHERE id = $5::uuid)`
+			args = append(args, restoreID, projectID.String())
+		}
+		rows, err := tx.Query(ctx, fmt.Sprintf(`
+SELECT id FROM %s.agent_memory_entries
+WHERE application_id = $1 AND status = 'pending'
+  AND (subject_user_id IS NULL OR subject_user_id = $2 OR $3::boolean) `+restoreFilter+`
+ORDER BY created_at, id LIMIT $4 FOR UPDATE`, schema), args...)
+		if err != nil {
+			return err
+		}
+		var ids []objectids.ObjectID
+		for rows.Next() {
+			var id objectids.ObjectID
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return err
+			}
+			ids = append(ids, id)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if len(ids) > MaxApproveAll {
+			result.More = true
+			ids = ids[:MaxApproveAll]
+		}
+		for _, id := range ids {
+			if _, err := tx.Exec(ctx, fmt.Sprintf(`
+UPDATE %s.agent_memory_entries
+SET status = 'active', version = version + 1, written_by_kind = 'person', written_by_user_id = $3, updated_at = clock_timestamp()
+WHERE id = $1 AND application_id = $2 AND status = 'pending'`, schema), id, applicationID, viewer.UserID); err != nil {
+				return err
+			}
+			if err := recordVersion(ctx, tx, schema, id); err != nil {
+				return err
+			}
+			if err := s.append(ctx, tx, projectID, "agent.memory.approved", viewer.UserID, applicationID, id, "", ""); err != nil {
+				return err
+			}
+		}
+		if len(ids) > 0 {
+			if err := s.enforceLimit(ctx, tx, schema, applicationID); err != nil {
+				return err
+			}
+		}
+		result.Approved = len(ids)
+		return nil
+	})
+	return result, err
+}

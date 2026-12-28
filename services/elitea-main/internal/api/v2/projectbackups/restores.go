@@ -61,6 +61,14 @@ func reconnectView(in projectbackup.Reconnect) generated.ReconnectList {
 		names := in.SecretNames
 		out.SecretNames = &names
 	}
+	if len(in.SecretsKept) > 0 {
+		names := in.SecretsKept
+		out.SecretsKept = &names
+	}
+	if len(in.HostsMissing) > 0 {
+		names := in.HostsMissing
+		out.HostsMissing = &names
+	}
 	if len(in.EnterAgain) > 0 {
 		names := in.EnterAgain
 		out.EnterAgain = &names
@@ -72,11 +80,15 @@ func reconnectView(in projectbackup.Reconnect) generated.ReconnectList {
 		Webhooks   *int `json:"webhooks,omitempty"`
 	}{intPtr(in.SwitchedOff.Heartbeats), intPtr(in.SwitchedOff.Schedules), intPtr(in.SwitchedOff.Triggers), intPtr(in.SwitchedOff.Webhooks)}
 	out.SwitchedOff = &switched
+	if in.PendingMemory > 0 {
+		pending := in.PendingMemory
+		out.PendingMemory = &pending
+	}
 	return out
 }
 
 // previewView turns a plan and a manifest into the answer of a preview.
-func (h *Handler) previewView(archive projectbackup.Archive, manifest projectbackup.Manifest, plan projectbackup.Plan, newAllowed bool) generated.RestorePreview {
+func (h *Handler) previewView(ctx context.Context, project objectids.ProjectID, person objectids.UserID, archive projectbackup.Archive, manifest projectbackup.Manifest, plan projectbackup.Plan, newAllowed bool) generated.RestorePreview {
 	var out generated.RestorePreview
 	out.Id = uuidOf(archive.ID)
 	out.ExpiresAt = archive.ExpiresAt
@@ -88,22 +100,22 @@ func (h *Handler) previewView(archive projectbackup.Archive, manifest projectbac
 		inArchive := manifest.Included(category)
 		item := generated.RestoreCategoryPlan{
 			Category: generated.BackupCategoryId(category), InArchive: inArchive, Count: manifest.Count(category),
-			Selectable: inArchive && buildable(category), SelectedByDefault: inArchive && category.DefaultSelected(),
+			Selectable: inArchive && h.categoryReason(ctx, project, person, category) == "", SelectedByDefault: inArchive && category.DefaultSelected(),
 		}
 		restorable := item.Count
 		item.RestorableCount = &restorable
 		if !inArchive {
 			reason := generated.BackupCategoryUnavailableReason(projectbackup.ReasonNotInArchive)
 			item.UnavailableReason = &reason
-		} else if !buildable(category) {
-			reason := generated.BackupCategoryUnavailableReason(projectbackup.ReasonNotYetAvailable)
+		} else if why := h.categoryReason(ctx, project, person, category); why != "" {
+			reason := generated.BackupCategoryUnavailableReason(why)
 			item.UnavailableReason = &reason
 		}
 		out.Categories = append(out.Categories, item)
 	}
 	for _, object := range plan.Objects {
 		skip := object.Skip
-		out.Objects = append(out.Objects, generated.RestoreObjectCount{Type: object.Type, Create: object.Create, Rename: object.Rename, Skip: &skip})
+		out.Objects = append(out.Objects, generated.RestoreObjectCount{Type: generated.RestoreObjectCountType(object.Type), Create: object.Create, Rename: object.Rename, Skip: &skip})
 	}
 	if out.Objects == nil {
 		out.Objects = []generated.RestoreObjectCount{}
@@ -117,7 +129,10 @@ func (h *Handler) previewView(archive projectbackup.Archive, manifest projectbac
 	withheld := withheldView(manifest.Withheld)
 	out.WithheldText = &withheld
 	if len(plan.Warnings) > 0 {
-		warnings := plan.Warnings
+		warnings := make([]generated.RestorePreviewWarnings, 0, len(plan.Warnings))
+		for _, code := range plan.Warnings {
+			warnings = append(warnings, generated.RestorePreviewWarnings(code))
+		}
 		out.Warnings = &warnings
 	}
 	out.Targets.NewProjectAllowed = newAllowed
@@ -131,7 +146,7 @@ func (h *Handler) previewOf(w http.ResponseWriter, r *http.Request, project obje
 	ctx := r.Context()
 	var key *projectbackup.Key
 	if archive.Encrypted {
-		if !h.limiter.allow(person.String()) {
+		if !h.allow(ctx, person.String()) {
 			httperr.Write(w, r, h.logger(), http.StatusTooManyRequests, faults.New(faults.BackupTooManyAttempts, errors.New("too many attempts")))
 			return
 		}
@@ -164,7 +179,7 @@ func (h *Handler) previewOf(w http.ResponseWriter, r *http.Request, project obje
 	if h.CanCreateProject != nil {
 		newAllowed, _ = h.CanCreateProject(r)
 	}
-	writeJSON(w, http.StatusOK, h.previewView(archive, opened.Manifest, plan, newAllowed))
+	writeJSON(w, http.StatusOK, h.previewView(r.Context(), project, person, archive, opened.Manifest, plan, newAllowed))
 }
 
 // PreviewBackup previews a restore of a backup that the server keeps.
@@ -321,6 +336,37 @@ func (s *statusRecorder) Write(p []byte) (int, error) {
 	return s.ResponseWriter.Write(p)
 }
 
+// restoreSourceView says where the archive of a restore came from.
+func restoreSourceView(job projectbackup.Job, sources map[string]projectbackup.RestoreSource) *generated.RestoreSource {
+	if job.ArchiveID == nil {
+		return nil
+	}
+	known, ok := sources[*job.ArchiveID]
+	if !ok {
+		return nil
+	}
+	out := generated.RestoreSource{Kind: generated.Upload, CreatedAt: known.CreatedAt}
+	if known.Origin == "backup" {
+		out.Kind = generated.Backup
+		if known.BackupID != "" {
+			if id, err := uuid.Parse(known.BackupID); err == nil {
+				out.BackupId = &id
+			}
+		}
+	}
+	var report struct {
+		SourceProject   string     `json:"source_project"`
+		SourceCreatedAt *time.Time `json:"source_created_at"`
+	}
+	if len(job.Report) > 0 && json.Unmarshal(job.Report, &report) == nil {
+		if id, ok := objectids.Param[objectids.ProjectID](report.SourceProject); ok {
+			out.SourceProjectId = &id
+		}
+		out.ArchiveCreatedAt = report.SourceCreatedAt
+	}
+	return &out
+}
+
 func restoreView(job projectbackup.Job) generated.ProjectRestore {
 	view := generated.ProjectRestore{
 		Id: uuidOf(job.ID), State: generated.ProjectRestoreState(job.State), CreatedBy: userOf(job.CreatedBy),
@@ -356,7 +402,7 @@ func restoreView(job projectbackup.Job) generated.ProjectRestore {
 		objects := make([]generated.RestoreObjectCount, 0, len(report.Objects))
 		for _, o := range report.Objects {
 			skip := o.Skip
-			objects = append(objects, generated.RestoreObjectCount{Type: o.Type, Create: o.Create, Rename: o.Rename, Skip: &skip})
+			objects = append(objects, generated.RestoreObjectCount{Type: generated.RestoreObjectCountType(o.Type), Create: o.Create, Rename: o.Rename, Skip: &skip})
 		}
 		view.Objects = &objects
 		if report.Reconnect != nil {
@@ -395,8 +441,21 @@ func (h *Handler) ListRestores(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := generated.ProjectRestoreList{Items: []generated.ProjectRestore{}}
+	var archiveIDs []string
 	for _, job := range jobs {
-		out.Items = append(out.Items, restoreView(job))
+		if job.ArchiveID != nil {
+			archiveIDs = append(archiveIDs, *job.ArchiveID)
+		}
+	}
+	sources, err := h.Service.Store.RestoreSources(r.Context(), project.String(), archiveIDs)
+	if err != nil {
+		httperr.Write(w, r, h.logger(), http.StatusInternalServerError, faults.New(faults.BackupRestoreFailed, errors.New("list")))
+		return
+	}
+	for _, job := range jobs {
+		view := restoreView(job)
+		view.Source = restoreSourceView(job, sources)
+		out.Items = append(out.Items, view)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -477,8 +536,8 @@ func (h *Handler) StartRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, category := range categories {
-		if !buildable(category) {
-			httperr.Write(w, r, h.logger(), http.StatusConflict, faults.New(faults.BackupCategoryUnavailable, errors.New("category not available")))
+		if why := h.categoryReason(ctx, project, person, category); why != "" {
+			h.refuseCategory(w, r, why)
 			return
 		}
 	}
@@ -487,7 +546,7 @@ func (h *Handler) StartRestore(w http.ResponseWriter, r *http.Request) {
 		Categories: categories, ArchiveID: archive.ID, Encrypted: archive.Encrypted,
 	}
 	if archive.Encrypted {
-		if !h.limiter.allow(person.String()) {
+		if !h.allow(ctx, person.String()) {
 			httperr.Write(w, r, h.logger(), http.StatusTooManyRequests, faults.New(faults.BackupTooManyAttempts, errors.New("too many attempts")))
 			return
 		}

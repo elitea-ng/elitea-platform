@@ -89,6 +89,12 @@ func PlanRenames(defs *Definitions, taken map[string]map[string]bool) ([]Clash, 
 	for range defs.Schedules {
 		count("schedule", false)
 	}
+	for range defs.Webhooks {
+		count("webhook", false)
+	}
+	for range defs.Heartbeats {
+		count("heartbeat", false)
+	}
 	plans := make([]ObjectPlan, 0, len(order))
 	for _, kind := range order {
 		plans = append(plans, *counts[kind])

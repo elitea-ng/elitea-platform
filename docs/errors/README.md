@@ -189,17 +189,21 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `backup.failed` | The backup stopped with an error, and nothing was kept. | Try again. If it repeats, report the support reference to the platform team. | both | yes | elitea-main |
 | `backup.in_progress` | Another backup or restore of this project is running, so a new one did not start. | Wait for it to finish or cancel it, then try again. | user | yes | elitea-main |
 | `backup.limit_reached` | This project already keeps the most backups the platform allows, so a new one did not start. | Delete a backup you no longer need, then try again. | user | no | elitea-main |
+| `backup.members_not_allowed` | You may not restore members, or give a role that is higher than your own. | Ask a project administrator, or leave members out. | user | no | elitea-main |
 | `backup.not_found` | There is no such backup in this project. | Open the list of backups and pick one that exists. | user | no | elitea-main |
 | `backup.not_ready` | The backup is not ready or has expired. | Wait for the backup to finish, or make a new one. | user | yes | elitea-main |
 | `backup.passphrase_required` | This archive needs a passphrase, and none was given. | Enter the passphrase of the archive, then try again. | user | no | elitea-main |
 | `backup.passphrase_too_weak` | The passphrase is too short to protect the archive, so nothing was started. | Use a longer passphrase. A lost passphrase cannot be recovered. | user | no | elitea-main |
 | `backup.passphrase_wrong` | The passphrase does not open this archive. | Check the passphrase and try again. | user | yes | elitea-main |
 | `backup.preview_not_found` | The restore preview does not exist or has expired, so nothing was restored. | Upload the file again to make a new preview. | user | no | elitea-main |
+| `backup.private_content_not_allowed` | The platform does not allow backups to hold the private chats of other people. | Ask a platform administrator to allow it in the Configuration, or leave those chats out. | user | no | elitea-main |
 | `backup.project_create_not_allowed` | The person is not allowed to create a project, so the restore into a new project did not start. | Restore into an existing project, or ask an administrator to create one. | user | no | elitea-main |
+| `backup.project_suspended` | The project is suspended, so nothing can be restored into it. | Ask a platform administrator to lift the suspension, then try again. | user | no | elitea-main |
 | `backup.restore_failed` | The restore stopped with an error and wrote nothing. | Try again. If it repeats, report the support reference to the platform team. | both | yes | elitea-main |
 | `backup.restore_too_late` | The restore has written its definitions, so it cannot be stopped. | Wait for the restore to finish. | user | no | elitea-main |
 | `backup.running` | The backup is running, so it cannot be deleted. | Cancel the backup first, then delete it. | user | no | elitea-main |
 | `backup.scan_failed` | The text of the project could not be checked for secrets, so the backup stopped and nothing was kept. | Shorten the very long text named in the job, then try again. | both | no | elitea-main |
+| `backup.secrets_not_allowed` | The platform does not allow backups to hold passwords and keys. | Ask a platform administrator to allow it in the Configuration, or leave passwords and keys out. | user | no | elitea-main |
 | `backup.storage_unavailable` | This platform has no storage for backups, so the action was not done. | Ask the platform team to set up the object store. | both | no | elitea-main |
 | `backup.too_many_attempts` | Too many tries to open an encrypted archive were made in a short time. | Wait a few minutes, then try again. | user | yes | elitea-main |
 

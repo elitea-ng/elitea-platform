@@ -44,8 +44,25 @@ import * as zod from "zod";
 
 export const RestoreObjectCount = zod.object({
   type: zod
-    .string()
-    .describe("For example `agent`, `pipeline`, `skill`, `toolkit`, `folder`."),
+    .enum([
+      "agent",
+      "pipeline",
+      "application",
+      "skill",
+      "toolkit",
+      "folder",
+      "schedule",
+      "webhook",
+      "heartbeat",
+      "secret",
+      "memory",
+      "chat",
+      "member",
+      "run",
+    ])
+    .describe(
+      "The kind of object. `application` is an agent or a pipeline counted together, as a finished restore reports it.",
+    ),
   create: zod.int(),
   rename: zod
     .int()

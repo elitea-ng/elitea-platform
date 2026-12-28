@@ -59,6 +59,12 @@ func (k *BackupSink) TakenNames(ctx context.Context, target objectids.ProjectID)
 		{projectbackup.TypeToolkit, fmt.Sprintf(`SELECT lower(name) FROM %s.elitea_tools`, s)},
 		{projectbackup.TypeSkill, fmt.Sprintf(`SELECT lower(name) FROM %s.skills`, s)},
 	}
+	for _, kind := range []string{"agent", "pipeline", "skill", "toolkit", "mcp"} {
+		queries = append(queries, struct{ key, sql string }{
+			projectbackup.TypeFolderPrefix + kind,
+			fmt.Sprintf(`SELECT lower(name) FROM %s.project_folders WHERE entity_kind = '%s'`, s, kind),
+		})
+	}
 	for _, q := range queries {
 		rows, err := k.h.pool.Query(ctx, q.sql)
 		if err != nil {
@@ -135,6 +141,15 @@ func (k *BackupSink) Apply(ctx context.Context, in projectbackup.ApplyInput) (pr
 	if err != nil {
 		return result, err
 	}
+	// A suspended project takes no new work. A restore only adds; it never
+	// removes or changes what a legal hold keeps, so the hold needs no more.
+	var suspended bool
+	if err := k.h.pool.QueryRow(ctx, `SELECT suspended FROM centry.project WHERE id = $1`, in.Target).Scan(&suspended); err != nil {
+		return result, fmt.Errorf("restore: read the state of the project: %w", err)
+	}
+	if suspended {
+		return result, projectbackup.ErrTargetSuspended
+	}
 	entities := flatten(in.Definitions)
 	if refusal, err := k.h.validateImportEntities(ctx, projectID, entities); err != nil {
 		return result, err
@@ -173,19 +188,29 @@ func (k *BackupSink) Apply(ctx context.Context, in projectbackup.ApplyInput) (pr
 	if err := attachRestoredSkillFiles(ctx, tx, projectID, outcome, in.Files); err != nil {
 		return result, err
 	}
+	pendingMemory := 0
 	if in.WithMemory && in.Memory != nil {
-		if err := restoreAgentMemory(ctx, tx, in.Target, in.Person, outcome, in.Memory); err != nil {
+		var err error
+		if pendingMemory, err = restoreAgentMemory(ctx, tx, in.Target, in.Person, outcome, in.Memory); err != nil {
 			return result, err
 		}
+	}
+	skipped, written, err := restoreAutomation(ctx, tx, s, projectID, in.Person, outcome, in.Definitions)
+	if err != nil {
+		return result, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return result, err
 	}
-	result.Objects = []projectbackup.ObjectPlan{
+	result.Objects = append([]projectbackup.ObjectPlan{
 		{Type: "application", Create: len(outcome.resultAgents)},
 		{Type: "toolkit", Create: len(outcome.resultToolkits)},
 		{Type: "skill", Create: len(outcome.resultSkills)},
+	}, written...)
+	if pendingMemory > 0 {
+		result.Objects = append(result.Objects, projectbackup.ObjectPlan{Type: "memory", Create: pendingMemory})
 	}
+	result.Skipped = append(result.Skipped, skipped...)
 	return result, nil
 }
 
@@ -219,8 +244,9 @@ func attachRestoredSkillFiles(ctx context.Context, tx pgx.Tx, projectID string, 
 // by the person who restores, through the one write that an import uses. The
 // owner of the agent reviews them, as for the memory seeds of an agent file: a
 // memory is text that a model reads later, so it is not trusted on arrival.
-func restoreAgentMemory(ctx context.Context, tx pgx.Tx, target objectids.ProjectID, person objectids.UserID, outcome importOutcome, memory func(func(projectbackup.MemoryEntry) error) error) error {
-	return memory(func(entry projectbackup.MemoryEntry) error {
+func restoreAgentMemory(ctx context.Context, tx pgx.Tx, target objectids.ProjectID, person objectids.UserID, outcome importOutcome, memory func(func(projectbackup.MemoryEntry) error) error) (int, error) {
+	written := 0
+	err := memory(func(entry projectbackup.MemoryEntry) error {
 		agent, ok := outcome.agents[entry.Agent]
 		if !ok {
 			return nil // the agent is not in this archive
@@ -232,6 +258,10 @@ func restoreAgentMemory(ctx context.Context, tx pgx.Tx, target objectids.Project
 		_, err := repos.InsertAgentMemorySeed(ctx, tx, target, agent.appID, person, repos.AgentMemorySeed{
 			Kind: kind, Content: entry.Content, Pinned: entry.Pinned,
 		})
+		if err == nil {
+			written++
+		}
 		return err
 	})
+	return written, err
 }

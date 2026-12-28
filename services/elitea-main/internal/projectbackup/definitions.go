@@ -20,11 +20,16 @@ type Definitions struct {
 	Folders []map[string]any `json:"folders"`
 	// Schedules are the schedules of pipelines. They come back switched off.
 	Schedules []map[string]any `json:"schedules"`
+	// Webhooks are the inbound webhooks of agents and pipelines: name, mode,
+	// filter and limits. No secret, no owner, no grant. They come back paused.
+	Webhooks []map[string]any `json:"webhooks"`
+	// Heartbeats are the agents that had a heartbeat. They come back switched off.
+	Heartbeats []map[string]any `json:"heartbeats"`
 }
 
 // ObjectCount is the number of objects, for the limit of MaxObjects.
 func (d Definitions) ObjectCount() int {
-	return len(d.Applications) + len(d.Toolkits) + len(d.Skills) + len(d.Folders) + len(d.Schedules)
+	return len(d.Applications) + len(d.Toolkits) + len(d.Skills) + len(d.Folders) + len(d.Schedules) + len(d.Webhooks) + len(d.Heartbeats)
 }
 
 // SkillFile is one package file of one version of a skill. The bytes are in the

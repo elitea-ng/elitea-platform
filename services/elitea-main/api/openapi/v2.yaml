@@ -33950,7 +33950,8 @@ components:
         left_out_reason:
           type: string
           nullable: true
-          description: A code, for example `private_chats_of_others` or `hidden_value`.
+          enum: [not_in_archive, not_yet_available, setting_off, private_chats_of_others, hidden_value]
+          description: Why a category or some of its objects are not in the archive.
     BackupExcludedType:
       type: object
       required: [type, count]
@@ -33988,6 +33989,8 @@ components:
               type: { type: string }
         secret_names: { type: array, items: { type: string } }
         enter_again: { type: array, items: { type: string }, description: Names of values that are hidden from people and so were not in the archive. }
+        secrets_kept: { type: array, items: { type: string }, description: Names of secrets that the target already held. They were not changed. }
+        hosts_missing: { type: array, items: { type: string }, description: Names of restored secrets that came without a list of allowed hosts. They have none until a person sets one. }
         models_missing: { type: array, items: { type: string } }
         webhooks:
           type: array
@@ -34004,6 +34007,7 @@ components:
             schedules: { type: integer }
             webhooks: { type: integer }
             heartbeats: { type: integer }
+        pending_memory: { type: integer, description: 'How many memory entries come back as pending. A person approves them before an agent reads them: approveAgentMemory approves many at once.' }
         needs_indexing: { type: array, items: { type: string } }
         members_not_found: { type: array, items: { type: string }, description: E-mail addresses or names that matched nobody. }
     ProjectBackupState:
@@ -34058,7 +34062,10 @@ components:
       type: object
       required: [type, create, rename]
       properties:
-        type: { type: string, description: 'For example `agent`, `pipeline`, `skill`, `toolkit`, `folder`.' }
+        type:
+          type: string
+          enum: [agent, pipeline, application, skill, toolkit, folder, schedule, webhook, heartbeat, secret, memory, chat, member, run]
+          description: The kind of object. `application` is an agent or a pipeline counted together, as a finished restore reports it.
         create: { type: integer }
         rename: { type: integer, description: How many get " (restored)" because the name is taken. }
         skip: { type: integer }
@@ -34088,7 +34095,10 @@ components:
             type: object
             required: [reason, count]
             properties:
-              reason: { type: string, description: 'A code, for example `person_not_found`, `person_erased`, `retention_would_remove`, `secret_exists`.' }
+              reason:
+                type: string
+                enum: [person_not_found, person_erased, retention_would_remove, secret_exists, directory_managed, role_above_own, secret_not_valid]
+                description: Why some objects of the category cannot be restored.
               count: { type: integer }
     RestorePreview:
       type: object
@@ -34118,7 +34128,10 @@ components:
           type: array
           items: { $ref: '#/components/schemas/BackupWithheldField' }
         reconnect: { $ref: '#/components/schemas/ReconnectList' }
-        warnings: { type: array, items: { type: string }, description: Codes. }
+        warnings:
+          type: array
+          description: Notices of the preview, as codes. `category_not_restorable`, a category of the archive that this server cannot restore; `legal_hold_additive_only`, the target is under a legal hold, so a restore only adds.
+          items: { type: string, enum: [category_not_restorable, legal_hold_additive_only] }
         targets:
           type: object
           required: [new_project_allowed, this_project_allowed]
@@ -34161,6 +34174,7 @@ components:
         created_at: { type: string, format: date-time }
         finished_at: { type: string, format: date-time, nullable: true }
         target: { $ref: '#/components/schemas/RestoreTarget' }
+        source: { $ref: '#/components/schemas/RestoreSource' }
         categories:
           type: array
           items: { $ref: '#/components/schemas/BackupCategoryId' }
@@ -34184,6 +34198,19 @@ components:
             total: { type: integer }
         cancel_requested: { type: boolean }
         error_reason: { type: string, nullable: true }
+    RestoreSource:
+      type: object
+      description: Where the archive of a restore came from. Given in the list of restores and in one restore.
+      required: [kind, created_at]
+      properties:
+        kind:
+          type: string
+          enum: [backup, upload]
+          description: '`backup` is a backup that the server kept; `upload` is a file that the person uploaded.'
+        backup_id: { type: string, format: uuid, description: 'The kept backup (kind `backup`). The backup may be deleted since.' }
+        created_at: { type: string, format: date-time, description: 'When the server got the archive (an upload) or made it (a backup).' }
+        archive_created_at: { type: string, format: date-time, description: 'When the archive says it was made (from its manifest).' }
+        source_project_id: { type: string, format: uuid, description: 'The project that made the archive, when it says so. Information only; the archive does not hold the name.' }
     ProjectRestoreList:
       type: object
       required: [items]
@@ -51429,6 +51456,52 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AgentMemoryRefusal' }
 
+  /elitea_core/agent_memory_approvals/prompt_lib/{project_id}/{application_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: application_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: approveAgentMemory
+      summary: Approve the pending memory entries of an agent at once
+      description: >
+        Issue 3920. Moves the pending entries that the caller may see to
+        active, at most 200 per call, in one transaction. Each entry gets a new
+        version and the same audit event as approving it alone. It needs the
+        same right as approving one entry (ownership of the agent or
+        `models.applications.memory.approve`). When `more` is true, call again.
+        `restore_id` limits the call to the entries that one restore wrote.
+        Requires `models.applications.memory.list`.
+      tags: [applications]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                restore_id: { type: string, format: uuid, description: 'A restore of this project. Only the entries it wrote are approved.' }
+      responses:
+        '200':
+          description: How many were approved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [approved, more]
+                properties:
+                  approved: { type: integer }
+                  more: { type: boolean, description: More pending entries are left. }
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: (code memory_change_forbidden) The caller may not approve
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentMemoryRefusal' }
   /elitea_core/agent_memory_opt_out/prompt_lib/{project_id}/{application_id}:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -65047,8 +65120,9 @@ paths:
       description: >
         Issue 3920. A `multipart/form-data` upload that is read as a stream:
         the optional text part `passphrase` must come BEFORE the part `file`. The
-        file is kept on the server as a preview for 7 days (it counts as one of
-        the 10 archives) and is never held whole in memory. The server checks
+        file is kept on the server as a preview for 24 hours (it does not use one of
+        the 10 kept backups; a project holds at most 5 previews) and is never held
+        whole in memory. The server checks
         the archive with the limits of a hostile input (size, number of entries,
         ratio, names, SHA-256 of every file, an unknown major version is
         refused) and writes nothing else. The answer lists, for each category,
@@ -65096,6 +65170,37 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '429':
           description: Too many attempts to open an encrypted archive
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/restore_previews/{preview_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: preview_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      operationId: deleteProjectRestorePreview
+      summary: Drop an uploaded archive that is not needed any more
+      description: >
+        Issue 3920. Frees the preview and its bytes at once; a preview also ends
+        by itself after 24 hours. A kept backup is not a preview: delete it with
+        `deleteProjectBackup`. A preview that a restore in progress reads is not
+        dropped (409). Needs `project.restore.apply`.
+      tags: [projects]
+      responses:
+        '204': { description: Dropped }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: There is no such preview in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: A restore in progress reads this preview (`backup.running`)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

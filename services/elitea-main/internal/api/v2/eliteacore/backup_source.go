@@ -145,6 +145,9 @@ func (b *BackupSource) Definitions(ctx context.Context, project objectids.Projec
 		}
 		out.Skills = documents
 	}
+	if err := b.readAutomation(ctx, s, &out); err != nil {
+		return out, err
+	}
 	return out, nil
 }
 
@@ -241,5 +244,30 @@ func (b *BackupSource) AgentMemory(ctx context.Context, project objectids.Projec
 // LeftOut counts what a backup never holds in this version. Only types that are
 // cheap and certain are counted; a type that is not counted is not listed.
 func (b *BackupSource) LeftOut(ctx context.Context, project objectids.ProjectID) (excluded, notIncluded []projectbackup.CountRecord, err error) {
-	return nil, nil, nil
+	s, err := tenantschema.Quote(project.String())
+	if err != nil {
+		return nil, nil, err
+	}
+	count := func(label, query string) error {
+		var n int
+		if err := b.h.pool.QueryRow(ctx, query).Scan(&n); err != nil {
+			return fmt.Errorf("backup: count %s: %w", label, err)
+		}
+		if n > 0 {
+			excluded = append(excluded, projectbackup.CountRecord{Type: label, Count: n})
+		}
+		return nil
+	}
+	// Trigger tokens are credentials with no setting of their own: never carried.
+	if err := count("pipeline_triggers", fmt.Sprintf(`SELECT count(*) FROM %s.pipeline_triggers WHERE revoked_at IS NULL`, s)); err != nil {
+		return nil, nil, err
+	}
+	// A schedule or a webhook that targets a chat thread belongs to the chats.
+	if err := count("thread_schedules", fmt.Sprintf(`SELECT count(*) FROM %s.pipeline_schedules WHERE target_kind <> 'pipeline'`, s)); err != nil {
+		return nil, nil, err
+	}
+	if err := count("thread_webhooks", fmt.Sprintf(`SELECT count(*) FROM %s.inbound_webhooks WHERE revoked_at IS NULL AND target_kind NOT IN ('pipeline', 'agent')`, s)); err != nil {
+		return nil, nil, err
+	}
+	return excluded, nil, nil
 }

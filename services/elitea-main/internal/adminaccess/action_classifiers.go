@@ -36,6 +36,9 @@ const (
 	// ClassifyCodingClients classifies a save of the coding_clients section
 	// (ADR-0064 Amendment 2, A2.11): OutcomeWiden or OutcomeNarrow.
 	ClassifyCodingClients Classifier = "coding_clients_change"
+	// ClassifyProjectBackups classifies a save of the project_backups section
+	// (issue 3920): OutcomeWiden when it turns a switch on.
+	ClassifyProjectBackups Classifier = "project_backups_change"
 	// ClassifyNativeClient classifies a save of a registered native client
 	// (ADR-0064 decision 4, "A client kind"): NativeClientSaveAction.
 	ClassifyNativeClient Classifier = "native_client_change"
@@ -84,6 +87,7 @@ var classifierOutcomes = map[Classifier][]string{
 
 	ClassifyAgenticAdministration: {OutcomeWidenCritical, OutcomeWiden, OutcomeNarrow},
 	ClassifyCodingClients:         {OutcomeWiden, OutcomeNarrow},
+	ClassifyProjectBackups:        {OutcomeWiden, OutcomeNarrow},
 	ClassifyNativeClient:          {OutcomeWiden, OutcomeOther},
 }
 
@@ -238,6 +242,15 @@ func NativeClientSaveAction(mcp, onlySwitchesOff bool) string {
 // anything else. codingclients.WideningOfSave computes the flag from the stored
 // section and the request. Nothing in the section is critical.
 func CodingClientsAction(widened bool) string {
+	if widened {
+		return OutcomeWiden
+	}
+	return OutcomeNarrow
+}
+
+// ProjectBackupsAction answers the outcome of a save of the project_backups
+// section: OutcomeWiden when it turns a switch on, OutcomeNarrow otherwise.
+func ProjectBackupsAction(widened bool) string {
 	if widened {
 		return OutcomeWiden
 	}

@@ -49,6 +49,10 @@ type Service struct {
 	Now     func() time.Time
 	Owner   string
 	TempDir string
+	// Secrets and SecretsPolicy are set when this installation can carry
+	// passwords and keys (step C). Without them the category is not built.
+	Secrets       SecretsVault
+	SecretsPolicy SecretsPolicy
 }
 
 // SealAAD binds a sealed key to the job.
@@ -56,6 +60,12 @@ func SealAAD(jobID string) []byte { return []byte("elitea.project-backup/job-key
 
 // unavailable answers the categories that this build cannot make.
 func buildable(c Category) bool { return c == CategoryDefinitions || c == CategoryAgentMemory }
+
+// Builds says whether this service can make the category. Passwords and keys
+// need the vault and the policy to be wired.
+func (s *Service) Builds(c Category) bool {
+	return buildable(c) || (c == CategorySecrets && s.Secrets != nil && s.SecretsPolicy != nil)
+}
 
 // Summary is what the archive row keeps for the list.
 type Summary struct {
@@ -96,9 +106,26 @@ func (s *Service) RunBackup(ctx context.Context, job Job, check func(done, total
 	if parseErr != nil {
 		return fail("category_unavailable", parseErr)
 	}
+	wantSecrets := false
 	for _, category := range categories {
-		if !buildable(category) {
+		if !s.Builds(category) {
 			return fail("category_unavailable", fmt.Errorf("projectbackup: category %s is not built", category))
+		}
+		wantSecrets = wantSecrets || category == CategorySecrets
+	}
+	if wantSecrets {
+		// Passwords and keys go only into an encrypted archive, and only while the
+		// platform allows it: the setting is read again here, at the start.
+		if !job.Encrypted {
+			return fail("passphrase_required", ErrPassphraseRequired)
+		}
+		owner, ownerOK := objectids.Param[objectids.UserID](job.CreatedBy)
+		scope, scopeOK := objectids.Param[objectids.ProjectID](job.Project)
+		if !ownerOK || !scopeOK {
+			return fail("failed", errors.New("projectbackup: the ids of the job are not valid"))
+		}
+		if err := s.allowSecrets(ctx, scope, owner); err != nil {
+			return fail("secrets_not_allowed", err)
 		}
 	}
 	var key Key
@@ -261,9 +288,10 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 
 	records := []CategoryRecord{{Category: CategoryDefinitions, Included: true, Count: defs.ObjectCount()}}
 	memoryCount := 0
-	wantMemory := false
+	wantMemory, wantSecrets := false, false
 	for _, category := range categories {
 		wantMemory = wantMemory || category == CategoryAgentMemory
+		wantSecrets = wantSecrets || category == CategorySecrets
 	}
 	if wantMemory {
 		var buffer bytes.Buffer
@@ -292,11 +320,28 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 		if category == CategoryDefinitions || (category == CategoryAgentMemory && wantMemory) {
 			continue
 		}
+		if category == CategorySecrets && wantSecrets {
+			continue // written below
+		}
 		reason := ReasonNotInArchive
-		if !buildable(category) {
+		if !s.Builds(category) {
 			reason = ReasonNotYetAvailable
 		}
 		records = append(records, CategoryRecord{Category: category, LeftOutReason: reason})
+	}
+	var enterAgain []string
+	if wantSecrets {
+		data, count, hidden, err := s.buildSecrets(ctx, project)
+		if err != nil {
+			return Summary{}, err
+		}
+		err = archive.AddBytes(SecretsName, data)
+		clear(data)
+		if err != nil {
+			return Summary{}, err
+		}
+		enterAgain = hidden
+		records = append(records, CategoryRecord{Category: CategorySecrets, Included: true, Count: count})
 	}
 	excluded, notIncluded, err := s.Source.LeftOut(ctx, project)
 	if err != nil {
@@ -308,17 +353,20 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 	counts := []CountRecord{
 		{Type: "applications", Count: len(defs.Applications)}, {Type: "toolkits", Count: len(defs.Toolkits)},
 		{Type: "skills", Count: len(defs.Skills)}, {Type: "folders", Count: len(defs.Folders)},
-		{Type: "schedules", Count: len(defs.Schedules)}, {Type: "skill_files", Count: len(index.Files)},
+		{Type: "schedules", Count: len(defs.Schedules)}, {Type: "webhooks", Count: len(defs.Webhooks)},
+		{Type: "heartbeats", Count: len(defs.Heartbeats)}, {Type: "skill_files", Count: len(index.Files)},
 	}
+	reconnect := ComputeReconnect(defs)
+	reconnect.EnterAgain = append(reconnect.EnterAgain, enterAgain...)
 	manifest := Manifest{
 		CreatedAt: s.now(), PlatformVersion: s.Version, SourceProject: project.String(),
 		Categories: records, Counts: counts, Excluded: excluded, NotIncluded: notIncluded,
-		Withheld: scrub.Withheld(), Reconnect: ComputeReconnect(defs),
+		Withheld: scrub.Withheld(), Reconnect: reconnect,
 	}
 	if err := archive.Close(manifest); err != nil {
 		return Summary{}, err
 	}
-	return Summary{Categories: records, Counts: counts, Excluded: excluded, Withheld: manifest.Withheld, Reconnect: manifest.Reconnect, Platform: s.Version}, nil
+	return Summary{Categories: records, Counts: counts, Excluded: excluded, Withheld: manifest.Withheld, Reconnect: reconnect, Platform: s.Version}, nil
 }
 
 func (s *Service) now() time.Time {
@@ -336,6 +384,7 @@ func scrubDefinitions(scrub *Scrubber, defs *Definitions) error {
 	}{
 		{"agent", defs.Applications}, {"toolkit", defs.Toolkits}, {"skill", defs.Skills},
 		{"folder", defs.Folders}, {"schedule", defs.Schedules},
+		{"webhook", defs.Webhooks}, {"heartbeat", defs.Heartbeats},
 	}
 	for _, list := range lists {
 		for index, entry := range list.entries {

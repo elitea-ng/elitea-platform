@@ -45,6 +45,7 @@ import { BackupCategoryId } from "./backupCategoryId.zod";
 import { ProjectRestoreState } from "./projectRestoreState.zod";
 import { ReconnectList } from "./reconnectList.zod";
 import { RestoreObjectCount } from "./restoreObjectCount.zod";
+import { RestoreSource } from "./restoreSource.zod";
 import { RestoreTarget } from "./restoreTarget.zod";
 
 export const ProjectRestore = zod.object({
@@ -54,6 +55,7 @@ export const ProjectRestore = zod.object({
   created_at: zod.iso.datetime({ offset: true }),
   finished_at: zod.iso.datetime({ offset: true }).nullish(),
   target: RestoreTarget,
+  source: RestoreSource.optional(),
   categories: zod.array(BackupCategoryId),
   objects: zod.array(RestoreObjectCount).optional(),
   skipped: zod

@@ -2366,6 +2366,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"POST /api/v2/elitea_core/agent_file_plan/prompt_lib/{projectID}",
 		"POST /api/v2/elitea_core/agent_media/prompt_lib/{projectID}",
 		"POST /api/v2/elitea_core/agent_media_generate/prompt_lib/{projectID}",
+		"POST /api/v2/elitea_core/agent_memory_approvals/prompt_lib/{projectID}/{applicationID}",
 		"POST /api/v2/elitea_core/agent_proposals/prompt_lib/{projectID}/{proposalID}/created",
 		"POST /api/v2/elitea_core/agent_proposals/prompt_lib/{projectID}/{proposalID}/dismiss",
 		"POST /api/v2/elitea_core/agent_registry/prompt_lib/{projectID}/{applicationID}/mark_due",

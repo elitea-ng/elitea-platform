@@ -89,6 +89,7 @@ import type {
   ApplicationUpdatedResponse,
   ApplicationVersionDetail,
   ApplicationVersionDetailExpanded,
+  ApproveAgentMemory200,
   AuthorDetail,
   ClearAgentMemory200,
   ConfirmBuilderChangeset200,
@@ -3722,6 +3723,14 @@ export const getUpdateAgentMemoryEntryResponseMock = (
     })),
     undefined,
   ]),
+  ...overrideResponse,
+});
+
+export const getApproveAgentMemoryResponseMock = (
+  overrideResponse: Partial<Extract<ApproveAgentMemory200, object>> = {},
+): ApproveAgentMemory200 => ({
+  approved: faker.number.int(),
+  more: faker.datatype.boolean(),
   ...overrideResponse,
 });
 
@@ -22706,6 +22715,32 @@ export const getDeleteAgentMemoryEntryMockHandler = (
   );
 };
 
+export const getApproveAgentMemoryMockHandler = (
+  overrideResponse?:
+    | ApproveAgentMemory200
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<ApproveAgentMemory200> | ApproveAgentMemory200),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/elitea_core/agent_memory_approvals/prompt_lib/:projectId/:applicationId",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getApproveAgentMemoryResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getSetAgentMemoryOptOutMockHandler = (
   overrideResponse?:
     | SetAgentMemoryOptOut200
@@ -27162,6 +27197,7 @@ export const getApplicationsMock = () => [
   getGetAgentMemoryEntryMockHandler(),
   getUpdateAgentMemoryEntryMockHandler(),
   getDeleteAgentMemoryEntryMockHandler(),
+  getApproveAgentMemoryMockHandler(),
   getSetAgentMemoryOptOutMockHandler(),
   getGetAgentHeartbeatMockHandler(),
   getSaveAgentHeartbeatMockHandler(),
