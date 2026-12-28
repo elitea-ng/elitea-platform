@@ -184,3 +184,41 @@ func TestStartRestoreOfAnEncryptedArchiveAnswersBusyWhenTheGateIsFull(t *testing
 		t.Errorf("a busy answer queued %d jobs", jobs)
 	}
 }
+
+// The download is named "<project>-<date>.elitea-backup", with quotes, slashes
+// and the like taken out of the plain name, and the full name in filename*.
+// Without the clean-up a project called a"b/c; \ breaks out of the header.
+func TestTheDownloadIsNamedAfterTheProjectWithASafeName(t *testing.T) {
+	f := newFixture(t)
+	id := readyBackup(t, f)
+	name := `Отчёты "Q1"/..\; проект 東京`
+	if _, err := f.pool.Exec(context.Background(), `UPDATE centry.project SET name = $1 WHERE id = $2`, name, f.project.String()); err != nil {
+		t.Fatal(err)
+	}
+	recorder := f.do(t, http.MethodGet, "/backups/"+id+"/download", nil, true)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("download = %d", recorder.Code)
+	}
+	header := recorder.Header().Get("Content-Disposition")
+	if !strings.HasPrefix(header, `attachment; filename="`) || !strings.Contains(header, ".elitea-backup\"") {
+		t.Fatalf("header %q", header)
+	}
+	plain := header[len(`attachment; filename="`):strings.Index(header, `"; filename*=`)]
+	for _, bad := range []string{`"`, `/`, `\`, `;`, " "} {
+		if strings.Contains(plain, bad) {
+			t.Errorf("the plain name %q holds %q", plain, bad)
+		}
+	}
+	for _, r := range plain {
+		if r > 127 {
+			t.Errorf("the plain name %q is not ASCII", plain)
+			break
+		}
+	}
+	if !strings.Contains(header, "filename*=UTF-8''%D0%9E%D1%82%D1%87%D1%91%D1%82%D1%8B") {
+		t.Errorf("the full name is missing or not escaped: %q", header)
+	}
+	if strings.Contains(header, "project-backup-") || strings.Contains(header, ".zip") || strings.Contains(header, ".elbk") {
+		t.Errorf("an old name: %q", header)
+	}
+}

@@ -4,8 +4,12 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
+	"strings"
+	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 
@@ -323,12 +327,8 @@ func (h *Handler) Download(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = body.Close() }()
-	extension := ".zip"
-	if archive.Encrypted {
-		extension = ".elbk"
-	}
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", `attachment; filename="project-backup-`+archive.ID+extension+`"`)
+	w.Header().Set("Content-Disposition", contentDisposition(h.Service.Store.ProjectName(r.Context(), project.String()), archive.CreatedAt))
 	w.Header().Set("Content-Length", strconv.FormatInt(archive.Size, 10))
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = io.Copy(w, body)
@@ -376,4 +376,42 @@ func (h *Handler) DeletePreview(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = h.Service.Audit.Event(r.Context(), project.String(), person.String(), "project.restore_preview.deleted", map[string]any{"preview": id})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// DownloadExtension is the extension of every backup file, encrypted or not.
+const DownloadExtension = ".elitea-backup"
+
+// safeFileName keeps the letters and digits of any script and a few marks, and
+// turns spaces into dashes. Quotes, slashes, backslashes, semicolons, control
+// characters and the like never reach a header or a path. It answers at most 60
+// characters, or "project" when nothing is left.
+func safeFileName(name string, asciiOnly bool) string {
+	var out []rune
+	for _, r := range name {
+		switch {
+		case asciiOnly && r > unicode.MaxASCII:
+			continue
+		case unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_' || r == '.':
+			out = append(out, r)
+		case r == ' ':
+			out = append(out, '-')
+		}
+	}
+	text := strings.Trim(string(out), "-._")
+	if runes := []rune(text); len(runes) > 60 {
+		text = strings.Trim(string(runes[:60]), "-._")
+	}
+	if text == "" {
+		return "project"
+	}
+	return text
+}
+
+// contentDisposition names a download "<project>-<date>.elitea-backup": a plain
+// ASCII name for old clients and the full name in `filename*`.
+func contentDisposition(project string, at time.Time) string {
+	day := at.UTC().Format("2006-01-02")
+	ascii := safeFileName(project, true) + "-" + day + DownloadExtension
+	full := safeFileName(project, false) + "-" + day + DownloadExtension
+	return `attachment; filename="` + ascii + `"; filename*=UTF-8''` + strings.ReplaceAll(url.QueryEscape(full), "+", "%20")
 }

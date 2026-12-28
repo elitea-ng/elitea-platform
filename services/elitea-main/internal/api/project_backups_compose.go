@@ -159,7 +159,7 @@ func (p backupSecretsPolicy) AllowSecrets(ctx context.Context) (bool, error) {
 
 func (p backupSecretsPolicy) MayManageSecrets(ctx context.Context, project objectids.ProjectID, person objectids.UserID) (bool, error) {
 	return personHolds(ctx, p.permissions, project, person,
-		adminaccess.ConfigurationSecretsSecretView, adminaccess.ConfigurationSecretsSecretCreate, adminaccess.ConfigurationSecretsSecretEdit)
+		backupSecretPermissions...)
 }
 
 // personHolds says whether the person holds every one of the permissions in the
@@ -250,4 +250,14 @@ func (a backupAuthority) StillMay(ctx context.Context, job projectbackup.Job) er
 		return projectbackup.ErrNoLongerAllowed
 	}
 	return nil
+}
+
+// backupSecretPermissions are the permissions of the PROJECT secrets routes (the
+// default mode): list the names, read the values (unsecret), create and edit.
+// The central `admin` and `editor` roles hold them after the migrations alone
+// (shared 0075). `configuration.secrets.secret.view` is an administration-mode
+// permission of the global vault, and a project role never holds it.
+var backupSecretPermissions = []string{
+	"configuration.secrets.secret.list", "configuration.secrets.secret.unsecret",
+	"configuration.secrets.secret.create", "configuration.secrets.secret.edit",
 }
