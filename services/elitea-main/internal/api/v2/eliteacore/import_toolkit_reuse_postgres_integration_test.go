@@ -777,3 +777,51 @@ func TestTheRunsToolListIsTheLinkBoundedByTheToolkitsList(t *testing.T) {
 		})
 	}
 }
+
+// ADR-0073: the links of an imported version keep the order of the file, a reused
+// toolkit included. The order of the links is the order of the tools on the agent
+// page and the order "Keep ready" goes by; the reused toolkits used to be linked
+// after the new ones, so an export followed by an import changed it.
+func TestImportKeepsTheOrderOfTheFileWhenAToolkitIsReused(t *testing.T) {
+	pool := newImportLinkPool(t)
+	router := tkReuseRouter(pool, tkReuseAttach)
+	existing := tkReuseSeed(t, pool, "Repo", "github", map[string]any{"url": "u"})
+
+	code, _, raw := tkReusePost(t, router, "import_wizard", tkReuseDocument(
+		[]map[string]any{teamAgent("a1", "Ordered",
+			map[string]any{"import_uuid": "first", "selected_tools": []string{}},
+			map[string]any{"import_uuid": "reused", "selected_tools": []string{"get_issue"}, "keep_ready": true},
+			map[string]any{"import_uuid": "last", "selected_tools": []string{}},
+		)},
+		tkReuseEntry("first", "First", "github", map[string]any{"url": "u1"}, objectids.ToolkitID{}),
+		tkReuseEntry("reused", "Repo", "github", map[string]any{"url": "u2"}, existing),
+		tkReuseEntry("last", "Last", "github", map[string]any{"url": "u3"}, objectids.ToolkitID{}),
+	))
+	if code != http.StatusCreated {
+		t.Fatalf("import: got %d: %s", code, raw)
+	}
+	rows, err := pool.Query(t.Context(), `
+		SELECT t.name, m.keep_ready FROM p_00000000000000000000000000000001.entity_tool_mapping m
+		JOIN p_00000000000000000000000000000001.elitea_tools t ON t.id = m.tool_id
+		JOIN p_00000000000000000000000000000001.applications a ON a.id = m.entity_id
+		WHERE a.name = 'Ordered' ORDER BY m.id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var order []string
+	for rows.Next() {
+		var name string
+		var kept bool
+		if err := rows.Scan(&name, &kept); err != nil {
+			t.Fatal(err)
+		}
+		if kept {
+			name += "*"
+		}
+		order = append(order, name)
+	}
+	if !reflect.DeepEqual(order, []string{"First", "Repo*", "Last"}) {
+		t.Fatalf("the links came back as %v, want the order of the file (First, Repo, Last) with Keep ready on Repo", order)
+	}
+}

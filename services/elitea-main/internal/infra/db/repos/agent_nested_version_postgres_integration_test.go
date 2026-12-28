@@ -130,6 +130,22 @@ UPDATE entity_tool_mapping SET keep_ready = true WHERE tool_id = '00000000-0000-
 		)
 	}
 
+	// A version that keeps nothing ready projects the document it always did: no
+	// key is added, so the definition digest of such an agent is unchanged.
+	plain, err := queries.ResolveCurrentApplicationVersionDetails(
+		t.Context(),
+		sqlcgen.ResolveCurrentApplicationVersionDetailsParams{
+			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(42),
+			ApplicationID:        objectids.ApplicationIDFromTestNumber(32),
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(plain.ApplicationVersionDetailsJson, "keep_ready") {
+		t.Fatalf("a version that keeps nothing ready gained a key: %s", plain.ApplicationVersionDetailsJson)
+	}
+
 	// The application id is a filter, not a label: a version that belongs to a
 	// different application must not resolve for the pair the worker asked for.
 	if _, err := queries.ResolveCurrentApplicationVersionDetails(

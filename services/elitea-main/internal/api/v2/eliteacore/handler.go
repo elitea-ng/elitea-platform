@@ -4166,9 +4166,27 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 			vID := info.versionIDs[vIdx]
 
 			// What this version links to the toolkits it reuses, merged: two
-			// entries of the file may name one existing toolkit.
+			// entries of the file may name one existing toolkit. Read first, so
+			// the link is made where the toolkit FIRST appears in the file: the
+			// order of a version's links is the order of its tools on the agent
+			// page and the order Keep ready goes by (ADR-0073).
 			reusedLinks := map[objectids.ToolkitID]*reusedLink{}
-			var reusedOrder []objectids.ToolkitID
+			for _, toolRef := range toolRefs {
+				refUUID, _ := toolRef["import_uuid"].(string)
+				if refUUID == "" || failedToolkitImportUUIDs[refUUID] {
+					continue
+				}
+				if toolID, found := importUUIDToToolID[refUUID]; found && reusedToolIDs[toolID] {
+					link := reusedLinks[toolID]
+					if link == nil {
+						link = &reusedLink{}
+						reusedLinks[toolID] = link
+					}
+					link.add(effectiveToolNames(toolRef["selected_tools"], reusedFileSettings[refUUID]))
+					link.keepReady = link.keepReady || importedKeepReady(toolRef)
+				}
+			}
+			linkedReused := map[objectids.ToolkitID]bool{}
 			for _, toolRef := range toolRefs {
 				refUUID, _ := toolRef["import_uuid"].(string)
 				if refUUID == "" {
@@ -4179,14 +4197,26 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 					continue
 				}
 				if toolID, found := importUUIDToToolID[refUUID]; found && reusedToolIDs[toolID] {
-					link := reusedLinks[toolID]
-					if link == nil {
-						link = &reusedLink{}
-						reusedLinks[toolID] = link
-						reusedOrder = append(reusedOrder, toolID)
+					if linkedReused[toolID] {
+						continue
 					}
-					link.add(effectiveToolNames(toolRef["selected_tools"], reusedFileSettings[refUUID]))
-					link.keepReady = link.keepReady || importedKeepReady(toolRef)
+					linkedReused[toolID] = true
+					if _, err := q.Exec(ctx, fmt.Sprintf(`
+						INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, keep_ready, created_at)
+						VALUES ($1, $2, $3, $4, $5::jsonb, $6, now() AT TIME ZONE 'UTC')`, s),
+						vID, info.appID, toolrelation.EntityType, toolID, reusedLinks[toolID].selectedJSON(), reusedLinks[toolID].keepReady); err != nil {
+						slog.ErrorContext(ctx, "import: reused tool link insert failed",
+							"schema", s, "application_id", info.appID, "version_id", vID, "tool_id", toolID, "error", err)
+						linkInsertFailures = append(linkInsertFailures,
+							"Import function has been failed: unable to link toolkit "+toolID.String()+": "+err.Error())
+						continue
+					}
+					attached := importedToolkitByID[toolID]
+					vTools = append(vTools, map[string]any{
+						"id":   toolID.String(),
+						"type": attached.toolkitType,
+						"name": attached.name,
+					})
 					continue
 				}
 				if toolID, found := importUUIDToToolID[refUUID]; found {
@@ -4233,25 +4263,6 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 				} else {
 					hasLinkError = true
 				}
-			}
-
-			for _, toolID := range reusedOrder {
-				if _, err := q.Exec(ctx, fmt.Sprintf(`
-					INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, keep_ready, created_at)
-					VALUES ($1, $2, $3, $4, $5::jsonb, $6, now() AT TIME ZONE 'UTC')`, s),
-					vID, info.appID, toolrelation.EntityType, toolID, reusedLinks[toolID].selectedJSON(), reusedLinks[toolID].keepReady); err != nil {
-					slog.ErrorContext(ctx, "import: reused tool link insert failed",
-						"schema", s, "application_id", info.appID, "version_id", vID, "tool_id", toolID, "error", err)
-					linkInsertFailures = append(linkInsertFailures,
-						"Import function has been failed: unable to link toolkit "+toolID.String()+": "+err.Error())
-					continue
-				}
-				attached := importedToolkitByID[toolID]
-				vTools = append(vTools, map[string]any{
-					"id":   toolID.String(),
-					"type": attached.toolkitType,
-					"name": attached.name,
-				})
 			}
 
 			if vIdx < len(info.skills) {
