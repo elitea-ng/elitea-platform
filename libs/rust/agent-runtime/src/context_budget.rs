@@ -469,7 +469,7 @@ mod tests {
     #[test]
     fn a_body_that_defers_nothing_counts_as_before() {
         let tools = json!([{"type": "function", "function": {"name": "t", "description": "d".repeat(900)}}]);
-        let body = format!(r#"{{"messages":[],"tools":{}}}"#, tools);
+        let body = format!(r#"{{"messages":[],"tools":{tools}}}"#);
         assert_eq!(
             estimate_provider_request(body.as_bytes()).ok(),
             Some(estimate_tokens(body.len()))
@@ -488,6 +488,7 @@ mod tests {
             Some(estimate_tokens(body.len()))
         );
         // A real image in the messages is still counted once.
+        let long = "A".repeat(200_000);
         let image = format!(r#"{{"messages":[{{"data":"{long}"}}],"tools":{tools}}}"#);
         let counted = estimate_provider_request(image.as_bytes()).expect("estimate");
         assert!(counted < estimate_tokens(image.len()));
