@@ -1,0 +1,299 @@
+import {
+  Children,
+  cloneElement,
+  isValidElement,
+  useCallback,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
+
+import Box from '@mui/material/Box';
+import Link from '@mui/material/Link';
+import Typography from '@mui/material/Typography';
+import type { SxProps, Theme } from '@mui/material/styles';
+
+import { COLOR_SCHEME_ATTRIBUTE, CSS_VAR_PREFIX } from '@/shared/brand';
+import { monoFontFamily, type EliteaTypographyVariant } from '@/shared/brand/typeScale';
+
+import { markHover, markKeyboardFocus, markPressed, usePseudoStates } from './pseudoStates';
+import { useBrandFonts } from './useBrandFonts';
+
+/** The CSS variable of a colour role of the pack: `roleVariable('text')` is `--el-palette-role-text`. */
+export const roleVariable = (role: string): string => `--${CSS_VAR_PREFIX}-palette-role-${role}`;
+
+interface TextProps {
+  readonly children: ReactNode;
+  readonly variant?: EliteaTypographyVariant;
+}
+
+/** The page's own words in the main text colour. */
+export function Ink({ children, variant = 'bodyMedium' }: TextProps): ReactNode {
+  return (
+    <Typography variant={variant} component="div" sx={inkSx}>
+      {children}
+    </Typography>
+  );
+}
+
+/** The page's own words in the secondary text colour. */
+export function Muted({ children, variant = 'bodySmall' }: TextProps): ReactNode {
+  return (
+    <Typography variant={variant} component="div" sx={mutedSx}>
+      {children}
+    </Typography>
+  );
+}
+
+/** A name or a value from the code, in the colour of the text around it. */
+export function Code({ children }: { readonly children: ReactNode }): ReactNode {
+  return (
+    <Box component="code" sx={codeSx}>
+      {children}
+    </Box>
+  );
+}
+
+interface BrandPageProps {
+  readonly title: string;
+  readonly lead: ReactNode;
+  readonly children: ReactNode;
+}
+
+/** The frame of a foundation page: its title, what is on it, and its content. */
+export function BrandPage({ title, lead, children }: BrandPageProps): ReactNode {
+  useBrandFonts();
+  usePseudoStates();
+  return (
+    <Box sx={pageSx}>
+      <Typography variant="headingLarge" sx={inkSx}>
+        {title}
+      </Typography>
+      <Box sx={leadSx}>
+        <Muted variant="bodyMedium">{lead}</Muted>
+      </Box>
+      {children}
+    </Box>
+  );
+}
+
+interface ElementPageProps {
+  readonly title: string;
+  /** The component in code. */
+  readonly component: string;
+  readonly about: string;
+  readonly children: ReactNode;
+}
+
+/** The frame of a page about one element: its name in code and what it is for. */
+export function ElementPage({ title, component, about, children }: ElementPageProps): ReactNode {
+  return (
+    <BrandPage
+      title={title}
+      lead={
+        <>
+          {about}
+          <br />
+          Component: <Code>{component}</Code>
+        </>
+      }
+    >
+      {children}
+    </BrandPage>
+  );
+}
+
+/** A colour as people read it: `#4A4DE8`, and `#4A4DE8 · 10%` for a transparent one. Other values do not change. */
+function readable(value: string): string {
+  if (value.startsWith('#')) return value.toUpperCase();
+  const [, red, green, blue, alpha] = /^rgba\((\d+), ?(\d+), ?(\d+), ?([\d.]+)\)$/.exec(value) ?? [];
+  if (alpha === undefined) return value;
+  const hex = [red, green, blue].map((part) => Number(part).toString(16).padStart(2, '0')).join('');
+  return `#${hex.toUpperCase()} · ${Math.round(Number(alpha) * 100)}%`;
+}
+
+/** The value a CSS variable has at this place of the page, so it is the value of the scheme around it. */
+export function VariableValue({ name }: { readonly name: string }): ReactNode {
+  const [value, setValue] = useState('');
+  const ref = useCallback(
+    (element: HTMLElement | null) => {
+      if (element) setValue(getComputedStyle(element).getPropertyValue(name).trim() || 'not in the theme');
+    },
+    [name],
+  );
+  return (
+    <span ref={ref} data-variable={name}>
+      <Code>{readable(value)}</Code>
+    </span>
+  );
+}
+
+interface ExampleProps {
+  readonly label: string;
+  readonly children: ReactNode;
+}
+
+/** A block of a page with a label. `Schemes` reads the label. */
+export function Example({ label, children }: ExampleProps): ReactNode {
+  return (
+    <Box sx={{ mb: 2 }}>
+      <Muted>{label}</Muted>
+      <Box sx={{ mt: 1 }}>{children}</Box>
+    </Box>
+  );
+}
+
+interface Block {
+  readonly label?: string;
+  readonly node: ReactNode;
+}
+
+function isExample(node: ReactNode): node is ReactElement<ExampleProps> {
+  return isValidElement(node) && node.type === Example;
+}
+
+/** The blocks of a page. A wrapper with several blocks (a provider) is repeated around each of them. */
+function blocksOf(children: ReactNode): Block[] {
+  const all = Children.toArray(children);
+  const [only] = all;
+  if (all.length === 1 && isValidElement<{ children?: ReactNode }>(only) && !isExample(only)) {
+    const inner = blocksOf(only.props.children);
+    if (inner.length > 1) {
+      return inner.map(({ label, node }, index) => ({ label, node: cloneElement(only, { key: index }, node) }));
+    }
+  }
+  return all.map((node) => (isExample(node) ? { label: node.props.label, node: node.props.children } : { node }));
+}
+
+/** From this number of named blocks a page is several screens long, and starts with links to them. */
+const CONTENTS_FROM = 4;
+
+/**
+ * The same content in both schemes: light on the left and dark on the right,
+ * or dark below light when the two do not fit. Each block has its own pair, so
+ * the two copies stay next to each other on a long page.
+ */
+export function Schemes({ children }: { readonly children: ReactNode }): ReactNode {
+  const blocks = blocksOf(children);
+  const labels = blocks.flatMap(({ label }, index) => (label === undefined ? [] : [{ label, index }]));
+  return (
+    <>
+      {labels.length >= CONTENTS_FROM && <Contents labels={labels} />}
+      {blocks.map(({ label, node }, index) => (
+        <Box key={label ?? index} id={blockId(index)} sx={{ mb: 3 }}>
+          {label !== undefined && <Muted>{label}</Muted>}
+          <Box sx={pairSx}>
+            {(['light', 'dark'] as const).map((scheme) => (
+              <Box key={scheme} {...{ [COLOR_SCHEME_ATTRIBUTE]: scheme }} sx={halfSx}>
+                {index === 0 && (
+                  <Box sx={{ mb: 1.5 }}>
+                    <Muted>{scheme === 'light' ? 'Light theme' : 'Dark theme'}</Muted>
+                  </Box>
+                )}
+                {node}
+              </Box>
+            ))}
+          </Box>
+        </Box>
+      ))}
+    </>
+  );
+}
+
+const blockId = (index: number): string => `block-${index}`;
+
+function Contents({ labels }: { readonly labels: readonly { label: string; index: number }[] }): ReactNode {
+  return (
+    <Box component="nav" aria-label="Blocks of the page" sx={contentsSx}>
+      <Muted>On this page:</Muted>
+      {labels.map(({ label, index }) => (
+        <Link
+          key={index}
+          href={`#${blockId(index)}`}
+          variant="bodySmall"
+          sx={inkSx}
+          onClick={(event) => {
+            event.preventDefault();
+            document.getElementById(blockId(index))?.scrollIntoView({ block: 'start' });
+          }}
+        >
+          {label}
+        </Link>
+      ))}
+    </Box>
+  );
+}
+
+export const POINTER_STATES = ['default', 'hover', 'keyboard focus', 'pressed'] as const;
+
+const CELL_REF: Readonly<Record<string, typeof markHover>> = {
+  hover: markHover,
+  'keyboard focus': markKeyboardFocus,
+  pressed: markPressed,
+};
+
+interface StateGridRow {
+  readonly label: string;
+  readonly cell: (state: string) => ReactNode;
+}
+
+interface StateGridProps {
+  readonly states: readonly string[];
+  readonly rows: readonly StateGridRow[];
+}
+
+/** One row for each variant, one column for each state. */
+export function StateGrid({ states, rows }: StateGridProps): ReactNode {
+  return (
+    <Box
+      sx={{
+        ...gridSx,
+        gridTemplateColumns: `minmax(120px, max-content) repeat(${states.length}, minmax(max-content, 1fr))`,
+      }}
+    >
+      <span />
+      {states.map((state) => (
+        <Muted key={state}>{state}</Muted>
+      ))}
+      {rows.map(({ label, cell }) => (
+        <Box key={label} sx={{ display: 'contents' }}>
+          <Muted>{label}</Muted>
+          {states.map((state) => (
+            <div key={state} data-state={state} data-row={label} ref={CELL_REF[state]}>
+              {cell(state)}
+            </div>
+          ))}
+        </Box>
+      ))}
+    </Box>
+  );
+}
+
+const inkSx: SxProps<Theme> = { color: (theme) => theme.vars.palette.role.text };
+const mutedSx: SxProps<Theme> = { color: (theme) => theme.vars.palette.role.textMuted };
+const codeSx: SxProps<Theme> = { fontFamily: monoFontFamily };
+const pageSx: SxProps<Theme> = {
+  p: 3,
+  minHeight: '100vh',
+  boxSizing: 'border-box',
+  color: (theme) => theme.vars.palette.role.text,
+  backgroundColor: (theme) => theme.vars.palette.background.default,
+};
+const leadSx: SxProps<Theme> = { mt: 1, mb: 3, maxWidth: 760 };
+const contentsSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', rowGap: 0.5, columnGap: 2, mb: 3 };
+const pairSx: SxProps<Theme> = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  mt: 1,
+  border: 1,
+  borderColor: (theme) => theme.vars.palette.divider,
+};
+const halfSx: SxProps<Theme> = {
+  flex: '1 1 0',
+  // A half does not scroll sideways: a state out of view is a state nobody sees.
+  minWidth: 'max-content',
+  p: 1.5,
+  color: (theme) => theme.vars.palette.text.primary,
+  backgroundColor: (theme) => theme.vars.palette.background.default,
+};
+const gridSx = { display: 'grid', rowGap: 1.5, columnGap: 2, alignItems: 'center' } as const;
