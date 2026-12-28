@@ -17,10 +17,10 @@
  *      colour: a text takes role.primaryText         when it landed are counted in
  *                                                    scripts/lib/primary-text-uses.json,
  *                                                    which can only get shorter)
- *  10. style ratchet: per folder, no more spacing   (oxlint with style-ratchet.oxlintrc.json
- *      in rem/px or off the scale, no more MUI      on the tree and on --base; ADR-0062
- *      Dialog/Switch past their wrappers, than the  decision 3). Without --base it prints
- *      base tree has                                 the counts per folder and does not fail
+ *  10. style ratchet: per folder and kind, no more  (oxlint with style-ratchet.oxlintrc.json
+ *      findings than the base tree has. The kinds   on a copy of the tree and on --base;
+ *      are KINDS in lib/style-ratchet-core.mjs; a    ADR-0062 decision 3). Without --base it
+ *      disable comment does not hide a value         prints the counts and does not fail
  *
  * Usage: node scripts/theme-gate.mjs [--root <dir>] [--base <dir>]
  *   --base: the PR's base tree, written by scripts/style-ratchet-base.mjs.
@@ -28,7 +28,8 @@
  * this file walks files and orchestrates.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
@@ -43,6 +44,7 @@ import {
   parseOxlintJson,
   parseUnpairedManifest,
   totals,
+  withoutDisableComments,
 } from './lib/style-ratchet-core.mjs';
 import {
   checkExternalOrigins,
@@ -143,10 +145,36 @@ function report(name, hits) {
 // base too and does not fail on code it did not write (decision 3.2).
 const STYLE_RATCHET_CONFIG = join(SCRIPT_DIR, 'style-ratchet.oxlintrc.json');
 
-function styleRatchetCounts(oxlint, tree) {
+function requireSrc(tree) {
   if (!existsSync(join(tree, 'src'))) {
     throw new Error(`${tree}/src does not exist — a missing tree would read as 0 findings`);
   }
+}
+
+/**
+ * Counts a copy of the head's src/ with the disable comments taken out. The
+ * base tree is already such a copy: style-ratchet-base.mjs writes it.
+ */
+function headRatchetCounts(oxlint, root) {
+  requireSrc(root);
+  const copy = mkdtempSync(join(tmpdir(), 'style-ratchet-head-'));
+  try {
+    for (const file of allFiles(join(root, 'src'))) {
+      const path = relative(root, file).split('\\').join('/');
+      const content = readFileSync(file);
+      const text = withoutDisableComments(path, content);
+      if (text === content) continue; // not a file oxlint lints
+      mkdirSync(dirname(join(copy, path)), { recursive: true });
+      writeFileSync(join(copy, path), text);
+    }
+    return styleRatchetCounts(oxlint, copy);
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+  }
+}
+
+function styleRatchetCounts(oxlint, tree) {
+  requireSrc(tree);
   const run = spawnSync(oxlint, oxlintArgs(STYLE_RATCHET_CONFIG), {
     cwd: tree,
     encoding: 'utf8',
@@ -165,7 +193,7 @@ function styleRatchet(oxlint, root, base) {
   let baseCounts;
   let unpaired;
   try {
-    head = styleRatchetCounts(oxlint, root);
+    head = headRatchetCounts(oxlint, root);
     baseCounts = base ? styleRatchetCounts(oxlint, base) : null;
     // The files git did not pair, written next to the base tree (decision 3.2).
     if (base) {
