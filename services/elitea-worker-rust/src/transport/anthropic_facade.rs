@@ -8,7 +8,6 @@
 
 #![allow(dead_code)] // Capability registration remains intentionally disabled.
 
-use std::collections::HashSet;
 use std::fmt;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -291,7 +290,9 @@ impl crate::agents::context_budget::ModelRequestBudget for EliteaAnthropicModel 
     ) -> adk_rust::Result<crate::agents::context_budget::RequestContextUsage> {
         let budget =
             native_context_budget(&self.invocation)?.ok_or_else(invalid_anthropic_request)?;
-        let encoded = encode_anthropic_body(request, true, &self.invocation)?;
+        // ADR-0073: the size that is measured is the size that is sent.
+        let prepared = super::tool_surface::prepare(request, &self.invocation);
+        let encoded = encode_anthropic_body(&prepared.request, true, &prepared.invocation)?;
         budget.measure_provider_request(&encoded, self.config.max_request_bytes)
     }
 }
@@ -331,7 +332,9 @@ impl Llm for EliteaAnthropicModel {
                 ))
             })?;
         self.invocation.charge_run_cap_turn()?;
-        let surface = super::tool_surface::ToolSurface::of(&request.tools);
+        let prepared = super::tool_surface::prepare(&request, &self.invocation);
+        prepared.record(&self.invocation);
+        let surface = prepared.surface();
         surface.record();
         let span = tracing::info_span!(
             "agent.model.request",
@@ -351,8 +354,13 @@ impl Llm for EliteaAnthropicModel {
         );
         let result: Result<LlmResponseStream, AdkError> = async {
             log_anthropic_request_started(&self.invocation.model_name, stream, turn, surface);
-            let allowed_tools = request.tools.keys().cloned().collect();
-            let body = build_anthropic_body(&request, stream, &self.invocation, &self.config)?;
+            let allowed_tools = prepared.admitted.clone();
+            let body = build_anthropic_body(
+                &prepared.request,
+                stream,
+                &prepared.invocation,
+                &self.config,
+            )?;
             let request = build_anthropic_request(
                 body,
                 self.billing_project_id,
@@ -1131,7 +1139,7 @@ struct AnthropicStreamState {
     input_tokens: i32,
     cache_read_tokens: Option<i32>,
     cache_creation_tokens: Option<i32>,
-    allowed_tools: HashSet<String>,
+    allowed_tools: super::tool_surface::AdmittedTools,
     tool_calls: Vec<Part>,
     tool_turn: bool,
     terminal: Option<Box<LlmResponse>>,
@@ -1145,7 +1153,7 @@ struct AnthropicStreamState {
 }
 
 impl AnthropicStreamState {
-    fn new(expected_model: &str, allowed_tools: HashSet<String>) -> Self {
+    fn new(expected_model: &str, allowed_tools: super::tool_surface::AdmittedTools) -> Self {
         Self {
             expected_model: expected_model.to_owned(),
             span: tracing::Span::none(),
@@ -1404,6 +1412,9 @@ impl AnthropicStreamState {
             if !args.is_object() {
                 return Err(invalid_anthropic_tool_call());
             }
+            // ADR-0073: a valid `call_tool` is the call of the tool it names.
+            // The id is checked above and kept.
+            let (name, args) = self.allowed_tools.read_call(name, args);
             self.tool_calls.push(Part::FunctionCall {
                 name,
                 args,
@@ -1572,7 +1583,7 @@ fn anthropic_response_stream(
     mut response: http::Response<Body>,
     expected_model: &str,
     limits: AnthropicStreamLimits,
-    allowed_tools: HashSet<String>,
+    allowed_tools: super::tool_surface::AdmittedTools,
     completion: Arc<Mutex<AnthropicCompletionState>>,
     span: tracing::Span,
 ) -> LlmResponseStream {

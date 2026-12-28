@@ -194,6 +194,7 @@ impl ModelFacade {
                     max_model_turns: turns,
                     run_caps: None,
                     preamble: None,
+                    tool_surface: None,
                 },
             )?;
             bound.summary = Some(match selected.primary {

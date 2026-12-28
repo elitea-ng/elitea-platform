@@ -41,6 +41,8 @@ mod summary_model;
 #[cfg(test)]
 mod summary_selection_tests;
 mod tool_argument_types;
+#[cfg(test)]
+mod tool_deferral_facade_tests;
 mod tool_envelope;
 mod tool_images;
 pub(crate) mod tool_surface;

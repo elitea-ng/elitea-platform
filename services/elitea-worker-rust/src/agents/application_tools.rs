@@ -5599,6 +5599,7 @@ impl LazyNestedAgent {
                 + crate::agents::request::MAX_OUTPUT_CONTINUATION_CALLS,
             run_caps: Some(Arc::clone(&self.run_caps)),
             preamble: Some(Arc::clone(&self.preamble)),
+            tool_surface: None,
         };
         let adapter = match self.profile.model_provider() {
             OrdinaryModelProvider::OpenAiChat => ModelAdapterKind::OpenAiCompatible,

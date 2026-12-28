@@ -1854,6 +1854,7 @@ fn model_invocation(
         run_caps: Some(Arc::clone(tool_policy.run_caps())),
         // The platform preamble (ADR-0043), before the agent's instructions.
         preamble: Some(Arc::clone(tool_policy.content_controls().preamble())),
+        tool_surface: None,
     }
 }
 
@@ -2222,6 +2223,7 @@ pub(super) fn toolkit_model_binder(
             max_model_turns: 1,
             run_caps: None,
             preamble: None,
+            tool_surface: None,
         };
         let bound: Result<BoundModelFacade, ModelFacadeError> =
             facade.bind(adapter, context.as_ref(), model_project_id, invocation);

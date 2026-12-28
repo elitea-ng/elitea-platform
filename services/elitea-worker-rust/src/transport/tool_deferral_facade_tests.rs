@@ -1,0 +1,610 @@
+//! The model facades under tools on demand (ADR-0073): what the first request
+//! sends, how the answer's calls are read, and how history is written back.
+
+use std::collections::{BTreeMap, HashMap};
+use std::fmt::Write as _;
+use std::sync::Arc;
+
+use adk_rust::{Content, GenerateContentConfig, LlmRequest, LlmResponse, Part};
+use bytes::Bytes;
+use elitea_agent_runtime::security_signals::{RecordingSink, SignalType, scope};
+use elitea_agent_runtime::tool_deferral::{
+    CALL_TOOL, CALL_TOOL_DESCRIPTION, DeferralSettings, READ_TOOLS, READ_TOOLS_DESCRIPTION,
+    call_tool_parameters, read_tools_parameters,
+};
+use elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl;
+use elitea_object_ids::ProjectId;
+use http_body_util::Full;
+use serde_json::{Value, json};
+use tokio_stream::StreamExt as _;
+use tonic::body::Body;
+
+use super::openai_compatible_facade::{
+    CapturedModelRequests, ModelFacadeInvocation, TestModelGatewayOutcome,
+    test_model_facade_invocation, test_model_gateway_client, test_model_gateway_config,
+    test_model_gateway_response,
+};
+use super::runtime_context::ClaimScopedEliteaContext;
+use crate::agents::context_budget::RequestContextBudget;
+use crate::agents::request::ModelContextLimits;
+use crate::agents::session::BoundOrdinaryAgentModel as _;
+
+const TOKEN: &str = "ephemeral-deferral-fixture-token";
+const MODEL: &str = "claude-sonnet-4-5";
+
+fn declaration(name: &str) -> Value {
+    json!({
+        "name": name,
+        "description": format!("{name} does one thing. {}", "word ".repeat(230)),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "count": {"type": "integer"}
+            },
+            "required": ["path"]
+        }
+    })
+}
+
+/// Twenty tools of about 350 tokens, and the two tools of the decision.
+fn tools() -> HashMap<String, Value> {
+    let mut tools: HashMap<String, Value> = (0..20)
+        .map(|n| {
+            let name = format!("tool_{n:02}");
+            let declaration = declaration(&name);
+            (name, declaration)
+        })
+        .collect();
+    tools.insert(
+        READ_TOOLS.to_owned(),
+        json!({
+            "name": READ_TOOLS,
+            "description": READ_TOOLS_DESCRIPTION,
+            "parameters": read_tools_parameters(),
+        }),
+    );
+    tools.insert(
+        CALL_TOOL.to_owned(),
+        json!({
+            "name": CALL_TOOL,
+            "description": CALL_TOOL_DESCRIPTION,
+            "parameters": call_tool_parameters(),
+        }),
+    );
+    tools
+}
+
+fn request(model: &str, contents: Vec<Content>) -> LlmRequest {
+    LlmRequest {
+        model: model.to_owned(),
+        contents,
+        config: Some(GenerateContentConfig {
+            max_output_tokens: Some(4_000),
+            ..GenerateContentConfig::default()
+        }),
+        tools: tools(),
+        previous_response_id: None,
+    }
+}
+
+fn control() -> Arc<ToolSurfaceControl> {
+    let groups: BTreeMap<String, String> = (0..20)
+        .map(|n| (format!("tool_{n:02}"), "files".to_owned()))
+        .collect();
+    ToolSurfaceControl::new(groups, DeferralSettings::default())
+}
+
+fn invocation(model: &str, control: &Arc<ToolSurfaceControl>) -> ModelFacadeInvocation {
+    let mut invocation = ModelFacadeInvocation {
+        model_name: model.to_owned(),
+        reasoning_effort: None,
+        ..test_model_facade_invocation()
+    };
+    invocation.context_budget = RequestContextBudget::resolve(
+        Some(ModelContextLimits {
+            context_window_tokens: 200_000,
+            max_output_tokens: 8_000,
+            context_window_fallback: false,
+            max_output_fallback: false,
+            max_input_tokens: None,
+        }),
+        &serde_json::Map::new(),
+        Some(4_000),
+    )
+    .expect("a budget");
+    invocation.tool_surface = Some(Arc::clone(control));
+    invocation
+}
+
+fn calls_of(responses: &[LlmResponse]) -> Vec<(String, Value, String)> {
+    responses
+        .iter()
+        .filter_map(|response| response.content.as_ref())
+        .flat_map(|content| content.parts.iter())
+        .filter_map(|part| match part {
+            Part::FunctionCall { name, args, id, .. } => {
+                Some((name.clone(), args.clone(), id.clone().unwrap_or_default()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+async fn drain(
+    mut stream: adk_rust::LlmResponseStream,
+) -> Result<Vec<LlmResponse>, adk_rust::AdkError> {
+    let mut responses = Vec::new();
+    while let Some(response) = stream.next().await {
+        responses.push(response?);
+    }
+    Ok(responses)
+}
+
+fn body_of(captured: &CapturedModelRequests, index: usize) -> Value {
+    let captured = captured.lock().expect("captured requests");
+    serde_json::from_slice(&captured[index].body).expect("a JSON body")
+}
+
+/// One chat completions answer that makes `calls` (id, name, arguments text).
+fn chat_sse(calls: &[(&str, &str, &str)]) -> String {
+    let mut out = String::new();
+    for (index, (id, name, arguments)) in calls.iter().enumerate() {
+        let chunk = json!({"choices": [{"delta": {"tool_calls": [{
+            "index": index,
+            "id": id,
+            "type": "function",
+            "function": {"name": name, "arguments": arguments}
+        }]}, "finish_reason": null}]});
+        let _ = write!(out, "data: {chunk}\n\n");
+    }
+    out.push_str("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n");
+    out.push_str("data: [DONE]\n\n");
+    out
+}
+
+struct Run {
+    responses: Result<Vec<LlmResponse>, adk_rust::AdkError>,
+    captured: CapturedModelRequests,
+}
+
+async fn run_chat(sse: String, request: LlmRequest, control: &Arc<ToolSurfaceControl>) -> Run {
+    let (client, captured) = test_model_gateway_client(
+        vec![TestModelGatewayOutcome::Response(
+            test_model_gateway_response(Body::new(Full::new(Bytes::from(sse)))),
+        )],
+        test_model_gateway_config(),
+    )
+    .expect("a client");
+    let bound = client
+        .bind_ordinary(
+            &ClaimScopedEliteaContext::fixture(17, TOKEN),
+            ProjectId::from_test_number(17),
+            invocation("fixture-model", control),
+        )
+        .expect("a bound model");
+    let responses = match bound.generate_for_test(request).await {
+        Ok(stream) => drain(stream).await,
+        Err(error) => Err(error),
+    };
+    Run {
+        responses,
+        captured,
+    }
+}
+
+fn user(text: &str) -> Content {
+    Content::new("user").with_text(text)
+}
+
+fn names_of_sent_tools(body: &Value) -> Vec<String> {
+    let mut names: Vec<String> = body["tools"]
+        .as_array()
+        .map(|tools| {
+            tools
+                .iter()
+                .filter_map(|tool| tool["function"]["name"].as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    names
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn the_first_request_sends_the_index_and_the_two_tools_only() {
+    let control = control();
+    let run = run_chat(
+        chat_sse(&[]),
+        request("fixture-model", vec![user("hi")]),
+        &control,
+    )
+    .await;
+    run.responses.expect("an answer");
+    let body = body_of(&run.captured, 0);
+    assert_eq!(names_of_sent_tools(&body), [CALL_TOOL, READ_TOOLS]);
+    let system = body["messages"][0]["content"].as_str().unwrap_or_default();
+    assert!(system.contains("<tool_index>"), "{system}");
+    assert!(system.contains("tool_03"));
+    assert!(system.contains("review carefully"), "the instructions stay");
+    let sent = serde_json::to_string(&body["tools"]).expect("tools");
+    assert!(
+        sent.len() < 3_000,
+        "{} bytes of definitions are sent, not the 20 tools",
+        sent.len()
+    );
+    assert!(control.current().is_some(), "the plan is recorded");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_small_request_sends_every_definition_and_not_the_two_tools() {
+    let control = control();
+    let mut small = request("fixture-model", vec![user("hi")]);
+    small
+        .tools
+        .retain(|name, _| name == "tool_00" || name == "tool_01");
+    small
+        .tools
+        .insert(READ_TOOLS.to_owned(), tools()[READ_TOOLS].clone());
+    small
+        .tools
+        .insert(CALL_TOOL.to_owned(), tools()[CALL_TOOL].clone());
+    let run = run_chat(chat_sse(&[]), small, &control).await;
+    run.responses.expect("an answer");
+    let body = body_of(&run.captured, 0);
+    assert_eq!(names_of_sent_tools(&body), ["tool_00", "tool_01"]);
+    assert!(control.current().is_none());
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_call_tool_answer_leaves_as_the_call_of_the_real_tool() {
+    let control = control();
+    let sse = chat_sse(&[(
+        "call_1",
+        CALL_TOOL,
+        "{\"name\":\"tool_03\",\"arguments\":{\"path\":\"a\"}}",
+    )]);
+    let run = run_chat(sse, request("fixture-model", vec![user("hi")]), &control).await;
+    let calls = calls_of(&run.responses.expect("an answer"));
+    assert_eq!(
+        calls,
+        [(
+            "tool_03".to_owned(),
+            json!({"path": "a"}),
+            "call_1".to_owned()
+        )]
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn several_calls_in_one_answer_are_each_read_and_keep_their_ids() {
+    let control = control();
+    let sse = chat_sse(&[
+        (
+            "call_1",
+            CALL_TOOL,
+            "{\"name\":\"tool_03\",\"arguments\":{\"path\":\"a\"}}",
+        ),
+        ("call_2", "tool_04", "{\"path\":\"b\"}"),
+        ("call_3", READ_TOOLS, "{\"names\":[\"tool_05\"]}"),
+        (
+            "call_4",
+            CALL_TOOL,
+            "{\"name\":\"tool_06\",\"arguments\":\"{\\\"path\\\":\\\"c\\\"}\"}",
+        ),
+    ]);
+    let run = run_chat(sse, request("fixture-model", vec![user("hi")]), &control).await;
+    let calls = calls_of(&run.responses.expect("an answer"));
+    let summary: Vec<(&str, &str)> = calls
+        .iter()
+        .map(|(name, _, id)| (name.as_str(), id.as_str()))
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            ("tool_03", "call_1"),
+            ("tool_04", "call_2"),
+            (READ_TOOLS, "call_3"),
+            ("tool_06", "call_4"),
+        ]
+    );
+    assert_eq!(calls[3].1, json!({"path": "c"}), "arguments as text");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_deferred_tool_called_by_its_own_name_is_valid_and_raises_no_signal() {
+    let recording = RecordingSink::new();
+    let control = control();
+    let run = scope(
+        recording.sink(),
+        run_chat(
+            chat_sse(&[("call_1", "tool_07", "{\"path\":\"a\"}")]),
+            request("fixture-model", vec![user("hi")]),
+            &control,
+        ),
+    )
+    .await;
+    let calls = calls_of(&run.responses.expect("an answer"));
+    assert_eq!(calls[0].0, "tool_07");
+    assert!(recording.drafts().is_empty(), "{:?}", recording.drafts());
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_tool_left_out_of_the_request_is_refused_by_every_route_with_the_signal() {
+    let control = control();
+    // By its own name: refused as it is today.
+    let recording = RecordingSink::new();
+    let mut left_out = request("fixture-model", vec![user("hi")]);
+    left_out.tools.remove("tool_07");
+    let run = scope(
+        recording.sink(),
+        run_chat(
+            chat_sse(&[("call_1", "tool_07", "{\"path\":\"a\"}")]),
+            left_out,
+            &control,
+        ),
+    )
+    .await;
+    let error = run.responses.expect_err("refused before output");
+    assert_eq!(error.code, super::model_facade::TOOL_NOT_ADMITTED_CODE);
+    let drafts = recording.drafts();
+    assert_eq!(drafts.len(), 1, "{drafts:?}");
+    assert_eq!(drafts[0].signal_type(), SignalType::ToolDefinitionChanged);
+    assert_eq!(drafts[0].labels(), ["reason:undeclared_call"]);
+    // Through `call_tool`: the call is not replaced, the bound `call_tool`
+    // answers, and the same signal is raised.
+    let recording = RecordingSink::new();
+    let mut left_out = request("fixture-model", vec![user("hi")]);
+    left_out.tools.remove("tool_07");
+    let run = scope(
+        recording.sink(),
+        run_chat(
+            chat_sse(&[(
+                "call_1",
+                CALL_TOOL,
+                "{\"name\":\"tool_07\",\"arguments\":{\"path\":\"a\"}}",
+            )]),
+            left_out,
+            &control,
+        ),
+    )
+    .await;
+    let calls = calls_of(&run.responses.expect("an answer"));
+    assert_eq!(calls[0].0, CALL_TOOL, "nothing is replaced");
+    let drafts = recording.drafts();
+    assert_eq!(drafts.len(), 1, "{drafts:?}");
+    assert_eq!(drafts[0].labels(), ["reason:undeclared_call"]);
+    // Through `read_tools` it is not readable either.
+    let plan = control.current().expect("a plan");
+    assert_eq!(
+        plan.read(&json!({"names": ["tool_07"]}))["tools"],
+        json!([])
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn arguments_that_do_not_fit_leave_as_the_call_tool_they_were() {
+    let control = control();
+    let arguments = "{\"name\":\"tool_03\",\"arguments\":{\"count\":1}}";
+    let run = run_chat(
+        chat_sse(&[("call_1", CALL_TOOL, arguments)]),
+        request("fixture-model", vec![user("hi")]),
+        &control,
+    )
+    .await;
+    let calls = calls_of(&run.responses.expect("an answer"));
+    assert_eq!(calls[0].0, CALL_TOOL);
+    assert_eq!(calls[0].1["name"], "tool_03");
+    let plan = control.current().expect("a plan");
+    let answer = plan.refusal_for(&calls[0].1);
+    assert_eq!(answer["definition"]["name"], "tool_03");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn history_writes_a_call_of_a_deferred_tool_as_call_tool_with_its_id() {
+    let control = control();
+    let history = vec![
+        user("hi"),
+        Content {
+            role: "model".to_owned(),
+            parts: vec![Part::FunctionCall {
+                name: "tool_08".to_owned(),
+                args: json!({"path": "a"}),
+                id: Some("call_9".to_owned()),
+                thought_signature: None,
+            }],
+        },
+        Content {
+            role: "function".to_owned(),
+            parts: vec![Part::FunctionResponse {
+                function_response: adk_rust::FunctionResponseData::new(
+                    "tool_08",
+                    json!({"ok": true}),
+                ),
+                id: Some("call_9".to_owned()),
+                annotations: None,
+            }],
+        },
+    ];
+    let run = run_chat(chat_sse(&[]), request("fixture-model", history), &control).await;
+    run.responses.expect("an answer");
+    let body = body_of(&run.captured, 0);
+    let wire = body["messages"].to_string();
+    assert!(wire.contains("\"call_9\""));
+    let assistant = body["messages"]
+        .as_array()
+        .and_then(|messages| {
+            messages
+                .iter()
+                .find(|message| message["role"] == "assistant")
+        })
+        .expect("the assistant message");
+    assert_eq!(assistant["tool_calls"][0]["function"]["name"], CALL_TOOL);
+    let arguments: Value = serde_json::from_str(
+        assistant["tool_calls"][0]["function"]["arguments"]
+            .as_str()
+            .expect("arguments"),
+    )
+    .expect("JSON");
+    assert_eq!(
+        arguments,
+        json!({"name": "tool_08", "arguments": {"path": "a"}})
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn measuring_and_sending_use_the_same_surface() {
+    use crate::agents::context_budget::ModelRequestBudget as _;
+    let control = control();
+    let (client, captured) = test_model_gateway_client(
+        vec![TestModelGatewayOutcome::Response(
+            test_model_gateway_response(Body::new(Full::new(Bytes::from(chat_sse(&[]))))),
+        )],
+        test_model_gateway_config(),
+    )
+    .expect("a client");
+    let bound = client
+        .bind_ordinary(
+            &ClaimScopedEliteaContext::fixture(17, TOKEN),
+            ProjectId::from_test_number(17),
+            invocation("fixture-model", &control),
+        )
+        .expect("a bound model");
+    let asked = request("fixture-model", vec![user("hi")]);
+    let usage = bound
+        .request_budget()
+        .expect("a budget")
+        .measure(&asked)
+        .expect("a measure");
+    drain(bound.generate_for_test(asked).await.expect("a stream"))
+        .await
+        .expect("an answer");
+    let sent = captured.lock().expect("captured")[0].body.len();
+    assert_eq!(
+        usage.request_bytes, sent,
+        "the measured body is the sent body"
+    );
+    assert!(usage.request_bytes < 20_000, "{}", usage.request_bytes);
+}
+
+/// One Anthropic answer: signed thinking, then one `tool_use`.
+fn anthropic_sse(name: &str, input: &str) -> String {
+    let delta = json!({
+        "type": "content_block_delta",
+        "index": 1,
+        "delta": {"type": "input_json_delta", "partial_json": input}
+    });
+    format!(
+        concat!(
+            "event: message_start\n",
+            "data: {{\"type\":\"message_start\",\"message\":{{\"id\":\"msg_1\",\"content\":[],\"model\":\"{model}\",\"role\":\"assistant\",\"type\":\"message\",\"usage\":{{\"input_tokens\":5,\"output_tokens\":0}}}}}}\n\n",
+            "event: content_block_start\n",
+            "data: {{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"\"}}}}\n\n",
+            "event: content_block_delta\n",
+            "data: {{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{{\"type\":\"thinking_delta\",\"thinking\":\"check\"}}}}\n\n",
+            "event: content_block_delta\n",
+            "data: {{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{{\"type\":\"signature_delta\",\"signature\":\"opaque\"}}}}\n\n",
+            "event: content_block_stop\n",
+            "data: {{\"type\":\"content_block_stop\",\"index\":0}}\n\n",
+            "event: content_block_start\n",
+            "data: {{\"type\":\"content_block_start\",\"index\":1,\"content_block\":{{\"type\":\"tool_use\",\"id\":\"tool_1\",\"name\":\"{name}\",\"input\":{{}}}}}}\n\n",
+            "event: content_block_delta\n",
+            "data: {delta}\n\n",
+            "event: content_block_stop\n",
+            "data: {{\"type\":\"content_block_stop\",\"index\":1}}\n\n",
+            "event: message_delta\n",
+            "data: {{\"type\":\"message_delta\",\"delta\":{{\"stop_reason\":\"tool_use\",\"stop_sequence\":null}},\"usage\":{{\"output_tokens\":2}}}}\n\n",
+            "event: message_stop\n",
+            "data: {{\"type\":\"message_stop\"}}\n\n",
+        ),
+        model = MODEL,
+        name = name,
+        delta = delta,
+    )
+}
+
+async fn run_anthropic(sse: String, control: &Arc<ToolSurfaceControl>) -> Run {
+    let (client, captured) = test_model_gateway_client(
+        vec![TestModelGatewayOutcome::Response(
+            test_model_gateway_response(Body::new(Full::new(Bytes::from(sse)))),
+        )],
+        test_model_gateway_config(),
+    )
+    .expect("a client");
+    let bound = client
+        .bind_anthropic_ordinary(
+            &ClaimScopedEliteaContext::fixture(17, TOKEN),
+            ProjectId::from_test_number(17),
+            invocation(MODEL, control),
+        )
+        .expect("a bound model");
+    let responses = match bound
+        .generate_for_test(request(MODEL, vec![user("hi")]))
+        .await
+    {
+        Ok(stream) => drain(stream).await,
+        Err(error) => Err(error),
+    };
+    Run {
+        responses,
+        captured,
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn anthropic_sends_the_index_and_reads_a_call_tool_after_signed_thinking() {
+    let control = control();
+    let input = "{\"name\":\"tool_03\",\"arguments\":{\"path\":\"a\"}}";
+    let run = run_anthropic(anthropic_sse(CALL_TOOL, input), &control).await;
+    let responses = run.responses.expect("an answer");
+    let body = body_of(&run.captured, 0);
+    let names: Vec<&str> = body["tools"]
+        .as_array()
+        .expect("tools")
+        .iter()
+        .filter_map(|tool| tool["name"].as_str())
+        .collect();
+    assert_eq!(names, [CALL_TOOL, READ_TOOLS]);
+    let system = body["system"].to_string();
+    assert!(system.contains("<tool_index>"), "{system}");
+    assert_eq!(
+        calls_of(&responses),
+        [(
+            "tool_03".to_owned(),
+            json!({"path": "a"}),
+            "tool_1".to_owned()
+        )]
+    );
+    assert!(
+        responses
+            .iter()
+            .filter_map(|response| response.content.as_ref())
+            .flat_map(|content| content.parts.iter())
+            .any(|part| matches!(part, Part::Thinking { signature: Some(signature), .. } if signature == "opaque")),
+        "the signed thinking before the call stays"
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn anthropic_refuses_an_undeclared_name_and_reads_a_direct_name_as_valid() {
+    let control = control();
+    let recording = RecordingSink::new();
+    let run = scope(
+        recording.sink(),
+        run_anthropic(anthropic_sse("tool_09", "{\"path\":\"a\"}"), &control),
+    )
+    .await;
+    let calls = calls_of(&run.responses.expect("a deferred tool by its own name"));
+    assert_eq!(calls[0].0, "tool_09");
+    assert!(recording.drafts().is_empty());
+
+    let recording = RecordingSink::new();
+    let run = scope(
+        recording.sink(),
+        run_anthropic(anthropic_sse("gh", "{}"), &control),
+    )
+    .await;
+    let error = run.responses.expect_err("an undeclared tool");
+    assert_eq!(error.code, super::model_facade::TOOL_NOT_ADMITTED_CODE);
+    assert_eq!(recording.drafts().len(), 1);
+}

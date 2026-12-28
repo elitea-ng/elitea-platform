@@ -1096,6 +1096,7 @@ fn build_b4_guarded_orchestrator(deps: Arc<LaunchMaterializationDeps>) -> Arc<dy
                 max_model_turns: 4,
                 run_caps: None,
                 preamble: None,
+                tool_surface: None,
             },
         )
         .expect("bind root model");

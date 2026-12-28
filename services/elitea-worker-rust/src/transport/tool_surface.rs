@@ -9,18 +9,27 @@
 //! the bytes to the `elitea_worker_model_request_tool_definition_bytes`
 //! histogram.
 //!
-//! Until a request can leave tools out (deferral, ADR-0073 story 3) every
-//! bound tool is sent, so the two counts are equal. They are two numbers here
-//! so that the day they differ needs no new field.
+//! A request can leave tools out (ADR-0073 decision 1): the deferred tools
+//! are one line each in an index that goes into the instructions, and the two
+//! tools `read_tools` and `call_tool` carry the rest. [`prepare`] is the one
+//! place where that is decided, for both model facades, before a request is
+//! encoded and before it is measured. [`AdmittedTools`] reads the calls of the
+//! answer against the same decision.
 //!
 //! The size of one definition is its function declaration as the chat
 //! completions wire carries it, `{"type":"function","function":{name,
 //! description, parameters}}`, before a provider's schema rewrite. The size
 //! tests of the whole surface count the same way ([`definition_bytes`]).
 
-use std::collections::HashMap;
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
-use serde_json::{Value, json};
+use adk_rust::LlmRequest;
+use elitea_agent_runtime::tool_deferral::{self, CallOutcome, ToolPlan};
+use serde_json::Value;
+
+use super::openai_compatible_facade::ModelFacadeInvocation;
 
 /// The tool surface of one model request.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -55,32 +64,158 @@ impl ToolSurface {
 /// Bytes of one definition as the chat completions wire carries it. An
 /// absent description or schema is left out, as the facades leave them out.
 pub(crate) fn definition_bytes(name: &str, description: Option<&str>, parameters: &Value) -> usize {
-    let mut function = serde_json::Map::new();
-    function.insert("name".to_owned(), Value::String(name.to_owned()));
-    if let Some(description) = description {
-        function.insert(
-            "description".to_owned(),
-            Value::String(description.to_owned()),
-        );
-    }
-    function.insert("parameters".to_owned(), parameters.clone());
-    json!({"type": "function", "function": function})
-        .to_string()
-        .len()
+    tool_deferral::definition_bytes(name, description, parameters)
 }
 
 /// Bytes of one declaration as a request's `tools` holds it (`name`, and
 /// `description` and `parameters` inside the declaration).
 pub(crate) fn declaration_bytes(name: &str, declaration: &Value) -> usize {
-    definition_bytes(
-        name,
-        declaration.get("description").and_then(Value::as_str),
-        declaration.get("parameters").unwrap_or(&Value::Null),
-    )
+    tool_deferral::declaration_bytes(name, declaration)
+}
+
+/// The tools a request admits in the answer, and what a call of the answer
+/// is read against (ADR-0073 decision 1).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct AdmittedTools {
+    names: HashSet<String>,
+    plan: Option<Arc<ToolPlan>>,
+}
+
+impl From<HashSet<String>> for AdmittedTools {
+    fn from(names: HashSet<String>) -> Self {
+        Self { names, plan: None }
+    }
+}
+
+impl AdmittedTools {
+    /// Whether the answer may call `name`: a tool of the request, direct or
+    /// deferred.
+    pub(crate) fn contains(&self, name: &str) -> bool {
+        self.names.contains(name)
+    }
+
+    /// Read one admitted call. A valid `call_tool` becomes the call of the
+    /// real tool, with its id kept elsewhere; a refused one passes on as
+    /// `call_tool`, which answers with the reason and runs nothing. A name the
+    /// request does not hold raises the security signal it raises today.
+    pub(crate) fn read_call(&self, name: String, args: Value) -> (String, Value) {
+        let Some(plan) = &self.plan else {
+            return (name, args);
+        };
+        match plan.resolve_call(&name, &args) {
+            CallOutcome::Keep => (name, args),
+            CallOutcome::Replace { name: real, args } => {
+                tracing::info!(
+                    event = "model_tool_call_replaced",
+                    tool_name = %tool_deferral::noted_name(&real),
+                    "a call_tool call was read as the call of the tool it names"
+                );
+                (real, args)
+            }
+            CallOutcome::Refuse { undeclared } => {
+                if let Some(unknown) = undeclared {
+                    super::model_facade::signal_undeclared_call(&unknown);
+                }
+                tracing::warn!(
+                    event = "model_tool_call_refused",
+                    "a call_tool call was refused; nothing ran"
+                );
+                (name, args)
+            }
+        }
+    }
+}
+
+/// One request as it goes on the wire.
+pub(crate) struct Prepared<'a> {
+    /// The request to encode and to measure.
+    pub(crate) request: Cow<'a, LlmRequest>,
+    /// The invocation to encode it with: its instructions hold the index.
+    pub(crate) invocation: Cow<'a, ModelFacadeInvocation>,
+    /// The tools of the request the answer may call.
+    pub(crate) admitted: AdmittedTools,
+    /// Tools the run has bound.
+    pub(crate) bound: usize,
+    /// Bytes of the index, which is part of the instructions.
+    pub(crate) index_bytes: usize,
+}
+
+/// Decide what the request sends of the tool surface (ADR-0073). Without a
+/// control on the invocation nothing changes. It is pure: measuring and
+/// sending call it alike.
+pub(crate) fn prepare<'a>(
+    request: &'a LlmRequest,
+    invocation: &'a ModelFacadeInvocation,
+) -> Prepared<'a> {
+    let bound = request.tools.len();
+    let Some(control) = &invocation.tool_surface else {
+        return Prepared {
+            request: Cow::Borrowed(request),
+            invocation: Cow::Borrowed(invocation),
+            admitted: request.tools.keys().cloned().collect::<HashSet<_>>().into(),
+            bound,
+            index_bytes: 0,
+        };
+    };
+    let input_limit = invocation
+        .context_budget
+        .map(|budget| u64::from(budget.input_limit));
+    let deferred = tool_deferral::defer_request(
+        request.clone(),
+        control.groups(),
+        input_limit,
+        control.settings(),
+    );
+    let mut names: HashSet<String> = request.tools.keys().cloned().collect();
+    if deferred.plan.is_none() {
+        names.remove(tool_deferral::READ_TOOLS);
+        names.remove(tool_deferral::CALL_TOOL);
+    }
+    let (invocation, index_bytes) = match &deferred.plan {
+        Some(plan) => {
+            let mut with_index = invocation.clone();
+            if !with_index.system_instruction.is_empty() {
+                with_index.system_instruction.push_str("\n\n");
+            }
+            with_index.system_instruction.push_str(plan.index());
+            (Cow::Owned(with_index), plan.index().len())
+        }
+        None => (Cow::Borrowed(invocation), 0),
+    };
+    Prepared {
+        request: Cow::Owned(deferred.request),
+        invocation,
+        admitted: AdmittedTools {
+            names,
+            plan: deferred.plan,
+        },
+        bound,
+        index_bytes,
+    }
+}
+
+impl Prepared<'_> {
+    /// The surface of the prepared request, for its span, log line and metric.
+    pub(crate) fn surface(&self) -> ToolSurface {
+        ToolSurface {
+            bound: self.bound,
+            sent: self.request.tools.len(),
+            bytes: ToolSurface::of(&self.request.tools).bytes + self.index_bytes,
+        }
+    }
+
+    /// Tell the agent's `read_tools` and `call_tool` what this request sent.
+    pub(crate) fn record(&self, invocation: &ModelFacadeInvocation) {
+        if let Some(control) = &invocation.tool_surface {
+            control.record(self.admitted.plan.clone());
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     #[test]

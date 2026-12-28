@@ -161,6 +161,12 @@ pub(crate) struct ModelFacadeInvocation {
     /// the one system message. `None` for a call outside the agent loop
     /// (summaries, single-use steps).
     pub(crate) preamble: Option<Arc<str>>,
+    /// The agent's two tools of tools on demand and what they share with this
+    /// model (ADR-0073): with it, a request may defer tool definitions.
+    /// `None` for a call outside the agent loop (summaries, single-use
+    /// steps): nothing is deferred.
+    pub(crate) tool_surface:
+        Option<Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>>,
 }
 
 impl ModelFacadeInvocation {
@@ -656,7 +662,9 @@ impl crate::agents::context_budget::ModelRequestBudget for EliteaOpenAiCompatibl
             .invocation
             .context_budget
             .ok_or_else(invalid_llm_request)?;
-        let encoded = encode_request_body(request, true, &self.invocation)?;
+        // ADR-0073: the size that is measured is the size that is sent.
+        let prepared = super::tool_surface::prepare(request, &self.invocation);
+        let encoded = encode_request_body(&prepared.request, true, &prepared.invocation)?;
         budget.measure_provider_request(&encoded, self.config.max_request_bytes)
     }
 }
@@ -691,7 +699,9 @@ impl Llm for EliteaOpenAiCompatibleModel {
                 ))
             })?;
         self.invocation.charge_run_cap_turn()?;
-        let surface = super::tool_surface::ToolSurface::of(&request.tools);
+        let prepared = super::tool_surface::prepare(&request, &self.invocation);
+        prepared.record(&self.invocation);
+        let surface = prepared.surface();
         surface.record();
         let span = tracing::info_span!(
             "agent.model.request",
@@ -709,7 +719,7 @@ impl Llm for EliteaOpenAiCompatibleModel {
             retryable = tracing::field::Empty,
         );
         let result: Result<LlmResponseStream, AdkError> = self
-            .dispatch_request(request, stream, turn, surface)
+            .dispatch_request(&request, &prepared, stream, turn, surface)
             .instrument(span.clone())
             .await;
         record_model_request_outcome(&span, &result);
@@ -725,23 +735,24 @@ impl Llm for EliteaOpenAiCompatibleModel {
 impl EliteaOpenAiCompatibleModel {
     async fn dispatch_request(
         &self,
-        request: LlmRequest,
+        request: &LlmRequest,
+        prepared: &super::tool_surface::Prepared<'_>,
         stream: bool,
         turn: u32,
         surface: super::tool_surface::ToolSurface,
     ) -> Result<LlmResponseStream, AdkError> {
         log_model_request_started(&self.invocation.model_name, stream, turn, surface);
-        let allowed_tools = request.tools.keys().cloned().collect();
-        let use_responses = should_use_responses_api(&self.invocation, &request);
+        let allowed_tools = prepared.admitted.clone();
+        let use_responses = should_use_responses_api(&prepared.invocation, &prepared.request);
         let route = if use_responses {
             elitea_llm_wire::route::RESPONSES_ROUTE
         } else {
             MODEL_ROUTE
         };
         let body = build_request_body(
-            &request,
+            &prepared.request,
             stream,
-            &self.invocation,
+            &prepared.invocation,
             &self.config,
             use_responses,
         )
@@ -1957,7 +1968,7 @@ fn model_response_stream(
     max_event_bytes: usize,
     max_stream_bytes: usize,
     max_events: usize,
-    allowed_tools: std::collections::HashSet<String>,
+    allowed_tools: super::tool_surface::AdmittedTools,
     completion: Arc<Mutex<CompletionState>>,
 ) -> LlmResponseStream {
     Box::pin(try_stream! {
@@ -2196,7 +2207,7 @@ fn tool_call_error(error: &ToolCallError) -> AdkError {
 
 struct OpenAiStreamState {
     usage: Option<adk_rust::UsageMetadata>,
-    allowed_tools: std::collections::HashSet<String>,
+    allowed_tools: super::tool_surface::AdmittedTools,
     tool_calls: ToolCallAssembler,
     accumulated_text: String,
     semantic_bytes: usize,
@@ -2209,7 +2220,7 @@ struct OpenAiStreamState {
 }
 
 impl OpenAiStreamState {
-    fn new(allowed_tools: std::collections::HashSet<String>) -> Self {
+    fn new(allowed_tools: super::tool_surface::AdmittedTools) -> Self {
         Self {
             usage: None,
             allowed_tools,
@@ -2370,8 +2381,10 @@ impl OpenAiStreamState {
             if !args.is_object() {
                 return Err(invalid_tool_call());
             }
+            // ADR-0073: a valid `call_tool` is the call of the tool it names.
+            let (name, args) = self.allowed_tools.read_call(call.name, args);
             calls.push(Part::FunctionCall {
-                name: call.name,
+                name,
                 args,
                 id: Some(call.id),
                 thought_signature: None,
@@ -2692,7 +2705,7 @@ struct ResponsesToolCallBuf {
 }
 
 struct ResponsesStreamState {
-    allowed_tools: std::collections::HashSet<String>,
+    allowed_tools: super::tool_surface::AdmittedTools,
     /// The declared parameter types, to decode JSON-text arguments (#3927).
     argument_types: super::tool_argument_types::DeclaredArgumentTypes,
     tool_calls: std::collections::BTreeMap<usize, ResponsesToolCallBuf>,
@@ -2709,7 +2722,7 @@ struct ResponsesStreamState {
 
 impl ResponsesStreamState {
     fn new(
-        allowed_tools: std::collections::HashSet<String>,
+        allowed_tools: super::tool_surface::AdmittedTools,
         argument_types: super::tool_argument_types::DeclaredArgumentTypes,
     ) -> Self {
         Self {
@@ -3052,19 +3065,22 @@ impl ResponsesStreamState {
             } else {
                 buf.arguments.as_str()
             };
-            let mut args: serde_json::Value =
+            let args: serde_json::Value =
                 serde_json::from_str(raw_args).map_err(|_| invalid_tool_call())?;
             if !args.is_object() {
                 return Err(invalid_tool_call());
             }
+            // ADR-0073: a valid `call_tool` is the call of the tool it names,
+            // and its arguments are decoded against that tool's definition.
+            let (name, mut args) = self.allowed_tools.read_call(buf.name, args);
             // #3927: a server that returns every parameter as text (vLLM's
             // XML tool parsers on the Responses API) sent `ask_user`'s
             // questions as a string, and the turn failed as INTERNAL.
-            let outcome = self.argument_types.decode(&buf.name, &mut args);
+            let outcome = self.argument_types.decode(&name, &mut args);
             if outcome.decoded > 0 {
                 tracing::info!(
                     event = "model_tool_arguments_decoded",
-                    tool_name = %super::model_facade::noted_tool_name(&buf.name),
+                    tool_name = %super::model_facade::noted_tool_name(&name),
                     decoded = outcome.decoded,
                     "decoded tool arguments the model service returned as text"
                 );
@@ -3072,13 +3088,13 @@ impl ResponsesStreamState {
             if outcome.undecodable > 0 {
                 tracing::warn!(
                     event = "model_tool_arguments_undecodable",
-                    tool_name = %super::model_facade::noted_tool_name(&buf.name),
+                    tool_name = %super::model_facade::noted_tool_name(&name),
                     undecodable = outcome.undecodable,
                     "tool arguments arrived as text that is no value of the declared type"
                 );
             }
             calls.push(Part::FunctionCall {
-                name: buf.name,
+                name,
                 args,
                 id: Some(buf.call_id),
                 thought_signature: None,
@@ -3496,6 +3512,7 @@ pub(super) fn test_model_facade_invocation() -> ModelFacadeInvocation {
         max_model_turns: 25,
         run_caps: None,
         preamble: None,
+        tool_surface: None,
     }
 }
 
