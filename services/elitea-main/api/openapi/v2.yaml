@@ -33877,7 +33877,7 @@ components:
         `permission_missing`: the caller lacks a permission it needs (for
         `secrets` the right to manage the secrets and credentials of the
         project; for `members` the right to manage members).
-        `passphrase_required`: ask for a passphrase first. `not_in_archive`:
+        `backup.passphrase_required`: ask for a passphrase first. `not_in_archive`:
         a restore only. `not_yet_available`: this server does not offer it yet.
         `target_rule`: a rule of the target (retention, content controls) would
         remove it. `directory_managed`: the directory manages it.
@@ -64839,9 +64839,9 @@ paths:
         the categories asked for and keeps it on the server for 7 days. The
         definitions are always in it. A project that is suspended or under a
         legal hold can be backed up. One backup or restore runs for a project at
-        a time (409 `backup_in_progress`); 10 archives are kept (409
-        `backup_limit_reached`, delete one). A category that is not available
-        (see `getProjectBackupOptions`) is a 409 `category_unavailable`. A
+        a time (409 `backup.in_progress`); 10 archives are kept (409
+        `backup.limit_reached`, delete one). A category that is not available
+        (see `getProjectBackupOptions`) is a 409 `backup.category_unavailable`. A
         `passphrase` encrypts the whole archive; it is needed when `secrets` is
         asked for and it is never stored or logged. A lost passphrase cannot be
         recovered. Needs `project.backup.create`. The answer is 202 with the
@@ -64912,7 +64912,7 @@ paths:
         Issue 3920. Removes the archive from the server and, for an archive that
         holds an encryption key of a job, the key. A running backup is stopped
         first (use `cancelProjectBackup`; a running one answers 409
-        `backup_in_progress`). Audited. Needs `project.backup.create`.
+        `backup.in_progress`). Audited. Needs `project.backup.create`.
       tags: [projects]
       responses:
         '204': { description: The archive is gone }
@@ -64971,7 +64971,7 @@ paths:
         Issue 3920. The archive, streamed through Main (no address of the object
         store is given out). The download is written to the audit trail BEFORE
         the first byte; when it cannot be recorded, nothing is sent (503
-        `audit_unavailable`). A download of an archive that holds passwords and
+        `backup.audit_unavailable`). A download of an archive that holds passwords and
         keys also raises a security signal. Needs `project.backup.download`.
         The `Content-Disposition` file name is made by the server.
       tags: [projects]
@@ -65028,7 +65028,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '422':
-          description: The archive cannot be read (`archive_unreadable`, `archive_unsupported_version`, `archive_limits_exceeded`, `passphrase_wrong`, `passphrase_required`)
+          description: The archive cannot be read (`backup.archive_unreadable`, `backup.archive_unsupported_version`, `backup.archive_limits_exceeded`, `backup.passphrase_wrong`, `backup.passphrase_required`)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -65090,7 +65090,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '422':
-          description: The archive cannot be read (`archive_unreadable`, `archive_unsupported_version`, `archive_limits_exceeded`, `passphrase_wrong`, `passphrase_required`)
+          description: The archive cannot be read (`backup.archive_unreadable`, `backup.archive_unsupported_version`, `backup.archive_limits_exceeded`, `backup.passphrase_wrong`, `backup.passphrase_required`)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -65135,7 +65135,7 @@ paths:
         authority (agent identities, delegation, approval and webhook grants,
         skill trust, owner consents) is never carried. `categories` are the
         categories to restore; a category not in the archive or not available
-        is 409 `category_unavailable`. A project under a legal hold takes a
+        is 409 `backup.category_unavailable`. A project under a legal hold takes a
         restore as an addition only. The answer is 202 with the job. Needs
         `project.restore.apply`.
       tags: [projects]
