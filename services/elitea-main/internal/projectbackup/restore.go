@@ -119,6 +119,11 @@ func readDefinitions(o *Opened) (Definitions, error) {
 // Preview says what a restore would do. It writes nothing. target is the
 // project that would receive the objects, or the zero id for a new project.
 func (s *Service) Preview(ctx context.Context, sink Sink, o *Opened, target objectids.ProjectID, person objectids.UserID) (Plan, error) {
+	// A file that is not encrypted never carries a value: it is refused here,
+	// with a reason the person can read, not at the start of the restore.
+	if _, present := o.Manifest.Entry(SecretsName); present && o.sealed == nil {
+		return Plan{}, ErrSecretsNotEncrypted
+	}
 	defs, err := readDefinitions(o)
 	if err != nil {
 		return Plan{}, err
@@ -132,6 +137,11 @@ func (s *Service) Preview(ctx context.Context, sink Sink, o *Opened, target obje
 	clashes, objects := PlanRenames(&defs, taken)
 	plan := Plan{Objects: objects, Clashes: clashes, Reconnect: ComputeReconnect(defs)}
 	plan.Reconnect.PendingMemory = o.Manifest.Count(CategoryAgentMemory)
+	if checker, ok := sink.(ModelChecker); ok && target.Valid() {
+		if missing, err := checker.ModelsMissing(ctx, target, defs); err == nil {
+			plan.Reconnect.ModelsMissing = missing
+		}
+	}
 	if err := sink.Validate(ctx, target, person, defs); err != nil {
 		return Plan{}, err
 	}
@@ -175,24 +185,119 @@ func (s *Service) Preview(ctx context.Context, sink Sink, o *Opened, target obje
 	return plan, nil
 }
 
-// RunRestore applies one restore job. A failure leaves no half result: the
-// definitions are one transaction in the sink, and a project that this restore
-// made is removed when the apply fails.
+// FailedPart is a part of a restore that failed after the objects were written.
+type FailedPart struct {
+	Part   string `json:"part"`
+	Reason string `json:"reason"`
+}
+
+// restoreState is what the applied marker holds. The sink writes the objects
+// and what was skipped in the transaction of the objects; each step after it
+// adds what it did, so that a job that is taken again repeats none of them.
+type restoreState struct {
+	ModelsMissing []string        `json:"models_missing,omitempty"`
+	Objects       []ObjectPlan    `json:"objects"`
+	Skipped       []Skipped       `json:"skipped"`
+	Secrets       *SecretsOutcome `json:"secrets,omitempty"`
+	Members       *MembersOutcome `json:"members,omitempty"`
+	Failed        []FailedPart    `json:"failed_parts,omitempty"`
+	Done          []string        `json:"steps_done,omitempty"`
+}
+
+// MarkAppliedArgs is the statement and the arguments with which a sink marks a
+// restore as applied INSIDE the transaction of the objects: the marker and the
+// objects commit together or not at all.
+func MarkAppliedArgs(jobID string, result ApplyResult) (string, []any) {
+	data, err := json.Marshal(restoreState{Objects: result.Objects, Skipped: result.Skipped, ModelsMissing: result.ModelsMissing})
+	if err != nil {
+		data = []byte("{}")
+	}
+	return MarkAppliedSQL, []any{jobID, string(data)}
+}
+
+// JobAuthority answers whether a person may still do what a queued job was
+// queued for. It is asked when a worker takes the job, because the person's
+// rights, the project or the account may have changed since the request.
+type JobAuthority interface {
+	StillMay(ctx context.Context, job Job) error
+}
+
+// ErrNoLongerAllowed means the person lost the right to run the job, or the
+// project or the account is suspended, between the request and the claim.
+var ErrNoLongerAllowed = errors.New("projectbackup: the person may no longer run this job")
+
+// RunRestore applies one restore job.
+//
+// Before the objects are written a failure leaves nothing: the objects are one
+// transaction in the sink, and a project that this restore made is removed.
+// The transaction also writes the applied marker. After it the objects stay:
+// a job that is taken again with the marker only finishes the parts that are
+// left (passwords and keys, members), each of which repeats without doubles,
+// and a part that fails ends the job as `partial` with the full report, never
+// as a plain failure and never with the objects applied a second time.
 func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Archive, check func(int, int) (bool, error)) error {
 	reason := ""
 	var made objectids.ProjectID
+	applied := job.AppliedAt != nil
+	var state restoreState
+	if applied && len(job.Applied) > 0 {
+		_ = json.Unmarshal(job.Applied, &state)
+	}
+	var reconnect Reconnect
+	var sourceProject string
+	var sourceCreated any
+	report := func() map[string]any {
+		objects := append([]ObjectPlan(nil), state.Objects...)
+		skipped := append([]Skipped(nil), state.Skipped...)
+		rec := reconnect
+		rec.ModelsMissing = state.ModelsMissing
+		for _, object := range state.Objects {
+			switch object.Type {
+			case "memory":
+				rec.PendingMemory = object.Create
+			case "personal_memory":
+				rec.DisabledMemory = object.Create
+			}
+		}
+		if state.Secrets != nil {
+			objects = append(objects, ObjectPlan{Type: "secret", Create: state.Secrets.Written})
+			rec.SecretsKept, rec.HostsMissing = state.Secrets.Existing, state.Secrets.HostsMissing
+			if state.Secrets.Invalid > 0 {
+				skipped = append(skipped, Skipped{Category: CategorySecrets, Reason: "secret_not_valid", Count: state.Secrets.Invalid})
+			}
+		}
+		if state.Members != nil {
+			objects = append(objects, ObjectPlan{Type: "member", Create: state.Members.Added})
+			skipped = append(skipped, state.Members.Skipped...)
+			rec.MembersNotFound = state.Members.NotFound
+		}
+		out := map[string]any{"objects": objects, "skipped": skipped, "reconnect": rec,
+			"source_project": sourceProject, "source_created_at": sourceCreated}
+		if len(state.Failed) > 0 {
+			out["failed_parts"] = state.Failed
+		}
+		return out
+	}
 	defer func() {
 		if reason == "" {
 			return
 		}
+		background := context.WithoutCancel(ctx)
+		if applied {
+			// The objects are written: the project stays, and the job ends with
+			// the report of what was done and what was not.
+			_ = s.Store.Finish(background, job.ID, s.Owner, StatePartial, reason, "", report())
+			s.event(ctx, job, "project.restore.partial", map[string]any{"reason": reason})
+			return
+		}
 		if made.Valid() {
-			_ = sink.RemoveProject(context.WithoutCancel(ctx), made)
+			_ = sink.RemoveProject(background, made)
 		}
-		state := StateFailed
+		failState := StateFailed
 		if reason == "canceled" {
-			state = StateCanceled
+			failState = StateCanceled
 		}
-		_ = s.Store.Finish(context.WithoutCancel(ctx), job.ID, s.Owner, state, reason, "", map[string]any{})
+		_ = s.Store.Finish(background, job.ID, s.Owner, failState, reason, "", map[string]any{})
 		s.event(ctx, job, "project.restore.failed", map[string]any{"reason": reason})
 	}()
 	fail := func(r string, cause error) error { reason = r; return cause }
@@ -200,6 +305,11 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 	person, ok := objectids.Param[objectids.UserID](job.CreatedBy)
 	if !ok {
 		return fail("failed", errors.New("projectbackup: the person id is not valid"))
+	}
+	if s.Authority != nil && !applied {
+		if err := s.Authority.StillMay(ctx, job); err != nil {
+			return fail("no_longer_allowed", err)
+		}
 	}
 	var key *Key
 	if job.Encrypted {
@@ -223,18 +333,20 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		return fail(restoreReason(err), err)
 	}
 	defer opened.Close()
-	if cancel, cerr := tickCheck(check, 1, 4); cerr != nil || cancel {
+	if cancel, cerr := tickCheck(check, 1, 4); !applied && (cerr != nil || cancel) {
 		return fail("canceled", ErrCanceled)
 	}
 	defs, err := readDefinitions(opened)
 	if err != nil {
 		return fail(restoreReason(err), err)
 	}
+	sourceProject, sourceCreated = opened.Manifest.SourceProject, opened.Manifest.CreatedAt
 	var target objectids.ProjectID
 	switch job.TargetMode {
 	case TargetNewProject:
 		// The handler made the project (it holds the person's request and
-		// e-mail) and named it on the job. A failed restore removes it.
+		// e-mail) and named it on the job. A restore that fails before the
+		// objects are written removes it; one that applied keeps it.
 		if job.TargetProject == nil {
 			return fail("failed", errors.New("projectbackup: no target project"))
 		}
@@ -242,7 +354,10 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		if !ok {
 			return fail("failed", errors.New("projectbackup: the target project id is not valid"))
 		}
-		target, made = parsed, parsed
+		target = parsed
+		if !applied {
+			made = parsed
+		}
 	case TargetThisProject:
 		parsed, ok := objectids.Param[objectids.ProjectID](job.Project)
 		if !ok {
@@ -252,106 +367,152 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 	default:
 		return fail("failed", errors.New("projectbackup: no restore target"))
 	}
-	taken, err := sink.TakenNames(ctx, target)
-	if err != nil {
-		return fail("restore_failed", err)
-	}
-	_, _ = PlanRenames(&defs, taken)
-	if cancel, cerr := tickCheck(check, 2, 4); cerr != nil || cancel {
-		return fail("canceled", ErrCanceled)
-	}
-	index, err := readFilesIndex(opened)
-	if err != nil {
-		return fail(restoreReason(err), err)
-	}
-	withMemory := opened.Manifest.Included(CategoryAgentMemory) && wants(job.Categories, CategoryAgentMemory)
+	reconnect = ComputeReconnect(defs)
+
 	// Passwords and keys: the platform setting and the person's rights are read
-	// again here, before anything is written; an unencrypted archive that holds
-	// them is refused whole.
+	// again before anything is written, and again directly before the values are
+	// written; an unencrypted archive that holds them is refused whole.
 	var secrets SecretsFile
+	secretsLoaded := false
 	withSecrets := opened.Manifest.Included(CategorySecrets) && wants(job.Categories, CategorySecrets)
-	if withSecrets {
-		if err := s.allowSecrets(ctx, target, person); err != nil {
-			return fail(restoreReason(err), err)
-		}
-		if secrets, err = readSecrets(opened, job.Encrypted); err != nil {
-			return fail(restoreReason(err), err)
-		}
-	} else if _, present := opened.Manifest.Entry(SecretsName); present && !job.Encrypted {
-		return fail("archive_unreadable", ErrUnreadable)
-	}
-	input := ApplyInput{
-		Target: target, Person: person, Definitions: defs, Files: index.Files, WithMemory: withMemory,
-		OpenFile: func(sha string) (io.ReadCloser, error) { return opened.Reader.Open(FilesPrefix + sha) },
-	}
-	if withMemory {
-		input.Memory = func(yield func(MemoryEntry) error) error { return readMemory(opened, yield) }
-	}
-	if opened.Manifest.Included(CategoryChats) && wants(job.Categories, CategoryChats) {
-		if _, ok := sink.(ChatSink); !ok || !s.Builds(CategoryChats) {
-			return fail("restore_failed", errors.New("projectbackup: this installation cannot restore chats"))
-		}
-		chats, err := s.chatRestore(ctx, opened, true, true)
-		if err != nil {
-			return fail(restoreReason(err), err)
-		}
-		input.Chats = chats
-	}
-	if opened.Manifest.Included(CategoryRunHistory) && wants(job.Categories, CategoryRunHistory) && s.Builds(CategoryRunHistory) {
-		input.WithHistory = true
-		input.History = func(yield func(HistoryRecord) error) error { return readHistory(opened, yield) }
-	}
-	result, err := sink.Apply(ctx, input)
-	if err != nil {
-		if errors.Is(err, ErrTargetSuspended) {
-			return fail(restoreReason(err), err)
-		}
-		return fail("restore_failed", err)
-	}
-	reconnect := ComputeReconnect(defs)
-	for _, object := range result.Objects {
-		switch object.Type {
-		case "memory":
-			reconnect.PendingMemory = object.Create
-		case "personal_memory":
-			reconnect.DisabledMemory = object.Create
-		}
-	}
-	if withSecrets {
-		outcome, err := s.restoreSecrets(ctx, target, secrets)
-		clear(secrets.Secrets)
-		if err != nil {
-			// A new project that this restore made is removed with its objects.
-			return fail("secrets_failed", errors.New("projectbackup: the secrets could not be written"))
-		}
-		reconnect.SecretsKept, reconnect.HostsMissing = outcome.Existing, outcome.HostsMissing
-		result.Objects = append(result.Objects, ObjectPlan{Type: "secret", Create: outcome.Written})
-		if outcome.Invalid > 0 {
-			result.Skipped = append(result.Skipped, Skipped{Category: CategorySecrets, Reason: "secret_not_valid", Count: outcome.Invalid})
-		}
-	}
-	withMembers := opened.Manifest.Included(CategoryMembers) && wants(job.Categories, CategoryMembers)
-	if withMembers {
-		outcome, err := s.restoreMembers(ctx, opened, target, person)
-		if err != nil {
-			// A new project that this restore made is removed with its objects.
-			if errors.Is(err, ErrMembersNotAllowed) {
-				return fail("members_not_allowed", err)
+	if !applied {
+		if withSecrets {
+			if err := s.allowSecrets(ctx, target, person); err != nil {
+				return fail(restoreReason(err), err)
 			}
-			return fail("members_failed", errors.New("projectbackup: the members could not be added"))
+			if secrets, err = readSecrets(opened, job.Encrypted); err != nil {
+				return fail(restoreReason(err), err)
+			}
+			secretsLoaded = true
+		} else if _, present := opened.Manifest.Entry(SecretsName); present && !job.Encrypted {
+			return fail("archive_unreadable", ErrUnreadable)
 		}
-		result.Objects = append(result.Objects, ObjectPlan{Type: "member", Create: outcome.Added})
-		result.Skipped = append(result.Skipped, outcome.Skipped...)
-		reconnect.MembersNotFound = outcome.NotFound
+		taken, err := sink.TakenNames(ctx, target)
+		if err != nil {
+			return fail("restore_failed", err)
+		}
+		_, _ = PlanRenames(&defs, taken)
+		if cancel, cerr := tickCheck(check, 2, 4); cerr != nil || cancel {
+			return fail("canceled", ErrCanceled)
+		}
+		index, err := readFilesIndex(opened)
+		if err != nil {
+			return fail(restoreReason(err), err)
+		}
+		withMemory := opened.Manifest.Included(CategoryAgentMemory) && wants(job.Categories, CategoryAgentMemory)
+		input := ApplyInput{
+			JobID: job.ID, Target: target, Person: person, Definitions: defs, Files: index.Files, WithMemory: withMemory,
+			OpenFile: func(sha string) (io.ReadCloser, error) { return opened.Reader.Open(FilesPrefix + sha) },
+		}
+		if withMemory {
+			input.Memory = func(yield func(MemoryEntry) error) error { return readMemory(opened, yield) }
+		}
+		if opened.Manifest.Included(CategoryChats) && wants(job.Categories, CategoryChats) {
+			if _, ok := sink.(ChatSink); !ok || !s.Builds(CategoryChats) {
+				return fail("restore_failed", errors.New("projectbackup: this installation cannot restore chats"))
+			}
+			chats, err := s.chatRestore(ctx, opened, true, true)
+			if err != nil {
+				return fail(restoreReason(err), err)
+			}
+			input.Chats = chats
+		}
+		if opened.Manifest.Included(CategoryRunHistory) && wants(job.Categories, CategoryRunHistory) && s.Builds(CategoryRunHistory) {
+			input.WithHistory = true
+			input.History = func(yield func(HistoryRecord) error) error { return readHistory(opened, yield) }
+		}
+		result, applyErr := sink.Apply(ctx, input)
+		if applyErr != nil {
+			// A commit that failed on the way back may have gone through: the
+			// marker says. Only a job without it is a failed one.
+			current, readErr := s.Store.Job(context.WithoutCancel(ctx), job.Project, job.ID)
+			if readErr != nil || current.AppliedAt == nil {
+				if errors.Is(applyErr, ErrTargetSuspended) {
+					return fail(restoreReason(applyErr), applyErr)
+				}
+				return fail("restore_failed", applyErr)
+			}
+			_ = json.Unmarshal(current.Applied, &state)
+		} else {
+			state = restoreState{Objects: result.Objects, Skipped: result.Skipped, ModelsMissing: result.ModelsMissing}
+			// A sink that wrote the marker itself makes this a no-op.
+			_ = s.Store.MarkApplied(context.WithoutCancel(ctx), job.ID, state)
+		}
+		applied, made = true, objectids.ProjectID{}
 	}
-	made = objectids.ProjectID{} // the project is kept from here on
-	report := map[string]any{"objects": result.Objects, "skipped": result.Skipped, "reconnect": reconnect,
-		"source_project": opened.Manifest.SourceProject, "source_created_at": opened.Manifest.CreatedAt}
-	if err := s.Store.Finish(ctx, job.ID, s.Owner, StateSucceeded, "", "", report); err != nil {
-		return fail("failed", err)
+
+	// From here the objects are written. Each part is repeatable, is skipped
+	// when its record says it is done, and a failure of one names the part and
+	// goes on to the next.
+	part := func(name string, run func() error) {
+		if slices.Contains(state.Done, name) {
+			return
+		}
+		if err := run(); err != nil {
+			state.Failed = append(slices.DeleteFunc(state.Failed, func(f FailedPart) bool { return f.Part == name }),
+				FailedPart{Part: name, Reason: partReason(name, err)})
+			_ = s.Store.SaveApplied(context.WithoutCancel(ctx), job.ID, state)
+			return
+		}
+		state.Failed = slices.DeleteFunc(state.Failed, func(f FailedPart) bool { return f.Part == name })
+		state.Done = append(state.Done, name)
+		_ = s.Store.SaveApplied(context.WithoutCancel(ctx), job.ID, state)
 	}
-	s.event(ctx, job, "project.restore.completed", map[string]any{"target": target.String(), "mode": job.TargetMode})
+	if withSecrets {
+		part("secrets", func() error {
+			if err := s.allowSecrets(ctx, target, person); err != nil {
+				return err
+			}
+			if !secretsLoaded {
+				var readErr error
+				if secrets, readErr = readSecrets(opened, job.Encrypted); readErr != nil {
+					return readErr
+				}
+			}
+			outcome, err := s.restoreSecrets(ctx, target, secrets)
+			clear(secrets.Secrets)
+			if err != nil {
+				return err
+			}
+			state.Secrets = &outcome
+			return nil
+		})
+	}
+	if opened.Manifest.Included(CategoryMembers) && wants(job.Categories, CategoryMembers) {
+		part("members", func() error {
+			outcome, err := s.restoreMembers(ctx, opened, target, person)
+			if err != nil {
+				return err
+			}
+			outcome.People = nil
+			state.Members = &outcome
+			return nil
+		})
+	}
+	if len(state.Failed) > 0 {
+		reason = "restore_incomplete"
+		return errors.New("projectbackup: a part of the restore failed")
+	}
+	if err := s.Store.Finish(ctx, job.ID, s.Owner, StateSucceeded, "", "", report()); err != nil {
+		reason = "failed"
+		return err
+	}
+	s.event(ctx, job, "project.restore.completed", map[string]any{"target": target.String(), "mode": job.TargetMode, "restored_secrets": state.Secrets != nil && state.Secrets.Written > 0})
 	return nil
+}
+
+// partReason is the fixed code of a part that failed after the apply. It never
+// carries the text of the error: that may name a secret.
+func partReason(part string, err error) string {
+	switch {
+	case errors.Is(err, ErrSecretsNotAllowed):
+		return "secrets_not_allowed"
+	case errors.Is(err, ErrMembersNotAllowed):
+		return "members_not_allowed"
+	case errors.Is(err, ErrUnreadable), errors.Is(err, ErrPassphraseWrong), errors.Is(err, ErrPassphraseRequired):
+		return "archive_unreadable"
+	}
+	return part + "_failed"
 }
 
 func tickCheck(check func(int, int) (bool, error), done, total int) (bool, error) {

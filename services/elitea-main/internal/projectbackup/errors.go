@@ -21,6 +21,10 @@ var (
 	ErrScan = errors.New("projectbackup: a text could not be checked for secrets")
 	// ErrTargetSuspended: the project that the restore writes into is suspended.
 	ErrTargetSuspended = errors.New("projectbackup: the target project is suspended")
+	// ErrSecretsNotEncrypted: a file that is not encrypted holds an entry of
+	// passwords and keys. Such an archive is never read: a value does not travel
+	// in clear.
+	ErrSecretsNotEncrypted = errors.New("projectbackup: an archive that is not encrypted holds passwords and keys")
 	// ErrCanceled: the job was cancelled.
 	ErrCanceled = errors.New("projectbackup: the job was cancelled")
 )

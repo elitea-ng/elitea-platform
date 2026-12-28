@@ -3,11 +3,13 @@ package projectbackup
 import (
 	"archive/zip"
 	"bytes"
+	"compress/flate"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 )
 
 // Writer writes an archive as one zip, entry by entry, to a stream. Nothing is
@@ -18,6 +20,39 @@ type Writer struct {
 	records []EntryRecord
 	names   map[string]bool
 	total   int64
+	tempDir string
+}
+
+// ratioFloor is the size under which the ratio rule does not apply.
+const ratioFloor = 1 << 20
+
+// WithTempDir sets where a large entry is spilled while it is measured.
+func (w *Writer) WithTempDir(dir string) *Writer {
+	w.tempDir = dir
+	return w
+}
+
+type countWriter struct{ n int64 }
+
+func (c *countWriter) Write(p []byte) (int, error) { c.n += int64(len(p)); return len(p), nil }
+
+// packedSize is what the file would take packed the way the zip writer packs.
+func packedSize(f *os.File) (int64, error) {
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return 0, err
+	}
+	counter := &countWriter{}
+	packer, err := flate.NewWriter(counter, flate.DefaultCompression)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := io.Copy(packer, f); err != nil {
+		return 0, err
+	}
+	if err := packer.Close(); err != nil {
+		return 0, err
+	}
+	return counter.n, nil
 }
 
 // NewWriter starts an archive on w.
@@ -38,17 +73,57 @@ func (w *Writer) Add(name string, r io.Reader) error {
 		return ErrLimits
 	}
 	limit := entryLimit(name)
-	entry, err := w.zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate})
-	if err != nil {
-		return fmt.Errorf("projectbackup: start entry: %w", err)
-	}
 	hash := sha256.New()
-	counted, err := io.Copy(io.MultiWriter(entry, hash), io.LimitReader(r, limit+1))
+	// An entry up to the floor of the ratio rule is held in memory and packed.
+	// A larger one goes to a temp file first, is packed once to count what it
+	// would take, and is STORED when it would pack past the rule that the
+	// reader enforces: the writer and the reader must agree, or a backup that
+	// the server made could not be opened.
+	head, err := io.ReadAll(io.LimitReader(r, ratioFloor+1))
 	if err != nil {
-		return fmt.Errorf("projectbackup: write entry: %w", err)
+		return fmt.Errorf("projectbackup: read entry: %w", err)
+	}
+	method := zip.Deflate
+	var body io.Reader
+	var counted int64
+	if len(head) <= ratioFloor {
+		hash.Write(head)
+		counted = int64(len(head))
+		body = bytes.NewReader(head)
+	} else {
+		temp, err := os.CreateTemp(w.tempDir, "project-entry-*")
+		if err != nil {
+			return fmt.Errorf("projectbackup: spill entry: %w", err)
+		}
+		defer func() { _ = temp.Close(); _ = os.Remove(temp.Name()) }()
+		counted, err = io.Copy(io.MultiWriter(temp, hash), io.MultiReader(bytes.NewReader(head), io.LimitReader(r, limit+1-int64(len(head)))))
+		if err != nil {
+			return fmt.Errorf("projectbackup: spill entry: %w", err)
+		}
+		if counted > limit {
+			return ErrLimits
+		}
+		packed, err := packedSize(temp)
+		if err != nil {
+			return fmt.Errorf("projectbackup: measure entry: %w", err)
+		}
+		if uint64(counted) > uint64(MaxRatio)*(uint64(packed)+1) {
+			method = zip.Store
+		}
+		if _, err := temp.Seek(0, io.SeekStart); err != nil {
+			return fmt.Errorf("projectbackup: spill entry: %w", err)
+		}
+		body = temp
 	}
 	if counted > limit {
 		return ErrLimits
+	}
+	entry, err := w.zw.CreateHeader(&zip.FileHeader{Name: name, Method: method})
+	if err != nil {
+		return fmt.Errorf("projectbackup: start entry: %w", err)
+	}
+	if _, err := io.Copy(entry, body); err != nil {
+		return fmt.Errorf("projectbackup: write entry: %w", err)
 	}
 	w.total += counted
 	if w.total > MaxTotalUncompressed {

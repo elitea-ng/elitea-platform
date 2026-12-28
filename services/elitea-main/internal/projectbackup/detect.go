@@ -1,6 +1,7 @@
 package projectbackup
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -45,13 +46,11 @@ func ComputeReconnect(defs Definitions) Reconnect {
 		}
 		return out.ToolkitFields[i].Field < out.ToolkitFields[j].Field
 	})
+	sort.Strings(out.NeedsIndexing)
+	out.NeedsIndexing = slices.Compact(out.NeedsIndexing)
 	out.SwitchedOff.Schedules = len(defs.Schedules)
 	out.SwitchedOff.Webhooks = len(defs.Webhooks)
 	out.SwitchedOff.Heartbeats = len(defs.Heartbeats)
-	for _, hook := range defs.Webhooks {
-		name, _ := hook["name"].(string)
-		out.Webhooks = append(out.Webhooks, WebhookName{Name: name, Note: "paused; make a new secret to use it"})
-	}
 	return out
 }
 
@@ -61,6 +60,13 @@ func collectReconnect(toolkit, path string, value any, out *Reconnect, configs m
 	}
 	switch typed := value.(type) {
 	case map[string]any:
+		// A toolkit that names an index or an embedding model needs an index run:
+		// indexes are never in a backup (they are made again from the source).
+		for _, marker := range []string{"index_name", "embedding_model"} {
+			if value, ok := typed[marker].(string); ok && strings.TrimSpace(value) != "" && toolkit != "" {
+				out.NeedsIndexing = append(out.NeedsIndexing, toolkit)
+			}
+		}
 		if title, ok := typed["elitea_title"].(string); ok && title != "" {
 			kind, _ := typed["configuration_type"].(string)
 			configs[ConfigurationName{Title: title, Type: kind}] = true

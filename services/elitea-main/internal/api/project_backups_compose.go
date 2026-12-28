@@ -94,6 +94,7 @@ func composeProjectBackups(cfg RouterConfig, core *v2core.Handler, provisioner *
 		Installation:  installationMark(cfg.Pool),
 		Members:       v2core.NewBackupMembers(core),
 		History:       v2core.NewBackupSource(core),
+		Authority:     backupAuthority{pool: cfg.Pool, permissions: permissions},
 		Sealer:        sealer, Audit: auditor, Version: buildinfo.Version, Owner: backupWorkerName(),
 	}
 	sink := v2core.NewBackupSink(core, lifecycle).WithAttachments(newAttachmentStore(cfg.Pool))
@@ -214,4 +215,34 @@ func (w backupMemoryWaiting) Waiting(ctx context.Context, target objectids.Proje
 func backupWorkerName() string {
 	host, _ := os.Hostname()
 	return "elitea-main/" + host
+}
+
+// backupAuthority is asked when a worker takes a job. The person must still hold
+// the right the request needed, in the project of the job, and their account
+// must not be suspended; rights and accounts change between a request and the
+// moment a worker takes it.
+type backupAuthority struct {
+	pool        *pgxpool.Pool
+	permissions auth.PermissionResolver
+}
+
+func (a backupAuthority) StillMay(ctx context.Context, job projectbackup.Job) error {
+	person, ok := objectids.Param[objectids.UserID](job.CreatedBy)
+	project, projectOK := objectids.Param[objectids.ProjectID](job.Project)
+	if !ok || !projectOK {
+		return projectbackup.ErrNoLongerAllowed
+	}
+	need := v2projectbackups.PermissionCreate
+	if job.Kind == projectbackup.KindRestore {
+		need = v2projectbackups.PermissionRestore
+	}
+	held, err := personHolds(ctx, a.permissions, project, person, need)
+	if err != nil || !held {
+		return projectbackup.ErrNoLongerAllowed
+	}
+	var suspended bool
+	if err := a.pool.QueryRow(ctx, `SELECT suspended FROM public.auth_core__user WHERE id = $1`, person).Scan(&suspended); err != nil || suspended {
+		return projectbackup.ErrNoLongerAllowed
+	}
+	return nil
 }

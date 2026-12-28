@@ -42,13 +42,11 @@
  */
 import * as zod from "zod";
 
-export const ProjectRestoreState = zod.enum([
-  "queued",
-  "running",
-  "succeeded",
-  "failed",
-  "canceled",
-]);
+export const ProjectRestoreState = zod
+  .enum(["queued", "running", "succeeded", "partial", "failed", "canceled"])
+  .describe(
+    "`partial` means the objects were written but some later part (secrets, members) did not finish. The report names the parts. A retry never writes the objects again.\n",
+  );
 
 export type ProjectRestoreState = zod.input<typeof ProjectRestoreState>;
 export type ProjectRestoreStateOutput = zod.output<typeof ProjectRestoreState>;

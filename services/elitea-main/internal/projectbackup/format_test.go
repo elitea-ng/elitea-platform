@@ -286,3 +286,52 @@ func TestAnEncryptedArchiveIsNotReadAsAZip(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+// Without the stored method for an entry above the 200:1 rule, the writer packs
+// a repetitive file past the rule that the reader enforces and the backup the
+// server made cannot be opened: this test fails then.
+func TestAHugeRepetitiveFileIsStoredAndRoundTrips(t *testing.T) {
+	huge := bytes.Repeat([]byte("abcdefgh"), 4<<20/8*3) // 12 MiB of one repeated word
+	name := FilesPrefix + hex.EncodeToString(func() []byte { s := sha256.Sum256(huge); return s[:] }())
+	var out bytes.Buffer
+	w := NewWriter(&out).WithTempDir(t.TempDir())
+	if err := w.AddBytes(DefinitionsName, []byte(`{"applications":[],"toolkits":[],"skills":[]}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.AddBytes(name, huge); err != nil {
+		t.Fatalf("add: %v", err)
+	}
+	if err := w.Close(testManifest()); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Open(bytes.NewReader(out.Bytes()), int64(out.Len()))
+	if err != nil {
+		t.Fatalf("the reader refuses what the writer wrote: %v", err)
+	}
+	back, err := r.ReadAll(name, int64(len(huge))+1)
+	if err != nil || !bytes.Equal(back, huge) {
+		t.Fatalf("round trip: %v", err)
+	}
+	// A file that packs within the rule is still packed.
+	mixed := make([]byte, 2<<20)
+	seed := uint32(7)
+	for i := range mixed {
+		seed = seed*1664525 + 1013904223
+		mixed[i] = 'a' + byte(seed>>24)%16 // four bits of choice per byte: packs about two to one
+	}
+	var second bytes.Buffer
+	w2 := NewWriter(&second).WithTempDir(t.TempDir())
+	if err := w2.AddBytes(DefinitionsName, []byte(`{"applications":[],"toolkits":[],"skills":[]}`)); err != nil {
+		t.Fatal(err)
+	}
+	mixedName := FilesPrefix + hex.EncodeToString(func() []byte { s := sha256.Sum256(mixed); return s[:] }())
+	if err := w2.AddBytes(mixedName, mixed); err != nil {
+		t.Fatal(err)
+	}
+	if err := w2.Close(testManifest()); err != nil {
+		t.Fatal(err)
+	}
+	if second.Len() > len(mixed)*8/10 {
+		t.Errorf("a normal text was stored without packing: %d of %d", second.Len(), len(mixed))
+	}
+}

@@ -10,7 +10,16 @@
 --     sealer. It is deleted when the job ends, is cancelled or expires. The
 --     passphrase is never stored; no column holds it, and no column holds a
 --     secret value. report holds counts and names, never a value.
+--     applied_at and applied_report are the marker of a restore: the code writes
+--     them in the SAME transaction as the objects, so a job that is taken again
+--     after a crash never applies twice. The state `partial` ends a restore
+--     whose objects were written and whose later parts (passwords and keys,
+--     members) failed. Finished rows are deleted after 90 days (the runner).
 -- centry.project_backup_archives
+--     job_id is the backup job that made the archive (no foreign key: the job
+--     rows are deleted after 90 days and the archive is cleaned up on its own
+--     clock). The runner uses it to end the half-made archive of a job that was
+--     taken again, and to clean up a ready archive of a job that failed.
 --     the archives that the server keeps: the output of a backup and the
 --     upload of a restore preview. The bytes are in the object store under the
 --     project, in the hidden system bucket `project-backups`, so the delete of
@@ -74,6 +83,7 @@ CREATE TABLE IF NOT EXISTS centry.project_backup_archives (
     platform_version text,
     categories     text[]      NOT NULL DEFAULT ARRAY['definitions']::text[],
     summary        jsonb       NOT NULL DEFAULT '{}'::jsonb,
+    job_id         uuid,
     CONSTRAINT project_backup_archives_project_fkey FOREIGN KEY (project_guid)
         REFERENCES centry.project (%2$I) ON DELETE CASCADE
 )$table$, guid_type, guid_column);
@@ -84,7 +94,7 @@ CREATE TABLE IF NOT EXISTS centry.project_backup_jobs (
     project_guid      %1$s        NOT NULL,
     kind              text        NOT NULL CHECK (kind IN ('backup', 'restore')),
     state             text        NOT NULL DEFAULT 'queued'
-                          CHECK (state IN ('queued', 'running', 'succeeded', 'failed', 'canceled')),
+                          CHECK (state IN ('queued', 'running', 'succeeded', 'partial', 'failed', 'canceled')),
     created_by        uuid        NOT NULL,
     created_at        timestamptz NOT NULL DEFAULT clock_timestamp(),
     started_at        timestamptz,
@@ -105,6 +115,8 @@ CREATE TABLE IF NOT EXISTS centry.project_backup_jobs (
     progress_total    integer     NOT NULL DEFAULT 0 CHECK (progress_total >= 0),
     report            jsonb       NOT NULL DEFAULT '{}'::jsonb,
     error_reason      text,
+    applied_at        timestamptz,
+    applied_report    jsonb,
     CONSTRAINT project_backup_jobs_project_fkey FOREIGN KEY (project_guid)
         REFERENCES centry.project (%2$I) ON DELETE CASCADE,
     CONSTRAINT project_backup_jobs_target_fkey FOREIGN KEY (target_project_guid)

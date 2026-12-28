@@ -50,7 +50,7 @@ func Open(ra io.ReaderAt, size int64) (*Reader, error) {
 			return nil, ErrLimits
 		}
 		// A small entry may pack well. A large one may not pack past the ratio.
-		if file.UncompressedSize64 > 1<<20 && file.UncompressedSize64 > uint64(MaxRatio)*(file.CompressedSize64+1) {
+		if file.UncompressedSize64 > ratioFloor && file.UncompressedSize64 > uint64(MaxRatio)*(file.CompressedSize64+1) {
 			return nil, ErrLimits
 		}
 		total += file.UncompressedSize64

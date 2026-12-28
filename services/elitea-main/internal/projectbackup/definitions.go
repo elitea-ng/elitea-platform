@@ -112,6 +112,9 @@ type Plan struct {
 
 // ApplyInput is what a restore writes.
 type ApplyInput struct {
+	// JobID is the restore job. The sink writes the applied marker with it in
+	// its transaction (MarkAppliedArgs).
+	JobID       string
 	Target      objectids.ProjectID
 	Person      objectids.UserID
 	Definitions Definitions
@@ -132,8 +135,11 @@ type ApplyInput struct {
 
 // ApplyResult is what a restore wrote.
 type ApplyResult struct {
-	Objects []ObjectPlan
-	Skipped []Skipped
+	// ModelsMissing are the models that agents of the archive name and this
+	// installation does not hold: the agents got the default model instead.
+	ModelsMissing []string
+	Objects       []ObjectPlan
+	Skipped       []Skipped
 }
 
 // Skipped is something that a restore did not write, with the reason.
@@ -141,6 +147,12 @@ type Skipped struct {
 	Category Category `json:"category"`
 	Reason   string   `json:"reason"`
 	Count    int      `json:"count"`
+}
+
+// ModelChecker is implemented by a sink that can say which models of an archive
+// the target does not hold. The preview asks it; a sink without it names none.
+type ModelChecker interface {
+	ModelsMissing(ctx context.Context, target objectids.ProjectID, defs Definitions) ([]string, error)
 }
 
 // Sink writes a restore. It is implemented by the product code and runs the same

@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"slices"
 	"sort"
 	"time"
 
@@ -48,7 +49,11 @@ type Service struct {
 	Version string
 	Now     func() time.Time
 	Owner   string
-	TempDir string
+	// Authority is asked when a worker takes a job: the person must still hold
+	// the right the request needed, and neither the project nor the account may
+	// be suspended. A nil Authority asks nothing (tests).
+	Authority JobAuthority
+	TempDir   string
 	// Secrets and SecretsPolicy are set when this installation can carry
 	// passwords and keys (step C). Without them the category is not built.
 	Secrets       SecretsVault
@@ -117,6 +122,11 @@ func (s *Service) RunBackup(ctx context.Context, job Job, check func(done, total
 		return cause
 	}
 
+	if s.Authority != nil {
+		if err := s.Authority.StillMay(ctx, job); err != nil {
+			return fail("no_longer_allowed", err)
+		}
+	}
 	categories, parseErr := ParseCategories(job.Categories)
 	if parseErr != nil {
 		return fail("category_unavailable", parseErr)
@@ -171,6 +181,7 @@ func (s *Service) RunBackup(ctx context.Context, job Job, check func(done, total
 		return fail("failed", err)
 	}
 	archiveID = archive.ID
+	_ = s.Store.LinkArchive(ctx, archive.ID, job.ID)
 	s.event(ctx, job, "project.backup.started", map[string]any{"categories": Names(categories), "encrypted": job.Encrypted})
 
 	temp, err := os.CreateTemp(s.TempDir, "project-backup-*")
@@ -200,6 +211,8 @@ func (s *Service) RunBackup(ctx context.Context, job Job, check func(done, total
 			return fail("archive_limits_exceeded", err)
 		case errors.Is(err, ErrMembersNotAllowed):
 			return fail("members_not_allowed", err)
+		case errors.Is(err, ErrSecretsNotAllowed):
+			return fail("secrets_not_allowed", err)
 		}
 		return fail("failed", err)
 	}
@@ -218,7 +231,7 @@ func (s *Service) RunBackup(ctx context.Context, job Job, check func(done, total
 	if _, err := temp.Seek(0, io.SeekStart); err != nil {
 		return fail("storage_unavailable", err)
 	}
-	objectKey := "archives/" + archive.ID
+	objectKey := ObjectKeyFor(archive.ID)
 	if err := s.Blobs.Put(ctx, job.Project, objectKey, io.TeeReader(temp, hash), size); err != nil {
 		return fail("storage_unavailable", err)
 	}
@@ -229,7 +242,8 @@ func (s *Service) RunBackup(ctx context.Context, job Job, check func(done, total
 	if err := s.Store.Finish(ctx, job.ID, s.Owner, StateSucceeded, "", archive.ID, summary); err != nil {
 		return fail("failed", err)
 	}
-	s.event(ctx, job, "project.backup.completed", map[string]any{"archive": archive.ID, "size": size, "withheld": len(summary.Withheld), "encrypted": job.Encrypted})
+	s.event(ctx, job, "project.backup.completed", map[string]any{"archive": archive.ID, "size": size, "withheld": len(summary.Withheld), "encrypted": job.Encrypted,
+		"holds_secrets": slices.Contains(Names(categories), string(CategorySecrets))})
 	return nil
 }
 
@@ -289,7 +303,7 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 	if err := scrubDefinitions(scrub, &defs); err != nil {
 		return Summary{}, err
 	}
-	archive := NewWriter(w)
+	archive := NewWriter(w).WithTempDir(s.TempDir)
 	encoded, err := json.Marshal(defs)
 	if err != nil {
 		return Summary{}, err
@@ -379,6 +393,15 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 	}
 	var enterAgain []string
 	if wantSecrets {
+		owner, ownerOK := objectids.Param[objectids.UserID](job.CreatedBy)
+		if !ownerOK {
+			return Summary{}, ErrSecretsNotAllowed
+		}
+		// The setting and the person's rights are read again directly before
+		// the values are read: the start of the job may be long ago.
+		if err := s.allowSecrets(ctx, project, owner); err != nil {
+			return Summary{}, err
+		}
 		data, count, hidden, err := s.buildSecrets(ctx, project)
 		if err != nil {
 			return Summary{}, err

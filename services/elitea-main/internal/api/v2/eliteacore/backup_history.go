@@ -152,6 +152,29 @@ func restoreRunHistory(ctx context.Context, tx pgx.Tx, target objectids.ProjectI
 		return 0, err
 	}
 	written := 0
+	insert := fmt.Sprintf(`
+		INSERT INTO %s.restored_run_history
+			(kind, application_id, title, status, origin, started_at, finished_at, score, progress_done, progress_total, error_text)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`, s)
+	batch := &pgx.Batch{}
+	flush := func() error {
+		if batch.Len() == 0 {
+			return nil
+		}
+		results := tx.SendBatch(ctx, batch)
+		for i := 0; i < batch.Len(); i++ {
+			if _, err := results.Exec(); err != nil {
+				_ = results.Close()
+				return err
+			}
+		}
+		if err := results.Close(); err != nil {
+			return err
+		}
+		written += batch.Len()
+		batch = &pgx.Batch{}
+		return nil
+	}
 	err = history(func(record projectbackup.HistoryRecord) error {
 		var agent *objectids.ApplicationID
 		if ref, ok := outcome.agents[record.Agent]; ok {
@@ -162,18 +185,18 @@ func restoreRunHistory(ctx context.Context, tx pgx.Tx, target objectids.ProjectI
 		if score != nil && (*score < 0 || *score > 100) {
 			score = nil
 		}
-		_, err := tx.Exec(ctx, fmt.Sprintf(`
-			INSERT INTO %s.restored_run_history
-				(kind, application_id, title, status, origin, started_at, finished_at, score, progress_done, progress_total, error_text)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`, s),
+		batch.Queue(insert,
 			record.Kind, agent, clip(record.Title, 512), word(record.Status), word(record.Origin), record.StartedAt, record.FinishedAt,
 			score, nonNegative(record.Done), nonNegative(record.Total), clip(record.Error, 4000))
-		if err == nil {
-			written++
+		if batch.Len() >= backupBatch {
+			return flush()
 		}
-		return err
+		return nil
 	})
-	return written, err
+	if err != nil {
+		return written, err
+	}
+	return written, flush()
 }
 
 // clip cuts a text to at most n characters, at a character border.

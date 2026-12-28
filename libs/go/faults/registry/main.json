@@ -2938,6 +2938,38 @@
       "owner": "elitea-main"
     },
     {
+      "code": "backup.busy",
+      "sentence": "The server is reading other archives right now, so this one was not opened.",
+      "action": "Wait a moment, then try again.",
+      "audience": "user",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.secrets_need_encryption",
+      "sentence": "This file holds passwords and keys and is not encrypted, so it was not read.",
+      "action": "Make a new backup with a passphrase, then use that file.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.restore_incomplete",
+      "sentence": "The restore wrote the objects, but some parts of it did not finish.",
+      "action": "Read the list of parts that failed in the result, fix the cause, and add them by hand or restore again into this project.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.no_longer_allowed",
+      "sentence": "The person who asked for this job no longer has the right to do it, so it was stopped.",
+      "action": "Ask someone who holds the right to start it again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "backup.restore_too_late",
       "sentence": "The restore has written its definitions, so it cannot be stopped.",
       "action": "Wait for the restore to finish.",

@@ -75,12 +75,6 @@ type ConfigurationName struct {
 	Type  string `json:"type"`
 }
 
-// WebhookName is a webhook that comes back without a usable secret.
-type WebhookName struct {
-	Name string `json:"name"`
-	Note string `json:"note,omitempty"`
-}
-
 // SwitchedOff counts what a restore brings back switched off.
 type SwitchedOff struct {
 	Triggers   int `json:"triggers"`
@@ -97,7 +91,6 @@ type Reconnect struct {
 	SecretNames     []string            `json:"secret_names,omitempty"`
 	EnterAgain      []string            `json:"enter_again,omitempty"`
 	ModelsMissing   []string            `json:"models_missing,omitempty"`
-	Webhooks        []WebhookName       `json:"webhooks,omitempty"`
 	SwitchedOff     SwitchedOff         `json:"switched_off"`
 	NeedsIndexing   []string            `json:"needs_indexing,omitempty"`
 	MembersNotFound []string            `json:"members_not_found,omitempty"`
@@ -117,6 +110,9 @@ type Reconnect struct {
 // Manifest is manifest.json: what the archive holds, what it leaves out and why.
 // It is the last entry written and the first one read.
 type Manifest struct {
+	// index finds an entry by name. It is built when a manifest is read, and a
+	// manifest built in memory without it falls back to a scan.
+	index           map[string]EntryRecord
 	Schema          string    `json:"schema"`
 	FormatMajor     int       `json:"format_major"`
 	FormatMinor     int       `json:"format_minor"`
@@ -167,6 +163,10 @@ func (m Manifest) Count(category Category) int {
 
 // Entry finds an entry record by name.
 func (m Manifest) Entry(name string) (EntryRecord, bool) {
+	if m.index != nil {
+		entry, ok := m.index[name]
+		return entry, ok
+	}
 	for _, entry := range m.Entries {
 		if entry.Name == name {
 			return entry, true
@@ -223,6 +223,10 @@ func DecodeManifest(data []byte) (Manifest, error) {
 	}
 	if err := manifest.Validate(); err != nil {
 		return Manifest{}, err
+	}
+	manifest.index = make(map[string]EntryRecord, len(manifest.Entries))
+	for _, entry := range manifest.Entries {
+		manifest.index[entry.Name] = entry
 	}
 	return manifest, nil
 }

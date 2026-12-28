@@ -226,6 +226,8 @@ const (
 	BackupArchiveUnsupportedVersion Code = "backup.archive_unsupported_version"
 	// The action could not be recorded in the audit trail, so it was refused.
 	BackupAuditUnavailable Code = "backup.audit_unavailable"
+	// The server is reading other archives right now, so this one was not opened.
+	BackupBusy Code = "backup.busy"
 	// A part of the backup that was asked for is not available, so nothing was started.
 	BackupCategoryUnavailable Code = "backup.category_unavailable"
 	// The backup stopped with an error, and nothing was kept.
@@ -236,6 +238,8 @@ const (
 	BackupLimitReached Code = "backup.limit_reached"
 	// You may not restore members, or give a role that is higher than your own.
 	BackupMembersNotAllowed Code = "backup.members_not_allowed"
+	// The person who asked for this job no longer has the right to do it, so it was stopped.
+	BackupNoLongerAllowed Code = "backup.no_longer_allowed"
 	// There is no such backup in this project.
 	BackupNotFound Code = "backup.not_found"
 	// The backup is not ready or has expired.
@@ -256,12 +260,16 @@ const (
 	BackupProjectSuspended Code = "backup.project_suspended"
 	// The restore stopped with an error and wrote nothing.
 	BackupRestoreFailed Code = "backup.restore_failed"
+	// The restore wrote the objects, but some parts of it did not finish.
+	BackupRestoreIncomplete Code = "backup.restore_incomplete"
 	// The restore has written its definitions, so it cannot be stopped.
 	BackupRestoreTooLate Code = "backup.restore_too_late"
 	// The backup is running, so it cannot be deleted.
 	BackupRunning Code = "backup.running"
 	// The text of the project could not be checked for secrets, so the backup stopped and nothing was kept.
 	BackupScanFailed Code = "backup.scan_failed"
+	// This file holds passwords and keys and is not encrypted, so it was not read.
+	BackupSecretsNeedEncryption Code = "backup.secrets_need_encryption"
 	// The platform does not allow backups to hold passwords and keys.
 	BackupSecretsNotAllowed Code = "backup.secrets_not_allowed"
 	// This platform has no storage for backups, so the action was not done.
